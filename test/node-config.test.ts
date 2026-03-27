@@ -190,11 +190,19 @@ describe("node config helpers", () => {
     let capturedUrl = "";
     let capturedRequest: RequestInit | undefined;
 
+    const mockRunEvent = {
+      id: "evt_1",
+      created_at: "2026-01-01T00:00:00Z",
+      message: "hello",
+      run_id: "run-1",
+      type: "log",
+    };
+
     const fetchImpl: FetchLike = (input, init) => {
       capturedUrl = String(input);
       capturedRequest = init;
       return Promise.resolve(
-        new Response(JSON.stringify({ ok: true }), {
+        new Response(JSON.stringify(mockRunEvent), {
           status: 201,
           headers: { "Content-Type": "application/json" },
         })
@@ -208,11 +216,11 @@ describe("node config helpers", () => {
 
     const response = await client.logRun({
       pathParams: { runID: "run-1" },
-      body: { message: "hello" },
+      body: { message: "hello" } as never,
       successStatus: [201],
     });
 
-    expect(response).toEqual({ ok: true });
+    expect(response).toEqual(mockRunEvent);
     expect(capturedUrl).toBe("https://strait.dev/sdk/v1/runs/run-1/log");
     expect(
       (capturedRequest?.headers as Record<string, string>).Authorization
