@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { parseDocument } from "yaml";
 
-const OPENAPI_SPEC_URL = "https://api.strait.dev/reference";
+const OPENAPI_SPEC_URL = "https://api.strait.dev/reference/openapi.json";
 
 type Method = "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
 type ParameterLocation = "cookie" | "header" | "path" | "query";
@@ -1349,9 +1349,10 @@ if (!response.ok) {
 }
 const source = await response.text();
 
-const openApiDocument = parseDocument(source, {
-  uniqueKeys: false,
-}).toJS() as OpenApiDocument;
+const isJson = OPENAPI_SPEC_URL.endsWith(".json") || response.headers.get("content-type")?.includes("json");
+const openApiDocument = isJson
+  ? (JSON.parse(source) as OpenApiDocument)
+  : (parseDocument(source, { uniqueKeys: false }).toJS() as OpenApiDocument);
 const operations = parseOpenApiOperations(openApiDocument);
 
 writeFileSync(

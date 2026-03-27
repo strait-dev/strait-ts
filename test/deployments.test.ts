@@ -28,20 +28,33 @@ describe("deployment SDK support", () => {
       const url = String(input);
       calls.push({ method, url });
 
+      const mockDeployment = {
+        id: "dep_1",
+        status: "draft",
+        project_id: "proj_1",
+        environment: "staging",
+        runtime: "node",
+        artifact_uri: "file:///tmp/manifest.json",
+        checksum: "",
+        strategy: "rolling",
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      };
+
       if (method === "GET") {
         return Promise.resolve(
-          makeJsonResponse(200, { data: [{ id: "dep_1" }], has_more: false })
+          makeJsonResponse(200, { data: [mockDeployment], has_more: false })
         );
       }
 
       if (method === "POST" && url.endsWith("/promote")) {
         return Promise.resolve(
-          makeJsonResponse(200, { id: "dep_1", status: "promoted" })
+          makeJsonResponse(200, { ...mockDeployment, status: "promoted" })
         );
       }
 
       return Promise.resolve(
-        makeJsonResponse(201, { id: "dep_1", status: "draft" })
+        makeJsonResponse(201, mockDeployment)
       );
     };
 
@@ -54,7 +67,7 @@ describe("deployment SDK support", () => {
     );
 
     const listed = await client.deployments.list({
-      query: { project_id: "proj_1", environment: "staging" },
+      query: { environment: "staging" },
     });
     const created = await client.operationsPromise.postV1Deployments<
       unknown,
@@ -65,6 +78,10 @@ describe("deployment SDK support", () => {
         environment: "staging",
         runtime: "node",
         artifact_uri: "file:///tmp/manifest.json",
+        checksum: "",
+        strategy: "rolling",
+        canary_duration: "0s",
+        canary_percent: 0,
       },
     });
     const promoted =
@@ -89,7 +106,7 @@ describe("deployment SDK support", () => {
         (call) =>
           call.method === "GET" &&
           call.url ===
-            "https://strait.dev/v1/deployments?project_id=proj_1&environment=staging"
+            "https://strait.dev/v1/deployments?environment=staging"
       )
     ).toBe(true);
     expect(

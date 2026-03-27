@@ -207,7 +207,7 @@ describe("middleware wiring — hooks fire on actual HTTP requests", () => {
 
     const fetchImpl: FetchLike = () =>
       Promise.resolve(
-        new Response(JSON.stringify({ ok: true }), { status: 200 })
+        new Response(JSON.stringify({ status: "ok" }), { status: 200 })
       );
 
     const client = createClient(
@@ -308,7 +308,7 @@ describe("middleware wiring — hooks fire on actual HTTP requests", () => {
 
     const fetchImpl: FetchLike = () =>
       Promise.resolve(
-        new Response(JSON.stringify({ ok: true }), { status: 200 })
+        new Response(JSON.stringify({ status: "ok" }), { status: 200 })
       );
 
     const client = createClient(

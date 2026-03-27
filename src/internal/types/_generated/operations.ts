@@ -10,7 +10,6 @@ import type {
 export type OperationPathParamsById = {
   "getHealth": undefined;
   "getHealthReady": undefined;
-  "getMetrics": undefined;
   "postSdkV1RunsByRunIDAnnotate": { "runID": string };
   "postSdkV1RunsByRunIDCheckpoint": { "runID": string };
   "postSdkV1RunsByRunIDComplete": { "runID": string };
@@ -80,6 +79,7 @@ export type OperationPathParamsById = {
   "getV1BatchOperations": undefined;
   "getV1BatchOperationsByBatchID": { "batchID": string };
   "getV1BillingCheckOrgLimit": undefined;
+  "postV1CanaryDeployments": undefined;
   "postV1CliAuthDeviceCode": undefined;
   "postV1CliAuthToken": undefined;
   "postV1CliDeviceCodesApprove": undefined;
@@ -103,7 +103,7 @@ export type OperationPathParamsById = {
   "patchV1EventSourcesBySourceID": { "sourceID": string };
   "postV1EventSourcesBySourceIDSubscribe": { "sourceID": string };
   "getV1EventSourcesBySourceIDSubscriptions": { "sourceID": string };
-  "deleteV1EventSourcesBySourceIDSubscriptionsBySubID": { "sourceID": string; "subID": string };
+  "deleteV1EventSourcesBySourceIDSubscriptionsBySubID": { "subID": string };
   "getV1Events": undefined;
   "deleteV1EventsByEventKey": { "eventKey": string };
   "getV1EventsByEventKey": { "eventKey": string };
@@ -132,6 +132,8 @@ export type OperationPathParamsById = {
   "postV1JobsByJobIDDependencies": { "jobID": string };
   "deleteV1JobsByJobIDDependenciesByDepID": { "jobID": string; "depID": string };
   "getV1JobsByJobIDHealth": { "jobID": string };
+  "postV1JobsByJobIDPause": { "jobID": string };
+  "postV1JobsByJobIDResume": { "jobID": string };
   "postV1JobsByJobIDTrigger": { "jobID": string };
   "postV1JobsByJobIDTriggerBulk": { "jobID": string };
   "getV1JobsByJobIDVersions": { "jobID": string };
@@ -218,16 +220,18 @@ export type OperationPathParamsById = {
   "deleteV1TagPoliciesByPolicyID": { "policyID": string };
   "getV1UsageAnomalies": undefined;
   "getV1UsageCurrent": undefined;
+  "getV1UsageEmailPreferences": undefined;
+  "putV1UsageEmailPreferences": undefined;
   "getV1UsageExport": undefined;
   "getV1UsageForecast": undefined;
   "getV1UsageHistory": undefined;
   "getV1UsageProjects": undefined;
   "getV1WebhookDeliveries": undefined;
-  "postV1WebhookDeliveriesByDeliveryIDRetry": { "deliveryID": string };
+  "postV1WebhookDeliveriesByDeliveryIDRetry": { "deliveryID": string; "id": string };
   "getV1WebhooksDeliveries": undefined;
   "getV1WebhooksDeliveriesById": { "id": string };
   "postV1WebhooksDeliveriesByIdReplay": { "id": string };
-  "postV1WebhooksDeliveriesByIdRetry": { "id": string };
+  "postV1WebhooksDeliveriesByIdRetry": { "deliveryID": string; "id": string };
   "getV1WebhooksSubscriptions": undefined;
   "postV1WebhooksSubscriptions": undefined;
   "deleteV1WebhooksSubscriptionsById": { "id": string };
@@ -237,6 +241,10 @@ export type OperationPathParamsById = {
   "getV1WorkflowRuns": undefined;
   "deleteV1WorkflowRunsByWorkflowRunID": { "workflowRunID": string };
   "getV1WorkflowRunsByWorkflowRunID": { "workflowRunID": string };
+  "getV1WorkflowRunsByWorkflowRunIDCompareByOtherRunID": { "workflowRunID": string; "otherRunID": string };
+  "postV1WorkflowRunsByWorkflowRunIDCompensate": { "workflowRunID": string };
+  "getV1WorkflowRunsByWorkflowRunIDCompensationPlan": { "workflowRunID": string };
+  "getV1WorkflowRunsByWorkflowRunIDDebug": { "workflowRunID": string };
   "getV1WorkflowRunsByWorkflowRunIDExplain": { "workflowRunID": string };
   "getV1WorkflowRunsByWorkflowRunIDGraph": { "workflowRunID": string };
   "getV1WorkflowRunsByWorkflowRunIDLabels": { "workflowRunID": string };
@@ -258,6 +266,9 @@ export type OperationPathParamsById = {
   "getV1WorkflowsByWorkflowID": { "workflowID": string };
   "patchV1WorkflowsByWorkflowID": { "workflowID": string };
   "getV1WorkflowsByWorkflowIDActiveVersions": { "workflowID": string };
+  "getV1WorkflowsByWorkflowIDCanary": { "workflowID": string };
+  "patchV1WorkflowsByWorkflowIDCanary": { "workflowID": string };
+  "postV1WorkflowsByWorkflowIDCanaryRollback": { "workflowID": string };
   "postV1WorkflowsByWorkflowIDClone": { "workflowID": string };
   "postV1WorkflowsByWorkflowIDDryRun": { "workflowID": string };
   "getV1WorkflowsByWorkflowIDGraph": { "workflowID": string };
@@ -275,7 +286,6 @@ export type OperationPathParamsById = {
 export type OperationQueryParamsById = {
   "getHealth": undefined;
   "getHealthReady": undefined;
-  "getMetrics": undefined;
   "postSdkV1RunsByRunIDAnnotate": undefined;
   "postSdkV1RunsByRunIDCheckpoint": undefined;
   "postSdkV1RunsByRunIDComplete": undefined;
@@ -302,74 +312,75 @@ export type OperationQueryParamsById = {
   "postSdkV1RunsByRunIDToolCall": undefined;
   "postSdkV1RunsByRunIDUsage": undefined;
   "postSdkV1RunsByRunIDWaitForEvent": undefined;
-  "getV1AnalyticsApprovals": { "from": string; "to": string };
-  "getV1AnalyticsCompute": { "from": string; "to": string };
-  "getV1AnalyticsCostInsights": { "from": string; "to": string; "threshold"?: number };
-  "getV1AnalyticsCosts": { "from": string; "to": string };
-  "getV1AnalyticsCostsByMachine": { "from": string; "to": string };
-  "getV1AnalyticsCostsByTrigger": { "from": string; "to": string };
-  "getV1AnalyticsCostsForecast": { "from": string; "to": string };
-  "getV1AnalyticsCostsTop": { "from": string; "to": string; "limit"?: number };
-  "getV1AnalyticsCostsTrends": { "from": string; "to": string };
-  "getV1AnalyticsEventsLatency": { "from": string; "to": string };
-  "getV1AnalyticsEventsVolume": { "from": string; "to": string; "bucket"?: "hour" | "day" };
-  "getV1AnalyticsJobsByJobIDHistory": { "from": string; "to": string; "bucket"?: "hour" | "day" };
-  "getV1AnalyticsJobsByVersion": { "from": string; "to": string; "job_id": string };
-  "getV1AnalyticsJobsComparison": { "from": string; "to": string; "job_ids": string };
-  "getV1AnalyticsJobsCostRanking": { "from": string; "to": string; "limit"?: number };
-  "getV1AnalyticsJobsReliability": { "from": string; "to": string; "limit"?: number };
-  "getV1AnalyticsJobsTopFailing": { "from": string; "to": string; "limit"?: number };
+  "getV1AnalyticsApprovals": { "from"?: string; "to"?: string };
+  "getV1AnalyticsCompute": { "from"?: string; "to"?: string };
+  "getV1AnalyticsCostInsights": { "from"?: string; "to"?: string; "threshold"?: number };
+  "getV1AnalyticsCosts": { "from"?: string; "to"?: string };
+  "getV1AnalyticsCostsByMachine": { "from"?: string; "to"?: string };
+  "getV1AnalyticsCostsByTrigger": { "from"?: string; "to"?: string };
+  "getV1AnalyticsCostsForecast": { "from"?: string; "to"?: string };
+  "getV1AnalyticsCostsTop": { "from"?: string; "to"?: string; "limit"?: number };
+  "getV1AnalyticsCostsTrends": { "from"?: string; "to"?: string };
+  "getV1AnalyticsEventsLatency": { "from"?: string; "to"?: string };
+  "getV1AnalyticsEventsVolume": { "from"?: string; "to"?: string; "bucket"?: string };
+  "getV1AnalyticsJobsByJobIDHistory": { "from"?: string; "to"?: string; "bucket"?: string };
+  "getV1AnalyticsJobsByVersion": { "from"?: string; "to"?: string; "job_id"?: string };
+  "getV1AnalyticsJobsComparison": { "from"?: string; "to"?: string; "job_ids"?: string };
+  "getV1AnalyticsJobsCostRanking": { "from"?: string; "to"?: string; "limit"?: number };
+  "getV1AnalyticsJobsReliability": { "from"?: string; "to"?: string; "limit"?: number };
+  "getV1AnalyticsJobsTopFailing": { "from"?: string; "to"?: string; "limit"?: number };
   "getV1AnalyticsPerformance": { "period_hours"?: number };
-  "getV1AnalyticsRunsByTrigger": { "from": string; "to": string };
-  "getV1AnalyticsRunsDurationDistribution": { "from": string; "to": string };
-  "getV1AnalyticsRunsFailureReasons": { "from": string; "to": string; "limit"?: number };
-  "getV1AnalyticsRunsSummary": { "from": string; "to": string };
-  "getV1AnalyticsRunsTimeline": { "from": string; "to": string; "bucket"?: "hour" | "day" };
-  "getV1AnalyticsTagsCost": { "from": string; "to": string; "limit"?: number };
-  "getV1AnalyticsTagsSummary": { "from": string; "to": string; "limit"?: number };
-  "getV1AnalyticsTagsTopFailing": { "from": string; "to": string; "limit"?: number };
-  "getV1AnalyticsWebhooksDeliveryStats": { "from": string; "to": string };
-  "getV1AnalyticsWebhooksEndpointHealth": { "from": string; "to": string; "bucket"?: "hour" | "day" };
-  "getV1AnalyticsWebhooksTopFailing": { "from": string; "to": string; "limit"?: number };
-  "getV1AnalyticsWorkflowsByWorkflowIDStepDurations": { "from": string; "to": string };
-  "getV1AnalyticsWorkflowsCompletionRates": { "from": string; "to": string; "bucket"?: "hour" | "day" };
-  "getV1AnalyticsWorkflowsSummary": { "from": string; "to": string };
-  "getV1AnomalyConfig": { "org_id": string };
-  "putV1AnomalyConfig": { "org_id": string };
-  "getV1ApiKeys": { "project_id": string };
+  "getV1AnalyticsRunsByTrigger": { "from"?: string; "to"?: string };
+  "getV1AnalyticsRunsDurationDistribution": { "from"?: string; "to"?: string };
+  "getV1AnalyticsRunsFailureReasons": { "from"?: string; "to"?: string; "limit"?: number };
+  "getV1AnalyticsRunsSummary": { "from"?: string; "to"?: string };
+  "getV1AnalyticsRunsTimeline": { "from"?: string; "to"?: string; "bucket"?: string };
+  "getV1AnalyticsTagsCost": { "from"?: string; "to"?: string; "limit"?: number };
+  "getV1AnalyticsTagsSummary": { "from"?: string; "to"?: string; "limit"?: number };
+  "getV1AnalyticsTagsTopFailing": { "from"?: string; "to"?: string; "limit"?: number };
+  "getV1AnalyticsWebhooksDeliveryStats": { "from"?: string; "to"?: string };
+  "getV1AnalyticsWebhooksEndpointHealth": { "from"?: string; "to"?: string; "bucket"?: string };
+  "getV1AnalyticsWebhooksTopFailing": { "from"?: string; "to"?: string; "limit"?: number };
+  "getV1AnalyticsWorkflowsByWorkflowIDStepDurations": { "from"?: string; "to"?: string };
+  "getV1AnalyticsWorkflowsCompletionRates": { "from"?: string; "to"?: string; "bucket"?: string };
+  "getV1AnalyticsWorkflowsSummary": { "from"?: string; "to"?: string };
+  "getV1AnomalyConfig": { "org_id"?: string };
+  "putV1AnomalyConfig": { "org_id"?: string };
+  "getV1ApiKeys": { "org_id"?: string; "limit"?: string; "cursor"?: string };
   "postV1ApiKeys": undefined;
   "deleteV1ApiKeysByKeyID": undefined;
   "postV1ApiKeysByKeyIDRotate": undefined;
-  "getV1AuditEvents": { "project_id"?: string; "actor_id"?: string; "resource_type"?: string; "resource_id"?: string; "limit"?: number; "cursor"?: string; "from"?: string; "to"?: string; "order"?: "asc" | "desc" };
-  "getV1AuditEventsExport": { "from": string; "to": string; "format"?: "json" | "csv" | "ndjson" };
-  "getV1BatchOperations": { "project_id": string; "limit"?: number; "cursor"?: string };
-  "getV1BatchOperationsByBatchID": { "project_id": string };
-  "getV1BillingCheckOrgLimit": { "user_id": string };
+  "getV1AuditEvents": { "actor_id"?: string; "resource_type"?: string; "resource_id"?: string; "order"?: string; "from"?: string; "to"?: string; "limit"?: string; "cursor"?: string };
+  "getV1AuditEventsExport": { "from"?: string; "to"?: string; "format"?: string; "actor_id"?: string; "resource_type"?: string };
+  "getV1BatchOperations": { "limit"?: string; "cursor"?: string };
+  "getV1BatchOperationsByBatchID": undefined;
+  "getV1BillingCheckOrgLimit": { "user_id"?: string; "plan_tier"?: string };
+  "postV1CanaryDeployments": undefined;
   "postV1CliAuthDeviceCode": undefined;
   "postV1CliAuthToken": undefined;
   "postV1CliDeviceCodesApprove": undefined;
-  "getV1CostEstimate": { "preset": string; "timeout_secs": number; "org_id"?: string };
-  "getV1Deployments": { "project_id": string; "environment"?: string; "limit"?: number; "cursor"?: string };
+  "getV1CostEstimate": { "preset"?: string; "timeout_secs"?: string; "org_id"?: string };
+  "getV1Deployments": { "environment"?: string; "limit"?: string; "cursor"?: string };
   "postV1Deployments": undefined;
   "postV1DeploymentsByDeploymentIDFinalize": undefined;
   "postV1DeploymentsByDeploymentIDPromote": undefined;
   "postV1DeploymentsByDeploymentIDRollback": undefined;
-  "getV1DowngradePreview": { "org_id": string; "target_tier": string };
-  "getV1Environments": { "project_id": string };
+  "getV1DowngradePreview": { "org_id"?: string; "target_tier"?: string };
+  "getV1Environments": { "limit"?: string; "cursor"?: string };
   "postV1Environments": undefined;
   "deleteV1EnvironmentsByEnvID": undefined;
   "getV1EnvironmentsByEnvID": undefined;
   "patchV1EnvironmentsByEnvID": undefined;
   "getV1EnvironmentsByEnvIDVariables": undefined;
-  "getV1EventSources": { "project_id": string };
+  "getV1EventSources": undefined;
   "postV1EventSources": undefined;
-  "deleteV1EventSourcesBySourceID": { "project_id": string };
-  "getV1EventSourcesBySourceID": { "project_id": string };
-  "patchV1EventSourcesBySourceID": { "project_id": string };
+  "deleteV1EventSourcesBySourceID": undefined;
+  "getV1EventSourcesBySourceID": undefined;
+  "patchV1EventSourcesBySourceID": undefined;
   "postV1EventSourcesBySourceIDSubscribe": undefined;
   "getV1EventSourcesBySourceIDSubscriptions": undefined;
   "deleteV1EventSourcesBySourceIDSubscriptionsBySubID": undefined;
-  "getV1Events": { "project_id": string; "status"?: "waiting" | "received" | "timed_out" | "canceled"; "workflow_run_id"?: string; "source_type"?: "workflow_step" | "job_run"; "limit"?: number; "cursor"?: string };
+  "getV1Events": { "status"?: string; "workflow_run_id"?: string; "source_type"?: string; "limit"?: string; "cursor"?: string };
   "deleteV1EventsByEventKey": undefined;
   "getV1EventsByEventKey": undefined;
   "postV1EventsByEventKeySend": undefined;
@@ -378,38 +389,40 @@ export type OperationQueryParamsById = {
   "postV1EventsPrefixByPrefixSend": undefined;
   "postV1EventsPurge": undefined;
   "getV1EventsStats": undefined;
-  "getV1JobGroups": { "project_id": string };
+  "getV1JobGroups": { "limit"?: string; "cursor"?: string };
   "postV1JobGroups": undefined;
   "deleteV1JobGroupsByGroupID": undefined;
   "getV1JobGroupsByGroupID": undefined;
   "patchV1JobGroupsByGroupID": undefined;
-  "getV1JobGroupsByGroupIDJobs": undefined;
+  "getV1JobGroupsByGroupIDJobs": { "limit"?: string; "cursor"?: string };
   "postV1JobGroupsByGroupIDPauseAll": undefined;
   "postV1JobGroupsByGroupIDResumeAll": undefined;
   "getV1JobGroupsByGroupIDStats": undefined;
-  "getV1Jobs": { "project_id": string; "tag_key"?: string; "tag_value"?: string };
+  "getV1Jobs": { "tag_key"?: string; "tag_value"?: string; "limit"?: string; "cursor"?: string };
   "postV1Jobs": undefined;
   "deleteV1JobsByJobID": undefined;
   "getV1JobsByJobID": undefined;
   "patchV1JobsByJobID": undefined;
   "postV1JobsByJobIDClone": undefined;
-  "getV1JobsByJobIDDependencies": undefined;
+  "getV1JobsByJobIDDependencies": { "limit"?: string; "cursor"?: string };
   "postV1JobsByJobIDDependencies": undefined;
   "deleteV1JobsByJobIDDependenciesByDepID": undefined;
   "getV1JobsByJobIDHealth": { "window"?: string };
+  "postV1JobsByJobIDPause": undefined;
+  "postV1JobsByJobIDResume": undefined;
   "postV1JobsByJobIDTrigger": undefined;
   "postV1JobsByJobIDTriggerBulk": undefined;
-  "getV1JobsByJobIDVersions": undefined;
+  "getV1JobsByJobIDVersions": { "limit"?: string; "cursor"?: string };
   "getV1JobsByJobIDVersionsByVersionID": undefined;
   "postV1JobsBatch": undefined;
   "postV1JobsBatchDisable": undefined;
   "postV1JobsBatchEnable": undefined;
-  "getV1LogDrains": { "project_id": string };
+  "getV1LogDrains": undefined;
   "postV1LogDrains": undefined;
-  "deleteV1LogDrainsByDrainID": { "project_id": string };
-  "getV1LogDrainsByDrainID": { "project_id": string };
-  "patchV1LogDrainsByDrainID": { "project_id": string };
-  "getV1Members": undefined;
+  "deleteV1LogDrainsByDrainID": undefined;
+  "getV1LogDrainsByDrainID": undefined;
+  "patchV1LogDrainsByDrainID": undefined;
+  "getV1Members": { "limit"?: string; "cursor"?: string };
   "postV1Members": undefined;
   "deleteV1MembersByUserID": undefined;
   "postV1MembersBulk": undefined;
@@ -418,97 +431,103 @@ export type OperationQueryParamsById = {
   "deleteV1NotificationChannelsByChannelID": undefined;
   "getV1NotificationChannelsByChannelID": undefined;
   "patchV1NotificationChannelsByChannelID": undefined;
-  "getV1NotificationDeliveries": { "limit"?: number; "cursor"?: string };
-  "getV1OrganizationsByOrgIDJobs": { "limit"?: number; "cursor"?: string };
-  "getV1OrganizationsByOrgIDRuns": { "limit"?: number; "cursor"?: string };
+  "getV1NotificationDeliveries": { "limit"?: string; "cursor"?: string };
+  "getV1OrganizationsByOrgIDJobs": { "limit"?: string; "cursor"?: string };
+  "getV1OrganizationsByOrgIDRuns": { "limit"?: string; "cursor"?: string };
   "getV1Plans": undefined;
-  "getV1ProjectBudget": { "project_id": string };
+  "getV1ProjectBudget": { "project_id"?: string };
   "putV1ProjectBudget": undefined;
-  "getV1Projects": { "org_id": string };
+  "getV1Projects": { "org_id"?: string };
   "postV1Projects": undefined;
   "deleteV1ProjectsByProjectID": undefined;
   "getV1ProjectsByProjectID": undefined;
   "getV1ProjectsByProjectIDSettings": undefined;
   "putV1ProjectsByProjectIDSettings": undefined;
-  "getV1Referrals": { "org_id": string };
+  "getV1Referrals": { "org_id"?: string };
   "postV1Referrals": undefined;
   "postV1ReferralsActivate": undefined;
   "getV1Regions": undefined;
-  "getV1ResourcePolicies": { "project_id": string; "user_id"?: string; "limit"?: number; "cursor"?: string };
+  "getV1ResourcePolicies": { "resource_type"?: string; "resource_id"?: string; "limit"?: string; "cursor"?: string };
   "postV1ResourcePolicies": undefined;
   "deleteV1ResourcePoliciesByPolicyID": undefined;
-  "getV1Roles": undefined;
+  "getV1Roles": { "limit"?: string; "cursor"?: string };
   "postV1Roles": undefined;
   "deleteV1RolesByRoleID": undefined;
-  "getV1RolesByRoleID": { "include_lineage"?: boolean };
+  "getV1RolesByRoleID": { "include_lineage"?: string };
   "patchV1RolesByRoleID": undefined;
-  "getV1Runs": { "project_id": string; "status"?: "delayed" | "queued" | "dequeued" | "executing" | "waiting" | "completed" | "failed" | "timed_out" | "crashed" | "system_failed" | "canceled" | "expired" | "dead_letter"; "metadata_key"?: string; "metadata_value"?: string; "limit"?: number; "cursor"?: string; "triggered_by"?: string; "batch_id"?: string; "payload_contains"?: string };
+  "getV1Runs": { "status"?: string; "statuses"?: unknown; "tag_key"?: string; "tag_value"?: string; "metadata_key"?: string; "metadata_value"?: string; "triggered_by"?: string; "batch_id"?: string; "payload_contains"?: string; "execution_mode"?: string; "error_class"?: string; "limit"?: string; "cursor"?: string };
   "deleteV1RunsByRunID": undefined;
   "getV1RunsByRunID": undefined;
-  "getV1RunsByRunIDCheckpoints": undefined;
-  "getV1RunsByRunIDChildren": undefined;
+  "getV1RunsByRunIDCheckpoints": { "limit"?: string; "cursor"?: string };
+  "getV1RunsByRunIDChildren": { "limit"?: string; "cursor"?: string };
   "postV1RunsByRunIDDebug": undefined;
   "getV1RunsByRunIDDebugBundle": undefined;
   "getV1RunsByRunIDDependencyStatus": undefined;
   "postV1RunsByRunIDDlqReplay": undefined;
-  "getV1RunsByRunIDEvents": { "level"?: string; "type"?: string };
+  "getV1RunsByRunIDEvents": { "level"?: string; "type"?: string; "limit"?: string; "cursor"?: string };
   "deleteV1RunsByRunIDIdempotencyKey": undefined;
-  "getV1RunsByRunIDLineage": undefined;
-  "getV1RunsByRunIDOutputs": undefined;
+  "getV1RunsByRunIDLineage": { "limit"?: string; "cursor"?: string };
+  "getV1RunsByRunIDOutputs": { "limit"?: string; "cursor"?: string };
   "postV1RunsByRunIDPause": undefined;
-  "postV1RunsByRunIDReplay": undefined;
+  "postV1RunsByRunIDReplay": { "from_checkpoint"?: string };
   "postV1RunsByRunIDReschedule": undefined;
-  "getV1RunsByRunIDResources": { "from"?: string; "to"?: string; "limit"?: number };
+  "getV1RunsByRunIDResources": { "from"?: string; "to"?: string; "limit"?: string };
   "postV1RunsByRunIDRestart": undefined;
   "postV1RunsByRunIDResume": undefined;
   "getV1RunsByRunIDState": undefined;
   "getV1RunsByRunIDStream": undefined;
   "getV1RunsByRunIDStreamChunks": undefined;
-  "getV1RunsByRunIDToolCalls": undefined;
-  "getV1RunsByRunIDUsage": undefined;
+  "getV1RunsByRunIDToolCalls": { "limit"?: string; "cursor"?: string };
+  "getV1RunsByRunIDUsage": { "limit"?: string; "cursor"?: string };
   "postV1RunsBulkCancel": undefined;
-  "postV1RunsBulkCancelAll": { "project_id": string };
+  "postV1RunsBulkCancelAll": undefined;
   "postV1RunsBulkDlqReplay": undefined;
   "postV1RunsBulkReplay": undefined;
-  "getV1RunsDlq": { "project_id": string };
-  "getV1Secrets": { "project_id": string; "job_id"?: string; "environment"?: string };
+  "getV1RunsDlq": { "limit"?: string; "cursor"?: string };
+  "getV1Secrets": { "job_id"?: string; "environment"?: string; "limit"?: string; "cursor"?: string };
   "postV1Secrets": undefined;
   "deleteV1SecretsBySecretID": undefined;
   "postV1SeedRoles": undefined;
-  "getV1SpendingLimit": { "org_id": string };
-  "putV1SpendingLimit": { "org_id": string };
+  "getV1SpendingLimit": { "org_id"?: string };
+  "putV1SpendingLimit": { "org_id"?: string };
   "getV1Stats": undefined;
-  "getV1TagPolicies": { "project_id": string; "user_id"?: string; "resource_type"?: string; "limit"?: number; "cursor"?: string };
+  "getV1TagPolicies": { "resource_type"?: string; "user_id"?: string; "limit"?: string; "cursor"?: string };
   "postV1TagPolicies": undefined;
   "deleteV1TagPoliciesByPolicyID": undefined;
-  "getV1UsageAnomalies": { "org_id": string };
-  "getV1UsageCurrent": { "org_id": string };
-  "getV1UsageExport": { "org_id": string; "from": string; "to": string };
-  "getV1UsageForecast": { "org_id": string };
-  "getV1UsageHistory": { "org_id": string; "from": string; "to": string };
-  "getV1UsageProjects": { "org_id": string; "from": string; "to": string };
-  "getV1WebhookDeliveries": { "project_id": string; "status"?: string; "limit"?: number };
+  "getV1UsageAnomalies": { "org_id"?: string };
+  "getV1UsageCurrent": { "org_id"?: string };
+  "getV1UsageEmailPreferences": { "org_id"?: string };
+  "putV1UsageEmailPreferences": { "org_id"?: string };
+  "getV1UsageExport": { "org_id"?: string; "from"?: string; "to"?: string; "format"?: string };
+  "getV1UsageForecast": { "org_id"?: string };
+  "getV1UsageHistory": { "org_id"?: string; "from"?: string; "to"?: string };
+  "getV1UsageProjects": { "org_id"?: string; "from"?: string; "to"?: string };
+  "getV1WebhookDeliveries": { "status"?: string; "limit"?: string; "cursor"?: string };
   "postV1WebhookDeliveriesByDeliveryIDRetry": undefined;
-  "getV1WebhooksDeliveries": { "project_id": string; "status"?: "pending" | "delivered" | "failed" | "dead"; "limit"?: number; "cursor"?: string };
+  "getV1WebhooksDeliveries": { "status"?: string; "limit"?: string; "cursor"?: string };
   "getV1WebhooksDeliveriesById": undefined;
   "postV1WebhooksDeliveriesByIdReplay": undefined;
   "postV1WebhooksDeliveriesByIdRetry": undefined;
-  "getV1WebhooksSubscriptions": { "project_id": string };
+  "getV1WebhooksSubscriptions": undefined;
   "postV1WebhooksSubscriptions": undefined;
   "deleteV1WebhooksSubscriptionsById": undefined;
   "postV1WebhooksTest": undefined;
   "getV1WorkflowPoliciesByProjectID": undefined;
   "putV1WorkflowPoliciesByProjectID": undefined;
-  "getV1WorkflowRuns": { "project_id": string; "status"?: "pending" | "running" | "paused" | "completed" | "failed" | "timed_out" | "canceled"; "limit"?: number };
+  "getV1WorkflowRuns": { "tag_key"?: string; "tag_value"?: string; "status"?: string; "limit"?: string; "cursor"?: string };
   "deleteV1WorkflowRunsByWorkflowRunID": undefined;
   "getV1WorkflowRunsByWorkflowRunID": undefined;
-  "getV1WorkflowRunsByWorkflowRunIDExplain": { "step_ref"?: string; "decision_type"?: "scheduler" | "concurrency" | "resource" | "condition" };
+  "getV1WorkflowRunsByWorkflowRunIDCompareByOtherRunID": undefined;
+  "postV1WorkflowRunsByWorkflowRunIDCompensate": undefined;
+  "getV1WorkflowRunsByWorkflowRunIDCompensationPlan": undefined;
+  "getV1WorkflowRunsByWorkflowRunIDDebug": undefined;
+  "getV1WorkflowRunsByWorkflowRunIDExplain": { "step_ref"?: string; "decision_type"?: string; "limit"?: string; "cursor"?: string };
   "getV1WorkflowRunsByWorkflowRunIDGraph": undefined;
   "getV1WorkflowRunsByWorkflowRunIDLabels": undefined;
   "postV1WorkflowRunsByWorkflowRunIDPause": undefined;
   "postV1WorkflowRunsByWorkflowRunIDResume": undefined;
   "postV1WorkflowRunsByWorkflowRunIDRetry": undefined;
-  "getV1WorkflowRunsByWorkflowRunIDSteps": undefined;
+  "getV1WorkflowRunsByWorkflowRunIDSteps": { "limit"?: string; "cursor"?: string };
   "postV1WorkflowRunsByWorkflowRunIDStepsByStepRefApprove": undefined;
   "postV1WorkflowRunsByWorkflowRunIDStepsByStepRefForceComplete": undefined;
   "postV1WorkflowRunsByWorkflowRunIDStepsByStepRefReplaySubtree": undefined;
@@ -517,20 +536,23 @@ export type OperationQueryParamsById = {
   "getV1WorkflowRunsByWorkflowRunIDTimeline": undefined;
   "postV1WorkflowRunsBulkCancel": undefined;
   "postV1WorkflowRunsBulkReplay": undefined;
-  "getV1Workflows": { "project_id": string };
+  "getV1Workflows": { "tag_key"?: string; "tag_value"?: string; "limit"?: string; "cursor"?: string };
   "postV1Workflows": undefined;
   "deleteV1WorkflowsByWorkflowID": undefined;
   "getV1WorkflowsByWorkflowID": undefined;
   "patchV1WorkflowsByWorkflowID": undefined;
   "getV1WorkflowsByWorkflowIDActiveVersions": undefined;
+  "getV1WorkflowsByWorkflowIDCanary": undefined;
+  "patchV1WorkflowsByWorkflowIDCanary": undefined;
+  "postV1WorkflowsByWorkflowIDCanaryRollback": undefined;
   "postV1WorkflowsByWorkflowIDClone": undefined;
   "postV1WorkflowsByWorkflowIDDryRun": undefined;
-  "getV1WorkflowsByWorkflowIDGraph": { "format"?: "json" | "dot" };
+  "getV1WorkflowsByWorkflowIDGraph": { "format"?: string };
   "postV1WorkflowsByWorkflowIDPlan": undefined;
-  "getV1WorkflowsByWorkflowIDRuns": undefined;
+  "getV1WorkflowsByWorkflowIDRuns": { "limit"?: string; "cursor"?: string };
   "postV1WorkflowsByWorkflowIDSimulate": undefined;
   "postV1WorkflowsByWorkflowIDTrigger": undefined;
-  "getV1WorkflowsByWorkflowIDVersions": undefined;
+  "getV1WorkflowsByWorkflowIDVersions": { "limit"?: string; "cursor"?: string };
   "getV1WorkflowsByWorkflowIDVersionsByFromVersionIDDiffByToVersionID": undefined;
   "getV1WorkflowsByWorkflowIDVersionsByVersionID": undefined;
   "getV1WorkflowsByWorkflowIDVersionsByVersionIDImpact": undefined;
@@ -540,7 +562,6 @@ export type OperationQueryParamsById = {
 export type OperationHeaderParamsById = {
   "getHealth": undefined;
   "getHealthReady": undefined;
-  "getMetrics": undefined;
   "postSdkV1RunsByRunIDAnnotate": undefined;
   "postSdkV1RunsByRunIDCheckpoint": undefined;
   "postSdkV1RunsByRunIDComplete": undefined;
@@ -610,6 +631,7 @@ export type OperationHeaderParamsById = {
   "getV1BatchOperations": undefined;
   "getV1BatchOperationsByBatchID": undefined;
   "getV1BillingCheckOrgLimit": undefined;
+  "postV1CanaryDeployments": undefined;
   "postV1CliAuthDeviceCode": undefined;
   "postV1CliAuthToken": undefined;
   "postV1CliDeviceCodesApprove": undefined;
@@ -662,7 +684,9 @@ export type OperationHeaderParamsById = {
   "postV1JobsByJobIDDependencies": undefined;
   "deleteV1JobsByJobIDDependenciesByDepID": undefined;
   "getV1JobsByJobIDHealth": undefined;
-  "postV1JobsByJobIDTrigger": undefined;
+  "postV1JobsByJobIDPause": undefined;
+  "postV1JobsByJobIDResume": undefined;
+  "postV1JobsByJobIDTrigger": { "X-Idempotency-Key"?: string; "Idempotency-Key"?: string; "Fly-Region"?: string; "Traceparent"?: string; "Tracestate"?: string };
   "postV1JobsByJobIDTriggerBulk": undefined;
   "getV1JobsByJobIDVersions": undefined;
   "getV1JobsByJobIDVersionsByVersionID": undefined;
@@ -748,6 +772,8 @@ export type OperationHeaderParamsById = {
   "deleteV1TagPoliciesByPolicyID": undefined;
   "getV1UsageAnomalies": undefined;
   "getV1UsageCurrent": undefined;
+  "getV1UsageEmailPreferences": undefined;
+  "putV1UsageEmailPreferences": undefined;
   "getV1UsageExport": undefined;
   "getV1UsageForecast": undefined;
   "getV1UsageHistory": undefined;
@@ -767,6 +793,10 @@ export type OperationHeaderParamsById = {
   "getV1WorkflowRuns": undefined;
   "deleteV1WorkflowRunsByWorkflowRunID": undefined;
   "getV1WorkflowRunsByWorkflowRunID": undefined;
+  "getV1WorkflowRunsByWorkflowRunIDCompareByOtherRunID": undefined;
+  "postV1WorkflowRunsByWorkflowRunIDCompensate": undefined;
+  "getV1WorkflowRunsByWorkflowRunIDCompensationPlan": undefined;
+  "getV1WorkflowRunsByWorkflowRunIDDebug": undefined;
   "getV1WorkflowRunsByWorkflowRunIDExplain": undefined;
   "getV1WorkflowRunsByWorkflowRunIDGraph": undefined;
   "getV1WorkflowRunsByWorkflowRunIDLabels": undefined;
@@ -788,6 +818,9 @@ export type OperationHeaderParamsById = {
   "getV1WorkflowsByWorkflowID": undefined;
   "patchV1WorkflowsByWorkflowID": undefined;
   "getV1WorkflowsByWorkflowIDActiveVersions": undefined;
+  "getV1WorkflowsByWorkflowIDCanary": undefined;
+  "patchV1WorkflowsByWorkflowIDCanary": undefined;
+  "postV1WorkflowsByWorkflowIDCanaryRollback": undefined;
   "postV1WorkflowsByWorkflowIDClone": undefined;
   "postV1WorkflowsByWorkflowIDDryRun": undefined;
   "getV1WorkflowsByWorkflowIDGraph": undefined;
@@ -825,88 +858,88 @@ export type OperationInput<TOperationId extends GeneratedOperationId> =
   OperationInputById[TOperationId];
 
 export const generatedOperationMetadataById = {
-  "getHealth": { functionName: "listHealth", domainName: "health", domainMethodName: "list", pathParamNames: [], summary: "Liveness check" },
+  "getHealth": { functionName: "listHealth", domainName: "health", domainMethodName: "list", pathParamNames: [], summary: "Health check" },
   "getHealthReady": { functionName: "getReady", domainName: "health", domainMethodName: "getReady", pathParamNames: [], summary: "Readiness check" },
-  "getMetrics": { functionName: "listMetrics", domainName: "health", domainMethodName: "listMetrics", pathParamNames: [], summary: "Prometheus metrics" },
-  "postSdkV1RunsByRunIDAnnotate": { functionName: "annotateRun", domainName: "sdk", domainMethodName: "annotateRun", pathParamNames: ["runID"], summary: "Attach annotations" },
+  "postSdkV1RunsByRunIDAnnotate": { functionName: "annotateRun", domainName: "sdk", domainMethodName: "annotateRun", pathParamNames: ["runID"], summary: "Annotate a run" },
   "postSdkV1RunsByRunIDCheckpoint": { functionName: "checkpointRun", domainName: "sdk", domainMethodName: "checkpointRun", pathParamNames: ["runID"], summary: "Save a checkpoint" },
-  "postSdkV1RunsByRunIDComplete": { functionName: "completeRun", domainName: "sdk", domainMethodName: "completeRun", pathParamNames: ["runID"], summary: "Mark run completed" },
-  "postSdkV1RunsByRunIDContinue": { functionName: "continueRun", domainName: "sdk", domainMethodName: "continueRun", pathParamNames: ["runID"], summary: "Create a continuation run" },
-  "postSdkV1RunsByRunIDFail": { functionName: "failRun", domainName: "sdk", domainMethodName: "failRun", pathParamNames: ["runID"], summary: "Mark run failed" },
-  "postSdkV1RunsByRunIDHeartbeat": { functionName: "heartbeatRun", domainName: "sdk", domainMethodName: "heartbeatRun", pathParamNames: ["runID"], summary: "Send heartbeat" },
-  "postSdkV1RunsByRunIDIteration": { functionName: "iterationRun", domainName: "sdk", domainMethodName: "iterationRun", pathParamNames: ["runID"], summary: "Record an agent iteration" },
-  "postSdkV1RunsByRunIDLog": { functionName: "logRun", domainName: "sdk", domainMethodName: "logRun", pathParamNames: ["runID"], summary: "Log an event" },
-  "getSdkV1RunsByRunIDMemory": { functionName: "getMemory", domainName: "sdk", domainMethodName: "getMemory", pathParamNames: ["runID"], summary: "List all job memory keys" },
-  "deleteSdkV1RunsByRunIDMemoryByKey": { functionName: "deleteMemory", domainName: "sdk", domainMethodName: "deleteMemory", pathParamNames: ["runID","key"], summary: "Delete job memory key" },
-  "getSdkV1RunsByRunIDMemoryByKey": { functionName: "getMemoryByRunIDAndKey", domainName: "sdk", domainMethodName: "getMemoryByRunIdAndKey", pathParamNames: ["runID","key"], summary: "Get job memory key" },
-  "postSdkV1RunsByRunIDMemoryByKey": { functionName: "memoryRun", domainName: "sdk", domainMethodName: "memoryRun", pathParamNames: ["runID","key"], summary: "Set job memory key" },
-  "postSdkV1RunsByRunIDOutput": { functionName: "outputRun", domainName: "sdk", domainMethodName: "outputRun", pathParamNames: ["runID"], summary: "Upsert structured output" },
+  "postSdkV1RunsByRunIDComplete": { functionName: "completeRun", domainName: "sdk", domainMethodName: "completeRun", pathParamNames: ["runID"], summary: "Mark run as complete" },
+  "postSdkV1RunsByRunIDContinue": { functionName: "continueRun", domainName: "sdk", domainMethodName: "continueRun", pathParamNames: ["runID"], summary: "Continue execution" },
+  "postSdkV1RunsByRunIDFail": { functionName: "failRun", domainName: "sdk", domainMethodName: "failRun", pathParamNames: ["runID"], summary: "Mark run as failed" },
+  "postSdkV1RunsByRunIDHeartbeat": { functionName: "heartbeatRun", domainName: "sdk", domainMethodName: "heartbeatRun", pathParamNames: ["runID"], summary: "Send a heartbeat" },
+  "postSdkV1RunsByRunIDIteration": { functionName: "iterationRun", domainName: "sdk", domainMethodName: "iterationRun", pathParamNames: ["runID"], summary: "Record an iteration" },
+  "postSdkV1RunsByRunIDLog": { functionName: "logRun", domainName: "sdk", domainMethodName: "logRun", pathParamNames: ["runID"], summary: "Send a log entry" },
+  "getSdkV1RunsByRunIDMemory": { functionName: "getMemory", domainName: "sdk", domainMethodName: "getMemory", pathParamNames: ["runID"], summary: "List memory entries" },
+  "deleteSdkV1RunsByRunIDMemoryByKey": { functionName: "deleteMemory", domainName: "sdk", domainMethodName: "deleteMemory", pathParamNames: ["runID","key"], summary: "Delete a memory value" },
+  "getSdkV1RunsByRunIDMemoryByKey": { functionName: "getMemoryByRunIDAndKey", domainName: "sdk", domainMethodName: "getMemoryByRunIdAndKey", pathParamNames: ["runID","key"], summary: "Get a memory value" },
+  "postSdkV1RunsByRunIDMemoryByKey": { functionName: "memoryRun", domainName: "sdk", domainMethodName: "memoryRun", pathParamNames: ["runID","key"], summary: "Set a memory value" },
+  "postSdkV1RunsByRunIDOutput": { functionName: "outputRun", domainName: "sdk", domainMethodName: "outputRun", pathParamNames: ["runID"], summary: "Record an output" },
   "getSdkV1RunsByRunIDPayload": { functionName: "getPayload", domainName: "sdk", domainMethodName: "getPayload", pathParamNames: ["runID"], summary: "Get run payload" },
-  "postSdkV1RunsByRunIDProgress": { functionName: "progressRun", domainName: "sdk", domainMethodName: "progressRun", pathParamNames: ["runID"], summary: "Report progress" },
-  "postSdkV1RunsByRunIDResourceSnapshot": { functionName: "resourceSnapshotRun", domainName: "sdk", domainMethodName: "resourceSnapshotRun", pathParamNames: ["runID"], summary: "Report resource snapshot (CPU, memory, network)" },
-  "postSdkV1RunsByRunIDResources": { functionName: "resourcesRun", domainName: "sdk", domainMethodName: "resourcesRun", pathParamNames: ["runID"], summary: "Report in-container resource usage" },
-  "postSdkV1RunsByRunIDSpawn": { functionName: "spawnRun", domainName: "sdk", domainMethodName: "spawnRun", pathParamNames: ["runID"], summary: "Spawn a child job run" },
-  "getSdkV1RunsByRunIDState": { functionName: "getStateByRunID", domainName: "sdk", domainMethodName: "getStateByRunId", pathParamNames: ["runID"], summary: "List all run state keys" },
-  "postSdkV1RunsByRunIDState": { functionName: "stateRun", domainName: "sdk", domainMethodName: "stateRun", pathParamNames: ["runID"], summary: "Set run state key" },
-  "deleteSdkV1RunsByRunIDStateByKey": { functionName: "deleteState", domainName: "sdk", domainMethodName: "deleteState", pathParamNames: ["runID","key"], summary: "Delete run state key" },
-  "getSdkV1RunsByRunIDStateByKey": { functionName: "getStateByRunIDAndKey", domainName: "sdk", domainMethodName: "getStateByRunIdAndKey", pathParamNames: ["runID","key"], summary: "Get run state key" },
-  "postSdkV1RunsByRunIDStream": { functionName: "streamRun", domainName: "sdk", domainMethodName: "streamRun", pathParamNames: ["runID"], summary: "Push LLM stream chunk" },
+  "postSdkV1RunsByRunIDProgress": { functionName: "progressRun", domainName: "sdk", domainMethodName: "progressRun", pathParamNames: ["runID"], summary: "Report execution progress" },
+  "postSdkV1RunsByRunIDResourceSnapshot": { functionName: "resourceSnapshotRun", domainName: "sdk", domainMethodName: "resourceSnapshotRun", pathParamNames: ["runID"], summary: "Save a resource snapshot" },
+  "postSdkV1RunsByRunIDResources": { functionName: "resourcesRun", domainName: "sdk", domainMethodName: "resourcesRun", pathParamNames: ["runID"], summary: "Report resource utilization" },
+  "postSdkV1RunsByRunIDSpawn": { functionName: "spawnRun", domainName: "sdk", domainMethodName: "spawnRun", pathParamNames: ["runID"], summary: "Spawn a child run" },
+  "getSdkV1RunsByRunIDState": { functionName: "getStateByRunID", domainName: "sdk", domainMethodName: "getStateByRunId", pathParamNames: ["runID"], summary: "List run state" },
+  "postSdkV1RunsByRunIDState": { functionName: "stateRun", domainName: "sdk", domainMethodName: "stateRun", pathParamNames: ["runID"], summary: "Set run state" },
+  "deleteSdkV1RunsByRunIDStateByKey": { functionName: "deleteState", domainName: "sdk", domainMethodName: "deleteState", pathParamNames: ["runID","key"], summary: "Delete a state value" },
+  "getSdkV1RunsByRunIDStateByKey": { functionName: "getStateByRunIDAndKey", domainName: "sdk", domainMethodName: "getStateByRunIdAndKey", pathParamNames: ["runID","key"], summary: "Get a state value" },
+  "postSdkV1RunsByRunIDStream": { functionName: "streamRun", domainName: "sdk", domainMethodName: "streamRun", pathParamNames: ["runID"], summary: "Send a stream chunk" },
   "postSdkV1RunsByRunIDToolCall": { functionName: "toolCallRun", domainName: "sdk", domainMethodName: "toolCallRun", pathParamNames: ["runID"], summary: "Record a tool call" },
-  "postSdkV1RunsByRunIDUsage": { functionName: "usageRun", domainName: "sdk", domainMethodName: "usageRun", pathParamNames: ["runID"], summary: "Report AI model usage" },
-  "postSdkV1RunsByRunIDWaitForEvent": { functionName: "waitForEventRun", domainName: "sdk", domainMethodName: "waitForEventRun", pathParamNames: ["runID"], summary: "Pause a run to wait for an external event" },
-  "getV1AnalyticsApprovals": { functionName: "listApprovals", domainName: "analytics", domainMethodName: "listApprovals", pathParamNames: [], summary: "Approval analytics" },
-  "getV1AnalyticsCompute": { functionName: "getCompute", domainName: "analytics", domainMethodName: "getCompute", pathParamNames: [], summary: "Compute cost analytics" },
-  "getV1AnalyticsCostInsights": { functionName: "listCostInsights", domainName: "analytics", domainMethodName: "listCostInsights", pathParamNames: [], summary: "Cost optimization insights" },
-  "getV1AnalyticsCosts": { functionName: "listCosts", domainName: "analytics", domainMethodName: "listCosts", pathParamNames: [], summary: "Cost analytics" },
-  "getV1AnalyticsCostsByMachine": { functionName: "getByMachine", domainName: "analytics", domainMethodName: "getByMachine", pathParamNames: [], summary: "Cost breakdown by machine preset" },
-  "getV1AnalyticsCostsByTrigger": { functionName: "getByTrigger", domainName: "analytics", domainMethodName: "getByTrigger", pathParamNames: [], summary: "Cost breakdown by trigger type" },
-  "getV1AnalyticsCostsForecast": { functionName: "getForecastGet", domainName: "analytics", domainMethodName: "getForecastGet", pathParamNames: [], summary: "Cost forecast" },
-  "getV1AnalyticsCostsTop": { functionName: "getTop", domainName: "analytics", domainMethodName: "getTop", pathParamNames: [], summary: "Top cost items" },
-  "getV1AnalyticsCostsTrends": { functionName: "listTrends", domainName: "analytics", domainMethodName: "listTrends", pathParamNames: [], summary: "Cost trends over time" },
-  "getV1AnalyticsEventsLatency": { functionName: "getLatency", domainName: "analytics", domainMethodName: "getLatency", pathParamNames: [], summary: "Event trigger latency statistics" },
-  "getV1AnalyticsEventsVolume": { functionName: "getVolume", domainName: "analytics", domainMethodName: "getVolume", pathParamNames: [], summary: "Event trigger volume timeline" },
-  "getV1AnalyticsJobsByJobIDHistory": { functionName: "getHistoryByJobID", domainName: "analytics", domainMethodName: "getHistoryByJobId", pathParamNames: ["jobID"], summary: "Job run history timeline" },
-  "getV1AnalyticsJobsByVersion": { functionName: "getByVersion", domainName: "analytics", domainMethodName: "getByVersion", pathParamNames: [], summary: "Runs grouped by job version" },
-  "getV1AnalyticsJobsComparison": { functionName: "getComparison", domainName: "analytics", domainMethodName: "getComparison", pathParamNames: [], summary: "Compare metrics across jobs" },
-  "getV1AnalyticsJobsCostRanking": { functionName: "getCostRanking", domainName: "analytics", domainMethodName: "getCostRanking", pathParamNames: [], summary: "Jobs ranked by cost" },
-  "getV1AnalyticsJobsReliability": { functionName: "getReliability", domainName: "analytics", domainMethodName: "getReliability", pathParamNames: [], summary: "Job reliability ranking" },
-  "getV1AnalyticsJobsTopFailing": { functionName: "getTopFailing", domainName: "analytics", domainMethodName: "getTopFailing", pathParamNames: [], summary: "Top failing jobs" },
-  "getV1AnalyticsPerformance": { functionName: "getPerformance", domainName: "analytics", domainMethodName: "getPerformance", pathParamNames: [], summary: "Performance analytics" },
-  "getV1AnalyticsRunsByTrigger": { functionName: "getByTriggerGet", domainName: "analytics", domainMethodName: "getByTriggerGet", pathParamNames: [], summary: "Runs grouped by trigger type" },
-  "getV1AnalyticsRunsDurationDistribution": { functionName: "getDurationDistribution", domainName: "analytics", domainMethodName: "getDurationDistribution", pathParamNames: [], summary: "Run duration distribution" },
-  "getV1AnalyticsRunsFailureReasons": { functionName: "listFailureReasons", domainName: "analytics", domainMethodName: "listFailureReasons", pathParamNames: [], summary: "Top run failure reasons" },
-  "getV1AnalyticsRunsSummary": { functionName: "getSummary", domainName: "analytics", domainMethodName: "getSummary", pathParamNames: [], summary: "Run analytics summary" },
-  "getV1AnalyticsRunsTimeline": { functionName: "getTimeline", domainName: "analytics", domainMethodName: "getTimeline", pathParamNames: [], summary: "Run status timeline" },
-  "getV1AnalyticsTagsCost": { functionName: "getCost", domainName: "analytics", domainMethodName: "getCost", pathParamNames: [], summary: "Cost by tag" },
-  "getV1AnalyticsTagsSummary": { functionName: "getSummaryGet", domainName: "analytics", domainMethodName: "getSummaryGet", pathParamNames: [], summary: "Tag analytics summary" },
-  "getV1AnalyticsTagsTopFailing": { functionName: "getTopFailingGet", domainName: "analytics", domainMethodName: "getTopFailingGet", pathParamNames: [], summary: "Top failing tags" },
-  "getV1AnalyticsWebhooksDeliveryStats": { functionName: "listDeliveryStats", domainName: "analytics", domainMethodName: "listDeliveryStats", pathParamNames: [], summary: "Webhook delivery statistics" },
-  "getV1AnalyticsWebhooksEndpointHealth": { functionName: "getEndpointHealth", domainName: "analytics", domainMethodName: "getEndpointHealth", pathParamNames: [], summary: "Webhook endpoint health timeline" },
-  "getV1AnalyticsWebhooksTopFailing": { functionName: "getTopFailingGetV1AnalyticsWebhooksTopFailing", domainName: "analytics", domainMethodName: "getTopFailingGetV1AnalyticsWebhooksTopFailing", pathParamNames: [], summary: "Top failing webhook endpoints" },
-  "getV1AnalyticsWorkflowsByWorkflowIDStepDurations": { functionName: "listStepDurations", domainName: "analytics", domainMethodName: "listStepDurations", pathParamNames: ["workflowID"], summary: "Workflow step duration stats" },
-  "getV1AnalyticsWorkflowsCompletionRates": { functionName: "listCompletionRates", domainName: "analytics", domainMethodName: "listCompletionRates", pathParamNames: [], summary: "Workflow completion rate timeline" },
-  "getV1AnalyticsWorkflowsSummary": { functionName: "getSummaryGetV1AnalyticsWorkflowsSummary", domainName: "analytics", domainMethodName: "getSummaryGetV1AnalyticsWorkflowsSummary", pathParamNames: [], summary: "Workflow analytics summary" },
-  "getV1AnomalyConfig": { functionName: "listAnomalyConfig", domainName: "usage", domainMethodName: "listAnomalyConfig", pathParamNames: [], summary: "Get anomaly detection thresholds" },
-  "putV1AnomalyConfig": { functionName: "upsertAnomalyConfig", domainName: "usage", domainMethodName: "upsertAnomalyConfig", pathParamNames: [], summary: "Update anomaly detection thresholds" },
+  "postSdkV1RunsByRunIDUsage": { functionName: "usageRun", domainName: "sdk", domainMethodName: "usageRun", pathParamNames: ["runID"], summary: "Report resource usage" },
+  "postSdkV1RunsByRunIDWaitForEvent": { functionName: "waitForEventRun", domainName: "sdk", domainMethodName: "waitForEventRun", pathParamNames: ["runID"], summary: "Wait for an external event" },
+  "getV1AnalyticsApprovals": { functionName: "listApprovals", domainName: "analytics", domainMethodName: "listApprovals", pathParamNames: [], summary: "Get approval statistics" },
+  "getV1AnalyticsCompute": { functionName: "getCompute", domainName: "analytics", domainMethodName: "getCompute", pathParamNames: [], summary: "Get compute cost analytics" },
+  "getV1AnalyticsCostInsights": { functionName: "listCostInsights", domainName: "analytics", domainMethodName: "listCostInsights", pathParamNames: [], summary: "Get cost insights" },
+  "getV1AnalyticsCosts": { functionName: "listCosts", domainName: "analytics", domainMethodName: "listCosts", pathParamNames: [], summary: "Get cost analytics" },
+  "getV1AnalyticsCostsByMachine": { functionName: "getByMachine", domainName: "analytics", domainMethodName: "getByMachine", pathParamNames: [], summary: "Get cost by machine type" },
+  "getV1AnalyticsCostsByTrigger": { functionName: "getByTrigger", domainName: "analytics", domainMethodName: "getByTrigger", pathParamNames: [], summary: "Get cost by trigger type" },
+  "getV1AnalyticsCostsForecast": { functionName: "getForecastGet", domainName: "analytics", domainMethodName: "getForecastGet", pathParamNames: [], summary: "Get cost forecast" },
+  "getV1AnalyticsCostsTop": { functionName: "getTop", domainName: "analytics", domainMethodName: "getTop", pathParamNames: [], summary: "Get top cost contributors" },
+  "getV1AnalyticsCostsTrends": { functionName: "listTrends", domainName: "analytics", domainMethodName: "listTrends", pathParamNames: [], summary: "Get cost trends" },
+  "getV1AnalyticsEventsLatency": { functionName: "getLatency", domainName: "analytics", domainMethodName: "getLatency", pathParamNames: [], summary: "Get event latency" },
+  "getV1AnalyticsEventsVolume": { functionName: "getVolume", domainName: "analytics", domainMethodName: "getVolume", pathParamNames: [], summary: "Get event volume" },
+  "getV1AnalyticsJobsByJobIDHistory": { functionName: "getHistoryByJobID", domainName: "analytics", domainMethodName: "getHistoryByJobId", pathParamNames: ["jobID"], summary: "Get job execution history" },
+  "getV1AnalyticsJobsByVersion": { functionName: "getByVersion", domainName: "analytics", domainMethodName: "getByVersion", pathParamNames: [], summary: "Get runs by job version" },
+  "getV1AnalyticsJobsComparison": { functionName: "getComparison", domainName: "analytics", domainMethodName: "getComparison", pathParamNames: [], summary: "Get job comparison" },
+  "getV1AnalyticsJobsCostRanking": { functionName: "getCostRanking", domainName: "analytics", domainMethodName: "getCostRanking", pathParamNames: [], summary: "Get job cost ranking" },
+  "getV1AnalyticsJobsReliability": { functionName: "getReliability", domainName: "analytics", domainMethodName: "getReliability", pathParamNames: [], summary: "Get job reliability" },
+  "getV1AnalyticsJobsTopFailing": { functionName: "getTopFailing", domainName: "analytics", domainMethodName: "getTopFailing", pathParamNames: [], summary: "Get top failing jobs" },
+  "getV1AnalyticsPerformance": { functionName: "getPerformance", domainName: "analytics", domainMethodName: "getPerformance", pathParamNames: [], summary: "Get performance analytics" },
+  "getV1AnalyticsRunsByTrigger": { functionName: "getByTriggerGet", domainName: "analytics", domainMethodName: "getByTriggerGet", pathParamNames: [], summary: "Get runs by trigger type" },
+  "getV1AnalyticsRunsDurationDistribution": { functionName: "getDurationDistribution", domainName: "analytics", domainMethodName: "getDurationDistribution", pathParamNames: [], summary: "Get run duration distribution" },
+  "getV1AnalyticsRunsFailureReasons": { functionName: "listFailureReasons", domainName: "analytics", domainMethodName: "listFailureReasons", pathParamNames: [], summary: "Get run failure reasons" },
+  "getV1AnalyticsRunsSummary": { functionName: "getSummary", domainName: "analytics", domainMethodName: "getSummary", pathParamNames: [], summary: "Get run summary" },
+  "getV1AnalyticsRunsTimeline": { functionName: "getTimeline", domainName: "analytics", domainMethodName: "getTimeline", pathParamNames: [], summary: "Get run timeline" },
+  "getV1AnalyticsTagsCost": { functionName: "getCost", domainName: "analytics", domainMethodName: "getCost", pathParamNames: [], summary: "Get tag cost breakdown" },
+  "getV1AnalyticsTagsSummary": { functionName: "getSummaryGet", domainName: "analytics", domainMethodName: "getSummaryGet", pathParamNames: [], summary: "Get tag summary" },
+  "getV1AnalyticsTagsTopFailing": { functionName: "getTopFailingGet", domainName: "analytics", domainMethodName: "getTopFailingGet", pathParamNames: [], summary: "Get top failing tags" },
+  "getV1AnalyticsWebhooksDeliveryStats": { functionName: "listDeliveryStats", domainName: "analytics", domainMethodName: "listDeliveryStats", pathParamNames: [], summary: "Get webhook delivery statistics" },
+  "getV1AnalyticsWebhooksEndpointHealth": { functionName: "getEndpointHealth", domainName: "analytics", domainMethodName: "getEndpointHealth", pathParamNames: [], summary: "Get webhook endpoint health" },
+  "getV1AnalyticsWebhooksTopFailing": { functionName: "getTopFailingGetV1AnalyticsWebhooksTopFailing", domainName: "analytics", domainMethodName: "getTopFailingGetV1AnalyticsWebhooksTopFailing", pathParamNames: [], summary: "Get top failing webhooks" },
+  "getV1AnalyticsWorkflowsByWorkflowIDStepDurations": { functionName: "listStepDurations", domainName: "analytics", domainMethodName: "listStepDurations", pathParamNames: ["workflowID"], summary: "Get workflow step durations" },
+  "getV1AnalyticsWorkflowsCompletionRates": { functionName: "listCompletionRates", domainName: "analytics", domainMethodName: "listCompletionRates", pathParamNames: [], summary: "Get workflow completion rates" },
+  "getV1AnalyticsWorkflowsSummary": { functionName: "getSummaryGetV1AnalyticsWorkflowsSummary", domainName: "analytics", domainMethodName: "getSummaryGetV1AnalyticsWorkflowsSummary", pathParamNames: [], summary: "Get workflow analytics summary" },
+  "getV1AnomalyConfig": { functionName: "listAnomalyConfig", domainName: "billing", domainMethodName: "listAnomalyConfig", pathParamNames: [], summary: "Get anomaly detection config" },
+  "putV1AnomalyConfig": { functionName: "upsertAnomalyConfig", domainName: "billing", domainMethodName: "upsertAnomalyConfig", pathParamNames: [], summary: "Update anomaly detection config" },
   "getV1ApiKeys": { functionName: "listApiKeys", domainName: "apiKeys", domainMethodName: "list", pathParamNames: [], summary: "List API keys" },
   "postV1ApiKeys": { functionName: "createApiKey", domainName: "apiKeys", domainMethodName: "create", pathParamNames: [], summary: "Create an API key" },
   "deleteV1ApiKeysByKeyID": { functionName: "deleteApiKey", domainName: "apiKeys", domainMethodName: "delete", pathParamNames: ["keyID"], summary: "Revoke an API key" },
-  "postV1ApiKeysByKeyIDRotate": { functionName: "rotateApiKey", domainName: "apiKeys", domainMethodName: "rotate", pathParamNames: ["keyID"], summary: "Rotate an API key with optional grace period" },
-  "getV1AuditEvents": { functionName: "listAuditEvents", domainName: "rbac", domainMethodName: "listAuditEvents", pathParamNames: [], summary: "List audit events" },
-  "getV1AuditEventsExport": { functionName: "getExport", domainName: "rbac", domainMethodName: "getExport", pathParamNames: [], summary: "Export audit events in CSV, JSON, or NDJSON format" },
+  "postV1ApiKeysByKeyIDRotate": { functionName: "rotateApiKey", domainName: "apiKeys", domainMethodName: "rotate", pathParamNames: ["keyID"], summary: "Rotate an API key" },
+  "getV1AuditEvents": { functionName: "listAuditEvents", domainName: "audit", domainMethodName: "listEvents", pathParamNames: [], summary: "List audit events" },
+  "getV1AuditEventsExport": { functionName: "getExport", domainName: "audit", domainMethodName: "getExport", pathParamNames: [], summary: "Export audit events" },
   "getV1BatchOperations": { functionName: "listBatchOperations", domainName: "batchOperations", domainMethodName: "list", pathParamNames: [], summary: "List batch operations" },
   "getV1BatchOperationsByBatchID": { functionName: "getBatchOperation", domainName: "batchOperations", domainMethodName: "get", pathParamNames: ["batchID"], summary: "Get a batch operation" },
-  "getV1BillingCheckOrgLimit": { functionName: "getCheckOrgLimit", domainName: "billing", domainMethodName: "getCheckOrgLimit", pathParamNames: [], summary: "Check if user can create another organization" },
-  "postV1CliAuthDeviceCode": { functionName: "deviceCodeAuth", domainName: "cliAuth", domainMethodName: "deviceCodeAuth", pathParamNames: [], summary: "Request a device code for CLI authentication" },
-  "postV1CliAuthToken": { functionName: "tokenAuth", domainName: "cliAuth", domainMethodName: "tokenAuth", pathParamNames: [], summary: "Exchange device code for API token" },
+  "getV1BillingCheckOrgLimit": { functionName: "getCheckOrgLimit", domainName: "billing", domainMethodName: "getCheckOrgLimit", pathParamNames: [], summary: "Check organization limit" },
+  "postV1CanaryDeployments": { functionName: "createCanaryDeployment", domainName: "canaryDeployments", domainMethodName: "create", pathParamNames: [], summary: "Create canary deployment" },
+  "postV1CliAuthDeviceCode": { functionName: "deviceCodeAuth", domainName: "cliAuth", domainMethodName: "deviceCodeAuth", pathParamNames: [], summary: "Request a device authorization code" },
+  "postV1CliAuthToken": { functionName: "tokenAuth", domainName: "cliAuth", domainMethodName: "tokenAuth", pathParamNames: [], summary: "Poll for device token" },
   "postV1CliDeviceCodesApprove": { functionName: "approveDeviceCode", domainName: "cliAuth", domainMethodName: "approveDeviceCode", pathParamNames: [], summary: "Approve a device code" },
-  "getV1CostEstimate": { functionName: "listCostEstimate", domainName: "usage", domainMethodName: "listCostEstimate", pathParamNames: [], summary: "Get compute cost estimate" },
+  "getV1CostEstimate": { functionName: "listCostEstimate", domainName: "billing", domainMethodName: "listCostEstimate", pathParamNames: [], summary: "Get cost estimate" },
   "getV1Deployments": { functionName: "listDeployments", domainName: "deployments", domainMethodName: "list", pathParamNames: [], summary: "List deployment versions" },
-  "postV1Deployments": { functionName: "createDeployment", domainName: "deployments", domainMethodName: "create", pathParamNames: [], summary: "Create deployment version" },
-  "postV1DeploymentsByDeploymentIDFinalize": { functionName: "finalizeDeployment", domainName: "deployments", domainMethodName: "finalize", pathParamNames: ["deploymentID"], summary: "Finalize deployment version" },
-  "postV1DeploymentsByDeploymentIDPromote": { functionName: "promoteDeployment", domainName: "deployments", domainMethodName: "promote", pathParamNames: ["deploymentID"], summary: "Promote deployment version" },
-  "postV1DeploymentsByDeploymentIDRollback": { functionName: "rollbackDeployment", domainName: "deployments", domainMethodName: "rollback", pathParamNames: ["deploymentID"], summary: "Rollback deployment to selected version" },
-  "getV1DowngradePreview": { functionName: "listDowngradePreview", domainName: "usage", domainMethodName: "listDowngradePreview", pathParamNames: [], summary: "Preview downgrade impact" },
+  "postV1Deployments": { functionName: "createDeployment", domainName: "deployments", domainMethodName: "create", pathParamNames: [], summary: "Create a deployment version" },
+  "postV1DeploymentsByDeploymentIDFinalize": { functionName: "finalizeDeployment", domainName: "deployments", domainMethodName: "finalize", pathParamNames: ["deploymentID"], summary: "Finalize a deployment version" },
+  "postV1DeploymentsByDeploymentIDPromote": { functionName: "promoteDeployment", domainName: "deployments", domainMethodName: "promote", pathParamNames: ["deploymentID"], summary: "Promote a deployment version" },
+  "postV1DeploymentsByDeploymentIDRollback": { functionName: "rollbackDeployment", domainName: "deployments", domainMethodName: "rollback", pathParamNames: ["deploymentID"], summary: "Rollback a deployment version" },
+  "getV1DowngradePreview": { functionName: "listDowngradePreview", domainName: "billing", domainMethodName: "listDowngradePreview", pathParamNames: [], summary: "Get downgrade preview" },
   "getV1Environments": { functionName: "listEnvironments", domainName: "environments", domainMethodName: "list", pathParamNames: [], summary: "List environments" },
   "postV1Environments": { functionName: "createEnvironment", domainName: "environments", domainMethodName: "create", pathParamNames: [], summary: "Create an environment" },
   "deleteV1EnvironmentsByEnvID": { functionName: "deleteEnvironment", domainName: "environments", domainMethodName: "delete", pathParamNames: ["envID"], summary: "Delete an environment" },
@@ -919,17 +952,17 @@ export const generatedOperationMetadataById = {
   "getV1EventSourcesBySourceID": { functionName: "getEventSource", domainName: "eventSources", domainMethodName: "get", pathParamNames: ["sourceID"], summary: "Get an event source" },
   "patchV1EventSourcesBySourceID": { functionName: "updateEventSource", domainName: "eventSources", domainMethodName: "update", pathParamNames: ["sourceID"], summary: "Update an event source" },
   "postV1EventSourcesBySourceIDSubscribe": { functionName: "subscribeEventSource", domainName: "eventSources", domainMethodName: "subscribe", pathParamNames: ["sourceID"], summary: "Subscribe to an event source" },
-  "getV1EventSourcesBySourceIDSubscriptions": { functionName: "listSubscriptionsBySourceID", domainName: "eventSources", domainMethodName: "listSubscriptionsBySourceId", pathParamNames: ["sourceID"], summary: "List subscriptions for an event source" },
-  "deleteV1EventSourcesBySourceIDSubscriptionsBySubID": { functionName: "deleteSubscriptionBySourceIDAndSubID", domainName: "eventSources", domainMethodName: "deleteSubscriptionBySourceIdAndSubId", pathParamNames: ["sourceID","subID"], summary: "Delete a subscription" },
-  "getV1Events": { functionName: "listEvents", domainName: "eventTriggers", domainMethodName: "listEvents", pathParamNames: [], summary: "List event triggers for a project" },
-  "deleteV1EventsByEventKey": { functionName: "deleteEvent", domainName: "eventTriggers", domainMethodName: "deleteEvent", pathParamNames: ["eventKey"], summary: "Cancel a waiting event trigger" },
-  "getV1EventsByEventKey": { functionName: "getEvent", domainName: "eventTriggers", domainMethodName: "getEvent", pathParamNames: ["eventKey"], summary: "Get event trigger by key" },
-  "postV1EventsByEventKeySend": { functionName: "sendEvent", domainName: "eventTriggers", domainMethodName: "sendEvent", pathParamNames: ["eventKey"], summary: "Send an event to a waiting trigger" },
-  "getV1EventsByEventKeyStream": { functionName: "getStream", domainName: "eventTriggers", domainMethodName: "getStream", pathParamNames: ["eventKey"], summary: "Stream event trigger status updates via SSE" },
-  "postV1EventsDispatch": { functionName: "dispatchEvent", domainName: "eventSources", domainMethodName: "dispatchEvent", pathParamNames: [], summary: "Dispatch an event" },
-  "postV1EventsPrefixByPrefixSend": { functionName: "sendPrefix", domainName: "eventTriggers", domainMethodName: "sendPrefix", pathParamNames: ["prefix"], summary: "Send an event to all waiting triggers matching a prefix" },
-  "postV1EventsPurge": { functionName: "purgeEvent", domainName: "eventTriggers", domainMethodName: "purgeEvent", pathParamNames: [], summary: "Purge terminal event triggers" },
-  "getV1EventsStats": { functionName: "getStat", domainName: "eventTriggers", domainMethodName: "getStat", pathParamNames: [], summary: "Get event trigger statistics" },
+  "getV1EventSourcesBySourceIDSubscriptions": { functionName: "listSubscriptionsBySourceID", domainName: "eventSources", domainMethodName: "listSubscriptionsBySourceId", pathParamNames: ["sourceID"], summary: "List event source subscriptions" },
+  "deleteV1EventSourcesBySourceIDSubscriptionsBySubID": { functionName: "deleteSubscriptionBySubID", domainName: "eventSources", domainMethodName: "deleteSubscriptionBySubId", pathParamNames: ["subID"], summary: "Delete an event subscription" },
+  "getV1Events": { functionName: "listEvents", domainName: "events", domainMethodName: "list", pathParamNames: [], summary: "List event triggers" },
+  "deleteV1EventsByEventKey": { functionName: "deleteEvent", domainName: "events", domainMethodName: "delete", pathParamNames: ["eventKey"], summary: "Cancel an event trigger" },
+  "getV1EventsByEventKey": { functionName: "getEvent", domainName: "events", domainMethodName: "get", pathParamNames: ["eventKey"], summary: "Get an event trigger" },
+  "postV1EventsByEventKeySend": { functionName: "sendEvent", domainName: "events", domainMethodName: "send", pathParamNames: ["eventKey"], summary: "Send an event" },
+  "getV1EventsByEventKeyStream": { functionName: "getStream", domainName: "events", domainMethodName: "getStream", pathParamNames: ["eventKey"], summary: "Stream event trigger updates" },
+  "postV1EventsDispatch": { functionName: "dispatchEvent", domainName: "events", domainMethodName: "dispatch", pathParamNames: [], summary: "Dispatch an event" },
+  "postV1EventsPrefixByPrefixSend": { functionName: "sendPrefix", domainName: "events", domainMethodName: "sendPrefix", pathParamNames: ["prefix"], summary: "Send event by prefix" },
+  "postV1EventsPurge": { functionName: "purgeEvent", domainName: "events", domainMethodName: "purge", pathParamNames: [], summary: "Purge event triggers" },
+  "getV1EventsStats": { functionName: "getStat", domainName: "events", domainMethodName: "getStat", pathParamNames: [], summary: "Get event trigger statistics" },
   "getV1JobGroups": { functionName: "listJobGroups", domainName: "jobGroups", domainMethodName: "list", pathParamNames: [], summary: "List job groups" },
   "postV1JobGroups": { functionName: "createJobGroup", domainName: "jobGroups", domainMethodName: "create", pathParamNames: [], summary: "Create a job group" },
   "deleteV1JobGroupsByGroupID": { functionName: "deleteJobGroup", domainName: "jobGroups", domainMethodName: "delete", pathParamNames: ["groupID"], summary: "Delete a job group" },
@@ -938,7 +971,7 @@ export const generatedOperationMetadataById = {
   "getV1JobGroupsByGroupIDJobs": { functionName: "listJobsByGroupID", domainName: "jobGroups", domainMethodName: "listJobsByGroupId", pathParamNames: ["groupID"], summary: "List jobs in a group" },
   "postV1JobGroupsByGroupIDPauseAll": { functionName: "pauseAllJobGroup", domainName: "jobGroups", domainMethodName: "pauseAll", pathParamNames: ["groupID"], summary: "Pause all jobs in a group" },
   "postV1JobGroupsByGroupIDResumeAll": { functionName: "resumeAllJobGroup", domainName: "jobGroups", domainMethodName: "resumeAll", pathParamNames: ["groupID"], summary: "Resume all jobs in a group" },
-  "getV1JobGroupsByGroupIDStats": { functionName: "getStatByGroupID", domainName: "jobGroups", domainMethodName: "getStatByGroupId", pathParamNames: ["groupID"], summary: "Get aggregate run stats for a job group" },
+  "getV1JobGroupsByGroupIDStats": { functionName: "getStatByGroupID", domainName: "jobGroups", domainMethodName: "getStatByGroupId", pathParamNames: ["groupID"], summary: "Get job group statistics" },
   "getV1Jobs": { functionName: "listJobs", domainName: "jobs", domainMethodName: "list", pathParamNames: [], summary: "List jobs" },
   "postV1Jobs": { functionName: "createJob", domainName: "jobs", domainMethodName: "create", pathParamNames: [], summary: "Create a job" },
   "deleteV1JobsByJobID": { functionName: "deleteJob", domainName: "jobs", domainMethodName: "delete", pathParamNames: ["jobID"], summary: "Delete a job" },
@@ -948,11 +981,13 @@ export const generatedOperationMetadataById = {
   "getV1JobsByJobIDDependencies": { functionName: "listDependencies", domainName: "jobs", domainMethodName: "listDependencies", pathParamNames: ["jobID"], summary: "List job dependencies" },
   "postV1JobsByJobIDDependencies": { functionName: "dependenciesJob", domainName: "jobs", domainMethodName: "dependencies", pathParamNames: ["jobID"], summary: "Create a job dependency" },
   "deleteV1JobsByJobIDDependenciesByDepID": { functionName: "deleteDependency", domainName: "jobs", domainMethodName: "deleteDependency", pathParamNames: ["jobID","depID"], summary: "Delete a job dependency" },
-  "getV1JobsByJobIDHealth": { functionName: "getHealth", domainName: "jobs", domainMethodName: "getHealth", pathParamNames: ["jobID"], summary: "Get job health score" },
-  "postV1JobsByJobIDTrigger": { functionName: "triggerJob", domainName: "jobs", domainMethodName: "trigger", pathParamNames: ["jobID"], summary: "Trigger a job run" },
-  "postV1JobsByJobIDTriggerBulk": { functionName: "bulkTrigger", domainName: "jobs", domainMethodName: "bulkTrigger", pathParamNames: ["jobID"], summary: "Trigger multiple runs" },
+  "getV1JobsByJobIDHealth": { functionName: "getHealth", domainName: "jobs", domainMethodName: "getHealth", pathParamNames: ["jobID"], summary: "Get job health" },
+  "postV1JobsByJobIDPause": { functionName: "pauseJob", domainName: "jobs", domainMethodName: "pause", pathParamNames: ["jobID"], summary: "Pause a job" },
+  "postV1JobsByJobIDResume": { functionName: "resumeJob", domainName: "jobs", domainMethodName: "resume", pathParamNames: ["jobID"], summary: "Resume a job" },
+  "postV1JobsByJobIDTrigger": { functionName: "triggerJob", domainName: "jobs", domainMethodName: "trigger", pathParamNames: ["jobID"], summary: "Trigger a job" },
+  "postV1JobsByJobIDTriggerBulk": { functionName: "bulkTrigger", domainName: "jobs", domainMethodName: "bulkTrigger", pathParamNames: ["jobID"], summary: "Bulk trigger a job" },
   "getV1JobsByJobIDVersions": { functionName: "listVersions", domainName: "jobs", domainMethodName: "listVersions", pathParamNames: ["jobID"], summary: "List job versions" },
-  "getV1JobsByJobIDVersionsByVersionID": { functionName: "getVersion", domainName: "jobs", domainMethodName: "getVersion", pathParamNames: ["jobID","versionID"], summary: "Get job version by version ID" },
+  "getV1JobsByJobIDVersionsByVersionID": { functionName: "getVersion", domainName: "jobs", domainMethodName: "getVersion", pathParamNames: ["jobID","versionID"], summary: "Get a job version" },
   "postV1JobsBatch": { functionName: "batchJob", domainName: "jobs", domainMethodName: "batch", pathParamNames: [], summary: "Batch create jobs" },
   "postV1JobsBatchDisable": { functionName: "batchDisableJob", domainName: "jobs", domainMethodName: "batchDisable", pathParamNames: [], summary: "Batch disable jobs" },
   "postV1JobsBatchEnable": { functionName: "batchEnableJob", domainName: "jobs", domainMethodName: "batchEnable", pathParamNames: [], summary: "Batch enable jobs" },
@@ -961,112 +996,118 @@ export const generatedOperationMetadataById = {
   "deleteV1LogDrainsByDrainID": { functionName: "deleteLogDrain", domainName: "logDrains", domainMethodName: "delete", pathParamNames: ["drainID"], summary: "Delete a log drain" },
   "getV1LogDrainsByDrainID": { functionName: "getLogDrain", domainName: "logDrains", domainMethodName: "get", pathParamNames: ["drainID"], summary: "Get a log drain" },
   "patchV1LogDrainsByDrainID": { functionName: "updateLogDrain", domainName: "logDrains", domainMethodName: "update", pathParamNames: ["drainID"], summary: "Update a log drain" },
-  "getV1Members": { functionName: "listMembers", domainName: "rbac", domainMethodName: "listMembers", pathParamNames: [], summary: "List project members" },
-  "postV1Members": { functionName: "createMember", domainName: "rbac", domainMethodName: "createMember", pathParamNames: [], summary: "Assign member role" },
-  "deleteV1MembersByUserID": { functionName: "deleteMember", domainName: "rbac", domainMethodName: "deleteMember", pathParamNames: ["userID"], summary: "Remove project member" },
+  "getV1Members": { functionName: "listMembers", domainName: "rbac", domainMethodName: "listMembers", pathParamNames: [], summary: "List members" },
+  "postV1Members": { functionName: "createMember", domainName: "rbac", domainMethodName: "createMember", pathParamNames: [], summary: "Assign a member to a role" },
+  "deleteV1MembersByUserID": { functionName: "deleteMember", domainName: "rbac", domainMethodName: "deleteMember", pathParamNames: ["userID"], summary: "Remove a member" },
   "postV1MembersBulk": { functionName: "bulkMember", domainName: "rbac", domainMethodName: "bulkMember", pathParamNames: [], summary: "Bulk assign members" },
-  "getV1NotificationChannels": { functionName: "listNotificationChannels", domainName: "notificationChannels", domainMethodName: "list", pathParamNames: [], summary: "List notification channels" },
-  "postV1NotificationChannels": { functionName: "createNotificationChannel", domainName: "notificationChannels", domainMethodName: "create", pathParamNames: [], summary: "Create a notification channel" },
-  "deleteV1NotificationChannelsByChannelID": { functionName: "deleteNotificationChannel", domainName: "notificationChannels", domainMethodName: "delete", pathParamNames: ["channelID"], summary: "Delete a notification channel" },
-  "getV1NotificationChannelsByChannelID": { functionName: "getNotificationChannel", domainName: "notificationChannels", domainMethodName: "get", pathParamNames: ["channelID"], summary: "Get a notification channel" },
-  "patchV1NotificationChannelsByChannelID": { functionName: "updateNotificationChannel", domainName: "notificationChannels", domainMethodName: "update", pathParamNames: ["channelID"], summary: "Update a notification channel" },
-  "getV1NotificationDeliveries": { functionName: "listNotificationDeliveries", domainName: "notificationChannels", domainMethodName: "listNotificationDeliveries", pathParamNames: [], summary: "List notification deliveries" },
-  "getV1OrganizationsByOrgIDJobs": { functionName: "listJobsByOrgID", domainName: "organizations", domainMethodName: "listJobsByOrgId", pathParamNames: ["orgID"], summary: "List jobs across all projects in an organization" },
-  "getV1OrganizationsByOrgIDRuns": { functionName: "listRunsByOrgID", domainName: "organizations", domainMethodName: "listRunsByOrgId", pathParamNames: ["orgID"], summary: "List runs across all projects in an organization" },
-  "getV1Plans": { functionName: "listPlans", domainName: "plans", domainMethodName: "list", pathParamNames: [], summary: "List all available plan tiers and their limits" },
-  "getV1ProjectBudget": { functionName: "listProjectBudget", domainName: "usage", domainMethodName: "listProjectBudget", pathParamNames: [], summary: "Get project budget" },
-  "putV1ProjectBudget": { functionName: "upsertProjectBudget", domainName: "usage", domainMethodName: "upsertProjectBudget", pathParamNames: [], summary: "Set project budget" },
-  "getV1Projects": { functionName: "listProjects", domainName: "projects", domainMethodName: "list", pathParamNames: [], summary: "List projects by organization" },
+  "getV1NotificationChannels": { functionName: "listNotificationChannels", domainName: "notifications", domainMethodName: "listChannels", pathParamNames: [], summary: "List notification channels" },
+  "postV1NotificationChannels": { functionName: "createNotificationChannel", domainName: "notifications", domainMethodName: "createChannel", pathParamNames: [], summary: "Create a notification channel" },
+  "deleteV1NotificationChannelsByChannelID": { functionName: "deleteNotificationChannel", domainName: "notifications", domainMethodName: "deleteChannel", pathParamNames: ["channelID"], summary: "Delete a notification channel" },
+  "getV1NotificationChannelsByChannelID": { functionName: "getNotificationChannel", domainName: "notifications", domainMethodName: "getChannel", pathParamNames: ["channelID"], summary: "Get a notification channel" },
+  "patchV1NotificationChannelsByChannelID": { functionName: "updateNotificationChannel", domainName: "notifications", domainMethodName: "updateChannel", pathParamNames: ["channelID"], summary: "Update a notification channel" },
+  "getV1NotificationDeliveries": { functionName: "listNotificationDeliveries", domainName: "notifications", domainMethodName: "listDeliveries", pathParamNames: [], summary: "List notification deliveries" },
+  "getV1OrganizationsByOrgIDJobs": { functionName: "listJobsByOrgID", domainName: "organizations", domainMethodName: "listJobsByOrgId", pathParamNames: ["orgID"], summary: "List jobs across organization" },
+  "getV1OrganizationsByOrgIDRuns": { functionName: "listRunsByOrgID", domainName: "organizations", domainMethodName: "listRunsByOrgId", pathParamNames: ["orgID"], summary: "List runs across organization" },
+  "getV1Plans": { functionName: "listPlans", domainName: "plans", domainMethodName: "list", pathParamNames: [], summary: "List plan tiers" },
+  "getV1ProjectBudget": { functionName: "listProjectBudget", domainName: "billing", domainMethodName: "listProjectBudget", pathParamNames: [], summary: "Get project budget" },
+  "putV1ProjectBudget": { functionName: "upsertProjectBudget", domainName: "billing", domainMethodName: "upsertProjectBudget", pathParamNames: [], summary: "Update project budget" },
+  "getV1Projects": { functionName: "listProjects", domainName: "projects", domainMethodName: "list", pathParamNames: [], summary: "List projects" },
   "postV1Projects": { functionName: "createProject", domainName: "projects", domainMethodName: "create", pathParamNames: [], summary: "Create a project" },
   "deleteV1ProjectsByProjectID": { functionName: "deleteProject", domainName: "projects", domainMethodName: "delete", pathParamNames: ["projectID"], summary: "Delete a project" },
   "getV1ProjectsByProjectID": { functionName: "getProject", domainName: "projects", domainMethodName: "get", pathParamNames: ["projectID"], summary: "Get a project" },
   "getV1ProjectsByProjectIDSettings": { functionName: "listSettings", domainName: "projects", domainMethodName: "listSettings", pathParamNames: ["projectID"], summary: "Get project settings" },
   "putV1ProjectsByProjectIDSettings": { functionName: "upsertSetting", domainName: "projects", domainMethodName: "upsertSetting", pathParamNames: ["projectID"], summary: "Update project settings" },
   "getV1Referrals": { functionName: "listReferrals", domainName: "referrals", domainMethodName: "list", pathParamNames: [], summary: "List referrals" },
-  "postV1Referrals": { functionName: "createReferral", domainName: "referrals", domainMethodName: "create", pathParamNames: [], summary: "Create referral code" },
-  "postV1ReferralsActivate": { functionName: "activateReferral", domainName: "referrals", domainMethodName: "activate", pathParamNames: [], summary: "Activate referral code" },
+  "postV1Referrals": { functionName: "createReferral", domainName: "referrals", domainMethodName: "create", pathParamNames: [], summary: "Create a referral code" },
+  "postV1ReferralsActivate": { functionName: "activateReferral", domainName: "referrals", domainMethodName: "activate", pathParamNames: [], summary: "Activate a referral code" },
   "getV1Regions": { functionName: "listRegions", domainName: "regions", domainMethodName: "list", pathParamNames: [], summary: "List available regions" },
   "getV1ResourcePolicies": { functionName: "listResourcePolicies", domainName: "rbac", domainMethodName: "listResourcePolicies", pathParamNames: [], summary: "List resource policies" },
-  "postV1ResourcePolicies": { functionName: "createResourcePolicy", domainName: "rbac", domainMethodName: "createResourcePolicy", pathParamNames: [], summary: "Create resource policy" },
-  "deleteV1ResourcePoliciesByPolicyID": { functionName: "deleteResourcePolicy", domainName: "rbac", domainMethodName: "deleteResourcePolicy", pathParamNames: ["policyID"], summary: "Delete resource policy" },
-  "getV1Roles": { functionName: "listRoles", domainName: "rbac", domainMethodName: "listRoles", pathParamNames: [], summary: "List roles for a project" },
-  "postV1Roles": { functionName: "createRole", domainName: "rbac", domainMethodName: "createRole", pathParamNames: [], summary: "Create a custom project role" },
-  "deleteV1RolesByRoleID": { functionName: "deleteRole", domainName: "rbac", domainMethodName: "deleteRole", pathParamNames: ["roleID"], summary: "Delete role" },
-  "getV1RolesByRoleID": { functionName: "getRole", domainName: "rbac", domainMethodName: "getRole", pathParamNames: ["roleID"], summary: "Get role by ID" },
-  "patchV1RolesByRoleID": { functionName: "updateRole", domainName: "rbac", domainMethodName: "updateRole", pathParamNames: ["roleID"], summary: "Update role" },
+  "postV1ResourcePolicies": { functionName: "createResourcePolicy", domainName: "rbac", domainMethodName: "createResourcePolicy", pathParamNames: [], summary: "Create a resource policy" },
+  "deleteV1ResourcePoliciesByPolicyID": { functionName: "deleteResourcePolicy", domainName: "rbac", domainMethodName: "deleteResourcePolicy", pathParamNames: ["policyID"], summary: "Delete a resource policy" },
+  "getV1Roles": { functionName: "listRoles", domainName: "rbac", domainMethodName: "listRoles", pathParamNames: [], summary: "List roles" },
+  "postV1Roles": { functionName: "createRole", domainName: "rbac", domainMethodName: "createRole", pathParamNames: [], summary: "Create a role" },
+  "deleteV1RolesByRoleID": { functionName: "deleteRole", domainName: "rbac", domainMethodName: "deleteRole", pathParamNames: ["roleID"], summary: "Delete a role" },
+  "getV1RolesByRoleID": { functionName: "getRole", domainName: "rbac", domainMethodName: "getRole", pathParamNames: ["roleID"], summary: "Get a role" },
+  "patchV1RolesByRoleID": { functionName: "updateRole", domainName: "rbac", domainMethodName: "updateRole", pathParamNames: ["roleID"], summary: "Update a role" },
   "getV1Runs": { functionName: "listRuns", domainName: "runs", domainMethodName: "list", pathParamNames: [], summary: "List runs" },
   "deleteV1RunsByRunID": { functionName: "deleteRun", domainName: "runs", domainMethodName: "delete", pathParamNames: ["runID"], summary: "Cancel a run" },
   "getV1RunsByRunID": { functionName: "getRun", domainName: "runs", domainMethodName: "get", pathParamNames: ["runID"], summary: "Get a run" },
   "getV1RunsByRunIDCheckpoints": { functionName: "listCheckpoints", domainName: "runs", domainMethodName: "listCheckpoints", pathParamNames: ["runID"], summary: "List run checkpoints" },
   "getV1RunsByRunIDChildren": { functionName: "getChildren", domainName: "runs", domainMethodName: "getChildren", pathParamNames: ["runID"], summary: "List child runs" },
-  "postV1RunsByRunIDDebug": { functionName: "debugRun", domainName: "runs", domainMethodName: "debug", pathParamNames: ["runID"], summary: "Enable/disable debug mode" },
+  "postV1RunsByRunIDDebug": { functionName: "debugRun", domainName: "runs", domainMethodName: "debug", pathParamNames: ["runID"], summary: "Set debug mode" },
   "getV1RunsByRunIDDebugBundle": { functionName: "getDebugBundle", domainName: "runs", domainMethodName: "getDebugBundle", pathParamNames: ["runID"], summary: "Get debug bundle" },
-  "getV1RunsByRunIDDependencyStatus": { functionName: "listDependencyStatus", domainName: "runs", domainMethodName: "listDependencyStatus", pathParamNames: ["runID"], summary: "Get dependency status for a run" },
-  "postV1RunsByRunIDDlqReplay": { functionName: "dlqReplayRun", domainName: "runs", domainMethodName: "dlqReplay", pathParamNames: ["runID"], summary: "Replay a dead-lettered run" },
+  "getV1RunsByRunIDDependencyStatus": { functionName: "listDependencyStatus", domainName: "runs", domainMethodName: "listDependencyStatus", pathParamNames: ["runID"], summary: "Get run dependency status" },
+  "postV1RunsByRunIDDlqReplay": { functionName: "dlqReplayRun", domainName: "runs", domainMethodName: "dlqReplay", pathParamNames: ["runID"], summary: "Replay a dead-letter run" },
   "getV1RunsByRunIDEvents": { functionName: "listEventsByRunID", domainName: "runs", domainMethodName: "listEventsByRunId", pathParamNames: ["runID"], summary: "List run events" },
-  "deleteV1RunsByRunIDIdempotencyKey": { functionName: "deleteIdempotencyKey", domainName: "runs", domainMethodName: "deleteIdempotencyKey", pathParamNames: ["runID"], summary: "Reset idempotency key for a run" },
-  "getV1RunsByRunIDLineage": { functionName: "getLineage", domainName: "runs", domainMethodName: "getLineage", pathParamNames: ["runID"], summary: "List run continuation lineage" },
-  "getV1RunsByRunIDOutputs": { functionName: "listOutputs", domainName: "runs", domainMethodName: "listOutputs", pathParamNames: ["runID"], summary: "List run structured outputs" },
-  "postV1RunsByRunIDPause": { functionName: "pauseRun", domainName: "runs", domainMethodName: "pause", pathParamNames: ["runID"], summary: "Pause a managed run" },
-  "postV1RunsByRunIDReplay": { functionName: "replayRun", domainName: "runs", domainMethodName: "replay", pathParamNames: ["runID"], summary: "Replay a failed run" },
+  "deleteV1RunsByRunIDIdempotencyKey": { functionName: "deleteIdempotencyKey", domainName: "runs", domainMethodName: "deleteIdempotencyKey", pathParamNames: ["runID"], summary: "Reset idempotency key" },
+  "getV1RunsByRunIDLineage": { functionName: "getLineage", domainName: "runs", domainMethodName: "getLineage", pathParamNames: ["runID"], summary: "List run lineage" },
+  "getV1RunsByRunIDOutputs": { functionName: "listOutputs", domainName: "runs", domainMethodName: "listOutputs", pathParamNames: ["runID"], summary: "List run outputs" },
+  "postV1RunsByRunIDPause": { functionName: "pauseRun", domainName: "runs", domainMethodName: "pause", pathParamNames: ["runID"], summary: "Pause a run" },
+  "postV1RunsByRunIDReplay": { functionName: "replayRun", domainName: "runs", domainMethodName: "replay", pathParamNames: ["runID"], summary: "Replay a run" },
   "postV1RunsByRunIDReschedule": { functionName: "rescheduleRun", domainName: "runs", domainMethodName: "reschedule", pathParamNames: ["runID"], summary: "Reschedule a run" },
-  "getV1RunsByRunIDResources": { functionName: "listResources", domainName: "runs", domainMethodName: "listResources", pathParamNames: ["runID"], summary: "List resource snapshots for a run" },
-  "postV1RunsByRunIDRestart": { functionName: "restartRun", domainName: "runs", domainMethodName: "restart", pathParamNames: ["runID"], summary: "Restart a managed run with optional preset override" },
-  "postV1RunsByRunIDResume": { functionName: "resumeRun", domainName: "runs", domainMethodName: "resume", pathParamNames: ["runID"], summary: "Resume a paused run" },
-  "getV1RunsByRunIDState": { functionName: "getState", domainName: "runs", domainMethodName: "getState", pathParamNames: ["runID"], summary: "List run state (management API)" },
-  "getV1RunsByRunIDStream": { functionName: "getStreamByRunID", domainName: "runs", domainMethodName: "getStreamByRunId", pathParamNames: ["runID"], summary: "SSE event stream" },
-  "getV1RunsByRunIDStreamChunks": { functionName: "listChunks", domainName: "runs", domainMethodName: "listChunks", pathParamNames: ["runID"], summary: "SSE stream of LLM chunks" },
+  "getV1RunsByRunIDResources": { functionName: "listResources", domainName: "runs", domainMethodName: "listResources", pathParamNames: ["runID"], summary: "List run resources" },
+  "postV1RunsByRunIDRestart": { functionName: "restartRun", domainName: "runs", domainMethodName: "restart", pathParamNames: ["runID"], summary: "Restart a run" },
+  "postV1RunsByRunIDResume": { functionName: "resumeRun", domainName: "runs", domainMethodName: "resume", pathParamNames: ["runID"], summary: "Resume a run" },
+  "getV1RunsByRunIDState": { functionName: "getState", domainName: "runs", domainMethodName: "getState", pathParamNames: ["runID"], summary: "List run state" },
+  "getV1RunsByRunIDStream": { functionName: "getStreamByRunID", domainName: "runs", domainMethodName: "getStreamByRunId", pathParamNames: ["runID"], summary: "Stream run updates" },
+  "getV1RunsByRunIDStreamChunks": { functionName: "listChunks", domainName: "runs", domainMethodName: "listChunks", pathParamNames: ["runID"], summary: "Get LLM stream chunks" },
   "getV1RunsByRunIDToolCalls": { functionName: "listToolCalls", domainName: "runs", domainMethodName: "listToolCalls", pathParamNames: ["runID"], summary: "List run tool calls" },
-  "getV1RunsByRunIDUsage": { functionName: "getUsage", domainName: "runs", domainMethodName: "getUsage", pathParamNames: ["runID"], summary: "List run AI model usage" },
-  "postV1RunsBulkCancel": { functionName: "bulkCancelRun", domainName: "runs", domainMethodName: "bulkCancel", pathParamNames: [], summary: "Cancel multiple runs" },
-  "postV1RunsBulkCancelAll": { functionName: "bulkCancelAllRun", domainName: "runs", domainMethodName: "bulkCancelAll", pathParamNames: [], summary: "Cancel all runs matching filters" },
-  "postV1RunsBulkDlqReplay": { functionName: "bulkDlqReplayRun", domainName: "runs", domainMethodName: "bulkDlqReplay", pathParamNames: [], summary: "Bulk replay dead-lettered runs" },
-  "postV1RunsBulkReplay": { functionName: "bulkReplayRun", domainName: "runs", domainMethodName: "bulkReplay", pathParamNames: [], summary: "Replay multiple runs by ID" },
-  "getV1RunsDlq": { functionName: "getDlq", domainName: "runs", domainMethodName: "getDlq", pathParamNames: [], summary: "List dead-lettered runs" },
+  "getV1RunsByRunIDUsage": { functionName: "getUsage", domainName: "runs", domainMethodName: "getUsage", pathParamNames: ["runID"], summary: "List run usage" },
+  "postV1RunsBulkCancel": { functionName: "bulkCancelRun", domainName: "runs", domainMethodName: "bulkCancel", pathParamNames: [], summary: "Bulk cancel runs" },
+  "postV1RunsBulkCancelAll": { functionName: "bulkCancelAllRun", domainName: "runs", domainMethodName: "bulkCancelAll", pathParamNames: [], summary: "Bulk cancel all active runs" },
+  "postV1RunsBulkDlqReplay": { functionName: "bulkDlqReplayRun", domainName: "runs", domainMethodName: "bulkDlqReplay", pathParamNames: [], summary: "Bulk replay dead-letter runs" },
+  "postV1RunsBulkReplay": { functionName: "bulkReplayRun", domainName: "runs", domainMethodName: "bulkReplay", pathParamNames: [], summary: "Bulk replay runs" },
+  "getV1RunsDlq": { functionName: "getDlq", domainName: "runs", domainMethodName: "getDlq", pathParamNames: [], summary: "List dead-letter queue runs" },
   "getV1Secrets": { functionName: "listSecrets", domainName: "secrets", domainMethodName: "list", pathParamNames: [], summary: "List secrets" },
   "postV1Secrets": { functionName: "createSecret", domainName: "secrets", domainMethodName: "create", pathParamNames: [], summary: "Create a secret" },
   "deleteV1SecretsBySecretID": { functionName: "deleteSecret", domainName: "secrets", domainMethodName: "delete", pathParamNames: ["secretID"], summary: "Delete a secret" },
   "postV1SeedRoles": { functionName: "createSeedRole", domainName: "rbac", domainMethodName: "createSeedRole", pathParamNames: [], summary: "Seed system roles" },
-  "getV1SpendingLimit": { functionName: "listSpendingLimit", domainName: "usage", domainMethodName: "listSpendingLimit", pathParamNames: [], summary: "Get spending limit" },
-  "putV1SpendingLimit": { functionName: "upsertSpendingLimit", domainName: "usage", domainMethodName: "upsertSpendingLimit", pathParamNames: [], summary: "Update spending limit" },
-  "getV1Stats": { functionName: "listStats", domainName: "stats", domainMethodName: "list", pathParamNames: [], summary: "Queue statistics" },
+  "getV1SpendingLimit": { functionName: "listSpendingLimit", domainName: "billing", domainMethodName: "listSpendingLimit", pathParamNames: [], summary: "Get spending limit" },
+  "putV1SpendingLimit": { functionName: "upsertSpendingLimit", domainName: "billing", domainMethodName: "upsertSpendingLimit", pathParamNames: [], summary: "Update spending limit" },
+  "getV1Stats": { functionName: "listStats", domainName: "stats", domainMethodName: "list", pathParamNames: [], summary: "Get project statistics" },
   "getV1TagPolicies": { functionName: "listTagPolicies", domainName: "rbac", domainMethodName: "listTagPolicies", pathParamNames: [], summary: "List tag policies" },
-  "postV1TagPolicies": { functionName: "createTagPolicy", domainName: "rbac", domainMethodName: "createTagPolicy", pathParamNames: [], summary: "Create tag policy" },
-  "deleteV1TagPoliciesByPolicyID": { functionName: "deleteTagPolicy", domainName: "rbac", domainMethodName: "deleteTagPolicy", pathParamNames: ["policyID"], summary: "Delete tag policy" },
-  "getV1UsageAnomalies": { functionName: "listAnomalies", domainName: "usage", domainMethodName: "listAnomalies", pathParamNames: [], summary: "Get anomaly alerts" },
-  "getV1UsageCurrent": { functionName: "getCurrent", domainName: "usage", domainMethodName: "getCurrent", pathParamNames: [], summary: "Get current billing usage" },
-  "getV1UsageExport": { functionName: "getExportGet", domainName: "usage", domainMethodName: "getExportGet", pathParamNames: [], summary: "Export usage as CSV" },
-  "getV1UsageForecast": { functionName: "getForecast", domainName: "usage", domainMethodName: "getForecast", pathParamNames: [], summary: "Get usage forecast" },
-  "getV1UsageHistory": { functionName: "getHistory", domainName: "usage", domainMethodName: "getHistory", pathParamNames: [], summary: "Get usage history" },
-  "getV1UsageProjects": { functionName: "listProjectsGet", domainName: "usage", domainMethodName: "listProjectsGet", pathParamNames: [], summary: "Get per-project cost allocation" },
-  "getV1WebhookDeliveries": { functionName: "listWebhookDeliveries", domainName: "other", domainMethodName: "listWebhookDeliveries", pathParamNames: [], summary: "List webhook deliveries" },
-  "postV1WebhookDeliveriesByDeliveryIDRetry": { functionName: "retryWebhookDelivery", domainName: "webhooks", domainMethodName: "retryDelivery", pathParamNames: ["deliveryID"], summary: "Retry a failed webhook delivery" },
-  "getV1WebhooksDeliveries": { functionName: "listDeliveries", domainName: "webhooks", domainMethodName: "listDeliveries", pathParamNames: [], summary: "List webhook deliveries" },
-  "getV1WebhooksDeliveriesById": { functionName: "getDelivery", domainName: "webhooks", domainMethodName: "getDelivery", pathParamNames: ["id"], summary: "Get webhook delivery details" },
-  "postV1WebhooksDeliveriesByIdReplay": { functionName: "replayDelivery", domainName: "webhooks", domainMethodName: "replayDelivery", pathParamNames: ["id"], summary: "Replay webhook delivery" },
-  "postV1WebhooksDeliveriesByIdRetry": { functionName: "retryDelivery", domainName: "webhooks", domainMethodName: "retryDeliveryById", pathParamNames: ["id"], summary: "Retry a webhook delivery" },
-  "getV1WebhooksSubscriptions": { functionName: "listSubscriptions", domainName: "webhooks", domainMethodName: "listSubscriptions", pathParamNames: [], summary: "List active webhook subscriptions" },
+  "postV1TagPolicies": { functionName: "createTagPolicy", domainName: "rbac", domainMethodName: "createTagPolicy", pathParamNames: [], summary: "Create a tag policy" },
+  "deleteV1TagPoliciesByPolicyID": { functionName: "deleteTagPolicy", domainName: "rbac", domainMethodName: "deleteTagPolicy", pathParamNames: ["policyID"], summary: "Delete a tag policy" },
+  "getV1UsageAnomalies": { functionName: "listAnomalies", domainName: "billing", domainMethodName: "listAnomalies", pathParamNames: [], summary: "Get anomaly alerts" },
+  "getV1UsageCurrent": { functionName: "getCurrent", domainName: "billing", domainMethodName: "getCurrent", pathParamNames: [], summary: "Get current usage" },
+  "getV1UsageEmailPreferences": { functionName: "listEmailPreferences", domainName: "billing", domainMethodName: "listEmailPreferences", pathParamNames: [], summary: "Get email preferences" },
+  "putV1UsageEmailPreferences": { functionName: "upsertEmailPreference", domainName: "billing", domainMethodName: "upsertEmailPreference", pathParamNames: [], summary: "Update email preferences" },
+  "getV1UsageExport": { functionName: "getExportGet", domainName: "billing", domainMethodName: "getExportGet", pathParamNames: [], summary: "Export usage data" },
+  "getV1UsageForecast": { functionName: "getForecast", domainName: "billing", domainMethodName: "getForecast", pathParamNames: [], summary: "Get usage forecast" },
+  "getV1UsageHistory": { functionName: "getHistory", domainName: "billing", domainMethodName: "getHistory", pathParamNames: [], summary: "Get usage history" },
+  "getV1UsageProjects": { functionName: "listProjectsGet", domainName: "billing", domainMethodName: "listProjectsGet", pathParamNames: [], summary: "Get project costs" },
+  "getV1WebhookDeliveries": { functionName: "listWebhookDeliveries", domainName: "webhooks", domainMethodName: "listDeliveries", pathParamNames: [], summary: "List webhook deliveries (legacy)" },
+  "postV1WebhookDeliveriesByDeliveryIDRetry": { functionName: "retryWebhookDelivery", domainName: "webhooks", domainMethodName: "retryDelivery", pathParamNames: ["deliveryID","id"], summary: "Retry a webhook delivery (legacy)" },
+  "getV1WebhooksDeliveries": { functionName: "listDeliveries", domainName: "webhooks", domainMethodName: "listDeliveriesGet", pathParamNames: [], summary: "List webhook deliveries" },
+  "getV1WebhooksDeliveriesById": { functionName: "getDelivery", domainName: "webhooks", domainMethodName: "getDelivery", pathParamNames: ["id"], summary: "Get a webhook delivery" },
+  "postV1WebhooksDeliveriesByIdReplay": { functionName: "replayDelivery", domainName: "webhooks", domainMethodName: "replayDelivery", pathParamNames: ["id"], summary: "Replay a webhook delivery" },
+  "postV1WebhooksDeliveriesByIdRetry": { functionName: "retryDelivery", domainName: "webhooks", domainMethodName: "retryDeliveryByDeliveryIDAndId", pathParamNames: ["deliveryID","id"], summary: "Retry a webhook delivery" },
+  "getV1WebhooksSubscriptions": { functionName: "listSubscriptions", domainName: "webhooks", domainMethodName: "listSubscriptions", pathParamNames: [], summary: "List webhook subscriptions" },
   "postV1WebhooksSubscriptions": { functionName: "subscriptionsWebhook", domainName: "webhooks", domainMethodName: "subscriptions", pathParamNames: [], summary: "Create a webhook subscription" },
   "deleteV1WebhooksSubscriptionsById": { functionName: "deleteSubscription", domainName: "webhooks", domainMethodName: "deleteSubscription", pathParamNames: ["id"], summary: "Delete a webhook subscription" },
-  "postV1WebhooksTest": { functionName: "testWebhook", domainName: "webhooks", domainMethodName: "test", pathParamNames: [], summary: "Test webhook endpoint" },
-  "getV1WorkflowPoliciesByProjectID": { functionName: "getWorkflowPolicy", domainName: "workflows", domainMethodName: "getPolicy", pathParamNames: ["projectID"], summary: "Get workflow policy" },
-  "putV1WorkflowPoliciesByProjectID": { functionName: "upsertWorkflowPolicy", domainName: "workflows", domainMethodName: "upsertPolicy", pathParamNames: ["projectID"], summary: "Upsert workflow policy" },
+  "postV1WebhooksTest": { functionName: "testWebhook", domainName: "webhooks", domainMethodName: "test", pathParamNames: [], summary: "Test a webhook" },
+  "getV1WorkflowPoliciesByProjectID": { functionName: "getWorkflowPolicy", domainName: "workflowPolicies", domainMethodName: "get", pathParamNames: ["projectID"], summary: "Get workflow policy" },
+  "putV1WorkflowPoliciesByProjectID": { functionName: "upsertWorkflowPolicy", domainName: "workflowPolicies", domainMethodName: "upsert", pathParamNames: ["projectID"], summary: "Create or update workflow policy" },
   "getV1WorkflowRuns": { functionName: "listWorkflowRuns", domainName: "workflowRuns", domainMethodName: "list", pathParamNames: [], summary: "List workflow runs" },
   "deleteV1WorkflowRunsByWorkflowRunID": { functionName: "deleteWorkflowRun", domainName: "workflowRuns", domainMethodName: "delete", pathParamNames: ["workflowRunID"], summary: "Cancel a workflow run" },
   "getV1WorkflowRunsByWorkflowRunID": { functionName: "getWorkflowRun", domainName: "workflowRuns", domainMethodName: "get", pathParamNames: ["workflowRunID"], summary: "Get a workflow run" },
-  "getV1WorkflowRunsByWorkflowRunIDExplain": { functionName: "getExplain", domainName: "workflows", domainMethodName: "getExplain", pathParamNames: ["workflowRunID"], summary: "List workflow step decisions" },
-  "getV1WorkflowRunsByWorkflowRunIDGraph": { functionName: "getGraph", domainName: "workflows", domainMethodName: "getGraph", pathParamNames: ["workflowRunID"], summary: "Get workflow run graph" },
-  "getV1WorkflowRunsByWorkflowRunIDLabels": { functionName: "listLabels", domainName: "workflows", domainMethodName: "listLabels", pathParamNames: ["workflowRunID"], summary: "Get workflow run labels" },
+  "getV1WorkflowRunsByWorkflowRunIDCompareByOtherRunID": { functionName: "getCompare", domainName: "workflowRuns", domainMethodName: "getCompare", pathParamNames: ["workflowRunID","otherRunID"], summary: "Compare two workflow runs" },
+  "postV1WorkflowRunsByWorkflowRunIDCompensate": { functionName: "compensateWorkflowRun", domainName: "workflowRuns", domainMethodName: "compensate", pathParamNames: ["workflowRunID"], summary: "Compensate a failed workflow run" },
+  "getV1WorkflowRunsByWorkflowRunIDCompensationPlan": { functionName: "getCompensationPlan", domainName: "workflowRuns", domainMethodName: "getCompensationPlan", pathParamNames: ["workflowRunID"], summary: "Get compensation plan" },
+  "getV1WorkflowRunsByWorkflowRunIDDebug": { functionName: "getDebug", domainName: "workflowRuns", domainMethodName: "getDebug", pathParamNames: ["workflowRunID"], summary: "Get workflow run debug view" },
+  "getV1WorkflowRunsByWorkflowRunIDExplain": { functionName: "getExplain", domainName: "workflowRuns", domainMethodName: "getExplain", pathParamNames: ["workflowRunID"], summary: "Explain workflow run execution" },
+  "getV1WorkflowRunsByWorkflowRunIDGraph": { functionName: "getGraph", domainName: "workflowRuns", domainMethodName: "getGraph", pathParamNames: ["workflowRunID"], summary: "Get workflow run graph" },
+  "getV1WorkflowRunsByWorkflowRunIDLabels": { functionName: "listLabels", domainName: "workflowRuns", domainMethodName: "listLabels", pathParamNames: ["workflowRunID"], summary: "Get workflow run labels" },
   "postV1WorkflowRunsByWorkflowRunIDPause": { functionName: "pauseWorkflowRun", domainName: "workflowRuns", domainMethodName: "pause", pathParamNames: ["workflowRunID"], summary: "Pause a workflow run" },
   "postV1WorkflowRunsByWorkflowRunIDResume": { functionName: "resumeWorkflowRun", domainName: "workflowRuns", domainMethodName: "resume", pathParamNames: ["workflowRunID"], summary: "Resume a workflow run" },
-  "postV1WorkflowRunsByWorkflowRunIDRetry": { functionName: "retryWorkflowRun", domainName: "workflowRuns", domainMethodName: "retry", pathParamNames: ["workflowRunID"], summary: "Retry from first failed step" },
-  "getV1WorkflowRunsByWorkflowRunIDSteps": { functionName: "listSteps", domainName: "workflowRuns", domainMethodName: "listSteps", pathParamNames: ["workflowRunID"], summary: "List step runs" },
-  "postV1WorkflowRunsByWorkflowRunIDStepsByStepRefApprove": { functionName: "approveStep", domainName: "workflowRuns", domainMethodName: "approveStep", pathParamNames: ["workflowRunID","stepRef"], summary: "Approve an approval step" },
-  "postV1WorkflowRunsByWorkflowRunIDStepsByStepRefForceComplete": { functionName: "forceCompleteStep", domainName: "workflowRuns", domainMethodName: "forceCompleteStep", pathParamNames: ["workflowRunID","stepRef"], summary: "Force-complete a step" },
-  "postV1WorkflowRunsByWorkflowRunIDStepsByStepRefReplaySubtree": { functionName: "replaySubtreeStep", domainName: "workflowRuns", domainMethodName: "replaySubtreeStep", pathParamNames: ["workflowRunID","stepRef"], summary: "Replay a step subtree" },
-  "postV1WorkflowRunsByWorkflowRunIDStepsByStepRefRetry": { functionName: "retryStep", domainName: "workflowRuns", domainMethodName: "retryStep", pathParamNames: ["workflowRunID","stepRef"], summary: "Retry a single workflow step" },
-  "postV1WorkflowRunsByWorkflowRunIDStepsByStepRefSkip": { functionName: "skipStep", domainName: "workflowRuns", domainMethodName: "skipStep", pathParamNames: ["workflowRunID","stepRef"], summary: "Skip a step" },
-  "getV1WorkflowRunsByWorkflowRunIDTimeline": { functionName: "getTimelineByWorkflowRunID", domainName: "workflows", domainMethodName: "getTimelineByWorkflowRunId", pathParamNames: ["workflowRunID"], summary: "Get workflow run timeline for Gantt chart rendering" },
+  "postV1WorkflowRunsByWorkflowRunIDRetry": { functionName: "retryWorkflowRun", domainName: "workflowRuns", domainMethodName: "retry", pathParamNames: ["workflowRunID"], summary: "Retry a workflow run" },
+  "getV1WorkflowRunsByWorkflowRunIDSteps": { functionName: "listSteps", domainName: "workflowRuns", domainMethodName: "listSteps", pathParamNames: ["workflowRunID"], summary: "List workflow step runs" },
+  "postV1WorkflowRunsByWorkflowRunIDStepsByStepRefApprove": { functionName: "approveStep", domainName: "workflowSteps", domainMethodName: "approveStep", pathParamNames: ["workflowRunID","stepRef"], summary: "Approve a workflow step" },
+  "postV1WorkflowRunsByWorkflowRunIDStepsByStepRefForceComplete": { functionName: "forceCompleteStep", domainName: "workflowSteps", domainMethodName: "forceCompleteStep", pathParamNames: ["workflowRunID","stepRef"], summary: "Force-complete a workflow step" },
+  "postV1WorkflowRunsByWorkflowRunIDStepsByStepRefReplaySubtree": { functionName: "replaySubtreeStep", domainName: "workflowSteps", domainMethodName: "replaySubtreeStep", pathParamNames: ["workflowRunID","stepRef"], summary: "Replay a workflow subtree" },
+  "postV1WorkflowRunsByWorkflowRunIDStepsByStepRefRetry": { functionName: "retryStep", domainName: "workflowSteps", domainMethodName: "retryStep", pathParamNames: ["workflowRunID","stepRef"], summary: "Retry a workflow step" },
+  "postV1WorkflowRunsByWorkflowRunIDStepsByStepRefSkip": { functionName: "skipStep", domainName: "workflowSteps", domainMethodName: "skipStep", pathParamNames: ["workflowRunID","stepRef"], summary: "Skip a workflow step" },
+  "getV1WorkflowRunsByWorkflowRunIDTimeline": { functionName: "getTimelineByWorkflowRunID", domainName: "workflowRuns", domainMethodName: "getTimelineByWorkflowRunId", pathParamNames: ["workflowRunID"], summary: "Get workflow run timeline" },
   "postV1WorkflowRunsBulkCancel": { functionName: "bulkCancelWorkflowRun", domainName: "workflowRuns", domainMethodName: "bulkCancel", pathParamNames: [], summary: "Bulk cancel workflow runs" },
   "postV1WorkflowRunsBulkReplay": { functionName: "bulkReplayWorkflowRun", domainName: "workflowRuns", domainMethodName: "bulkReplay", pathParamNames: [], summary: "Bulk replay workflow runs" },
   "getV1Workflows": { functionName: "listWorkflows", domainName: "workflows", domainMethodName: "list", pathParamNames: [], summary: "List workflows" },
@@ -1074,18 +1115,21 @@ export const generatedOperationMetadataById = {
   "deleteV1WorkflowsByWorkflowID": { functionName: "deleteWorkflow", domainName: "workflows", domainMethodName: "delete", pathParamNames: ["workflowID"], summary: "Delete a workflow" },
   "getV1WorkflowsByWorkflowID": { functionName: "getWorkflow", domainName: "workflows", domainMethodName: "get", pathParamNames: ["workflowID"], summary: "Get a workflow" },
   "patchV1WorkflowsByWorkflowID": { functionName: "updateWorkflow", domainName: "workflows", domainMethodName: "update", pathParamNames: ["workflowID"], summary: "Update a workflow" },
-  "getV1WorkflowsByWorkflowIDActiveVersions": { functionName: "listActiveVersions", domainName: "workflows", domainMethodName: "listActiveVersions", pathParamNames: ["workflowID"], summary: "List active workflow versions" },
+  "getV1WorkflowsByWorkflowIDActiveVersions": { functionName: "listActiveVersions", domainName: "workflows", domainMethodName: "listActiveVersions", pathParamNames: ["workflowID"], summary: "Get active workflow versions" },
+  "getV1WorkflowsByWorkflowIDCanary": { functionName: "getCanary", domainName: "canaryDeployments", domainMethodName: "getCanary", pathParamNames: ["workflowID"], summary: "Get canary deployment status" },
+  "patchV1WorkflowsByWorkflowIDCanary": { functionName: "updateCanary", domainName: "canaryDeployments", domainMethodName: "updateCanary", pathParamNames: ["workflowID"], summary: "Update canary traffic" },
+  "postV1WorkflowsByWorkflowIDCanaryRollback": { functionName: "rollbackCanary", domainName: "canaryDeployments", domainMethodName: "rollbackCanary", pathParamNames: ["workflowID"], summary: "Rollback canary deployment" },
   "postV1WorkflowsByWorkflowIDClone": { functionName: "cloneWorkflow", domainName: "workflows", domainMethodName: "clone", pathParamNames: ["workflowID"], summary: "Clone a workflow" },
-  "postV1WorkflowsByWorkflowIDDryRun": { functionName: "dryRunWorkflow", domainName: "workflows", domainMethodName: "dryRun", pathParamNames: ["workflowID"], summary: "Validate a workflow DAG structure" },
-  "getV1WorkflowsByWorkflowIDGraph": { functionName: "getGraphByWorkflowID", domainName: "workflows", domainMethodName: "getGraphByWorkflowId", pathParamNames: ["workflowID"], summary: "Get DAG visualization" },
-  "postV1WorkflowsByWorkflowIDPlan": { functionName: "planWorkflow", domainName: "workflows", domainMethodName: "plan", pathParamNames: ["workflowID"], summary: "Build topological workflow plan preview" },
+  "postV1WorkflowsByWorkflowIDDryRun": { functionName: "dryRunWorkflow", domainName: "workflows", domainMethodName: "dryRun", pathParamNames: ["workflowID"], summary: "Dry-run a workflow" },
+  "getV1WorkflowsByWorkflowIDGraph": { functionName: "getGraphByWorkflowID", domainName: "workflows", domainMethodName: "getGraphByWorkflowId", pathParamNames: ["workflowID"], summary: "Get workflow graph" },
+  "postV1WorkflowsByWorkflowIDPlan": { functionName: "planWorkflow", domainName: "workflows", domainMethodName: "plan", pathParamNames: ["workflowID"], summary: "Plan a workflow execution" },
   "getV1WorkflowsByWorkflowIDRuns": { functionName: "listRunsByWorkflowID", domainName: "workflows", domainMethodName: "listRunsByWorkflowId", pathParamNames: ["workflowID"], summary: "List runs for a workflow" },
-  "postV1WorkflowsByWorkflowIDSimulate": { functionName: "simulateWorkflow", domainName: "workflows", domainMethodName: "simulate", pathParamNames: ["workflowID"], summary: "Simulate workflow execution" },
-  "postV1WorkflowsByWorkflowIDTrigger": { functionName: "triggerWorkflow", domainName: "workflows", domainMethodName: "trigger", pathParamNames: ["workflowID"], summary: "Trigger a workflow run" },
+  "postV1WorkflowsByWorkflowIDSimulate": { functionName: "simulateWorkflow", domainName: "workflows", domainMethodName: "simulate", pathParamNames: ["workflowID"], summary: "Simulate a workflow execution" },
+  "postV1WorkflowsByWorkflowIDTrigger": { functionName: "triggerWorkflow", domainName: "workflows", domainMethodName: "trigger", pathParamNames: ["workflowID"], summary: "Trigger a workflow" },
   "getV1WorkflowsByWorkflowIDVersions": { functionName: "listVersionsByWorkflowID", domainName: "workflows", domainMethodName: "listVersionsByWorkflowId", pathParamNames: ["workflowID"], summary: "List workflow versions" },
   "getV1WorkflowsByWorkflowIDVersionsByFromVersionIDDiffByToVersionID": { functionName: "getDiff", domainName: "workflows", domainMethodName: "getDiff", pathParamNames: ["workflowID","fromVersionID","toVersionID"], summary: "Diff workflow versions" },
-  "getV1WorkflowsByWorkflowIDVersionsByVersionID": { functionName: "getVersionByWorkflowIDAndVersionID", domainName: "workflows", domainMethodName: "getVersionByWorkflowIdAndVersionId", pathParamNames: ["workflowID","versionID"], summary: "Get workflow version by version ID" },
-  "getV1WorkflowsByWorkflowIDVersionsByVersionIDImpact": { functionName: "getImpact", domainName: "workflows", domainMethodName: "getImpact", pathParamNames: ["workflowID","versionID"], summary: "Workflow version impact" },
+  "getV1WorkflowsByWorkflowIDVersionsByVersionID": { functionName: "getVersionByWorkflowIDAndVersionID", domainName: "workflows", domainMethodName: "getVersionByWorkflowIdAndVersionId", pathParamNames: ["workflowID","versionID"], summary: "Get a workflow version" },
+  "getV1WorkflowsByWorkflowIDVersionsByVersionIDImpact": { functionName: "getImpact", domainName: "workflows", domainMethodName: "getImpact", pathParamNames: ["workflowID","versionID"], summary: "Get workflow version impact" },
   "getV1WorkflowsByWorkflowIDVersionsByVersionIDSteps": { functionName: "listStepsByWorkflowIDAndVersionID", domainName: "workflows", domainMethodName: "listStepsByWorkflowIdAndVersionId", pathParamNames: ["workflowID","versionID"], summary: "List workflow version steps" },
 } as const satisfies {
   readonly [K in GeneratedOperationId]: {
