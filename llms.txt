@@ -1,0 +1,122 @@
+# Strait TypeScript SDK
+
+> Official TypeScript SDK for the Strait job orchestration platform. Provides Effect and Promise-based APIs, authoring DSL, composition helpers, FSM state machines, and 273 API operations across 31 domains.
+
+## Installation
+
+- `npm install @strait/ts` or `bun add @strait/ts`
+
+## Client Creation
+
+- `createClient({ baseUrl, auth: { type: "bearer", token } })`: Create client with inline options
+- `createClientFromEnv()`: Create client from STRAIT_BASE_URL + STRAIT_API_KEY environment variables (import from `@strait/ts/node`)
+- `createClientFromConfigFile()`: Create client from strait.json configuration file (import from `@strait/ts/node`)
+
+## Domains (31)
+
+- `client.jobs`: Jobs — list, create, get, update, delete, clone, trigger, bulkTrigger, pause, resume, listVersions, getVersion, listDependencies
+- `client.runs`: Runs — list, get, delete, listCheckpoints, getChildren, debug, listEvents, replay, reschedule, listToolCalls, getUsage, bulkCancel
+- `client.workflows`: Workflows — list, create, get, update, delete, clone, dryRun, plan, simulate, trigger, getGraph, listRuns, listVersions, getCanary, updateCanary, canaryRollback
+- `client.workflowRuns`: WorkflowRuns — list, get, delete, pause, resume, retry, listSteps, approveStep, retryStep, skipStep, compare, compensate, getCompensationPlan, debug
+- `client.workflowSteps`: WorkflowSteps — listStepsByVersion
+- `client.workflowPolicies`: WorkflowPolicies — get, upsert
+- `client.deployments`: Deployments — list, create, finalize, promote, rollback
+- `client.canaryDeployments`: CanaryDeployments — create
+- `client.environments`: Environments — list, create, get, update, delete, listVariables
+- `client.secrets`: Secrets — list, create, delete
+- `client.apiKeys`: APIKeys — list, create, delete, rotate
+- `client.webhooks`: Webhooks — listSubscriptions, createSubscription, deleteSubscription, listDeliveries, getDelivery, retryDelivery
+- `client.events`: Events — listEvents, getEvent, deleteEvent, sendEvent, sendPrefix, purgeEvent, getStat
+- `client.eventSources`: EventSources — list, create, get, update, delete, subscribe, listSubscriptions, deleteSubscription, dispatchEvent
+- `client.batchOperations`: BatchOperations — list, get
+- `client.stats`: Stats — list
+- `client.analytics`: Analytics — getPerformance, getCosts, getSummary, getTimeline, and 20+ analytics endpoints
+- `client.logDrains`: LogDrains — list, create, get, update, delete
+- `client.sdk`: SDK — annotateRun, checkpointRun, completeRun, continueRun, failRun, heartbeatRun, logRun, outputRun, progressRun, spawnRun, toolCallRun, usageRun, waitForEventRun, stateRun, streamRun, memory operations
+- `client.rbac`: RBAC — listAuditEvents, listMembers, createMember, deleteMember, listRoles, createRole, getRole, updateRole, deleteRole, listResourcePolicies, createResourcePolicy, deleteResourcePolicy
+- `client.audit`: Audit — listAuditEvents, export
+- `client.jobGroups`: JobGroups — list, create, get, update, delete, listJobs, pauseAll, resumeAll, getStats
+- `client.health`: Health — list, getReady
+- `client.organizations`: Organizations — get, update, getMembers
+- `client.projects`: Projects — list, create, get, update, delete
+- `client.billing`: Billing — checkOrgLimit
+- `client.plans`: Plans — list, get
+- `client.notifications`: Notifications — listPreferences, updatePreferences
+- `client.regions`: Regions — list
+- `client.referrals`: Referrals — activate, getStatus, getStats
+- `client.cliAuth`: CLIAuth — deviceCodeAuth, tokenAuth, approveDeviceCode
+
+## Authoring DSL
+
+- `defineJob({ name, slug, endpointUrl, schema, run, ... })`: Define a job with lifecycle handlers (run, onSuccess, onFailure, onStart)
+- `defineWorkflow({ name, slug, steps, schema, ... })`: Define a workflow with DAG steps
+- `defineDag({ name, slug, steps, schema, ... })`: Define a DAG-flavored workflow
+- `defineAgent({ name, slug, endpointUrl, schema, run, ... })`: Define an AI agent job with cost tracking
+- `defineEvent(key, schema)`: Define a typed event
+- `step.job(ref, jobId, options)`: Create a job step for workflow DAG
+- `step.approval(ref, options)`: Create an approval gate step
+- `step.subWorkflow(ref, workflowId, options)`: Create a sub-workflow step
+- `step.waitForEvent(ref, eventKey, options)`: Create a wait-for-event step
+- `step.sleep(ref, durationSecs, options)`: Create a sleep step
+- `step.ai(ref, jobId, options)`: Create an AI job step with LLM defaults
+- `validateDag(steps)`: Validate DAG using Kahn's topological sort
+
+## Schema Adapters
+
+- `zodSchema(schema)`: Adapt a Zod schema
+- `effectSchema(schema)`: Adapt an Effect Schema
+- `standardSchema(schema)`: Adapt any Standard Schema v1 (Zod 3.24+, Valibot 1.0+, ArkType 2.0+)
+- `customSchema(parseFn)`: Adapt a custom validation function
+- Schemas can also be passed directly to defineJob/defineWorkflow if they implement Standard Schema v1
+
+## Composition Helpers
+
+- `withRetry(fn, { attempts, delayMs, factor, maxDelayMs, jitter })`: Retry with exponential backoff
+- `waitForRun(getRun, runId, { timeoutMs, initialDelayMs, maxDelayMs, factor })`: Poll until terminal
+- `triggerAndWait(triggerFn, getRun, input, options)`: Trigger + wait combined
+- `paginate(listFn, { limit })`: Cursor-based pagination async generator
+- `collectAll(generator)`: Collect async generator into array
+- `withIdempotency(input, key)`: Add Idempotency-Key header
+- `createAndFinalizeDeployment(client, input)`: Create + finalize deployment
+- `createFinalizePromoteDeployment(client, input)`: Create + finalize + promote deployment
+- `createCostTracker(options)`: Track AI model cost against a budget
+- `withCheckpointResume(ctx, lastCheckpoint, fn, options)`: Resume from checkpoint state
+- `ok(value)` / `err(error)` / `fromPromise(fn)`: Result type helpers
+
+## AI Integration (import from `@strait/ts/ai`)
+
+- `createStraitProvider(ctx, options)`: AI SDK v6 middleware for usage reporting, tool call logging, and streaming
+- `createStraitAgent(ctx, options)`: Create a ToolLoopAgent with Strait middleware and tools
+- `createStraitTools(ctx, options)`: Generate AI-callable tools (checkpoint, spawn, saveOutput, waitForEvent, state, complete)
+
+## FSM State Machines (import from `@strait/ts/fsm`)
+
+- `runMachine`: XState machine for job run states (delayed → queued → executing → completed/failed/...)
+- `workflowRunMachine`: XState machine for workflow run states
+- `stepRunMachine`: XState machine for step run states
+- `canTransitionRun(from, event)`: Check if run transition is valid
+- `isTerminalRunStatus(status)`: Check if run status is terminal
+
+## Error Types
+
+- `TransportError`: Network failures
+- `DecodeError`: JSON parse / schema validation failures
+- `ValidationError`: Config/input validation
+- `UnauthorizedError`: 401/403
+- `NotFoundError`: 404
+- `ConflictError`: 409
+- `RateLimitedError`: 429
+- `ApiError`: Other HTTP errors
+- `TimeoutError`: Polling timeout
+- `DagValidationError`: DAG validation failures
+- `CostBudgetExceededError`: AI cost budget exceeded
+
+## Middleware
+
+- `createClient(config, { middleware: [{ onRequest, onResponse, onError }] })`: Hook into request lifecycle
+
+## Run Context
+
+- `createRunContext(sdkClient, runId)`: Create a RunContext from SDK client operations
+- `createRunContextFromClient(client, runId)`: Create a RunContext from high-level client
+- `createTestContext(runId)`: Create a mock RunContext for testing with full recording

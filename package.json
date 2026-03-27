@@ -1,0 +1,76 @@
+{
+  "name": "@strait/ts",
+  "version": "0.1.2",
+  "private": false,
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "src",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "clean": "rm -rf node_modules dist",
+    "biome:lint": "biome lint src test scripts",
+    "biome:format": "biome format --write src test scripts",
+    "biome:write": "biome check --write src test scripts",
+    "biome:fix:unsafe": "biome check --fix --unsafe src test scripts",
+    "lint": "bun run biome:lint",
+    "typecheck": "tsgo --noEmit",
+    "build": "tsgo -p tsconfig.build.json",
+    "test": "bun test",
+    "generate:contracts": "bun run ./scripts/generate-contracts.ts",
+    "prepublishOnly": "bun run build",
+    "run-all": "bun run biome:format && bun run biome:write && bun run biome:fix:unsafe && bun run biome:lint && bun run typecheck"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "bun": "./src/node/index.ts",
+      "default": "./dist/node/index.js"
+    },
+    "./fsm": {
+      "types": "./dist/fsm/index.d.ts",
+      "bun": "./src/fsm/index.ts",
+      "default": "./dist/fsm/index.js"
+    },
+    "./ai": {
+      "types": "./dist/ai/index.d.ts",
+      "bun": "./src/ai/index.ts",
+      "default": "./dist/ai/index.js"
+    }
+  },
+  "peerDependencies": {
+    "ai": ">=6.0.0"
+  },
+  "peerDependenciesMeta": {
+    "ai": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@ai-sdk/provider": "^3.0.8",
+    "@biomejs/biome": "2.4.9",
+    "@types/bun": "latest",
+    "@types/node": "^25.5.0",
+    "@typescript/native-preview": "^7.0.0-dev.20260326.1",
+    "ai": ">=6.0.138",
+    "ultracite": "7.3.2"
+  },
+  "dependencies": {
+    "@effect/platform": "^0.96.0",
+    "@effect/platform-node": "^0.106.0",
+    "@standard-schema/spec": "^1.1.0",
+    "effect": "^3.21.0",
+    "xstate": "5",
+    "yaml": "^2.8.3"
+  }
+}
