@@ -156,6 +156,12 @@ const typeSpecificFields = (
   }
 };
 
+/**
+ * Converts a typed step definition to its snake_case API representation.
+ *
+ * @param def - A step definition from the {@link step} builder.
+ * @returns A plain object ready for the workflow registration payload.
+ */
 export const stepToApi = (
   def: WorkflowStepDefinition
 ): Readonly<Record<string, unknown>> => ({

@@ -8,16 +8,36 @@ import {
 } from "./config";
 import { ValidationError } from "./errors";
 
+/**
+ * Minimal fetch-compatible function signature used throughout the SDK.
+ *
+ * Matches the global `fetch` API so callers can supply the built-in
+ * implementation or a custom replacement for testing / environments without
+ * a native fetch (older Node.js, service workers, etc.).
+ */
 export type FetchLike = (
   input: RequestInfo | URL,
   init?: RequestInit
 ) => Promise<Response>;
 
+/**
+ * Runtime context required by every SDK operation.
+ *
+ * Carries the validated client configuration and the `fetch` implementation
+ * used for all HTTP calls.
+ */
 export type StraitRuntime = {
   readonly config: StraitClientConfig;
   readonly fetch: FetchLike;
 };
 
+/**
+ * Effect context tag for the SDK runtime.
+ *
+ * This is a `Context.Tag` (not `Effect.Service`) because the runtime is
+ * pure infrastructure injected at the application boundary -- it has no
+ * business logic and no dependencies of its own.
+ */
 export class StraitRuntimeTag extends Context.Tag("StraitRuntime")<
   StraitRuntimeTag,
   StraitRuntime
@@ -25,6 +45,13 @@ export class StraitRuntimeTag extends Context.Tag("StraitRuntime")<
 
 const decodeConfig = Schema.decodeUnknown(StraitClientConfigSchema);
 
+/**
+ * Validates raw configuration input and produces a fully resolved
+ * {@link StraitRuntime}.
+ *
+ * Returns an `Effect` that fails with {@link ValidationError} if the
+ * input does not match {@link StraitClientConfigSchema}.
+ */
 export const createRuntime = (
   input: StraitClientConfigInput,
   options?: {
@@ -39,15 +66,20 @@ export const createRuntime = (
       },
       fetch: options?.fetch ?? globalThis.fetch,
     })),
-    Effect.mapError(
-      (cause) =>
+    Effect.catchTag("ParseError", (cause) =>
+      Effect.fail(
         new ValidationError({
           message: "invalid SDK configuration",
           issues: [String(cause)],
         })
+      )
     )
   );
 
+/**
+ * Creates an Effect {@link Layer} that provides {@link StraitRuntimeTag}
+ * from raw configuration input.
+ */
 export const runtimeLayer = (
   input: StraitClientConfigInput,
   options?: {
@@ -56,6 +88,13 @@ export const runtimeLayer = (
 ): Layer.Layer<StraitRuntimeTag, ValidationError, never> =>
   Layer.effect(StraitRuntimeTag, createRuntime(input, options));
 
+/**
+ * Provides the SDK runtime to an effect, eliminating the
+ * {@link StraitRuntimeTag} requirement from its context.
+ *
+ * This is the primary entry point used by `createClient` to bind
+ * operations to a concrete configuration.
+ */
 export const provideRuntime = <A, E, R>(
   effect: Effect.Effect<A, E, R | StraitRuntimeTag>,
   input: StraitClientConfigInput,

@@ -1,7 +1,14 @@
-import { Schema } from "effect";
+import { Match, Schema } from "effect";
 
 const trailingSlashPattern = /\/+$/;
 
+/**
+ * Schema describing the supported authentication modes for the Strait API.
+ *
+ * - `bearer` -- standard OAuth 2.0 bearer token
+ * - `apiKey` -- project-scoped API key (sent as `Bearer`)
+ * - `runToken` -- short-lived token scoped to a single run
+ */
 export const AuthModeSchema = Schema.Union(
   Schema.Struct({
     type: Schema.Literal("bearer"),
@@ -17,6 +24,11 @@ export const AuthModeSchema = Schema.Union(
   })
 );
 
+/**
+ * Schema for the top-level SDK client configuration object.
+ *
+ * Validates `baseUrl`, `auth`, and optional `defaultHeaders` / `timeoutMs`.
+ */
 export const StraitClientConfigSchema = Schema.Struct({
   baseUrl: Schema.String,
   auth: AuthModeSchema,
@@ -28,26 +40,36 @@ export const StraitClientConfigSchema = Schema.Struct({
   ),
 });
 
+/** Discriminated union of authentication mode shapes. */
 export type AuthMode = Schema.Schema.Type<typeof AuthModeSchema>;
+
+/** Raw (encoded) input accepted by {@link createClient}. */
 export type StraitClientConfigInput = Schema.Schema.Encoded<
   typeof StraitClientConfigSchema
 >;
+
+/** Decoded and validated SDK client configuration. */
 export type StraitClientConfig = Schema.Schema.Type<
   typeof StraitClientConfigSchema
 >;
 
+/**
+ * Strips trailing slashes from a base URL so path concatenation produces
+ * clean URLs.
+ */
 export const normalizeBaseUrl = (baseUrl: string): string =>
   baseUrl.replace(trailingSlashPattern, "");
 
-export const getAuthorizationHeader = (auth: AuthMode): string => {
-  switch (auth.type) {
-    case "apiKey":
-      return `Bearer ${auth.token}`;
-    case "bearer":
-      return `Bearer ${auth.token}`;
-    case "runToken":
-      return `Bearer ${auth.token}`;
-    default:
-      return "";
-  }
-};
+/**
+ * Produces the `Authorization` header value for the given auth mode.
+ *
+ * All three modes currently emit a `Bearer` prefix; the distinction exists
+ * so backends can apply mode-specific access control rules.
+ */
+export const getAuthorizationHeader = (auth: AuthMode): string =>
+  Match.value(auth.type).pipe(
+    Match.when("apiKey", () => `Bearer ${auth.token}`),
+    Match.when("bearer", () => `Bearer ${auth.token}`),
+    Match.when("runToken", () => `Bearer ${auth.token}`),
+    Match.exhaustive
+  );

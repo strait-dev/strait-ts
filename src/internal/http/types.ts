@@ -1,9 +1,17 @@
 import type { Schema } from "effect";
 
+/** HTTP methods supported by the Strait API. */
 export type HttpMethod = "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
 
+/** Primitive types accepted as query parameter values. */
 export type QueryPrimitive = boolean | number | string;
 
+/**
+ * Options bag for a single HTTP request through the SDK transport layer.
+ *
+ * Generic parameters allow callers to supply typed request and response
+ * schemas for runtime validation.
+ */
 export type HttpRequestOptions<ReqBody = unknown, RespBody = unknown> = {
   readonly method: HttpMethod;
   readonly path: string;

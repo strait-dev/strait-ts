@@ -1,6 +1,12 @@
 import type { RunContext } from "./job";
 import { createRunContext, type RunContextClient } from "./run-context";
 
+/**
+ * In-memory record of all run-lifecycle events captured during testing.
+ *
+ * Inspect after calling `job.run(payload, ctx)` to verify which
+ * checkpoints, logs, tool calls, etc. were emitted.
+ */
 export type TestRunRecord = {
   readonly checkpoints: Record<string, unknown>[];
   readonly logs: {
@@ -50,6 +56,21 @@ export type TestRunRecord = {
   result?: Record<string, unknown>;
 };
 
+/**
+ * Creates a test-only {@link RunContext} with an in-memory
+ * {@link TestRunRecord} for assertions.
+ *
+ * @param runId - Run identifier for the test context (defaults to `"test-run"`).
+ * @param options - Optional attempt number and abort signal.
+ * @returns An object containing the context and its captured record.
+ *
+ * @example
+ * ```ts
+ * const { ctx, record } = createTestContext();
+ * await myJob.run({ sku: "ABC" }, ctx);
+ * expect(record.logs).toHaveLength(1);
+ * ```
+ */
 export const createTestContext = (
   runId = "test-run",
   options?: { attempt?: number; signal?: AbortSignal }

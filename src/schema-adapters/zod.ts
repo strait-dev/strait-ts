@@ -24,7 +24,19 @@ const toJsonSchema = (
 };
 
 /**
- * Adapts a Zod-like schema into the authoring DSL `SchemaAdapter` contract.
+ * Adapts a Zod-like schema into the authoring DSL {@link SchemaAdapter}
+ * contract.
+ *
+ * @param schema - Any object with a synchronous `parse` method (Zod v3+).
+ * @returns A {@link SchemaAdapter} that validates payloads via `schema.parse`.
+ *
+ * @example
+ * ```ts
+ * import { z } from "zod";
+ *
+ * const schema = zodSchema(z.object({ sku: z.string() }));
+ * const job = defineJob({ schema, slug: "sync", ... });
+ * ```
  */
 export const zodSchema = <TInput>(
   schema: ZodSchemaLike<TInput>

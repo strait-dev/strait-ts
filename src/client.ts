@@ -14,14 +14,17 @@ import type { GeneratedOperationId } from "./internal/contracts/_generated/contr
 import type { OperationResponseBodyById } from "./internal/schema/_generated/schema";
 import { type FetchLike, provideRuntime } from "./runtime";
 
+/** Effect-returning operation callable. */
 type EffectOperation = <ReqBody = unknown, RespBody = unknown>(
   input?: OperationInput<ReqBody, RespBody>
 ) => Effect.Effect<RespBody, StraitSdkError | ValidationError, never>;
 
+/** Promise-returning operation callable. */
 type PromiseOperation = <ReqBody = unknown, RespBody = unknown>(
   input?: OperationInput<ReqBody, RespBody>
 ) => Promise<RespBody>;
 
+/** Low-level client surface exposing both Effect and Promise operations. */
 type BaseClient = {
   readonly operations: Readonly<Record<string, EffectOperation>>;
   readonly operationsPromise: Readonly<

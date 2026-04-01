@@ -11,11 +11,20 @@ import { request } from "../internal/http/client";
 import { generatedOperationSchemas } from "../internal/schema/_generated/schema";
 import type { StraitRuntimeTag } from "../runtime";
 
+/** Map of path template tokens to their replacement values. */
 export type PathParams = Readonly<Record<string, number | string>>;
+
+/** Map of query parameter names to their scalar values. */
 export type QueryParams = Readonly<
   Record<string, boolean | number | string | null | undefined>
 >;
 
+/**
+ * Per-call input bag for a generated API operation.
+ *
+ * Callers may override path parameters, query parameters, headers,
+ * request/response schemas, and the abort signal on each call.
+ */
 export type OperationInput<ReqBody = unknown, RespBody = unknown> = {
   readonly pathParams?: PathParams;
   readonly query?: QueryParams;
@@ -28,6 +37,7 @@ export type OperationInput<ReqBody = unknown, RespBody = unknown> = {
   readonly signal?: AbortSignal;
 };
 
+/** Effect type returned by every generated operation. */
 export type OperationEffect<RespBody> = Effect.Effect<
   RespBody,
   StraitSdkError,
@@ -97,10 +107,20 @@ const invokeOperation = <ReqBody = unknown, RespBody = unknown>(
         requestSchema: input?.requestSchema ?? generatedRequestSchema,
         responseSchema: input?.responseSchema ?? generatedResponseSchema,
         signal: input?.signal,
-      });
+      }).pipe(
+        Effect.withSpan(`Operation.${operation.id}`, {
+          attributes: { method: operation.method, path: operation.path },
+        })
+      );
     }
   );
 
+/**
+ * Flat map of every generated operation keyed by operation ID.
+ *
+ * Each entry is a function that accepts an optional {@link OperationInput}
+ * and returns an {@link OperationEffect}.
+ */
 export const operations = Object.fromEntries(
   generatedOperations.map((operation) => [
     operation.id,
@@ -128,6 +148,11 @@ const toDomainName = (tag: string): string => {
   return `${head?.charAt(0).toLowerCase() ?? ""}${head?.slice(1) ?? ""}${tail.join("")}`;
 };
 
+/**
+ * Operations grouped by API domain (tag), with camelCase domain names.
+ *
+ * For example, `domains.jobs.getV1Jobs(...)` calls the "Get Jobs" endpoint.
+ */
 export const domains = Object.fromEntries(
   Object.entries(generatedOperationsByTag).map(([tag, items]) => {
     const entries = items.map((operation) => [
@@ -151,6 +176,11 @@ export const domains = Object.fromEntries(
   >
 >;
 
+/**
+ * Looks up a generated operation definition by its ID.
+ *
+ * Returns `undefined` when no operation matches the given ID.
+ */
 export const getOperation = (
   operationId: string
 ): GeneratedOperation | undefined =>

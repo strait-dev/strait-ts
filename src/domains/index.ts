@@ -1,3 +1,9 @@
+/**
+ * Re-exports generated domain and operation bindings with named
+ * convenience aliases for each API domain.
+ *
+ * @module
+ */
 import {
   domains as generatedDomains,
   operations as generatedOperations,
@@ -5,7 +11,10 @@ import {
 
 export type { OperationInput } from "./generated";
 
+/** All generated operations grouped by API domain. */
 export const domains = generatedDomains;
+
+/** Flat map of all generated operations keyed by operation ID. */
 export const operations = generatedOperations;
 
 export const health = domains.health;

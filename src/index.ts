@@ -1,3 +1,9 @@
+/**
+ * `@strait/ts` -- Official TypeScript SDK for the Strait job orchestration
+ * platform.
+ *
+ * @module
+ */
 export * from "./authoring/index";
 export * from "./client";
 export * from "./composition/index";
