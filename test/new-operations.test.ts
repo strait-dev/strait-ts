@@ -27,7 +27,10 @@ describe("new API operations — job pause/resume", () => {
     };
 
     const client = createClient(
-      { baseUrl: "https://api.test.io", auth: { type: "bearer", token: "tok" } },
+      {
+        baseUrl: "https://api.test.io",
+        auth: { type: "bearer", token: "tok" },
+      },
       { fetch: fetchImpl }
     );
 
@@ -49,7 +52,10 @@ describe("new API operations — job pause/resume", () => {
     };
 
     const client = createClient(
-      { baseUrl: "https://api.test.io", auth: { type: "bearer", token: "tok" } },
+      {
+        baseUrl: "https://api.test.io",
+        auth: { type: "bearer", token: "tok" },
+      },
       { fetch: fetchImpl }
     );
 
@@ -84,7 +90,10 @@ describe("new API operations — canary deployments", () => {
     };
 
     const client = createClient(
-      { baseUrl: "https://api.test.io", auth: { type: "bearer", token: "tok" } },
+      {
+        baseUrl: "https://api.test.io",
+        auth: { type: "bearer", token: "tok" },
+      },
       { fetch: fetchImpl }
     );
 
@@ -106,7 +115,10 @@ describe("new API operations — canary deployments", () => {
     };
 
     const client = createClient(
-      { baseUrl: "https://api.test.io", auth: { type: "bearer", token: "tok" } },
+      {
+        baseUrl: "https://api.test.io",
+        auth: { type: "bearer", token: "tok" },
+      },
       { fetch: fetchImpl }
     );
 
@@ -129,7 +141,10 @@ describe("new API operations — canary deployments", () => {
     };
 
     const client = createClient(
-      { baseUrl: "https://api.test.io", auth: { type: "bearer", token: "tok" } },
+      {
+        baseUrl: "https://api.test.io",
+        auth: { type: "bearer", token: "tok" },
+      },
       { fetch: fetchImpl }
     );
 
@@ -152,7 +167,10 @@ describe("new API operations — canary deployments", () => {
     };
 
     const client = createClient(
-      { baseUrl: "https://api.test.io", auth: { type: "bearer", token: "tok" } },
+      {
+        baseUrl: "https://api.test.io",
+        auth: { type: "bearer", token: "tok" },
+      },
       { fetch: fetchImpl }
     );
 
@@ -187,14 +205,19 @@ describe("new API operations — workflow run comparison/compensation/debug", ()
     };
 
     const client = createClient(
-      { baseUrl: "https://api.test.io", auth: { type: "bearer", token: "tok" } },
+      {
+        baseUrl: "https://api.test.io",
+        auth: { type: "bearer", token: "tok" },
+      },
       { fetch: fetchImpl }
     );
 
-    await client.operationsPromise.getV1WorkflowRunsByWorkflowRunIDCompareByOtherRunID({
-      pathParams: { workflowRunID: "wr_1", otherRunID: "wr_2" },
-      ...noValidation,
-    });
+    await client.operationsPromise.getV1WorkflowRunsByWorkflowRunIDCompareByOtherRunID(
+      {
+        pathParams: { workflowRunID: "wr_1", otherRunID: "wr_2" },
+        ...noValidation,
+      }
+    );
 
     expect(capturedUrl).toContain("/v1/workflow-runs/wr_1/compare/wr_2");
   });
@@ -208,14 +231,19 @@ describe("new API operations — workflow run comparison/compensation/debug", ()
     };
 
     const client = createClient(
-      { baseUrl: "https://api.test.io", auth: { type: "bearer", token: "tok" } },
+      {
+        baseUrl: "https://api.test.io",
+        auth: { type: "bearer", token: "tok" },
+      },
       { fetch: fetchImpl }
     );
 
-    await client.operationsPromise.getV1WorkflowRunsByWorkflowRunIDCompensationPlan({
-      pathParams: { workflowRunID: "wr_1" },
-      ...noValidation,
-    });
+    await client.operationsPromise.getV1WorkflowRunsByWorkflowRunIDCompensationPlan(
+      {
+        pathParams: { workflowRunID: "wr_1" },
+        ...noValidation,
+      }
+    );
 
     expect(capturedUrl).toContain("/v1/workflow-runs/wr_1/compensation-plan");
   });
@@ -231,7 +259,10 @@ describe("new API operations — workflow run comparison/compensation/debug", ()
     };
 
     const client = createClient(
-      { baseUrl: "https://api.test.io", auth: { type: "bearer", token: "tok" } },
+      {
+        baseUrl: "https://api.test.io",
+        auth: { type: "bearer", token: "tok" },
+      },
       { fetch: fetchImpl }
     );
 
@@ -253,7 +284,10 @@ describe("new API operations — workflow run comparison/compensation/debug", ()
     };
 
     const client = createClient(
-      { baseUrl: "https://api.test.io", auth: { type: "bearer", token: "tok" } },
+      {
+        baseUrl: "https://api.test.io",
+        auth: { type: "bearer", token: "tok" },
+      },
       { fetch: fetchImpl }
     );
 
@@ -288,7 +322,10 @@ describe("new API operations — usage email preferences", () => {
     };
 
     const client = createClient(
-      { baseUrl: "https://api.test.io", auth: { type: "bearer", token: "tok" } },
+      {
+        baseUrl: "https://api.test.io",
+        auth: { type: "bearer", token: "tok" },
+      },
       { fetch: fetchImpl }
     );
 
@@ -310,7 +347,10 @@ describe("new API operations — usage email preferences", () => {
     };
 
     const client = createClient(
-      { baseUrl: "https://api.test.io", auth: { type: "bearer", token: "tok" } },
+      {
+        baseUrl: "https://api.test.io",
+        auth: { type: "bearer", token: "tok" },
+      },
       { fetch: fetchImpl }
     );
 

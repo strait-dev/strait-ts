@@ -1345,11 +1345,15 @@ mkdirSync(resolve(typesDir, "_generated"), { recursive: true });
 console.log(`Fetching OpenAPI spec from ${OPENAPI_SPEC_URL}...`);
 const response = await fetch(OPENAPI_SPEC_URL);
 if (!response.ok) {
-  throw new Error(`Failed to fetch OpenAPI spec: ${response.status} ${response.statusText}`);
+  throw new Error(
+    `Failed to fetch OpenAPI spec: ${response.status} ${response.statusText}`
+  );
 }
 const source = await response.text();
 
-const isJson = OPENAPI_SPEC_URL.endsWith(".json") || response.headers.get("content-type")?.includes("json");
+const isJson =
+  OPENAPI_SPEC_URL.endsWith(".json") ||
+  response.headers.get("content-type")?.includes("json");
 const openApiDocument = isJson
   ? (JSON.parse(source) as OpenApiDocument)
   : (parseDocument(source, { uniqueKeys: false }).toJS() as OpenApiDocument);
