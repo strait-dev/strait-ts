@@ -1,4 +1,4 @@
-import { Effect, Either } from "effect";
+import { Effect, Either, type Logger } from "effect";
 import type { StraitClientConfigInput } from "./config";
 import { domains, type OperationInput, operations } from "./domains/index";
 import type { StraitSdkError, ValidationError } from "./errors";
@@ -10,7 +10,10 @@ import type {
   HighLevelResultFunctionMap,
 } from "./high-level/generated";
 import { buildHighLevelApi } from "./high-level/generated";
-import type { GeneratedOperationId } from "./internal/contracts/_generated/contracts";
+import {
+  type GeneratedOperationId,
+  generatedOperations,
+} from "./internal/contracts/_generated/contracts";
 import type { OperationResponseBodyById } from "./internal/schema/_generated/schema";
 import { type FetchLike, provideRuntime } from "./runtime";
 
@@ -55,6 +58,46 @@ type HighLevelApiSurface = HighLevelFunctionMap &
  */
 export type StraitClient = BaseClient & HighLevelApiSurface;
 
+export type MockOperationHandler<TOperationId extends GeneratedOperationId> = (
+  input: HighLevelOperationInput<TOperationId>
+) =>
+  | OperationResponseBodyById[TOperationId]
+  | Promise<OperationResponseBodyById[TOperationId]>;
+
+export type MockOperationHandlers = Partial<{
+  readonly [TOperationId in GeneratedOperationId]: MockOperationHandler<TOperationId>;
+}>;
+
+export type MockOperationCall = {
+  readonly operationId: GeneratedOperationId;
+  readonly input: unknown;
+};
+
+export type MockClientController = {
+  readonly calls: readonly MockOperationCall[];
+  clear: () => void;
+  getCalls: <TOperationId extends GeneratedOperationId>(
+    operationId: TOperationId
+  ) => readonly Readonly<{
+    readonly operationId: TOperationId;
+    readonly input: HighLevelOperationInput<TOperationId>;
+  }>[];
+};
+
+export type CreateMockClientOptions = {
+  readonly handlers?: MockOperationHandlers;
+  readonly onUnhandledOperation?: <TOperationId extends GeneratedOperationId>(
+    operationId: TOperationId,
+    input: HighLevelOperationInput<TOperationId>
+  ) =>
+    | OperationResponseBodyById[TOperationId]
+    | Promise<OperationResponseBodyById[TOperationId]>;
+};
+
+export type MockStraitClient = StraitClient & {
+  readonly mock: MockClientController;
+};
+
 const runPromiseUnwrapped = <A, E>(
   effect: Effect.Effect<A, E, never>
 ): Promise<A> =>
@@ -66,9 +109,46 @@ const runPromiseUnwrapped = <A, E>(
     return result.right;
   });
 
+const buildHighLevelSurface = (highLevelApi: {
+  readonly functions: HighLevelFunctionMap;
+  readonly domains: HighLevelDomainMap;
+  readonly resultFunctions: HighLevelResultFunctionMap;
+  readonly resultDomains: HighLevelResultDomainMap;
+}): HighLevelApiSurface => {
+  const mergedNamespaces = Object.fromEntries(
+    Object.keys({ ...highLevelApi.domains, ...highLevelApi.resultDomains }).map(
+      (domainName) => [
+        domainName,
+        {
+          ...(highLevelApi.domains as Record<string, Record<string, unknown>>)[
+            domainName
+          ],
+          ...(
+            highLevelApi.resultDomains as Record<
+              string,
+              Record<string, unknown>
+            >
+          )[domainName],
+        },
+      ]
+    )
+  ) as HighLevelDomainMap & HighLevelResultDomainMap;
+
+  return {
+    ...highLevelApi.functions,
+    ...mergedNamespaces,
+    ...highLevelApi.resultFunctions,
+    functions: highLevelApi.functions,
+    namespaces: mergedNamespaces,
+    resultFunctions: highLevelApi.resultFunctions,
+    resultNamespaces: highLevelApi.resultDomains,
+  } as HighLevelApiSurface;
+};
+
 const bindEffectOperations = (
   input: StraitClientConfigInput,
-  fetchImpl?: FetchLike
+  fetchImpl?: FetchLike,
+  logger?: Logger.Logger<unknown, unknown>
 ): Readonly<Record<string, EffectOperation>> =>
   Object.fromEntries(
     Object.entries(operations).map(([key, operation]) => [
@@ -78,13 +158,15 @@ const bindEffectOperations = (
       ) =>
         provideRuntime(operation<ReqBody, RespBody>(operationInput), input, {
           fetch: fetchImpl,
+          logger,
         }),
     ])
   ) as Readonly<Record<string, EffectOperation>>;
 
 const bindPromiseOperations = (
   input: StraitClientConfigInput,
-  fetchImpl?: FetchLike
+  fetchImpl?: FetchLike,
+  logger?: Logger.Logger<unknown, unknown>
 ): Readonly<Record<GeneratedOperationId, PromiseOperation>> =>
   Object.fromEntries(
     Object.entries(operations).map(([key, operation]) => [
@@ -95,6 +177,7 @@ const bindPromiseOperations = (
         runPromiseUnwrapped(
           provideRuntime(operation<ReqBody, RespBody>(operationInput), input, {
             fetch: fetchImpl,
+            logger,
           })
         ),
     ])
@@ -102,7 +185,8 @@ const bindPromiseOperations = (
 
 const bindEffectDomains = (
   input: StraitClientConfigInput,
-  fetchImpl?: FetchLike
+  fetchImpl?: FetchLike,
+  logger?: Logger.Logger<unknown, unknown>
 ): Readonly<Record<string, Record<string, EffectOperation>>> =>
   Object.fromEntries(
     Object.entries(domains).map(([domainName, operationGroup]) => [
@@ -118,6 +202,7 @@ const bindEffectDomains = (
               input,
               {
                 fetch: fetchImpl,
+                logger,
               }
             ),
         ])
@@ -127,7 +212,8 @@ const bindEffectDomains = (
 
 const bindPromiseDomains = (
   input: StraitClientConfigInput,
-  fetchImpl?: FetchLike
+  fetchImpl?: FetchLike,
+  logger?: Logger.Logger<unknown, unknown>
 ): Readonly<Record<string, Record<string, PromiseOperation>>> =>
   Object.fromEntries(
     Object.entries(domains).map(([domainName, operationGroup]) => [
@@ -144,6 +230,7 @@ const bindPromiseDomains = (
                 input,
                 {
                   fetch: fetchImpl,
+                  logger,
                 }
               )
             ),
@@ -198,31 +285,30 @@ export type TransformRequestResult = {
 
 export type Middleware = {
   /** Called before each request. Use for logging or telemetry. */
-  readonly onRequest?: (
-    ctx: MiddlewareRequestContext,
-  ) => void | Promise<void>;
+  readonly onRequest?: (ctx: MiddlewareRequestContext) => void | Promise<void>;
   /** Called after each successful response. Includes response headers. */
   readonly onResponse?: (
-    ctx: MiddlewareResponseContext,
+    ctx: MiddlewareResponseContext
   ) => void | Promise<void>;
   /** Called when the fetch transport itself throws. */
-  readonly onError?: (
-    ctx: MiddlewareErrorContext,
-  ) => void | Promise<void>;
+  readonly onError?: (ctx: MiddlewareErrorContext) => void | Promise<void>;
   /**
    * Called before the request is sent. Can modify headers and body.
    * Return an object with `headers` and/or `body` to override, or
    * return void/undefined to leave the request unchanged.
    */
   readonly transformRequest?: (
-    ctx: MiddlewareRequestContext,
-  ) => undefined | TransformRequestResult | Promise<undefined | TransformRequestResult>;
+    ctx: MiddlewareRequestContext
+  ) =>
+    | undefined
+    | TransformRequestResult
+    | Promise<undefined | TransformRequestResult>;
   /**
    * Called after a response is received. Can replace the response object.
    * Return a `Response` to override, or void to keep the original.
    */
   readonly transformResponse?: (
-    ctx: MiddlewareResponseContext & { readonly response: Response },
+    ctx: MiddlewareResponseContext & { readonly response: Response }
   ) => undefined | Response | Promise<undefined | Response>;
 };
 
@@ -255,7 +341,7 @@ export type Middleware = {
  */
 const wrapFetchWithMiddleware = (
   fetchImpl: FetchLike,
-  middleware: readonly Middleware[],
+  middleware: readonly Middleware[]
 ): FetchLike => {
   if (middleware.length === 0) {
     return fetchImpl;
@@ -347,6 +433,7 @@ export const createClient = (
   options?: {
     readonly fetch?: FetchLike;
     readonly middleware?: readonly Middleware[];
+    readonly logger?: Logger.Logger<unknown, unknown>;
   }
 ): StraitClient => {
   const baseFetch = options?.fetch ?? globalThis.fetch;
@@ -354,11 +441,19 @@ export const createClient = (
     ? wrapFetchWithMiddleware(baseFetch, options.middleware)
     : options?.fetch;
 
-  const effectOperations = bindEffectOperations(input, fetchImpl);
-  const promiseOperations = bindPromiseOperations(input, fetchImpl);
+  const effectOperations = bindEffectOperations(
+    input,
+    fetchImpl,
+    options?.logger
+  );
+  const promiseOperations = bindPromiseOperations(
+    input,
+    fetchImpl,
+    options?.logger
+  );
 
-  const effectDomains = bindEffectDomains(input, fetchImpl);
-  const promiseDomains = bindPromiseDomains(input, fetchImpl);
+  const effectDomains = bindEffectDomains(input, fetchImpl, options?.logger);
+  const promiseDomains = bindPromiseDomains(input, fetchImpl, options?.logger);
 
   const highLevelApi = buildHighLevelApi(
     <TOperationId extends GeneratedOperationId>(
@@ -369,35 +464,7 @@ export const createClient = (
         operationInput as OperationInput<unknown, unknown>
       ) as Promise<OperationResponseBodyById[TOperationId]>
   );
-
-  const mergedNamespaces = Object.fromEntries(
-    Object.keys({ ...highLevelApi.domains, ...highLevelApi.resultDomains }).map(
-      (domainName) => [
-        domainName,
-        {
-          ...(highLevelApi.domains as Record<string, Record<string, unknown>>)[
-            domainName
-          ],
-          ...(
-            highLevelApi.resultDomains as Record<
-              string,
-              Record<string, unknown>
-            >
-          )[domainName],
-        },
-      ]
-    )
-  ) as HighLevelDomainMap & HighLevelResultDomainMap;
-
-  const highLevelSurface = {
-    ...highLevelApi.functions,
-    ...mergedNamespaces,
-    ...highLevelApi.resultFunctions,
-    functions: highLevelApi.functions,
-    namespaces: mergedNamespaces,
-    resultFunctions: highLevelApi.resultFunctions,
-    resultNamespaces: highLevelApi.resultDomains,
-  } as HighLevelApiSurface;
+  const highLevelSurface = buildHighLevelSurface(highLevelApi);
 
   return {
     operations: effectOperations,
@@ -415,3 +482,135 @@ export const createClient = (
  * Alias maintained for Promise-first client naming symmetry.
  */
 export const createPromiseClient = createClient;
+
+/**
+ * Creates a fully typed mock Strait client backed by per-operation handlers.
+ *
+ * The returned client records every operation invocation in `client.mock.calls`
+ * and exposes the same Promise, Effect, high-level, namespaced, and Result
+ * helper surfaces as {@link createClient}.
+ *
+ * @example
+ * ```ts
+ * const client = createMockClient({
+ *   handlers: {
+ *     getHealth: () => ({ status: "ok" }),
+ *     postV1Jobs: () => ({ id: "job_1" }),
+ *   },
+ * });
+ *
+ * await client.getHealth({});
+ * expect(client.mock.getCalls("getHealth")).toHaveLength(1);
+ * ```
+ */
+export const createMockClient = (
+  options?: CreateMockClientOptions
+): MockStraitClient => {
+  const calls: MockOperationCall[] = [];
+
+  const execute = async <TOperationId extends GeneratedOperationId>(
+    operationId: TOperationId,
+    input: HighLevelOperationInput<TOperationId>
+  ): Promise<OperationResponseBodyById[TOperationId]> => {
+    calls.push({ operationId, input });
+
+    const handler = options?.handlers?.[operationId] as
+      | MockOperationHandler<TOperationId>
+      | undefined;
+
+    if (handler) {
+      return await handler(input);
+    }
+
+    if (options?.onUnhandledOperation) {
+      return await options.onUnhandledOperation(operationId, input);
+    }
+
+    throw new Error(`No mock handler registered for operation: ${operationId}`);
+  };
+
+  const operationsPromise = Object.fromEntries(
+    generatedOperations.map((operation) => [
+      operation.id,
+      (input?: unknown) =>
+        execute(
+          operation.id as GeneratedOperationId,
+          (input ?? {}) as HighLevelOperationInput<GeneratedOperationId>
+        ),
+    ])
+  ) as Readonly<Record<GeneratedOperationId, PromiseOperation>>;
+
+  const operationsEffect = Object.fromEntries(
+    generatedOperations.map((operation) => [
+      operation.id,
+      (input?: unknown) =>
+        Effect.tryPromise({
+          try: () =>
+            execute(
+              operation.id as GeneratedOperationId,
+              (input ?? {}) as HighLevelOperationInput<GeneratedOperationId>
+            ),
+          catch: (cause) => cause as StraitSdkError | ValidationError,
+        }),
+    ])
+  ) as Readonly<Record<string, EffectOperation>>;
+
+  const domainsPromise = Object.fromEntries(
+    Object.entries(domains).map(([domainName, operationGroup]) => [
+      domainName,
+      Object.fromEntries(
+        Object.keys(operationGroup).map((operationName) => [
+          operationName,
+          (input?: unknown) =>
+            operationsPromise[operationName as GeneratedOperationId](
+              input as never
+            ),
+        ])
+      ),
+    ])
+  ) as Readonly<Record<string, Record<string, PromiseOperation>>>;
+
+  const domainsEffect = Object.fromEntries(
+    Object.entries(domains).map(([domainName, operationGroup]) => [
+      domainName,
+      Object.fromEntries(
+        Object.keys(operationGroup).map((operationName) => [
+          operationName,
+          (input?: unknown) => operationsEffect[operationName](input as never),
+        ])
+      ),
+    ])
+  ) as Readonly<Record<string, Record<string, EffectOperation>>>;
+
+  const highLevelSurface = buildHighLevelSurface(buildHighLevelApi(execute));
+
+  return {
+    operations: operationsEffect,
+    operationsPromise,
+    domains: domainsEffect,
+    domainsPromise,
+    run: <A>(
+      effect: Effect.Effect<A, StraitSdkError | ValidationError, never>
+    ) => runPromiseUnwrapped(effect),
+    mock: {
+      get calls() {
+        return calls;
+      },
+      clear: () => {
+        calls.length = 0;
+      },
+      getCalls: <TOperationId extends GeneratedOperationId>(
+        operationId: TOperationId
+      ) =>
+        calls.filter(
+          (
+            call
+          ): call is Readonly<{
+            readonly operationId: TOperationId;
+            readonly input: HighLevelOperationInput<TOperationId>;
+          }> => call.operationId === operationId
+        ),
+    },
+    ...highLevelSurface,
+  };
+};
