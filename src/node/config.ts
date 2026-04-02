@@ -1,7 +1,7 @@
 import { constants } from "node:fs";
 import { access, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { Effect, Schema } from "effect";
+import { Effect, type Logger, Schema } from "effect";
 
 import { createClient, type StraitClient } from "../client";
 import {
@@ -30,6 +30,7 @@ export type StraitConfigFileOptions = {
    * - `STRAIT_API_KEY` -> `auth.token` (with `auth.type` = "bearer")
    * - `STRAIT_AUTH_TYPE` -> `auth.type` ("bearer" | "apiKey" | "runToken")
    * - `STRAIT_TIMEOUT_MS` -> `timeoutMs`
+   * - `STRAIT_DEBUG` -> `debug`
    *
    * @default true
    */
@@ -55,7 +56,7 @@ const fileExists = async (path: string): Promise<boolean> => {
  * @returns The absolute path to the config file, or `undefined`.
  */
 export const findStraitConfigFile = async (
-  options?: StraitConfigFileOptions,
+  options?: StraitConfigFileOptions
 ): Promise<string | undefined> => {
   const cwd = options?.cwd ?? process.cwd();
 
@@ -80,6 +81,7 @@ const decodeConfig = Schema.decodeUnknown(StraitClientConfigSchema);
  * - `STRAIT_API_KEY` -> `auth.token` (with `auth.type` defaulting to "bearer")
  * - `STRAIT_AUTH_TYPE` -> `auth.type`
  * - `STRAIT_TIMEOUT_MS` -> `timeoutMs`
+ * - `STRAIT_DEBUG` -> `debug`
  */
 const applyEnvOverrides = (raw: unknown): unknown => {
   if (typeof raw !== "object" || raw === null) {
@@ -119,6 +121,11 @@ const applyEnvOverrides = (raw: unknown): unknown => {
     }
   }
 
+  const debug = process.env.STRAIT_DEBUG;
+  if (debug) {
+    config.debug = debug === "1" || debug.toLowerCase() === "true";
+  }
+
   return config;
 };
 
@@ -135,6 +142,7 @@ const mapJsonConfigToClientInput = (json: Record<string, unknown>): unknown => {
   const baseUrl = (sdk.base_url as string) ?? "";
   const authType = (sdk.auth_type as string) ?? "apiKey";
   const timeoutMs = sdk.timeout_ms as number | undefined;
+  const debug = sdk.debug as boolean | undefined;
 
   // Token always comes from env var -- never from the file
   const token = process.env.STRAIT_API_KEY ?? "";
@@ -143,6 +151,7 @@ const mapJsonConfigToClientInput = (json: Record<string, unknown>): unknown => {
     baseUrl,
     auth: { type: authType, token },
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    ...(debug === undefined ? {} : { debug }),
   };
 };
 
@@ -162,12 +171,12 @@ const mapJsonConfigToClientInput = (json: Record<string, unknown>): unknown => {
  * @throws {Error} When no config file is found or validation fails.
  */
 export const loadStraitConfig = async (
-  options?: StraitConfigFileOptions,
+  options?: StraitConfigFileOptions
 ): Promise<StraitClientConfig> => {
   const configPath = await findStraitConfigFile(options);
   if (!configPath) {
     throw new Error(
-      `No strait.json found in ${options?.cwd ?? process.cwd()}. Run 'strait init' to create one.`,
+      `No strait.json found in ${options?.cwd ?? process.cwd()}. Run 'strait init' to create one.`
     );
   }
 
@@ -204,10 +213,16 @@ export const loadStraitConfig = async (
  * ```
  */
 export const createClientFromConfigFile = async (
-  options?: StraitConfigFileOptions & { readonly fetch?: FetchLike },
+  options?: StraitConfigFileOptions & {
+    readonly fetch?: FetchLike;
+    readonly logger?: Logger.Logger<unknown, unknown>;
+  }
 ): Promise<StraitClient> => {
   const config = await loadStraitConfig(options);
-  return createClient(config, { fetch: options?.fetch });
+  return createClient(config, {
+    fetch: options?.fetch,
+    logger: options?.logger,
+  });
 };
 
 /**
@@ -215,7 +230,7 @@ export const createClientFromConfigFile = async (
  *
  * Requires at minimum `STRAIT_BASE_URL` and `STRAIT_API_KEY` to be set.
  * Optionally reads `STRAIT_AUTH_TYPE` (default: "bearer") and
- * `STRAIT_TIMEOUT_MS`.
+ * `STRAIT_TIMEOUT_MS` / `STRAIT_DEBUG`.
  *
  * @param options - Optional custom `fetch` implementation.
  * @returns A fully-bound {@link StraitClient}.
@@ -228,6 +243,7 @@ export const createClientFromConfigFile = async (
  */
 export const createClientFromEnv = (options?: {
   readonly fetch?: FetchLike;
+  readonly logger?: Logger.Logger<unknown, unknown>;
 }): StraitClient => {
   const baseUrl = process.env.STRAIT_BASE_URL;
   const apiKey = process.env.STRAIT_API_KEY;
@@ -246,6 +262,7 @@ export const createClientFromEnv = (options?: {
   const timeoutMs = process.env.STRAIT_TIMEOUT_MS
     ? Number(process.env.STRAIT_TIMEOUT_MS)
     : undefined;
+  const debug = process.env.STRAIT_DEBUG;
 
   return createClient(
     {
@@ -254,7 +271,10 @@ export const createClientFromEnv = (options?: {
       ...(timeoutMs && Number.isFinite(timeoutMs) && timeoutMs > 0
         ? { timeoutMs }
         : {}),
+      ...(debug === undefined
+        ? {}
+        : { debug: debug === "1" || debug.toLowerCase() === "true" }),
     },
-    { fetch: options?.fetch },
+    { fetch: options?.fetch, logger: options?.logger }
   );
 };

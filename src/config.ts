@@ -27,7 +27,8 @@ export const AuthModeSchema = Schema.Union(
 /**
  * Schema for the top-level SDK client configuration object.
  *
- * Validates `baseUrl`, `auth`, and optional `defaultHeaders` / `timeoutMs`.
+ * Validates `baseUrl`, `auth`, and optional `defaultHeaders` / `timeoutMs` /
+ * `debug` transport logging.
  */
 export const StraitClientConfigSchema = Schema.Struct({
   baseUrl: Schema.String,
@@ -36,18 +37,17 @@ export const StraitClientConfigSchema = Schema.Struct({
     Schema.Record({ key: Schema.String, value: Schema.String })
   ),
   timeoutMs: Schema.optional(
-    Schema.Number.pipe(Schema.int(), Schema.positive()),
+    Schema.Number.pipe(Schema.int(), Schema.positive())
   ),
+  debug: Schema.optional(Schema.Boolean),
   autoRetry: Schema.optional(
     Schema.Struct({
       enabled: Schema.optional(Schema.Boolean),
       maxRetries: Schema.optional(
-        Schema.Number.pipe(Schema.int(), Schema.positive()),
+        Schema.Number.pipe(Schema.int(), Schema.positive())
       ),
-      maxRetryAfterMs: Schema.optional(
-        Schema.Number.pipe(Schema.positive()),
-      ),
-    }),
+      maxRetryAfterMs: Schema.optional(Schema.Number.pipe(Schema.positive())),
+    })
   ),
 });
 

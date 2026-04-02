@@ -22,7 +22,7 @@ afterEach(async () => {
   await Promise.all(
     tempDirs
       .splice(0)
-      .map((directory) => rm(directory, { recursive: true, force: true })),
+      .map((directory) => rm(directory, { recursive: true, force: true }))
   );
 });
 
@@ -34,7 +34,7 @@ describe("node config helpers", () => {
       JSON.stringify({
         project: { id: "proj_1" },
         sdk: { base_url: "https://strait.dev" },
-      }),
+      })
     );
 
     const discovered = await findStraitConfigFile({ cwd: directory });
@@ -51,7 +51,7 @@ describe("node config helpers", () => {
     const directory = await createTempDir();
     await writeFile(
       join(directory, "custom.json"),
-      JSON.stringify({ sdk: { base_url: "https://strait.dev" } }),
+      JSON.stringify({ sdk: { base_url: "https://strait.dev" } })
     );
 
     const discovered = await findStraitConfigFile({
@@ -75,8 +75,9 @@ describe("node config helpers", () => {
             base_url: "https://api.strait.dev/",
             auth_type: "bearer",
             timeout_ms: 5000,
+            debug: true,
           },
-        }),
+        })
       );
 
       const loaded = await loadStraitConfig({
@@ -87,6 +88,7 @@ describe("node config helpers", () => {
       expect(loaded.auth.type).toBe("bearer");
       expect(loaded.auth.token).toBe("key_from_env");
       expect(loaded.timeoutMs).toBe(5000);
+      expect(loaded.debug).toBe(true);
     } finally {
       process.env = env;
     }
@@ -101,6 +103,7 @@ describe("node config helpers", () => {
       STRAIT_API_KEY: "env_key",
       STRAIT_AUTH_TYPE: "runToken",
       STRAIT_TIMEOUT_MS: "9000",
+      STRAIT_DEBUG: "true",
     };
 
     try {
@@ -112,7 +115,7 @@ describe("node config helpers", () => {
             auth_type: "apiKey",
             timeout_ms: 5000,
           },
-        }),
+        })
       );
 
       const loaded = await loadStraitConfig({ cwd: directory });
@@ -120,6 +123,7 @@ describe("node config helpers", () => {
       expect(loaded.auth.type).toBe("runToken");
       expect(loaded.auth.token).toBe("env_key");
       expect(loaded.timeoutMs).toBe(9000);
+      expect(loaded.debug).toBe(true);
     } finally {
       process.env = env;
     }
@@ -128,7 +132,7 @@ describe("node config helpers", () => {
   test("loadStraitConfig throws when no strait.json found", async () => {
     const directory = await createTempDir();
     await expect(loadStraitConfig({ cwd: directory })).rejects.toThrow(
-      "No strait.json found",
+      "No strait.json found"
     );
   });
 
@@ -145,7 +149,7 @@ describe("node config helpers", () => {
             base_url: "https://strait.dev/",
             auth_type: "runToken",
           },
-        }),
+        })
       );
 
       let capturedUrl = "";
@@ -166,7 +170,7 @@ describe("node config helpers", () => {
           new Response(JSON.stringify(mockRunEvent), {
             status: 201,
             headers: { "Content-Type": "application/json" },
-          }),
+          })
         );
       };
 
@@ -184,7 +188,7 @@ describe("node config helpers", () => {
       expect(response).toEqual(mockRunEvent);
       expect(capturedUrl).toBe("https://strait.dev/sdk/v1/runs/run-1/log");
       expect(
-        (capturedRequest?.headers as Record<string, string>).Authorization,
+        (capturedRequest?.headers as Record<string, string>).Authorization
       ).toBe("Bearer rt_123");
     } finally {
       process.env = env;
