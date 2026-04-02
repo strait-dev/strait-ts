@@ -13,6 +13,23 @@ import { StraitRuntimeTag } from "../../runtime";
 import type { HttpRequestOptions } from "./types";
 
 const successStatusesDefault = [200, 201, 202, 204] as const;
+const redactedHeaderValue = "<redacted>";
+
+const redactHeaders = (
+  headers: Readonly<Record<string, string>>
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(headers).map(([key, value]) => [
+      key,
+      key.toLowerCase() === "authorization" ? redactedHeaderValue : value,
+    ])
+  );
+
+const logDebugEvent = (
+  enabled: boolean | undefined,
+  payload: Record<string, unknown>
+): Effect.Effect<void, never, never> =>
+  enabled ? Effect.logDebug(payload) : Effect.void;
 
 /**
  * Constructs a fully-qualified URL from a base URL, path, and optional
@@ -205,9 +222,11 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
     const runtime = yield* StraitRuntimeTag;
 
     const url = buildUrl(runtime.config.baseUrl, options.path, options.query);
+    const timeoutMs = options.timeoutMs ?? runtime.config.timeoutMs ?? 30_000;
 
     yield* Effect.annotateCurrentSpan("http.method", options.method);
     yield* Effect.annotateCurrentSpan("http.path", options.path);
+    yield* Effect.annotateCurrentSpan("http.timeout_ms", timeoutMs);
 
     const encodedBody =
       options.body === undefined
@@ -217,24 +236,32 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
             options.body
           );
 
+    const headers = {
+      Authorization: getAuthorizationHeader(runtime.config.auth),
+      "Content-Type": "application/json",
+      ...runtime.config.defaultHeaders,
+      ...options.headers,
+    };
+
+    yield* logDebugEvent(runtime.config.debug, {
+      event: "request",
+      method: options.method,
+      url,
+      headers: redactHeaders(headers),
+      body: encodedBody,
+      timeoutMs,
+    });
+
     const response = yield* Effect.tryPromise({
       try: () =>
         runtime.fetch(url, {
           method: options.method,
-          headers: {
-            Authorization: getAuthorizationHeader(runtime.config.auth),
-            "Content-Type": "application/json",
-            ...runtime.config.defaultHeaders,
-            ...options.headers,
-          },
+          headers,
           body:
             encodedBody === undefined ? undefined : JSON.stringify(encodedBody),
           signal: options.signal
-            ? AbortSignal.any([
-                options.signal,
-                AbortSignal.timeout(runtime.config.timeoutMs ?? 30_000),
-              ])
-            : AbortSignal.timeout(runtime.config.timeoutMs ?? 30_000),
+            ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)])
+            : AbortSignal.timeout(timeoutMs),
         }),
       catch: (cause) =>
         new TransportError({ message: "request transport error", cause }),
@@ -246,11 +273,19 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
 
     if (!successStatuses.includes(response.status)) {
       const errorBody = yield* readErrorBody(response);
+      yield* logDebugEvent(runtime.config.debug, {
+        event: "response",
+        method: options.method,
+        url,
+        status: response.status,
+        headers: Object.fromEntries(response.headers.entries()),
+        body: errorBody,
+      });
       const statusMessage = extractErrorMessage(errorBody, response.statusText);
 
       if (response.status === 429) {
         const retryAfterMs = parseRetryAfter(
-          response.headers.get("Retry-After"),
+          response.headers.get("Retry-After")
         );
         return yield* Effect.fail(
           new RateLimitedError({
@@ -258,16 +293,24 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
             message: statusMessage,
             body: errorBody,
             retryAfterMs,
-          }),
+          })
         );
       }
 
       return yield* Effect.fail(
-        mapHttpError(response.status, statusMessage, errorBody),
+        mapHttpError(response.status, statusMessage, errorBody)
       );
     }
 
     const rawBody = yield* readSuccessBody<RespBody>(response);
+    yield* logDebugEvent(runtime.config.debug, {
+      event: "response",
+      method: options.method,
+      url,
+      status: response.status,
+      headers: Object.fromEntries(response.headers.entries()),
+      body: rawBody,
+    });
     return yield* decodeResponse(
       options.responseSchema as Schema.Schema<RespBody> | undefined,
       rawBody
@@ -279,7 +322,7 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
     (baseEffect) => {
       let retryCount = 0;
       const withAutoRetry = (
-        effect: Effect.Effect<RespBody, StraitSdkError, StraitRuntimeTag>,
+        effect: Effect.Effect<RespBody, StraitSdkError, StraitRuntimeTag>
       ): Effect.Effect<RespBody, StraitSdkError, StraitRuntimeTag> =>
         Effect.catchTag(effect, "RateLimitedError", (err) =>
           Effect.gen(function* () {
@@ -297,17 +340,14 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
               return yield* Effect.fail(err as StraitSdkError);
             }
 
-            const delayMs = Math.min(
-              err.retryAfterMs ?? 1000,
-              maxRetryAfterMs,
-            );
+            const delayMs = Math.min(err.retryAfterMs ?? 1000, maxRetryAfterMs);
 
             retryCount++;
             yield* Effect.sleep(Duration.millis(delayMs));
             return yield* withAutoRetry(baseEffect);
-          }),
+          })
         );
 
       return withAutoRetry(baseEffect);
-    },
+    }
   );

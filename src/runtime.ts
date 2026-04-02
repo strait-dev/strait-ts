@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Schema } from "effect";
+import { Context, Effect, Layer, Logger, LogLevel, Schema } from "effect";
 import { TreeFormatter } from "effect/ParseResult";
 
 import {
@@ -73,7 +73,7 @@ export const createRuntime = (
         new ValidationError({
           message: formatted,
           issues: [formatted],
-        }),
+        })
       );
     })
   );
@@ -102,6 +102,23 @@ export const provideRuntime = <A, E, R>(
   input: StraitClientConfigInput,
   options?: {
     readonly fetch?: FetchLike;
+    readonly logger?: Logger.Logger<unknown, unknown>;
   }
-): Effect.Effect<A, E | ValidationError, Exclude<R, StraitRuntimeTag>> =>
-  Effect.provide(effect, runtimeLayer(input, options));
+): Effect.Effect<A, E | ValidationError, Exclude<R, StraitRuntimeTag>> => {
+  const runtimeProvided = Effect.provide(effect, runtimeLayer(input, options));
+  const withLogger =
+    options?.logger || input.debug
+      ? Effect.provide(
+          runtimeProvided,
+          Logger.replace(
+            Logger.defaultLogger,
+            options?.logger ??
+              Logger.withLeveledConsole(Logger.structuredLogger)
+          )
+        )
+      : runtimeProvided;
+
+  return input.debug
+    ? Logger.withMinimumLogLevel(withLogger, LogLevel.Debug)
+    : withLogger;
+};
