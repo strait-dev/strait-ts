@@ -74,8 +74,10 @@ export type OperationPathParamsById = {
   "postV1ApiKeys": undefined;
   "deleteV1ApiKeysByKeyID": { "keyID": string };
   "postV1ApiKeysByKeyIDRotate": { "keyID": string };
+  "getV1ApiKeysExpiringSoon": undefined;
   "getV1AuditEvents": undefined;
   "getV1AuditEventsExport": undefined;
+  "getV1AuditEventsVerify": undefined;
   "getV1BatchOperations": undefined;
   "getV1BatchOperationsByBatchID": { "batchID": string };
   "getV1BillingCheckOrgLimit": undefined;
@@ -103,7 +105,7 @@ export type OperationPathParamsById = {
   "patchV1EventSourcesBySourceID": { "sourceID": string };
   "postV1EventSourcesBySourceIDSubscribe": { "sourceID": string };
   "getV1EventSourcesBySourceIDSubscriptions": { "sourceID": string };
-  "deleteV1EventSourcesBySourceIDSubscriptionsBySubID": { "subID": string };
+  "deleteV1EventSourcesBySourceIDSubscriptionsBySubID": { "sourceID": string; "subID": string };
   "getV1Events": undefined;
   "deleteV1EventsByEventKey": { "eventKey": string };
   "getV1EventsByEventKey": { "eventKey": string };
@@ -113,6 +115,9 @@ export type OperationPathParamsById = {
   "postV1EventsPrefixByPrefixSend": { "prefix": string };
   "postV1EventsPurge": undefined;
   "getV1EventsStats": undefined;
+  "getV1ExportJobs": undefined;
+  "getV1ExportRuns": undefined;
+  "getV1ExportWorkflows": undefined;
   "getV1JobGroups": undefined;
   "postV1JobGroups": undefined;
   "deleteV1JobGroupsByGroupID": { "groupID": string };
@@ -165,6 +170,7 @@ export type OperationPathParamsById = {
   "postV1Projects": undefined;
   "deleteV1ProjectsByProjectID": { "projectID": string };
   "getV1ProjectsByProjectID": { "projectID": string };
+  "getV1ProjectsByProjectIDActivityStream": { "projectID": string };
   "getV1ProjectsByProjectIDSettings": { "projectID": string };
   "putV1ProjectsByProjectIDSettings": { "projectID": string };
   "getV1Referrals": undefined;
@@ -214,6 +220,7 @@ export type OperationPathParamsById = {
   "postV1SeedRoles": undefined;
   "getV1SpendingLimit": undefined;
   "putV1SpendingLimit": undefined;
+  "postV1SseToken": undefined;
   "getV1Stats": undefined;
   "getV1TagPolicies": undefined;
   "postV1TagPolicies": undefined;
@@ -227,14 +234,15 @@ export type OperationPathParamsById = {
   "getV1UsageHistory": undefined;
   "getV1UsageProjects": undefined;
   "getV1WebhookDeliveries": undefined;
-  "postV1WebhookDeliveriesByDeliveryIDRetry": { "deliveryID": string; "id": string };
+  "postV1WebhookDeliveriesByDeliveryIDRetry": { "deliveryID": string };
   "getV1WebhooksDeliveries": undefined;
   "getV1WebhooksDeliveriesById": { "id": string };
   "postV1WebhooksDeliveriesByIdReplay": { "id": string };
-  "postV1WebhooksDeliveriesByIdRetry": { "deliveryID": string; "id": string };
+  "postV1WebhooksDeliveriesByIdRetry": { "id": string };
   "getV1WebhooksSubscriptions": undefined;
   "postV1WebhooksSubscriptions": undefined;
   "deleteV1WebhooksSubscriptionsById": { "id": string };
+  "postV1WebhooksSubscriptionsByIdRotateSecret": { "id": string };
   "postV1WebhooksTest": undefined;
   "getV1WorkflowPoliciesByProjectID": { "projectID": string };
   "putV1WorkflowPoliciesByProjectID": { "projectID": string };
@@ -350,8 +358,10 @@ export type OperationQueryParamsById = {
   "postV1ApiKeys": undefined;
   "deleteV1ApiKeysByKeyID": undefined;
   "postV1ApiKeysByKeyIDRotate": undefined;
+  "getV1ApiKeysExpiringSoon": { "within_days"?: number };
   "getV1AuditEvents": { "actor_id"?: string; "resource_type"?: string; "resource_id"?: string; "order"?: string; "from"?: string; "to"?: string; "limit"?: string; "cursor"?: string };
   "getV1AuditEventsExport": { "from"?: string; "to"?: string; "format"?: string; "actor_id"?: string; "resource_type"?: string };
+  "getV1AuditEventsVerify": undefined;
   "getV1BatchOperations": { "limit"?: string; "cursor"?: string };
   "getV1BatchOperationsByBatchID": undefined;
   "getV1BillingCheckOrgLimit": { "user_id"?: string; "plan_tier"?: string };
@@ -389,6 +399,9 @@ export type OperationQueryParamsById = {
   "postV1EventsPrefixByPrefixSend": undefined;
   "postV1EventsPurge": undefined;
   "getV1EventsStats": undefined;
+  "getV1ExportJobs": { "format"?: string };
+  "getV1ExportRuns": { "format"?: string; "from"?: string; "to"?: string };
+  "getV1ExportWorkflows": { "format"?: string };
   "getV1JobGroups": { "limit"?: string; "cursor"?: string };
   "postV1JobGroups": undefined;
   "deleteV1JobGroupsByGroupID": undefined;
@@ -441,6 +454,7 @@ export type OperationQueryParamsById = {
   "postV1Projects": undefined;
   "deleteV1ProjectsByProjectID": undefined;
   "getV1ProjectsByProjectID": undefined;
+  "getV1ProjectsByProjectIDActivityStream": undefined;
   "getV1ProjectsByProjectIDSettings": undefined;
   "putV1ProjectsByProjectIDSettings": undefined;
   "getV1Referrals": { "org_id"?: string };
@@ -490,6 +504,7 @@ export type OperationQueryParamsById = {
   "postV1SeedRoles": undefined;
   "getV1SpendingLimit": { "org_id"?: string };
   "putV1SpendingLimit": { "org_id"?: string };
+  "postV1SseToken": undefined;
   "getV1Stats": undefined;
   "getV1TagPolicies": { "resource_type"?: string; "user_id"?: string; "limit"?: string; "cursor"?: string };
   "postV1TagPolicies": undefined;
@@ -511,6 +526,7 @@ export type OperationQueryParamsById = {
   "getV1WebhooksSubscriptions": undefined;
   "postV1WebhooksSubscriptions": undefined;
   "deleteV1WebhooksSubscriptionsById": undefined;
+  "postV1WebhooksSubscriptionsByIdRotateSecret": undefined;
   "postV1WebhooksTest": undefined;
   "getV1WorkflowPoliciesByProjectID": undefined;
   "putV1WorkflowPoliciesByProjectID": undefined;
@@ -626,8 +642,10 @@ export type OperationHeaderParamsById = {
   "postV1ApiKeys": undefined;
   "deleteV1ApiKeysByKeyID": undefined;
   "postV1ApiKeysByKeyIDRotate": undefined;
+  "getV1ApiKeysExpiringSoon": undefined;
   "getV1AuditEvents": undefined;
   "getV1AuditEventsExport": undefined;
+  "getV1AuditEventsVerify": undefined;
   "getV1BatchOperations": undefined;
   "getV1BatchOperationsByBatchID": undefined;
   "getV1BillingCheckOrgLimit": undefined;
@@ -665,6 +683,9 @@ export type OperationHeaderParamsById = {
   "postV1EventsPrefixByPrefixSend": undefined;
   "postV1EventsPurge": undefined;
   "getV1EventsStats": undefined;
+  "getV1ExportJobs": undefined;
+  "getV1ExportRuns": undefined;
+  "getV1ExportWorkflows": undefined;
   "getV1JobGroups": undefined;
   "postV1JobGroups": undefined;
   "deleteV1JobGroupsByGroupID": undefined;
@@ -717,6 +738,7 @@ export type OperationHeaderParamsById = {
   "postV1Projects": undefined;
   "deleteV1ProjectsByProjectID": undefined;
   "getV1ProjectsByProjectID": undefined;
+  "getV1ProjectsByProjectIDActivityStream": undefined;
   "getV1ProjectsByProjectIDSettings": undefined;
   "putV1ProjectsByProjectIDSettings": undefined;
   "getV1Referrals": undefined;
@@ -766,6 +788,7 @@ export type OperationHeaderParamsById = {
   "postV1SeedRoles": undefined;
   "getV1SpendingLimit": undefined;
   "putV1SpendingLimit": undefined;
+  "postV1SseToken": undefined;
   "getV1Stats": undefined;
   "getV1TagPolicies": undefined;
   "postV1TagPolicies": undefined;
@@ -787,6 +810,7 @@ export type OperationHeaderParamsById = {
   "getV1WebhooksSubscriptions": undefined;
   "postV1WebhooksSubscriptions": undefined;
   "deleteV1WebhooksSubscriptionsById": undefined;
+  "postV1WebhooksSubscriptionsByIdRotateSecret": undefined;
   "postV1WebhooksTest": undefined;
   "getV1WorkflowPoliciesByProjectID": undefined;
   "putV1WorkflowPoliciesByProjectID": undefined;
@@ -924,8 +948,10 @@ export const generatedOperationMetadataById = {
   "postV1ApiKeys": { functionName: "createApiKey", domainName: "apiKeys", domainMethodName: "create", pathParamNames: [], summary: "Create an API key" },
   "deleteV1ApiKeysByKeyID": { functionName: "deleteApiKey", domainName: "apiKeys", domainMethodName: "delete", pathParamNames: ["keyID"], summary: "Revoke an API key" },
   "postV1ApiKeysByKeyIDRotate": { functionName: "rotateApiKey", domainName: "apiKeys", domainMethodName: "rotate", pathParamNames: ["keyID"], summary: "Rotate an API key" },
+  "getV1ApiKeysExpiringSoon": { functionName: "getExpiringSoon", domainName: "apiKeys", domainMethodName: "getExpiringSoon", pathParamNames: [], summary: "List expiring API keys" },
   "getV1AuditEvents": { functionName: "listAuditEvents", domainName: "audit", domainMethodName: "listEvents", pathParamNames: [], summary: "List audit events" },
   "getV1AuditEventsExport": { functionName: "getExport", domainName: "audit", domainMethodName: "getExport", pathParamNames: [], summary: "Export audit events" },
+  "getV1AuditEventsVerify": { functionName: "getVerify", domainName: "audit", domainMethodName: "getVerify", pathParamNames: [], summary: "Verify audit chain" },
   "getV1BatchOperations": { functionName: "listBatchOperations", domainName: "batchOperations", domainMethodName: "list", pathParamNames: [], summary: "List batch operations" },
   "getV1BatchOperationsByBatchID": { functionName: "getBatchOperation", domainName: "batchOperations", domainMethodName: "get", pathParamNames: ["batchID"], summary: "Get a batch operation" },
   "getV1BillingCheckOrgLimit": { functionName: "getCheckOrgLimit", domainName: "billing", domainMethodName: "getCheckOrgLimit", pathParamNames: [], summary: "Check organization limit" },
@@ -953,7 +979,7 @@ export const generatedOperationMetadataById = {
   "patchV1EventSourcesBySourceID": { functionName: "updateEventSource", domainName: "eventSources", domainMethodName: "update", pathParamNames: ["sourceID"], summary: "Update an event source" },
   "postV1EventSourcesBySourceIDSubscribe": { functionName: "subscribeEventSource", domainName: "eventSources", domainMethodName: "subscribe", pathParamNames: ["sourceID"], summary: "Subscribe to an event source" },
   "getV1EventSourcesBySourceIDSubscriptions": { functionName: "listSubscriptionsBySourceID", domainName: "eventSources", domainMethodName: "listSubscriptionsBySourceId", pathParamNames: ["sourceID"], summary: "List event source subscriptions" },
-  "deleteV1EventSourcesBySourceIDSubscriptionsBySubID": { functionName: "deleteSubscriptionBySubID", domainName: "eventSources", domainMethodName: "deleteSubscriptionBySubId", pathParamNames: ["subID"], summary: "Delete an event subscription" },
+  "deleteV1EventSourcesBySourceIDSubscriptionsBySubID": { functionName: "deleteSubscriptionBySourceIDAndSubID", domainName: "eventSources", domainMethodName: "deleteSubscriptionBySourceIdAndSubId", pathParamNames: ["sourceID","subID"], summary: "Delete an event subscription" },
   "getV1Events": { functionName: "listEvents", domainName: "events", domainMethodName: "list", pathParamNames: [], summary: "List event triggers" },
   "deleteV1EventsByEventKey": { functionName: "deleteEvent", domainName: "events", domainMethodName: "delete", pathParamNames: ["eventKey"], summary: "Cancel an event trigger" },
   "getV1EventsByEventKey": { functionName: "getEvent", domainName: "events", domainMethodName: "get", pathParamNames: ["eventKey"], summary: "Get an event trigger" },
@@ -963,6 +989,9 @@ export const generatedOperationMetadataById = {
   "postV1EventsPrefixByPrefixSend": { functionName: "sendPrefix", domainName: "events", domainMethodName: "sendPrefix", pathParamNames: ["prefix"], summary: "Send event by prefix" },
   "postV1EventsPurge": { functionName: "purgeEvent", domainName: "events", domainMethodName: "purge", pathParamNames: [], summary: "Purge event triggers" },
   "getV1EventsStats": { functionName: "getStat", domainName: "events", domainMethodName: "getStat", pathParamNames: [], summary: "Get event trigger statistics" },
+  "getV1ExportJobs": { functionName: "listJobsGet", domainName: "export", domainMethodName: "listJobsGet", pathParamNames: [], summary: "Export jobs" },
+  "getV1ExportRuns": { functionName: "listRunsGet", domainName: "export", domainMethodName: "listRunsGet", pathParamNames: [], summary: "Export runs" },
+  "getV1ExportWorkflows": { functionName: "listWorkflowsGet", domainName: "export", domainMethodName: "listWorkflowsGet", pathParamNames: [], summary: "Export workflows" },
   "getV1JobGroups": { functionName: "listJobGroups", domainName: "jobGroups", domainMethodName: "list", pathParamNames: [], summary: "List job groups" },
   "postV1JobGroups": { functionName: "createJobGroup", domainName: "jobGroups", domainMethodName: "create", pathParamNames: [], summary: "Create a job group" },
   "deleteV1JobGroupsByGroupID": { functionName: "deleteJobGroup", domainName: "jobGroups", domainMethodName: "delete", pathParamNames: ["groupID"], summary: "Delete a job group" },
@@ -1015,6 +1044,7 @@ export const generatedOperationMetadataById = {
   "postV1Projects": { functionName: "createProject", domainName: "projects", domainMethodName: "create", pathParamNames: [], summary: "Create a project" },
   "deleteV1ProjectsByProjectID": { functionName: "deleteProject", domainName: "projects", domainMethodName: "delete", pathParamNames: ["projectID"], summary: "Delete a project" },
   "getV1ProjectsByProjectID": { functionName: "getProject", domainName: "projects", domainMethodName: "get", pathParamNames: ["projectID"], summary: "Get a project" },
+  "getV1ProjectsByProjectIDActivityStream": { functionName: "getStreamByProjectID", domainName: "projects", domainMethodName: "getStreamByProjectId", pathParamNames: ["projectID"], summary: "Stream project activity" },
   "getV1ProjectsByProjectIDSettings": { functionName: "listSettings", domainName: "projects", domainMethodName: "listSettings", pathParamNames: ["projectID"], summary: "Get project settings" },
   "putV1ProjectsByProjectIDSettings": { functionName: "upsertSetting", domainName: "projects", domainMethodName: "upsertSetting", pathParamNames: ["projectID"], summary: "Update project settings" },
   "getV1Referrals": { functionName: "listReferrals", domainName: "referrals", domainMethodName: "list", pathParamNames: [], summary: "List referrals" },
@@ -1064,6 +1094,7 @@ export const generatedOperationMetadataById = {
   "postV1SeedRoles": { functionName: "createSeedRole", domainName: "rbac", domainMethodName: "createSeedRole", pathParamNames: [], summary: "Seed system roles" },
   "getV1SpendingLimit": { functionName: "listSpendingLimit", domainName: "billing", domainMethodName: "listSpendingLimit", pathParamNames: [], summary: "Get spending limit" },
   "putV1SpendingLimit": { functionName: "upsertSpendingLimit", domainName: "billing", domainMethodName: "upsertSpendingLimit", pathParamNames: [], summary: "Update spending limit" },
+  "postV1SseToken": { functionName: "createSseToken", domainName: "authentication", domainMethodName: "createSseToken", pathParamNames: [], summary: "Create SSE token" },
   "getV1Stats": { functionName: "listStats", domainName: "stats", domainMethodName: "list", pathParamNames: [], summary: "Get project statistics" },
   "getV1TagPolicies": { functionName: "listTagPolicies", domainName: "rbac", domainMethodName: "listTagPolicies", pathParamNames: [], summary: "List tag policies" },
   "postV1TagPolicies": { functionName: "createTagPolicy", domainName: "rbac", domainMethodName: "createTagPolicy", pathParamNames: [], summary: "Create a tag policy" },
@@ -1077,14 +1108,15 @@ export const generatedOperationMetadataById = {
   "getV1UsageHistory": { functionName: "getHistory", domainName: "billing", domainMethodName: "getHistory", pathParamNames: [], summary: "Get usage history" },
   "getV1UsageProjects": { functionName: "listProjectsGet", domainName: "billing", domainMethodName: "listProjectsGet", pathParamNames: [], summary: "Get project costs" },
   "getV1WebhookDeliveries": { functionName: "listWebhookDeliveries", domainName: "webhooks", domainMethodName: "listDeliveries", pathParamNames: [], summary: "List webhook deliveries (legacy)" },
-  "postV1WebhookDeliveriesByDeliveryIDRetry": { functionName: "retryWebhookDelivery", domainName: "webhooks", domainMethodName: "retryDelivery", pathParamNames: ["deliveryID","id"], summary: "Retry a webhook delivery (legacy)" },
+  "postV1WebhookDeliveriesByDeliveryIDRetry": { functionName: "retryWebhookDelivery", domainName: "webhooks", domainMethodName: "retryDelivery", pathParamNames: ["deliveryID"], summary: "Retry a webhook delivery (legacy)" },
   "getV1WebhooksDeliveries": { functionName: "listDeliveries", domainName: "webhooks", domainMethodName: "listDeliveriesGet", pathParamNames: [], summary: "List webhook deliveries" },
   "getV1WebhooksDeliveriesById": { functionName: "getDelivery", domainName: "webhooks", domainMethodName: "getDelivery", pathParamNames: ["id"], summary: "Get a webhook delivery" },
   "postV1WebhooksDeliveriesByIdReplay": { functionName: "replayDelivery", domainName: "webhooks", domainMethodName: "replayDelivery", pathParamNames: ["id"], summary: "Replay a webhook delivery" },
-  "postV1WebhooksDeliveriesByIdRetry": { functionName: "retryDelivery", domainName: "webhooks", domainMethodName: "retryDeliveryByDeliveryIDAndId", pathParamNames: ["deliveryID","id"], summary: "Retry a webhook delivery" },
+  "postV1WebhooksDeliveriesByIdRetry": { functionName: "retryDelivery", domainName: "webhooks", domainMethodName: "retryDeliveryById", pathParamNames: ["id"], summary: "Retry a webhook delivery" },
   "getV1WebhooksSubscriptions": { functionName: "listSubscriptions", domainName: "webhooks", domainMethodName: "listSubscriptions", pathParamNames: [], summary: "List webhook subscriptions" },
   "postV1WebhooksSubscriptions": { functionName: "subscriptionsWebhook", domainName: "webhooks", domainMethodName: "subscriptions", pathParamNames: [], summary: "Create a webhook subscription" },
   "deleteV1WebhooksSubscriptionsById": { functionName: "deleteSubscription", domainName: "webhooks", domainMethodName: "deleteSubscription", pathParamNames: ["id"], summary: "Delete a webhook subscription" },
+  "postV1WebhooksSubscriptionsByIdRotateSecret": { functionName: "rotateSecretSubscription", domainName: "webhooks", domainMethodName: "rotateSecretSubscription", pathParamNames: ["id"], summary: "Rotate webhook signing secret" },
   "postV1WebhooksTest": { functionName: "testWebhook", domainName: "webhooks", domainMethodName: "test", pathParamNames: [], summary: "Test a webhook" },
   "getV1WorkflowPoliciesByProjectID": { functionName: "getWorkflowPolicy", domainName: "workflowPolicies", domainMethodName: "get", pathParamNames: ["projectID"], summary: "Get workflow policy" },
   "putV1WorkflowPoliciesByProjectID": { functionName: "upsertWorkflowPolicy", domainName: "workflowPolicies", domainMethodName: "upsert", pathParamNames: ["projectID"], summary: "Create or update workflow policy" },
