@@ -33,8 +33,8 @@ export type OperationInput<ReqBody = unknown, RespBody = unknown> = {
   readonly successStatus?: readonly number[];
   readonly requestSchema?: Schema.Schema<ReqBody>;
   readonly responseSchema?: Schema.Schema<RespBody>;
-  /** Optional AbortSignal to cancel the request. */
   readonly signal?: AbortSignal;
+  readonly timeoutMs?: number;
 };
 
 /** Effect type returned by every generated operation. */
@@ -107,6 +107,7 @@ const invokeOperation = <ReqBody = unknown, RespBody = unknown>(
         requestSchema: input?.requestSchema ?? generatedRequestSchema,
         responseSchema: input?.responseSchema ?? generatedResponseSchema,
         signal: input?.signal,
+        timeoutMs: input?.timeoutMs,
       }).pipe(
         Effect.withSpan(`Operation.${operation.id}`, {
           attributes: { method: operation.method, path: operation.path },

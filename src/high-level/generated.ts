@@ -54,6 +54,8 @@ export type HighLevelOperationInput<TOperationId extends GeneratedOperationId> =
       readonly responseSchema?: Schema.Schema<
         OperationResponseBodyById[TOperationId]
       >;
+      readonly signal?: AbortSignal;
+      readonly timeoutMs?: number;
     };
 
 type OperationIdByFunctionName<
@@ -167,21 +169,27 @@ export const buildHighLevelApi = (
       operation.method === "GET" &&
       operation.functionName.startsWith("list")
     ) {
-      const listAllName = operation.functionName.replace(listPrefixPattern, "listAll");
+      const listAllName = operation.functionName.replace(
+        listPrefixPattern,
+        "listAll"
+      );
       const listAllDomainName = operation.domainMethodName.replace(
         listPrefixPattern,
-        "listAll",
+        "listAll"
       );
 
       const listAllFn = (input?: unknown) =>
         paginate((query) =>
-          execute(operation.id as GeneratedOperationId, {
-            ...((input ?? {}) as Record<string, unknown>),
-            query: {
-              ...(((input ?? {}) as Record<string, unknown>).query ?? {}),
-              ...query,
-            },
-          } as never),
+          execute(
+            operation.id as GeneratedOperationId,
+            {
+              ...((input ?? {}) as Record<string, unknown>),
+              query: {
+                ...(((input ?? {}) as Record<string, unknown>).query ?? {}),
+                ...query,
+              },
+            } as never
+          )
         );
 
       functions[listAllName] = listAllFn;
