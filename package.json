@@ -24,6 +24,7 @@
     "build": "tsgo -p tsconfig.build.json",
     "test": "bun test",
     "generate:contracts": "bun run ./scripts/generate-contracts.ts",
+    "validate:contracts": "bun run ./scripts/validate-contracts.ts",
     "prepublishOnly": "bun run build",
     "run-all": "bun run biome:format && bun run biome:write && bun run biome:fix:unsafe && bun run biome:lint && bun run typecheck"
   },
