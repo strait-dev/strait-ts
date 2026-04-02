@@ -39,6 +39,7 @@ describe("Middleware type", () => {
       url: "https://api.strait.io/v1/runs/run_1",
       status: 200,
       durationMs: 42,
+      headers: { "content-type": "application/json" },
     });
 
     expect(captured.status).toBe(200);

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.strait.dev/strait.json",
+  "title": "Strait Configuration",
+  "description": "Configuration file for the Strait SDK and CLI. Place as strait.json in your project root.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "JSON Schema reference for IDE autocomplete."
+    },
+    "project": {
+      "type": "object",
+      "description": "Project-level settings.",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Strait project identifier (e.g. \"proj_abc123\")."
+        }
+      }
+    },
+    "sdk": {
+      "type": "object",
+      "description": "SDK client configuration. The auth token is always read from the STRAIT_API_KEY environment variable and never stored in this file.",
+      "additionalProperties": false,
+      "properties": {
+        "base_url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Strait API base URL (e.g. \"https://api.strait.dev\")."
+        },
+        "auth_type": {
+          "type": "string",
+          "enum": ["bearer", "apiKey", "runToken"],
+          "default": "apiKey",
+          "description": "Authentication mode. The token itself comes from STRAIT_API_KEY."
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Global request timeout in milliseconds."
+        }
+      },
+      "required": ["base_url"]
+    }
+  }
+}

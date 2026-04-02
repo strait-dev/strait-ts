@@ -94,7 +94,8 @@ export class RateLimitedError extends Schema.TaggedError<RateLimitedError>()(
     status: Schema.Literal(429),
     message: Schema.String,
     body: Schema.optional(Schema.Unknown),
-  }
+    retryAfterMs: Schema.optional(Schema.Number),
+  },
 ) {}
 
 /**

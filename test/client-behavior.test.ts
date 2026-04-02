@@ -208,14 +208,14 @@ describe("createClient", () => {
       { fetch: fetchImpl }
     );
 
-    await expect(
-      client.operationsPromise.postSdkV1RunsByRunIDUsage({
-        pathParams: { runID: "run-1" },
-        body: { model: "gpt-4o" },
-      })
-    ).rejects.toMatchObject({
-      _tag: "DecodeError",
-      message: "request schema encoding failed",
+    const rejection = client.operationsPromise.postSdkV1RunsByRunIDUsage({
+      pathParams: { runID: "run-1" },
+      body: { model: "gpt-4o" },
+    });
+    await expect(rejection).rejects.toMatchObject({ _tag: "DecodeError" });
+    await rejection.catch((e) => {
+      expect(typeof e.message).toBe("string");
+      expect(e.message.length).toBeGreaterThan(0);
     });
 
     expect(fetchCalls).toBe(0);
@@ -233,9 +233,11 @@ describe("createClient", () => {
       { fetch: fetchImpl }
     );
 
-    await expect(client.operationsPromise.getHealth()).rejects.toMatchObject({
-      _tag: "DecodeError",
-      message: "response schema validation failed",
+    const rejection = client.operationsPromise.getHealth();
+    await expect(rejection).rejects.toMatchObject({ _tag: "DecodeError" });
+    await rejection.catch((e) => {
+      expect(typeof e.message).toBe("string");
+      expect(e.message.length).toBeGreaterThan(0);
     });
   });
 });

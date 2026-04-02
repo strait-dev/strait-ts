@@ -36,7 +36,18 @@ export const StraitClientConfigSchema = Schema.Struct({
     Schema.Record({ key: Schema.String, value: Schema.String })
   ),
   timeoutMs: Schema.optional(
-    Schema.Number.pipe(Schema.int(), Schema.positive())
+    Schema.Number.pipe(Schema.int(), Schema.positive()),
+  ),
+  autoRetry: Schema.optional(
+    Schema.Struct({
+      enabled: Schema.optional(Schema.Boolean),
+      maxRetries: Schema.optional(
+        Schema.Number.pipe(Schema.int(), Schema.positive()),
+      ),
+      maxRetryAfterMs: Schema.optional(
+        Schema.Number.pipe(Schema.positive()),
+      ),
+    }),
   ),
 });
 

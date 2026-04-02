@@ -2,7 +2,12 @@ import { Duration, Effect, Either } from "effect";
 
 import { TimeoutError } from "../errors";
 
-const terminalRunStatuses = new Set([
+/**
+ * Set of run status values that indicate the run has finished and will
+ * not transition further. Used by {@link waitForRun} and
+ * `subscribeToRun` to detect completion.
+ */
+export const terminalRunStatuses = new Set([
   "completed",
   "failed",
   "timed_out",

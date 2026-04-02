@@ -166,24 +166,64 @@ const bindPromiseDomains = (
  * });
  * ```
  */
+/** Context passed to request-phase middleware hooks. */
+export type MiddlewareRequestContext = {
+  readonly method: string;
+  readonly url: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body?: unknown;
+};
+
+/** Context passed to response-phase middleware hooks. */
+export type MiddlewareResponseContext = {
+  readonly method: string;
+  readonly url: string;
+  readonly status: number;
+  readonly durationMs: number;
+  readonly headers: Readonly<Record<string, string>>;
+};
+
+/** Context passed to error-phase middleware hooks. */
+export type MiddlewareErrorContext = {
+  readonly method: string;
+  readonly url: string;
+  readonly error: unknown;
+};
+
+/** Return type for `transformRequest` -- override headers and/or body. */
+export type TransformRequestResult = {
+  readonly headers?: Record<string, string>;
+  readonly body?: unknown;
+};
+
 export type Middleware = {
-  readonly onRequest?: (ctx: {
-    readonly method: string;
-    readonly url: string;
-    readonly headers: Readonly<Record<string, string>>;
-    readonly body?: unknown;
-  }) => void | Promise<void>;
-  readonly onResponse?: (ctx: {
-    readonly method: string;
-    readonly url: string;
-    readonly status: number;
-    readonly durationMs: number;
-  }) => void | Promise<void>;
-  readonly onError?: (ctx: {
-    readonly method: string;
-    readonly url: string;
-    readonly error: unknown;
-  }) => void | Promise<void>;
+  /** Called before each request. Use for logging or telemetry. */
+  readonly onRequest?: (
+    ctx: MiddlewareRequestContext,
+  ) => void | Promise<void>;
+  /** Called after each successful response. Includes response headers. */
+  readonly onResponse?: (
+    ctx: MiddlewareResponseContext,
+  ) => void | Promise<void>;
+  /** Called when the fetch transport itself throws. */
+  readonly onError?: (
+    ctx: MiddlewareErrorContext,
+  ) => void | Promise<void>;
+  /**
+   * Called before the request is sent. Can modify headers and body.
+   * Return an object with `headers` and/or `body` to override, or
+   * return void/undefined to leave the request unchanged.
+   */
+  readonly transformRequest?: (
+    ctx: MiddlewareRequestContext,
+  ) => undefined | TransformRequestResult | Promise<undefined | TransformRequestResult>;
+  /**
+   * Called after a response is received. Can replace the response object.
+   * Return a `Response` to override, or void to keep the original.
+   */
+  readonly transformResponse?: (
+    ctx: MiddlewareResponseContext & { readonly response: Response },
+  ) => undefined | Response | Promise<undefined | Response>;
 };
 
 /**
@@ -215,29 +255,54 @@ export type Middleware = {
  */
 const wrapFetchWithMiddleware = (
   fetchImpl: FetchLike,
-  middleware: readonly Middleware[]
+  middleware: readonly Middleware[],
 ): FetchLike => {
   if (middleware.length === 0) {
     return fetchImpl;
   }
 
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: middleware pipeline executes hooks sequentially by design
   return async (url, init) => {
     const method = init?.method ?? "GET";
     const urlStr = String(url);
-    const headers = (init?.headers ?? {}) as Record<string, string>;
-    const body = init?.body
+    let headers = { ...((init?.headers ?? {}) as Record<string, string>) };
+    let body = init?.body
       ? (JSON.parse(init.body as string) as unknown)
       : undefined;
+
+    // transformRequest hooks can modify headers/body
+    for (const mw of middleware) {
+      const result = await mw.transformRequest?.({
+        method,
+        url: urlStr,
+        headers,
+        body,
+      });
+      if (result) {
+        if (result.headers) {
+          headers = { ...headers, ...result.headers };
+        }
+        if (result.body !== undefined) {
+          body = result.body;
+        }
+      }
+    }
 
     for (const mw of middleware) {
       await mw.onRequest?.({ method, url: urlStr, headers, body });
     }
 
+    const finalInit: RequestInit = {
+      ...init,
+      headers,
+      body: body === undefined ? init?.body : JSON.stringify(body),
+    };
+
     const start = Date.now();
     let response: Response;
 
     try {
-      response = await fetchImpl(url, init);
+      response = await fetchImpl(url, finalInit);
     } catch (error) {
       for (const mw of middleware) {
         await mw.onError?.({ method, url: urlStr, error });
@@ -246,6 +311,22 @@ const wrapFetchWithMiddleware = (
     }
 
     const durationMs = Date.now() - start;
+    const responseHeaders = Object.fromEntries(response.headers.entries());
+
+    // transformResponse hooks can replace the response
+    for (const mw of middleware) {
+      const replacement = await mw.transformResponse?.({
+        method,
+        url: urlStr,
+        status: response.status,
+        durationMs,
+        headers: responseHeaders,
+        response,
+      });
+      if (replacement instanceof Response) {
+        response = replacement;
+      }
+    }
 
     for (const mw of middleware) {
       await mw.onResponse?.({
@@ -253,6 +334,7 @@ const wrapFetchWithMiddleware = (
         url: urlStr,
         status: response.status,
         durationMs,
+        headers: responseHeaders,
       });
     }
 

@@ -1,9 +1,11 @@
-import { Effect, Schema } from "effect";
+import { Duration, Effect, Schema } from "effect";
+import { isParseError, TreeFormatter } from "effect/ParseResult";
 
 import { getAuthorizationHeader } from "../../config";
 import {
   DecodeError,
   mapHttpError,
+  RateLimitedError,
   type StraitSdkError,
   TransportError,
 } from "../../errors";
@@ -55,12 +57,12 @@ const decodeResponse = <A>(
 
   return Effect.try({
     try: () => Schema.decodeUnknownSync(schema)(body),
-    catch: (cause) =>
-      new DecodeError({
-        message: "response schema validation failed",
-        body,
-        cause,
-      }),
+    catch: (cause) => {
+      const message = isParseError(cause)
+        ? TreeFormatter.formatErrorSync(cause)
+        : "response schema validation failed";
+      return new DecodeError({ message, body, cause });
+    },
   });
 };
 
@@ -80,12 +82,12 @@ const decodeRequestBody = <A>(
 
   return Effect.try({
     try: () => Schema.encodeSync(schema)(body),
-    catch: (cause) =>
-      new DecodeError({
-        message: "request schema encoding failed",
-        body,
-        cause,
-      }),
+    catch: (cause) => {
+      const message = isParseError(cause)
+        ? TreeFormatter.formatErrorSync(cause)
+        : "request schema encoding failed";
+      return new DecodeError({ message, body, cause });
+    },
   });
 };
 
@@ -158,12 +160,40 @@ const extractErrorMessage = (errorBody: unknown, fallback: string): string => {
 };
 
 /**
+ * Parses a `Retry-After` response header into milliseconds.
+ *
+ * Supports integer seconds and HTTP-date formats. Returns `undefined`
+ * when the header is absent or unparseable.
+ */
+const parseRetryAfter = (header: string | null): number | undefined => {
+  if (!header) {
+    return undefined;
+  }
+
+  const seconds = Number(header);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.ceil(seconds * 1000);
+  }
+
+  const date = Date.parse(header);
+  if (!Number.isNaN(date)) {
+    return Math.max(0, date - Date.now());
+  }
+
+  return undefined;
+};
+
+/**
  * Executes an HTTP request against the Strait API.
  *
  * This is the lowest-level HTTP primitive in the SDK. It resolves the
  * runtime configuration from context, encodes the request body, issues
  * the fetch call, maps error responses, and decodes successful responses
  * against the provided schemas.
+ *
+ * When `autoRetry` is enabled in the client config, 429 responses are
+ * automatically retried after the `Retry-After` delay (capped at
+ * `maxRetryAfterMs`, default 60s) up to `maxRetries` times (default 3).
  *
  * The call is automatically wrapped in a trace span named
  * `"HttpClient.request"` for observability.
@@ -218,8 +248,22 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
       const errorBody = yield* readErrorBody(response);
       const statusMessage = extractErrorMessage(errorBody, response.statusText);
 
+      if (response.status === 429) {
+        const retryAfterMs = parseRetryAfter(
+          response.headers.get("Retry-After"),
+        );
+        return yield* Effect.fail(
+          new RateLimitedError({
+            status: 429,
+            message: statusMessage,
+            body: errorBody,
+            retryAfterMs,
+          }),
+        );
+      }
+
       return yield* Effect.fail(
-        mapHttpError(response.status, statusMessage, errorBody)
+        mapHttpError(response.status, statusMessage, errorBody),
       );
     }
 
@@ -231,5 +275,39 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
   }).pipe(
     Effect.withSpan("HttpClient.request", {
       attributes: { method: options.method, path: options.path },
-    })
+    }),
+    (baseEffect) => {
+      let retryCount = 0;
+      const withAutoRetry = (
+        effect: Effect.Effect<RespBody, StraitSdkError, StraitRuntimeTag>,
+      ): Effect.Effect<RespBody, StraitSdkError, StraitRuntimeTag> =>
+        Effect.catchTag(effect, "RateLimitedError", (err) =>
+          Effect.gen(function* () {
+            const runtime = yield* StraitRuntimeTag;
+            const autoRetry = runtime.config.autoRetry;
+
+            if (!autoRetry?.enabled) {
+              return yield* Effect.fail(err as StraitSdkError);
+            }
+
+            const maxRetries = autoRetry.maxRetries ?? 3;
+            const maxRetryAfterMs = autoRetry.maxRetryAfterMs ?? 60_000;
+
+            if (retryCount >= maxRetries) {
+              return yield* Effect.fail(err as StraitSdkError);
+            }
+
+            const delayMs = Math.min(
+              err.retryAfterMs ?? 1000,
+              maxRetryAfterMs,
+            );
+
+            retryCount++;
+            yield* Effect.sleep(Duration.millis(delayMs));
+            return yield* withAutoRetry(baseEffect);
+          }),
+        );
+
+      return withAutoRetry(baseEffect);
+    },
   );

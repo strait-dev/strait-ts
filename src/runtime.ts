@@ -1,4 +1,5 @@
 import { Context, Effect, Layer, Schema } from "effect";
+import { TreeFormatter } from "effect/ParseResult";
 
 import {
   normalizeBaseUrl,
@@ -66,14 +67,15 @@ export const createRuntime = (
       },
       fetch: options?.fetch ?? globalThis.fetch,
     })),
-    Effect.catchTag("ParseError", (cause) =>
-      Effect.fail(
+    Effect.catchTag("ParseError", (cause) => {
+      const formatted = TreeFormatter.formatErrorSync(cause);
+      return Effect.fail(
         new ValidationError({
-          message: "invalid SDK configuration",
-          issues: [String(cause)],
-        })
-      )
-    )
+          message: formatted,
+          issues: [formatted],
+        }),
+      );
+    })
   );
 
 /**

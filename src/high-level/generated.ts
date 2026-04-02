@@ -1,6 +1,10 @@
 import type { Schema } from "effect";
 
+import { paginate } from "../composition/paginate";
 import { fromPromise, type SdkResult } from "../composition/result";
+
+const listPrefixPattern = /^list/;
+
 import {
   type GeneratedOperationFunctionName,
   type GeneratedOperationId,
@@ -156,6 +160,35 @@ export const buildHighLevelApi = (
       const currentResultDomain = resultDomains[operation.domainName] ?? {};
       currentResultDomain[`${operation.domainMethodName}Result`] = invokeResult;
       resultDomains[operation.domainName] = currentResultDomain;
+    }
+
+    // Auto-paginating listAll* variants for GET list operations
+    if (
+      operation.method === "GET" &&
+      operation.functionName.startsWith("list")
+    ) {
+      const listAllName = operation.functionName.replace(listPrefixPattern, "listAll");
+      const listAllDomainName = operation.domainMethodName.replace(
+        listPrefixPattern,
+        "listAll",
+      );
+
+      const listAllFn = (input?: unknown) =>
+        paginate((query) =>
+          execute(operation.id as GeneratedOperationId, {
+            ...((input ?? {}) as Record<string, unknown>),
+            query: {
+              ...(((input ?? {}) as Record<string, unknown>).query ?? {}),
+              ...query,
+            },
+          } as never),
+        );
+
+      functions[listAllName] = listAllFn;
+
+      const listAllDomain = domains[operation.domainName] ?? {};
+      listAllDomain[listAllDomainName] = listAllFn;
+      domains[operation.domainName] = listAllDomain;
     }
   }
 

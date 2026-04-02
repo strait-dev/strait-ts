@@ -1,0 +1,94 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+/**
+ * Options for webhook signature verification.
+ */
+export type VerifyWebhookOptions = {
+  /**
+   * HMAC algorithm to use.
+   *
+   * @default "sha256"
+   */
+  readonly algorithm?: "sha256";
+  /**
+   * Name of the HTTP header carrying the signature.
+   *
+   * @default "X-Strait-Signature"
+   */
+  readonly headerName?: string;
+  /**
+   * Encoding of the signature string.
+   *
+   * @default "hex"
+   */
+  readonly encoding?: "hex" | "base64";
+};
+
+/**
+ * Computes an HMAC signature for a webhook payload.
+ *
+ * @param payload - The raw request body (string or Buffer).
+ * @param secret - The webhook signing secret.
+ * @param options - Optional algorithm and encoding overrides.
+ * @returns The computed signature string.
+ *
+ * @example
+ * ```ts
+ * const sig = computeWebhookSignature(requestBody, "whsec_abc123");
+ * ```
+ */
+export const computeWebhookSignature = (
+  payload: string | Buffer,
+  secret: string,
+  options?: Pick<VerifyWebhookOptions, "algorithm" | "encoding">,
+): string => {
+  const algorithm = options?.algorithm ?? "sha256";
+  const encoding = options?.encoding ?? "hex";
+  return createHmac(algorithm, secret).update(payload).digest(encoding);
+};
+
+/**
+ * Verifies a webhook signature using constant-time comparison.
+ *
+ * Returns `true` if the signature matches the expected HMAC of the payload.
+ * Uses `crypto.timingSafeEqual` to prevent timing attacks.
+ *
+ * @param payload - The raw request body (string or Buffer).
+ * @param signature - The signature from the webhook header.
+ * @param secret - The webhook signing secret.
+ * @param options - Optional algorithm, header name, and encoding overrides.
+ * @returns `true` if the signature is valid.
+ *
+ * @example
+ * ```ts
+ * import { verifyWebhookSignature } from "@strait/ts/node";
+ *
+ * app.post("/webhooks/strait", (req, res) => {
+ *   const signature = req.headers["x-strait-signature"] as string;
+ *   const isValid = verifyWebhookSignature(req.body, signature, process.env.WEBHOOK_SECRET!);
+ *
+ *   if (!isValid) {
+ *     return res.status(401).send("Invalid signature");
+ *   }
+ *
+ *   // Process the webhook...
+ *   res.status(200).send("OK");
+ * });
+ * ```
+ */
+export const verifyWebhookSignature = (
+  payload: string | Buffer,
+  signature: string,
+  secret: string,
+  options?: VerifyWebhookOptions,
+): boolean => {
+  const expected = computeWebhookSignature(payload, secret, options);
+  const expectedBuf = Buffer.from(expected, "utf-8");
+  const signatureBuf = Buffer.from(signature, "utf-8");
+
+  if (expectedBuf.length !== signatureBuf.length) {
+    return false;
+  }
+
+  return timingSafeEqual(expectedBuf, signatureBuf);
+};
