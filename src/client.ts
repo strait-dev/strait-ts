@@ -1,6 +1,6 @@
 import { Effect, Either, type Logger } from "effect";
 import { createDedupFetch } from "./internal/http/dedup";
-import type { StraitClientConfigInput } from "./config";
+import { normalizeBaseUrl, type StraitClientConfigInput } from "./config";
 import { domains, type OperationInput, operations } from "./domains/index";
 import type { StraitSdkError, ValidationError } from "./errors";
 import type {
@@ -41,6 +41,11 @@ type BaseClient = {
   readonly run: <A>(
     effect: Effect.Effect<A, StraitSdkError | ValidationError, never>
   ) => Promise<A>;
+  /** Exposes the resolved base URL and auth token for SSE/WebSocket connections. */
+  readonly config: {
+    readonly baseUrl: string;
+    readonly authToken: string;
+  };
 };
 
 type HighLevelApiSurface = HighLevelFunctionMap &
@@ -470,6 +475,9 @@ export const createClient = (
   );
   const highLevelSurface = buildHighLevelSurface(highLevelApi);
 
+  const authToken = input.auth?.token ?? "";
+  const baseUrl = normalizeBaseUrl(input.baseUrl ?? "");
+
   return {
     operations: effectOperations,
     operationsPromise: promiseOperations,
@@ -478,6 +486,10 @@ export const createClient = (
     run: <A>(
       effect: Effect.Effect<A, StraitSdkError | ValidationError, never>
     ) => runPromiseUnwrapped(effect),
+    config: {
+      baseUrl,
+      authToken,
+    },
     ...highLevelSurface,
   };
 };
@@ -596,6 +608,10 @@ export const createMockClient = (
     run: <A>(
       effect: Effect.Effect<A, StraitSdkError | ValidationError, never>
     ) => runPromiseUnwrapped(effect),
+    config: {
+      baseUrl: "https://mock.strait.dev",
+      authToken: "mock-token",
+    },
     mock: {
       get calls() {
         return calls;
