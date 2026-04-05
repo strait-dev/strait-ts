@@ -19,7 +19,10 @@
     "strictNullChecks": true,
     "target": "ES2022",
     "types": ["bun", "node"],
-    "plugins": [{ "name": "@effect/language-service" }]
+    "plugins": [{ "name": "@effect/language-service" }],
+    "paths": {
+      "@strait/ts": ["./src/index.ts"]
+    }
   },
   "include": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts"],
   "exclude": ["coverage", "**/coverage/**", "**/*.coverage.*"]

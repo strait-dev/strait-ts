@@ -163,7 +163,7 @@ export const createWorker = (options: CreateWorkerOptions): Worker => {
 
     const ctx = options.createRunContext
       ? options.createRunContext(
-          options.client as Parameters<typeof createRunContextFromClient>[0],
+          options.client as unknown as Parameters<typeof createRunContextFromClient>[0],
           runId,
         )
       : minimalCtx;
