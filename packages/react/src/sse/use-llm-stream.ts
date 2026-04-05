@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { useStraitClient } from "../context";
 import { useSSE } from "./use-sse";
@@ -15,10 +15,17 @@ export type UseLLMStreamResult = {
   readonly error: unknown;
 };
 
+type LLMChunkEvent = {
+  readonly chunk?: string;
+  readonly done?: boolean;
+  readonly token_count?: number;
+};
+
 /**
  * Subscribes to LLM text streaming chunks for a run via SSE.
  *
  * Accumulates text chunks into a complete string as they arrive.
+ * Uses a callback ref pattern to avoid setting state during render.
  *
  * @param runId - The run identifier to stream from.
  * @returns Accumulated text, individual chunks, completion status, and token count.
@@ -43,29 +50,32 @@ export const useLLMStream = (runId: string): UseLLMStreamResult => {
   const [chunks, setChunks] = useState<string[]>([]);
   const [isDone, setIsDone] = useState(false);
   const [tokenCount, setTokenCount] = useState(0);
+  const textRef = useRef("");
+
+  const handleMessage = useCallback((data: unknown) => {
+    const event = data as LLMChunkEvent;
+    if (event.chunk) {
+      textRef.current += event.chunk;
+      setChunks((prev) => [...prev, event.chunk!]);
+    }
+    if (event.done) {
+      setIsDone(true);
+    }
+    if (event.token_count !== undefined) {
+      setTokenCount(event.token_count);
+    }
+  }, []);
 
   const sseUrl = baseUrl
     ? `${baseUrl}/v1/runs/${runId}/stream/chunks?token=${encodeURIComponent(authToken)}`
     : null;
 
-  const sse = useSSE<{ chunk?: string; done?: boolean; token_count?: number }>(
-    sseUrl,
-  );
-
-  if (sse.data) {
-    if (sse.data.chunk) {
-      setChunks((prev) => [...prev, sse.data!.chunk!]);
-    }
-    if (sse.data.done) {
-      setIsDone(true);
-    }
-    if (sse.data.token_count !== undefined) {
-      setTokenCount(sse.data.token_count);
-    }
-  }
+  const sse = useSSE<LLMChunkEvent>(sseUrl, {
+    onMessage: handleMessage,
+  });
 
   return {
-    text: chunks.join(""),
+    text: textRef.current,
     chunks,
     isDone,
     tokenCount,

@@ -11,6 +11,14 @@
 export { StraitContext, useStraitClient } from "./context";
 export { StraitProvider, type StraitProviderProps } from "./provider";
 
+// SSE Primitive (advanced usage)
+export {
+  useSSE,
+  type UseSSEResult,
+  type UseSSEOptions,
+  type SSEConnectionState,
+} from "./sse/use-sse";
+
 // SSE Real-Time Hooks
 export { useRunStatus, type UseRunStatusResult } from "./sse/use-run-status";
 export { useLLMStream, type UseLLMStreamResult } from "./sse/use-llm-stream";
