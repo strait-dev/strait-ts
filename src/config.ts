@@ -40,6 +40,8 @@ export const StraitClientConfigSchema = Schema.Struct({
     Schema.Number.pipe(Schema.int(), Schema.positive())
   ),
   debug: Schema.optional(Schema.Boolean),
+  validateSchemas: Schema.optional(Schema.Boolean),
+  deduplicateGets: Schema.optional(Schema.Boolean),
   autoRetry: Schema.optional(
     Schema.Struct({
       enabled: Schema.optional(Schema.Boolean),

@@ -1,4 +1,4 @@
-import { Duration, Effect, Schema } from "effect";
+import { Duration, Effect, Metric, Schema } from "effect";
 import { isParseError, TreeFormatter } from "effect/ParseResult";
 
 import { getAuthorizationHeader } from "../../config";
@@ -14,6 +14,9 @@ import type { HttpRequestOptions } from "./types";
 
 const successStatusesDefault = [200, 201, 202, 204] as const;
 const redactedHeaderValue = "<redacted>";
+
+const httpRequestsTotal = Metric.counter("strait.http.requests.total");
+const httpErrorsTotal = Metric.counter("strait.http.errors.total");
 
 const redactHeaders = (
   headers: Readonly<Record<string, string>>
@@ -80,7 +83,7 @@ const decodeResponse = <A>(
         : "response schema validation failed";
       return new DecodeError({ message, body, cause });
     },
-  });
+  }).pipe(Effect.withSpan("HttpClient.decodeResponse"));
 };
 
 /**
@@ -105,7 +108,7 @@ const decodeRequestBody = <A>(
         : "request schema encoding failed";
       return new DecodeError({ message, body, cause });
     },
-  });
+  }).pipe(Effect.withSpan("HttpClient.decodeRequestBody"));
 };
 
 /**
@@ -128,7 +131,10 @@ const readErrorBody = (response: Response): Effect.Effect<unknown, never> =>
       }
     },
     catch: () => undefined,
-  }).pipe(Effect.orElseSucceed(() => undefined));
+  }).pipe(
+    Effect.orElseSucceed(() => undefined),
+    Effect.withSpan("HttpClient.readErrorBody"),
+  );
 
 /**
  * Reads and parses the JSON body of a successful HTTP response.
@@ -149,7 +155,7 @@ const readSuccessBody = <A>(
     },
     catch: (cause) =>
       new DecodeError({ message: "failed to decode JSON response", cause }),
-  });
+  }).pipe(Effect.withSpan("HttpClient.readSuccessBody"));
 
 /**
  * Extracts a human-readable error message from an API error body.
@@ -228,13 +234,19 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
     yield* Effect.annotateCurrentSpan("http.path", options.path);
     yield* Effect.annotateCurrentSpan("http.timeout_ms", timeoutMs);
 
-    const encodedBody =
-      options.body === undefined
-        ? undefined
-        : yield* decodeRequestBody(
-            options.requestSchema as Schema.Schema<ReqBody> | undefined,
-            options.body
-          );
+    const shouldValidate = runtime.config.validateSchemas !== false;
+
+    let encodedBody: unknown;
+    if (options.body === undefined) {
+      encodedBody = undefined;
+    } else if (shouldValidate) {
+      encodedBody = yield* decodeRequestBody(
+        options.requestSchema as Schema.Schema<ReqBody> | undefined,
+        options.body
+      );
+    } else {
+      encodedBody = options.body;
+    }
 
     const headers = {
       Authorization: getAuthorizationHeader(runtime.config.auth),
@@ -269,9 +281,20 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
 
     yield* Effect.annotateCurrentSpan("http.status", response.status);
 
+    const taggedRequests = httpRequestsTotal.pipe(
+      Metric.tagged("method", options.method),
+      Metric.tagged("status", String(response.status)),
+    );
+    yield* Metric.increment(taggedRequests);
+
     const successStatuses = options.successStatus ?? successStatusesDefault;
 
     if (!successStatuses.includes(response.status)) {
+      const taggedErrors = httpErrorsTotal.pipe(
+        Metric.tagged("method", options.method),
+        Metric.tagged("status", String(response.status)),
+      );
+      yield* Metric.increment(taggedErrors);
       const errorBody = yield* readErrorBody(response);
       yield* logDebugEvent(runtime.config.debug, {
         event: "response",
@@ -311,6 +334,10 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
       headers: Object.fromEntries(response.headers.entries()),
       body: rawBody,
     });
+    // 204 No Content has no body -- skip schema validation
+    if (response.status === 204 || !shouldValidate) {
+      return rawBody;
+    }
     return yield* decodeResponse(
       options.responseSchema as Schema.Schema<RespBody> | undefined,
       rawBody

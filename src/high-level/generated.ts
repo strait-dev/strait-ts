@@ -200,10 +200,15 @@ export const buildHighLevelApi = (
     }
   }
 
-  return {
-    functions: functions as HighLevelFunctionMap,
-    domains: domains as HighLevelDomainMap,
-    resultFunctions: resultFunctions as HighLevelResultFunctionMap,
-    resultDomains: resultDomains as HighLevelResultDomainMap,
+  // The maps are built imperatively from Record<string, unknown> and require
+  // a single boundary cast to their generated mapped types. This is safe
+  // because the loop above populates every operation ID from generatedOperations.
+  type BuildResult = {
+    readonly functions: HighLevelFunctionMap;
+    readonly domains: HighLevelDomainMap;
+    readonly resultFunctions: HighLevelResultFunctionMap;
+    readonly resultDomains: HighLevelResultDomainMap;
   };
+
+  return { functions, domains, resultFunctions, resultDomains } as BuildResult;
 };

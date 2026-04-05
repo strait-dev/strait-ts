@@ -1,4 +1,5 @@
 export * from "./checkpoint-resume";
+export * from "./circuit-breaker";
 export * from "./cost-budget";
 export * from "./deployments";
 export * from "./idempotency";

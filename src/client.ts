@@ -1,4 +1,5 @@
 import { Effect, Either, type Logger } from "effect";
+import { createDedupFetch } from "./internal/http/dedup";
 import type { StraitClientConfigInput } from "./config";
 import { domains, type OperationInput, operations } from "./domains/index";
 import type { StraitSdkError, ValidationError } from "./errors";
@@ -436,10 +437,13 @@ export const createClient = (
     readonly logger?: Logger.Logger<unknown, unknown>;
   }
 ): StraitClient => {
-  const baseFetch = options?.fetch ?? globalThis.fetch;
+  const rawFetch = options?.fetch ?? globalThis.fetch;
+  const dedupFetch = input.deduplicateGets
+    ? createDedupFetch(rawFetch)
+    : rawFetch;
   const fetchImpl = options?.middleware?.length
-    ? wrapFetchWithMiddleware(baseFetch, options.middleware)
-    : options?.fetch;
+    ? wrapFetchWithMiddleware(dedupFetch, options.middleware)
+    : dedupFetch;
 
   const effectOperations = bindEffectOperations(
     input,

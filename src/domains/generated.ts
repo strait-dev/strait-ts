@@ -3,12 +3,22 @@ import { Effect, type Schema } from "effect";
 import { type StraitSdkError, ValidationError } from "../errors";
 import {
   type GeneratedOperation,
+  type GeneratedOperationId,
   generatedOperationMap,
   generatedOperations,
   generatedOperationsByTag,
 } from "../internal/contracts/_generated/contracts";
 import { request } from "../internal/http/client";
-import { generatedOperationSchemas } from "../internal/schema/_generated/schema";
+import {
+  generatedOperationSchemas,
+  type OperationResponseBodyById,
+} from "../internal/schema/_generated/schema";
+import type {
+  OperationHeaderParamsById,
+  OperationPathParamsById,
+  OperationQueryParamsById,
+} from "../internal/types/_generated/operations";
+import type { OperationRequestBodyById } from "../internal/schema/_generated/schema";
 import type { StraitRuntimeTag } from "../runtime";
 
 /** Map of path template tokens to their replacement values. */
@@ -37,12 +47,64 @@ export type OperationInput<ReqBody = unknown, RespBody = unknown> = {
   readonly timeoutMs?: number;
 };
 
+type MaybeRequiredField<TKey extends string, TValue> = [TValue] extends [
+  undefined,
+]
+  ? { readonly [K in TKey]?: never }
+  : { readonly [K in TKey]: TValue };
+
+type MaybeOptionalField<TKey extends string, TValue> = [TValue] extends [
+  undefined,
+]
+  ? { readonly [K in TKey]?: never }
+  : { readonly [K in TKey]?: TValue };
+
+/**
+ * Strictly-typed input for a specific operation, requiring only the
+ * fields that operation actually needs (path params, query, headers, body).
+ */
+export type StrictOperationInput<TId extends GeneratedOperationId> =
+  MaybeRequiredField<"pathParams", OperationPathParamsById[TId]> &
+    MaybeOptionalField<"query", OperationQueryParamsById[TId]> &
+    MaybeOptionalField<"headers", OperationHeaderParamsById[TId]> &
+    MaybeOptionalField<"body", OperationRequestBodyById[TId]> & {
+      readonly successStatus?: readonly number[];
+      readonly signal?: AbortSignal;
+      readonly timeoutMs?: number;
+    };
+
+/**
+ * Map of every operation ID to its strictly-typed function signature.
+ *
+ * Unlike the generic {@link OperationInput}, this enforces exact field
+ * types for path params, query, headers, and body per operation.
+ */
+export type StrictOperationMap = {
+  readonly [TId in GeneratedOperationId]: (
+    input: StrictOperationInput<TId>,
+  ) => OperationEffect<OperationResponseBodyById[TId]>;
+};
+
 /** Effect type returned by every generated operation. */
 export type OperationEffect<RespBody> = Effect.Effect<
   RespBody,
   StraitSdkError,
   StraitRuntimeTag
 >;
+
+/** Type-safe cast for Object.fromEntries where the key type is known. */
+const typedFromEntries = <K extends string, V>(
+  entries: Iterable<readonly [K, V]>,
+): Readonly<Record<K, V>> =>
+  Object.fromEntries(entries) as Readonly<Record<K, V>>;
+
+const lookupSchema = <T>(
+  schemas: Record<string, unknown> | undefined,
+  key: string,
+): Schema.Schema<T> | undefined =>
+  schemas && key in schemas
+    ? (schemas[key] as Schema.Schema<T>)
+    : undefined;
 
 const pathTokenRegex = /\{([^}]+)\}/g;
 const whitespacePattern = /\s+/;
@@ -74,7 +136,7 @@ const resolvePath = (
         issues: [String(cause)],
       });
     },
-  });
+  }).pipe(Effect.withSpan("Operation.resolvePath"));
 
 const invokeOperation = <ReqBody = unknown, RespBody = unknown>(
   operation: GeneratedOperation,
@@ -88,14 +150,14 @@ const invokeOperation = <ReqBody = unknown, RespBody = unknown>(
           operation.id as keyof typeof generatedOperationSchemas
         ];
 
-      const generatedRequestSchema =
-        generatedSchemas && "request" in generatedSchemas
-          ? (generatedSchemas.request as Schema.Schema<ReqBody>)
-          : undefined;
-      const generatedResponseSchema =
-        generatedSchemas && "response" in generatedSchemas
-          ? (generatedSchemas.response as Schema.Schema<RespBody>)
-          : undefined;
+      const generatedRequestSchema = lookupSchema<ReqBody>(
+        generatedSchemas as Record<string, unknown> | undefined,
+        "request",
+      );
+      const generatedResponseSchema = lookupSchema<RespBody>(
+        generatedSchemas as Record<string, unknown> | undefined,
+        "response",
+      );
 
       return request<ReqBody, RespBody>({
         method: operation.method,
@@ -122,21 +184,31 @@ const invokeOperation = <ReqBody = unknown, RespBody = unknown>(
  * Each entry is a function that accepts an optional {@link OperationInput}
  * and returns an {@link OperationEffect}.
  */
-export const operations = Object.fromEntries(
-  generatedOperations.map((operation) => [
-    operation.id,
-    <ReqBody = unknown, RespBody = unknown>(
-      input?: OperationInput<ReqBody, RespBody>
-    ) => invokeOperation<ReqBody, RespBody>(operation, input),
-  ])
-) as Readonly<
-  Record<
-    string,
-    <ReqBody = unknown, RespBody = unknown>(
-      input?: OperationInput<ReqBody, RespBody>
-    ) => OperationEffect<RespBody>
-  >
->;
+type OperationFn = <ReqBody = unknown, RespBody = unknown>(
+  input?: OperationInput<ReqBody, RespBody>,
+) => OperationEffect<RespBody>;
+
+export const operations: Readonly<Record<string, OperationFn>> =
+  typedFromEntries(
+    generatedOperations.map(
+      (operation) =>
+        [
+          operation.id,
+          (<ReqBody = unknown, RespBody = unknown>(
+            input?: OperationInput<ReqBody, RespBody>,
+          ) => invokeOperation<ReqBody, RespBody>(operation, input)) as OperationFn,
+        ] as const,
+    ),
+  );
+
+/**
+ * Strictly-typed view of {@link operations} where each operation enforces
+ * its exact input/output types from the generated OpenAPI spec.
+ *
+ * Use this when you need compile-time validation of path params, query
+ * params, headers, and body per operation.
+ */
+export const strictOperations = operations as unknown as StrictOperationMap;
 
 const toDomainName = (tag: string): string => {
   const [head, ...tail] = tag
@@ -154,28 +226,24 @@ const toDomainName = (tag: string): string => {
  *
  * For example, `domains.jobs.getV1Jobs(...)` calls the "Get Jobs" endpoint.
  */
-export const domains = Object.fromEntries(
-  Object.entries(generatedOperationsByTag).map(([tag, items]) => {
-    const entries = items.map((operation) => [
-      operation.id,
-      <ReqBody = unknown, RespBody = unknown>(
-        input?: OperationInput<ReqBody, RespBody>
-      ) => invokeOperation<ReqBody, RespBody>(operation, input),
-    ]);
+export const domains: Readonly<Record<string, Record<string, OperationFn>>> =
+  typedFromEntries(
+    Object.entries(generatedOperationsByTag).map(([tag, items]) => {
+      const entries = typedFromEntries(
+        items.map(
+          (operation) =>
+            [
+              operation.id,
+              (<ReqBody = unknown, RespBody = unknown>(
+                input?: OperationInput<ReqBody, RespBody>,
+              ) => invokeOperation<ReqBody, RespBody>(operation, input)) as OperationFn,
+            ] as const,
+        ),
+      );
 
-    return [toDomainName(tag), Object.fromEntries(entries)];
-  })
-) as Readonly<
-  Record<
-    string,
-    Record<
-      string,
-      <ReqBody = unknown, RespBody = unknown>(
-        input?: OperationInput<ReqBody, RespBody>
-      ) => OperationEffect<RespBody>
-    >
-  >
->;
+      return [toDomainName(tag), entries] as const;
+    }),
+  );
 
 /**
  * Looks up a generated operation definition by its ID.

@@ -48,13 +48,35 @@
       "types": "./dist/ai/index.d.ts",
       "bun": "./src/ai/index.ts",
       "default": "./dist/ai/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "bun": "./src/testing/index.ts",
+      "default": "./dist/testing/index.js"
+    },
+    "./otel": {
+      "types": "./dist/otel.d.ts",
+      "bun": "./src/otel.ts",
+      "default": "./dist/otel.js"
     }
   },
   "peerDependencies": {
-    "ai": ">=6.0.0"
+    "ai": ">=6.0.0",
+    "@effect/opentelemetry": ">=0.39.0",
+    "@opentelemetry/sdk-trace-node": ">=1.0.0",
+    "@opentelemetry/exporter-trace-otlp-http": ">=0.50.0"
   },
   "peerDependenciesMeta": {
     "ai": {
+      "optional": true
+    },
+    "@effect/opentelemetry": {
+      "optional": true
+    },
+    "@opentelemetry/sdk-trace-node": {
+      "optional": true
+    },
+    "@opentelemetry/exporter-trace-otlp-http": {
       "optional": true
     }
   },
