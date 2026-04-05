@@ -31,8 +31,8 @@ export type CircuitBreakerOptions = {
    */
   readonly resetTimeoutMs?: number;
   /**
-   * Maximum probe requests allowed in `half-open` state before the circuit
-   * re-opens on failure or closes on success.
+   * Maximum probe requests allowed in `half-open` state. If all probes
+   * fail, the circuit re-opens immediately.
    *
    * @default 1
    */
@@ -45,6 +45,10 @@ export type CircuitBreakerState = "closed" | "half-open" | "open";
 /**
  * A circuit breaker that wraps async operations with failure tracking
  * and automatic recovery.
+ *
+ * Note: This implementation is designed for single-threaded JavaScript
+ * runtimes. State transitions are safe across `await` boundaries in
+ * Node.js/Bun but are not atomic for truly parallel execution.
  */
 export type CircuitBreaker = {
   /** Returns the current circuit state. */
@@ -68,7 +72,7 @@ export type CircuitBreaker = {
  * - `closed` -> `open`: after `failureThreshold` consecutive failures
  * - `open` -> `half-open`: after `resetTimeoutMs` elapses
  * - `half-open` -> `closed`: on first success
- * - `half-open` -> `open`: on failure
+ * - `half-open` -> `open`: on any failure (immediate)
  *
  * @param options - Circuit breaker configuration.
  * @returns A {@link CircuitBreaker} instance.
@@ -91,42 +95,52 @@ export const createCircuitBreaker = (
 ): CircuitBreaker => {
   const failureThreshold = options?.failureThreshold ?? 5;
   const resetTimeoutMs = options?.resetTimeoutMs ?? 30_000;
+  const halfOpenMaxAttempts = options?.halfOpenMaxAttempts ?? 1;
 
   let currentState: CircuitBreakerState = "closed";
   let consecutiveFailures = 0;
   let lastFailureAt: number | undefined;
+  let halfOpenAttempts = 0;
 
   const shouldTransitionToHalfOpen = (): boolean =>
     currentState === "open" &&
     lastFailureAt !== undefined &&
     Date.now() - lastFailureAt >= resetTimeoutMs;
 
+  const maybeTransitionToHalfOpen = () => {
+    if (shouldTransitionToHalfOpen()) {
+      currentState = "half-open";
+      halfOpenAttempts = 0;
+    }
+  };
+
   const recordSuccess = () => {
     consecutiveFailures = 0;
     lastFailureAt = undefined;
+    halfOpenAttempts = 0;
     currentState = "closed";
   };
 
   const recordFailure = () => {
     consecutiveFailures++;
     lastFailureAt = Date.now();
-    if (consecutiveFailures >= failureThreshold) {
+
+    if (currentState === "half-open") {
+      // Any failure in half-open immediately re-opens the circuit
+      currentState = "open";
+    } else if (consecutiveFailures >= failureThreshold) {
       currentState = "open";
     }
   };
 
   return {
     state: () => {
-      if (shouldTransitionToHalfOpen()) {
-        currentState = "half-open";
-      }
+      maybeTransitionToHalfOpen();
       return currentState;
     },
 
     execute: async <T>(fn: () => Promise<T>): Promise<T> => {
-      if (shouldTransitionToHalfOpen()) {
-        currentState = "half-open";
-      }
+      maybeTransitionToHalfOpen();
 
       if (currentState === "open") {
         throw new CircuitBreakerOpenError({
@@ -134,6 +148,18 @@ export const createCircuitBreaker = (
           consecutiveFailures,
           lastFailureAt,
         });
+      }
+
+      if (currentState === "half-open") {
+        halfOpenAttempts++;
+        if (halfOpenAttempts > halfOpenMaxAttempts) {
+          currentState = "open";
+          throw new CircuitBreakerOpenError({
+            message: `Circuit breaker re-opened: ${halfOpenAttempts} half-open probes exhausted`,
+            consecutiveFailures,
+            lastFailureAt,
+          });
+        }
       }
 
       try {
@@ -150,6 +176,7 @@ export const createCircuitBreaker = (
       currentState = "closed";
       consecutiveFailures = 0;
       lastFailureAt = undefined;
+      halfOpenAttempts = 0;
     },
 
     failures: () => consecutiveFailures,

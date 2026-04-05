@@ -1,15 +1,36 @@
 import type { FetchLike } from "../../runtime";
 
 /**
+ * Extracts a string key from a fetch input for dedup purposes.
+ *
+ * Handles `string`, `URL`, and `Request` object inputs.
+ */
+const extractUrl = (input: RequestInfo | URL): string => {
+  if (typeof input === "string") {
+    return input;
+  }
+  if (input instanceof URL) {
+    return input.toString();
+  }
+  if (input instanceof Request) {
+    return input.url;
+  }
+  return String(input);
+};
+
+/**
  * Creates a fetch wrapper that deduplicates concurrent identical GET requests.
  *
- * When multiple callers issue the same GET request (identical URL) at the
- * same time, only one HTTP call is made and the response is shared. POST,
- * PUT, PATCH, DELETE requests are never deduplicated.
+ * When multiple callers issue the same GET request (identical URL including
+ * query params) at the same time, only one HTTP call is made and the
+ * response is cloned for each caller.
  *
- * The dedup key is computed from the full URL (including query params).
- * Once the underlying fetch resolves or rejects, the key is removed so
- * subsequent calls issue a fresh request.
+ * POST, PUT, PATCH, DELETE requests are never deduplicated.
+ *
+ * Note: Dedup keys are based on the full URL only. Request headers
+ * (including Authorization) are not factored into the key. This is safe
+ * for same-client dedup since all requests from one client share the
+ * same auth configuration.
  *
  * @param baseFetch - The underlying fetch implementation to wrap.
  * @returns A dedup-aware fetch function.
@@ -34,7 +55,7 @@ export const createDedupFetch = (baseFetch: FetchLike): FetchLike => {
       return baseFetch(input, init);
     }
 
-    const key = String(input);
+    const key = extractUrl(input);
     const existing = inflight.get(key);
     if (existing) {
       return existing.then((r) => r.clone());

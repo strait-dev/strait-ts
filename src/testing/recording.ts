@@ -2,6 +2,8 @@ import { writeFile } from "node:fs/promises";
 
 import type { FetchLike } from "../runtime";
 
+const SDK_VERSION = "0.1.2";
+
 /**
  * A single recorded HTTP request/response pair.
  */
@@ -29,6 +31,19 @@ export type Recording = {
     readonly capturedAt: string;
     readonly sdkVersion: string;
   };
+};
+
+/**
+ * Options for {@link createReplayFetch}.
+ */
+export type CreateReplayOptions = {
+  /**
+   * When `true`, validates that each incoming request matches the recorded
+   * request's method and URL. Throws on mismatch.
+   *
+   * @default false
+   */
+  readonly strict?: boolean;
 };
 
 /**
@@ -65,7 +80,9 @@ export const createRecordingFetch = (
   const fetch: FetchLike = async (input, init) => {
     const method = init?.method ?? "GET";
     const url = String(input);
-    const requestHeaders = (init?.headers ?? {}) as Record<string, string>;
+    const requestHeaders = init?.headers
+      ? Object.fromEntries(new Headers(init.headers as HeadersInit).entries())
+      : {};
     let requestBody: unknown;
 
     if (init?.body) {
@@ -91,12 +108,7 @@ export const createRecordingFetch = (
     }
 
     interactions.push({
-      request: {
-        method,
-        url,
-        headers: requestHeaders,
-        body: requestBody,
-      },
+      request: { method, url, headers: requestHeaders, body: requestBody },
       response: {
         status: response.status,
         headers: responseHeaders,
@@ -112,7 +124,7 @@ export const createRecordingFetch = (
     interactions: [...interactions],
     metadata: {
       capturedAt: new Date().toISOString(),
-      sdkVersion: "0.1.2",
+      sdkVersion: SDK_VERSION,
     },
   });
 
@@ -127,11 +139,12 @@ export const createRecordingFetch = (
 /**
  * Creates a fetch implementation that replays recorded HTTP interactions.
  *
- * Interactions are matched in order: the first call returns the first
- * recorded response, the second call returns the second, etc.
- * Throws when more requests are made than were recorded.
+ * By default, interactions are matched in order (index-based). Enable
+ * `strict` mode to validate that each incoming request matches the
+ * recorded method and URL.
  *
  * @param recording - A previously captured {@link Recording}.
+ * @param options - Replay configuration.
  * @returns A fetch function that replays recorded responses.
  *
  * @example
@@ -139,17 +152,19 @@ export const createRecordingFetch = (
  * import { createReplayFetch } from "@strait/ts/testing";
  * import recording from "./fixtures/list-jobs.json";
  *
- * const replayFetch = createReplayFetch(recording);
+ * const replayFetch = createReplayFetch(recording, { strict: true });
  * const client = createClient(config, { fetch: replayFetch });
  *
- * // This call returns the recorded response without making a real HTTP request
  * const jobs = await client.listJobs({ query: { project_id: "proj_1" } });
  * ```
  */
-export const createReplayFetch = (recording: Recording): FetchLike => {
+export const createReplayFetch = (
+  recording: Recording,
+  options?: CreateReplayOptions,
+): FetchLike => {
   let index = 0;
 
-  return () => {
+  return (input, init) => {
     if (index >= recording.interactions.length) {
       return Promise.reject(
         new Error(
@@ -159,6 +174,22 @@ export const createReplayFetch = (recording: Recording): FetchLike => {
     }
 
     const interaction = recording.interactions[index];
+
+    if (options?.strict) {
+      const method = (init?.method ?? "GET").toUpperCase();
+      const url = String(input);
+      if (
+        interaction.request.method !== method ||
+        interaction.request.url !== url
+      ) {
+        return Promise.reject(
+          new Error(
+            `Replay mismatch at #${index}: expected ${interaction.request.method} ${interaction.request.url}, got ${method} ${url}`,
+          ),
+        );
+      }
+    }
+
     index++;
 
     const body =

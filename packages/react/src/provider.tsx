@@ -16,6 +16,8 @@ export type StraitProviderProps = {
 /**
  * Provides a Strait SDK client to all child components via React context.
  *
+ * Works with React 18+ (uses `Context.Provider` pattern).
+ *
  * @example
  * ```tsx
  * import { createClient } from "@strait/ts";
@@ -36,5 +38,5 @@ export type StraitProviderProps = {
  * ```
  */
 export const StraitProvider = ({ client, children }: StraitProviderProps) => (
-  <StraitContext value={client}>{children}</StraitContext>
+  <StraitContext.Provider value={client}>{children}</StraitContext.Provider>
 );

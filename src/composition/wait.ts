@@ -64,16 +64,15 @@ const waitForRunEffect = <TRun extends RunStatusResponse>(
   ): Effect.Effect<TRun, TimeoutError> =>
     Effect.gen(function* () {
       if (options?.signal?.aborted) {
-        const reason = options.signal.reason;
-        throw reason ?? new Error("waitForRun aborted");
+        return yield* Effect.die(
+          options.signal.reason ?? new Error("waitForRun aborted"),
+        );
       }
 
       const run = yield* Effect.tryPromise({
         try: () => getRun({ pathParams: { runID } }),
-        catch: (cause) => {
-          throw cause;
-        },
-      });
+        catch: (cause) => cause,
+      }).pipe(Effect.orDie);
 
       const status = run.status;
       const isTerminal =

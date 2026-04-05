@@ -82,9 +82,10 @@ export const verifyWebhookSignature = (
   secret: string,
   options?: VerifyWebhookOptions,
 ): boolean => {
+  const encoding = options?.encoding ?? "hex";
   const expected = computeWebhookSignature(payload, secret, options);
-  const expectedBuf = Buffer.from(expected, "utf-8");
-  const signatureBuf = Buffer.from(signature, "utf-8");
+  const expectedBuf = Buffer.from(expected, encoding);
+  const signatureBuf = Buffer.from(signature, encoding);
 
   if (expectedBuf.length !== signatureBuf.length) {
     return false;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
- * Internal SWR-style hook for async data fetching with caching.
+ * Result from {@link useAsync}.
  */
 export type UseAsyncResult<T> = {
   readonly data: T | undefined;
@@ -10,6 +10,16 @@ export type UseAsyncResult<T> = {
   readonly mutate: () => void;
 };
 
+/**
+ * Internal hook for async data fetching with stale-request cancellation.
+ *
+ * Uses a version counter to discard results from outdated fetcher calls.
+ * The `fetcher` is tracked via a ref to avoid stale closure issues.
+ *
+ * Note: The underlying Promise is not aborted on cleanup -- only its
+ * state updates are discarded. For true cancellation, the fetcher
+ * should accept an AbortSignal.
+ */
 export const useAsync = <T>(
   fetcher: () => Promise<T>,
   deps: readonly unknown[],
@@ -18,13 +28,15 @@ export const useAsync = <T>(
   const [error, setError] = useState<unknown>(undefined);
   const [isLoading, setIsLoading] = useState(true);
   const versionRef = useRef(0);
+  const fetcherRef = useRef(fetcher);
+  fetcherRef.current = fetcher;
 
   const execute = useCallback(() => {
     const version = ++versionRef.current;
     setIsLoading(true);
     setError(undefined);
 
-    fetcher()
+    fetcherRef.current()
       .then((result) => {
         if (versionRef.current === version) {
           setData(result);

@@ -26,6 +26,16 @@ export type WorkerJob = {
 };
 
 /**
+ * A pending run returned by the {@link CreateWorkerOptions.pollForRuns}
+ * callback.
+ */
+export type PendingRun = {
+  readonly runId: string;
+  readonly jobSlug: string;
+  readonly payload: unknown;
+};
+
+/**
  * Configuration for {@link createWorker}.
  */
 export type CreateWorkerOptions = {
@@ -61,6 +71,14 @@ export type CreateWorkerOptions = {
    * Project ID used when polling for runs.
    */
   readonly projectId?: string;
+  /**
+   * Callback that fetches pending runs for this worker. The worker
+   * calls this on each poll cycle and dispatches matching jobs.
+   *
+   * If not provided, the worker loop runs but does not dispatch any
+   * jobs (useful for testing or when the API integration is pending).
+   */
+  readonly pollForRuns?: () => Promise<readonly PendingRun[]>;
 };
 
 /**
@@ -85,8 +103,8 @@ const sleep = (ms: number): Promise<void> =>
  * registered job definitions, and executes them with full RunContext
  * wiring.
  *
- * The worker respects a concurrency limit (semaphore), handles lifecycle
- * hooks (`onStart`, `onSuccess`, `onFailure`), and shuts down gracefully
+ * The worker respects a concurrency limit, handles lifecycle hooks
+ * (`onStart`, `onSuccess`, `onFailure`), and shuts down gracefully
  * when the AbortSignal fires.
  *
  * @param options - Worker configuration.
@@ -104,6 +122,10 @@ const sleep = (ms: number): Promise<void> =>
  *   client,
  *   jobs: [syncJob],
  *   concurrency: 5,
+ *   pollForRuns: async () => {
+ *     // Fetch pending runs from your queue or the Strait API
+ *     return [{ runId: "run_1", jobSlug: "sync", payload: { sku: "ABC" } }];
+ *   },
  *   signal: AbortSignal.timeout(300_000),
  * });
  *
@@ -123,6 +145,8 @@ export const createWorker = (options: CreateWorkerOptions): Worker => {
     runId: string,
     payload: unknown,
   ): Promise<void> => {
+    activeJobs++;
+
     const minimalCtx: RunContext = {
       runId,
       attempt: 1,
@@ -138,7 +162,10 @@ export const createWorker = (options: CreateWorkerOptions): Worker => {
     };
 
     const ctx = options.createRunContext
-      ? options.createRunContext(options.client as Parameters<typeof createRunContextFromClient>[0], runId)
+      ? options.createRunContext(
+          options.client as Parameters<typeof createRunContextFromClient>[0],
+          runId,
+        )
       : minimalCtx;
 
     try {
@@ -146,7 +173,11 @@ export const createWorker = (options: CreateWorkerOptions): Worker => {
       const output = await job.run(payload, ctx);
       await job.onSuccess?.({ payload, output, ctx });
     } catch (error) {
-      await job.onFailure?.({ payload, error, ctx });
+      try {
+        await job.onFailure?.({ payload, error, ctx });
+      } catch {
+        // onFailure itself failed -- nothing more we can do
+      }
     } finally {
       activeJobs--;
       totalProcessed++;
@@ -161,10 +192,24 @@ export const createWorker = (options: CreateWorkerOptions): Worker => {
           continue;
         }
 
-        // In a real implementation, this would poll the Strait API for
-        // pending runs assigned to this worker. For now, the worker
-        // framework provides the structure -- the actual polling endpoint
-        // integration will be added when the API supports it.
+        if (options.pollForRuns) {
+          try {
+            const pendingRuns = await options.pollForRuns();
+            for (const run of pendingRuns) {
+              if (activeJobs >= concurrency) {
+                break;
+              }
+              const job = jobsBySlug.get(run.jobSlug);
+              if (job) {
+                // Fire and forget -- executeJob manages its own lifecycle
+                executeJob(job, run.runId, run.payload);
+              }
+            }
+          } catch {
+            // Poll failure -- will retry on next cycle
+          }
+        }
+
         await sleep(pollIntervalMs);
       }
     },

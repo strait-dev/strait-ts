@@ -117,21 +117,19 @@ const decodeRequestBody = <A>(
  */
 const readErrorBody = (response: Response): Effect.Effect<unknown, never> =>
   Effect.tryPromise({
-    try: async () => {
-      const text = await response.text();
-
-      if (text.length === 0) {
+    try: () => response.text(),
+    catch: () => undefined as unknown,
+  }).pipe(
+    Effect.map((text) => {
+      if (typeof text !== "string" || text.length === 0) {
         return undefined;
       }
-
       try {
         return JSON.parse(text) as unknown;
       } catch {
         return text;
       }
-    },
-    catch: () => undefined,
-  }).pipe(
+    }),
     Effect.orElseSucceed(() => undefined),
     Effect.withSpan("HttpClient.readErrorBody"),
   );
@@ -346,6 +344,8 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
     Effect.withSpan("HttpClient.request", {
       attributes: { method: options.method, path: options.path },
     }),
+    // Auto-retry for 429 rate-limited responses. The closure is created fresh
+    // per request() call, so retryCount is scoped to each individual request.
     (baseEffect) => {
       let retryCount = 0;
       const withAutoRetry = (

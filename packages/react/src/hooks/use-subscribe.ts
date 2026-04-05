@@ -16,6 +16,17 @@ export type UseSubscribeOptions = {
   readonly maxEvents?: number;
 };
 
+const terminalStatuses = new Set([
+  "completed",
+  "failed",
+  "timed_out",
+  "crashed",
+  "system_failed",
+  "canceled",
+  "expired",
+  "dead_letter",
+]);
+
 /**
  * Subscribes to real-time events for a run using polling.
  *
@@ -50,6 +61,10 @@ export const useSubscribe = (
   const abortRef = useRef<AbortController | null>(null);
   const maxEvents = options?.maxEvents ?? 1000;
 
+  // Serialize options into stable primitives for the dependency array
+  const eventTypesKey = options?.eventTypes?.join(",") ?? "";
+  const levelKey = options?.level ?? "";
+
   useEffect(() => {
     const controller = new AbortController();
     abortRef.current = controller;
@@ -58,27 +73,30 @@ export const useSubscribe = (
       let cursor: string | undefined;
 
       for (;;) {
-        if (controller.signal.aborted) break;
+        if (controller.signal.aborted) {
+          break;
+        }
+
+        let receivedCount = 0;
 
         try {
-          const response = (await client.operationsPromise.getV1RunsByRunIDEvents(
-            {
+          const response = (await client.operationsPromise
+            .getV1RunsByRunIDEvents({
               pathParams: { runID: runId },
               query: {
                 cursor,
                 limit: "50",
-                ...(options?.eventTypes?.length
-                  ? { type: options.eventTypes.join(",") }
-                  : {}),
-                ...(options?.level ? { level: options.level } : {}),
+                ...(eventTypesKey ? { type: eventTypesKey } : {}),
+                ...(levelKey ? { level: levelKey } : {}),
               },
-            },
-          )) as {
+            })) as {
             data?: RunStreamEvent[];
             next_cursor?: string;
           };
 
           const newEvents = response.data ?? [];
+          receivedCount = newEvents.length;
+
           if (newEvents.length > 0) {
             setEvents((prev) => {
               const updated = [...prev, ...newEvents];
@@ -94,37 +112,29 @@ export const useSubscribe = (
             pathParams: { runID: runId },
           })) as { status?: string };
 
-          const terminalStatuses = new Set([
-            "completed",
-            "failed",
-            "timed_out",
-            "crashed",
-            "system_failed",
-            "canceled",
-            "expired",
-            "dead_letter",
-          ]);
-
           if (run.status && terminalStatuses.has(run.status)) {
             break;
           }
         } catch {
-          // Silently retry on error
+          if (controller.signal.aborted) {
+            break;
+          }
+          // Non-abort errors: wait longer before retrying
+          receivedCount = 0;
         }
 
-        await new Promise((resolve) => {
-          setTimeout(resolve, newEvents.length > 0 ? 500 : 2000);
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, receivedCount > 0 ? 500 : 2000);
         });
       }
     };
 
-    let newEvents: RunStreamEvent[] = [];
     poll();
 
     return () => {
       controller.abort();
     };
-  }, [runId, client, options?.eventTypes?.join(","), options?.level, maxEvents]);
+  }, [runId, client, eventTypesKey, levelKey, maxEvents]);
 
   return events;
 };
