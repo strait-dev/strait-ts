@@ -11,7 +11,7 @@ export * from "./config";
 export * from "./domains/index";
 export * from "./errors";
 export * from "./ids";
-export * from "./fsm/index";
+export * from "./status";
 export * from "./runtime";
 export * from "./schema-adapters/index";
 export * from "./serve";

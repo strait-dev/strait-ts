@@ -1,4 +1,4 @@
-import { terminalRunStatuses } from "./wait";
+import { terminalRunStatuses } from "../status";
 
 /**
  * A single event from a run's event stream.
