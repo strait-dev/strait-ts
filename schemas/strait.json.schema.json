@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.strait.dev/v1/strait.json",
   "title": "Strait Configuration",
-  "description": "Universal configuration file for the Strait platform. Used by all SDKs (TypeScript, Python, Go, Ruby, Rust) and the CLI. Auth tokens are never stored in this file -- they come from environment variables.",
+  "description": "Universal configuration file for the Strait platform. Language-agnostic -- works with all SDKs (TypeScript, Python, Go, Ruby, Rust) and the CLI. Auth tokens are never stored in this file -- they come from environment variables.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -12,7 +12,7 @@
     },
     "project": {
       "type": "object",
-      "description": "Project-level settings.",
+      "description": "Project identity. Used by the CLI and SDKs to scope API calls.",
       "additionalProperties": false,
       "properties": {
         "id": {
@@ -21,9 +21,57 @@
         },
         "name": {
           "type": "string",
-          "description": "Human-readable project name."
+          "description": "Human-readable project name shown in the dashboard."
+        }
+      },
+      "required": ["id"]
+    },
+    "endpoint_url": {
+      "type": "string",
+      "format": "uri",
+      "description": "URL where the Strait API sends webhooks to trigger job execution. Used by `strait register` and `strait deploy` to set the webhook target. (e.g. \"https://myapp.com/api/strait\")"
+    },
+    "dirs": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Directories containing job, workflow, and DAG definitions. The CLI uses these for discovery (`strait register`), bundling (`strait deploy`), and file watching (`strait dev`). Paths are relative to the strait.json location. (e.g. [\"./src/jobs\", \"./src/workflows\"])"
+    },
+    "retries": {
+      "type": "object",
+      "description": "Default retry policy applied to all jobs unless overridden per-job in defineJob().",
+      "additionalProperties": false,
+      "properties": {
+        "max_attempts": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 3,
+          "description": "Maximum number of attempts including the initial run."
+        },
+        "strategy": {
+          "type": "string",
+          "enum": ["exponential", "fixed"],
+          "default": "exponential",
+          "description": "Backoff strategy between retry attempts."
+        },
+        "initial_delay_secs": {
+          "type": "number",
+          "minimum": 0,
+          "default": 1,
+          "description": "Delay before the first retry in seconds."
+        },
+        "max_delay_secs": {
+          "type": "number",
+          "minimum": 0,
+          "default": 60,
+          "description": "Maximum delay between retries in seconds."
         }
       }
+    },
+    "max_duration_secs": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 3600,
+      "description": "Default maximum execution time for jobs in seconds. Can be overridden per-job."
     },
     "sdk": {
       "type": "object",
@@ -54,9 +102,24 @@
       },
       "required": ["base_url"]
     },
+    "deploy": {
+      "type": "object",
+      "description": "Build and deployment configuration used by `strait deploy`.",
+      "additionalProperties": false,
+      "properties": {
+        "build_command": {
+          "type": "string",
+          "description": "Shell command to build the project before deployment. (e.g. \"bun run build\", \"python -m build\", \"go build ./...\")"
+        },
+        "output_dir": {
+          "type": "string",
+          "description": "Directory containing build artifacts to deploy. Relative to strait.json. (e.g. \"dist\", \"build\")"
+        }
+      }
+    },
     "worker": {
       "type": "object",
-      "description": "Worker/executor configuration for job processing.",
+      "description": "Worker/executor configuration for long-running job processing.",
       "additionalProperties": false,
       "properties": {
         "concurrency": {
@@ -71,31 +134,38 @@
           "default": 1000,
           "description": "Polling interval between work checks in milliseconds."
         },
-        "endpoint_url": {
-          "type": "string",
-          "format": "uri",
-          "description": "URL where the worker receives webhooks from the Strait API."
-        },
         "signing_secret_env": {
           "type": "string",
           "default": "STRAIT_SIGNING_SECRET",
-          "description": "Environment variable name containing the HMAC signing secret."
+          "description": "Environment variable name containing the HMAC signing secret for webhook verification."
         }
       }
     },
     "environments": {
       "type": "object",
-      "description": "Environment-specific overrides.",
+      "description": "Environment-specific overrides. Each key is an environment name (e.g. \"staging\", \"production\"). Values override top-level and sdk fields for that environment.",
       "additionalProperties": {
         "type": "object",
+        "additionalProperties": false,
         "properties": {
           "base_url": {
             "type": "string",
-            "format": "uri"
+            "format": "uri",
+            "description": "Override the SDK base URL for this environment."
           },
           "auth_type": {
             "type": "string",
-            "enum": ["bearer", "apiKey", "runToken"]
+            "enum": ["bearer", "apiKey", "runToken"],
+            "description": "Override the auth type for this environment."
+          },
+          "endpoint_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Override the webhook endpoint URL for this environment."
+          },
+          "api_key_env": {
+            "type": "string",
+            "description": "Override the environment variable name for the API key (e.g. \"STRAIT_STAGING_API_KEY\")."
           }
         }
       }
@@ -107,7 +177,7 @@
       "properties": {
         "default_environment": {
           "type": "string",
-          "description": "Default environment name for CLI commands."
+          "description": "Default environment name used when no --env flag is passed."
         },
         "output_format": {
           "type": "string",
