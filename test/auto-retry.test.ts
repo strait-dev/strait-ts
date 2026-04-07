@@ -13,11 +13,11 @@ describe("auto-retry for 429", () => {
           new Response(JSON.stringify({ error: "rate limited" }), {
             status: 429,
             headers: { "Retry-After": "0" },
-          }),
+          })
         );
       }
       return Promise.resolve(
-        new Response(JSON.stringify({ status: "ok" }), { status: 200 }),
+        new Response(JSON.stringify({ status: "ok" }), { status: 200 })
       );
     };
 
@@ -27,7 +27,7 @@ describe("auto-retry for 429", () => {
         auth: { type: "bearer", token: "tok" },
         autoRetry: { enabled: true, maxRetries: 3 },
       },
-      { fetch: fetchImpl },
+      { fetch: fetchImpl }
     );
 
     const result = await client.operationsPromise.getHealth({});
@@ -41,7 +41,7 @@ describe("auto-retry for 429", () => {
         new Response(JSON.stringify({ error: "rate limited" }), {
           status: 429,
           headers: { "Retry-After": "0" },
-        }),
+        })
       );
 
     const client = createClient(
@@ -50,12 +50,12 @@ describe("auto-retry for 429", () => {
         auth: { type: "bearer", token: "tok" },
         autoRetry: { enabled: true, maxRetries: 2 },
       },
-      { fetch: fetchImpl },
+      { fetch: fetchImpl }
     );
 
-    await expect(
-      client.operationsPromise.getHealth({}),
-    ).rejects.toMatchObject({ _tag: "RateLimitedError" });
+    await expect(client.operationsPromise.getHealth({})).rejects.toMatchObject({
+      _tag: "RateLimitedError",
+    });
   });
 
   test("does not retry when autoRetry is disabled", async () => {
@@ -65,7 +65,7 @@ describe("auto-retry for 429", () => {
       return Promise.resolve(
         new Response(JSON.stringify({ error: "rate limited" }), {
           status: 429,
-        }),
+        })
       );
     };
 
@@ -74,12 +74,12 @@ describe("auto-retry for 429", () => {
         baseUrl: "https://test.dev",
         auth: { type: "bearer", token: "tok" },
       },
-      { fetch: fetchImpl },
+      { fetch: fetchImpl }
     );
 
-    await expect(
-      client.operationsPromise.getHealth({}),
-    ).rejects.toMatchObject({ _tag: "RateLimitedError" });
+    await expect(client.operationsPromise.getHealth({})).rejects.toMatchObject({
+      _tag: "RateLimitedError",
+    });
     expect(callCount).toBe(1);
   });
 
@@ -88,7 +88,7 @@ describe("auto-retry for 429", () => {
     const fetchImpl: FetchLike = () => {
       callCount++;
       return Promise.resolve(
-        new Response(JSON.stringify({ error: "not found" }), { status: 404 }),
+        new Response(JSON.stringify({ error: "not found" }), { status: 404 })
       );
     };
 
@@ -98,12 +98,12 @@ describe("auto-retry for 429", () => {
         auth: { type: "bearer", token: "tok" },
         autoRetry: { enabled: true, maxRetries: 3 },
       },
-      { fetch: fetchImpl },
+      { fetch: fetchImpl }
     );
 
-    await expect(
-      client.operationsPromise.getHealth({}),
-    ).rejects.toMatchObject({ _tag: "NotFoundError" });
+    await expect(client.operationsPromise.getHealth({})).rejects.toMatchObject({
+      _tag: "NotFoundError",
+    });
     expect(callCount).toBe(1);
   });
 });

@@ -23,7 +23,9 @@ describe("createCircuitBreaker", () => {
     const breaker = createCircuitBreaker({ failureThreshold: 3 });
 
     for (let i = 0; i < 3; i++) {
-      await breaker.execute(() => Promise.reject(new Error("fail"))).catch(() => undefined);
+      await breaker
+        .execute(() => Promise.reject(new Error("fail")))
+        .catch(() => undefined);
     }
 
     expect(breaker.state()).toBe("open");
@@ -33,8 +35,12 @@ describe("createCircuitBreaker", () => {
   test("throws CircuitBreakerOpenError in open state", async () => {
     const breaker = createCircuitBreaker({ failureThreshold: 2 });
 
-    await breaker.execute(() => Promise.reject(new Error("1"))).catch(() => undefined);
-    await breaker.execute(() => Promise.reject(new Error("2"))).catch(() => undefined);
+    await breaker
+      .execute(() => Promise.reject(new Error("1")))
+      .catch(() => undefined);
+    await breaker
+      .execute(() => Promise.reject(new Error("2")))
+      .catch(() => undefined);
 
     await expect(
       breaker.execute(() => Promise.resolve("should not run"))
@@ -47,8 +53,12 @@ describe("createCircuitBreaker", () => {
       resetTimeoutMs: 20,
     });
 
-    await breaker.execute(() => Promise.reject(new Error("1"))).catch(() => undefined);
-    await breaker.execute(() => Promise.reject(new Error("2"))).catch(() => undefined);
+    await breaker
+      .execute(() => Promise.reject(new Error("1")))
+      .catch(() => undefined);
+    await breaker
+      .execute(() => Promise.reject(new Error("2")))
+      .catch(() => undefined);
     expect(breaker.state()).toBe("open");
 
     await sleep(30);
@@ -61,8 +71,12 @@ describe("createCircuitBreaker", () => {
       resetTimeoutMs: 10,
     });
 
-    await breaker.execute(() => Promise.reject(new Error("1"))).catch(() => undefined);
-    await breaker.execute(() => Promise.reject(new Error("2"))).catch(() => undefined);
+    await breaker
+      .execute(() => Promise.reject(new Error("1")))
+      .catch(() => undefined);
+    await breaker
+      .execute(() => Promise.reject(new Error("2")))
+      .catch(() => undefined);
 
     await sleep(15);
     await breaker.execute(() => Promise.resolve("recovered"));
@@ -76,13 +90,19 @@ describe("createCircuitBreaker", () => {
       resetTimeoutMs: 10,
     });
 
-    await breaker.execute(() => Promise.reject(new Error("1"))).catch(() => undefined);
-    await breaker.execute(() => Promise.reject(new Error("2"))).catch(() => undefined);
+    await breaker
+      .execute(() => Promise.reject(new Error("1")))
+      .catch(() => undefined);
+    await breaker
+      .execute(() => Promise.reject(new Error("2")))
+      .catch(() => undefined);
 
     await sleep(15);
     expect(breaker.state()).toBe("half-open");
 
-    await breaker.execute(() => Promise.reject(new Error("probe-fail"))).catch(() => undefined);
+    await breaker
+      .execute(() => Promise.reject(new Error("probe-fail")))
+      .catch(() => undefined);
     expect(breaker.state()).toBe("open");
   });
 
@@ -93,11 +113,15 @@ describe("createCircuitBreaker", () => {
       halfOpenMaxAttempts: 1,
     });
 
-    await breaker.execute(() => Promise.reject(new Error("fail"))).catch(() => undefined);
+    await breaker
+      .execute(() => Promise.reject(new Error("fail")))
+      .catch(() => undefined);
     await sleep(15);
 
     // First probe allowed
-    await breaker.execute(() => Promise.reject(new Error("probe1"))).catch(() => undefined);
+    await breaker
+      .execute(() => Promise.reject(new Error("probe1")))
+      .catch(() => undefined);
 
     // Second probe should be blocked
     await sleep(15); // wait for half-open again
@@ -109,8 +133,12 @@ describe("createCircuitBreaker", () => {
   test("resets failure count on success in closed state", async () => {
     const breaker = createCircuitBreaker({ failureThreshold: 3 });
 
-    await breaker.execute(() => Promise.reject(new Error("1"))).catch(() => undefined);
-    await breaker.execute(() => Promise.reject(new Error("2"))).catch(() => undefined);
+    await breaker
+      .execute(() => Promise.reject(new Error("1")))
+      .catch(() => undefined);
+    await breaker
+      .execute(() => Promise.reject(new Error("2")))
+      .catch(() => undefined);
     expect(breaker.failures()).toBe(2);
 
     await breaker.execute(() => Promise.resolve("ok"));
@@ -120,7 +148,9 @@ describe("createCircuitBreaker", () => {
   test("manual reset returns to closed state", async () => {
     const breaker = createCircuitBreaker({ failureThreshold: 1 });
 
-    await breaker.execute(() => Promise.reject(new Error("fail"))).catch(() => undefined);
+    await breaker
+      .execute(() => Promise.reject(new Error("fail")))
+      .catch(() => undefined);
     expect(breaker.state()).toBe("open");
 
     breaker.reset();
@@ -132,9 +162,13 @@ describe("createCircuitBreaker", () => {
     const breaker = createCircuitBreaker({ failureThreshold: 10 });
 
     expect(breaker.failures()).toBe(0);
-    await breaker.execute(() => Promise.reject(new Error("1"))).catch(() => undefined);
+    await breaker
+      .execute(() => Promise.reject(new Error("1")))
+      .catch(() => undefined);
     expect(breaker.failures()).toBe(1);
-    await breaker.execute(() => Promise.reject(new Error("2"))).catch(() => undefined);
+    await breaker
+      .execute(() => Promise.reject(new Error("2")))
+      .catch(() => undefined);
     expect(breaker.failures()).toBe(2);
   });
 });

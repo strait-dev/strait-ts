@@ -131,7 +131,7 @@ const readErrorBody = (response: Response): Effect.Effect<unknown, never> =>
       }
     }),
     Effect.orElseSucceed(() => undefined),
-    Effect.withSpan("HttpClient.readErrorBody"),
+    Effect.withSpan("HttpClient.readErrorBody")
   );
 
 /**
@@ -281,7 +281,7 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
 
     const taggedRequests = httpRequestsTotal.pipe(
       Metric.tagged("method", options.method),
-      Metric.tagged("status", String(response.status)),
+      Metric.tagged("status", String(response.status))
     );
     yield* Metric.increment(taggedRequests);
 
@@ -290,7 +290,7 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
     if (!successStatuses.includes(response.status)) {
       const taggedErrors = httpErrorsTotal.pipe(
         Metric.tagged("method", options.method),
-        Metric.tagged("status", String(response.status)),
+        Metric.tagged("status", String(response.status))
       );
       yield* Metric.increment(taggedErrors);
       const errorBody = yield* readErrorBody(response);

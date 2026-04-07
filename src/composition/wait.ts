@@ -50,7 +50,7 @@ const waitForRunEffect = <TRun extends RunStatusResponse>(
     Effect.gen(function* () {
       if (options?.signal?.aborted) {
         return yield* Effect.die(
-          options.signal.reason ?? new Error("waitForRun aborted"),
+          options.signal.reason ?? new Error("waitForRun aborted")
         );
       }
 

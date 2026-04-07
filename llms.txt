@@ -1,16 +1,19 @@
 # Strait TypeScript SDK
 
-> Official TypeScript SDK for the Strait job orchestration platform. Provides Effect and Promise-based APIs, authoring DSL, composition helpers, FSM state machines, and 273 API operations across 31 domains.
+> Official TypeScript SDK for the Strait job orchestration platform. Provides Effect and Promise-based APIs, authoring DSL, composition helpers, serve handler, branded IDs, and 273 API operations across 31 domains.
 
 ## Installation
 
 - `npm install @strait/ts` or `bun add @strait/ts`
+- `npm install @strait/react` for React hooks (peer deps: `@tanstack/react-query@5`)
 
 ## Client Creation
 
-- `createClient({ baseUrl, auth: { type: "bearer", token } })`: Create client with inline options
+- `createClient({ baseUrl, auth: { type: "bearer", token }, debug, validateSchemas, autoRetry, deduplicateGets })`: Create client with inline options
 - `createClientFromEnv()`: Create client from STRAIT_BASE_URL + STRAIT_API_KEY environment variables (import from `@strait/ts/node`)
 - `createClientFromConfigFile()`: Create client from strait.json configuration file (import from `@strait/ts/node`)
+- `createMockClient({ handlers })`: Create a mock client for testing with call recording
+- `client.config.baseUrl` / `client.config.authToken`: Access resolved config for SSE/WebSocket URLs
 
 ## Domains (31)
 
@@ -46,6 +49,23 @@
 - `client.referrals`: Referrals — activate, getStatus, getStats
 - `client.cliAuth`: CLIAuth — deviceCodeAuth, tokenAuth, approveDeviceCode
 
+## Auto-Pagination
+
+- Every `list*` operation has a `listAll*` variant returning `AsyncGenerator<Item>`
+- Example: `client.listAllJobs({})`, `client.listAllRuns({})`
+
+## Serve Handler
+
+- `createServeHandler({ jobs, signingSecret })`: Framework-agnostic webhook handler
+- Verifies HMAC signatures, matches job slugs, creates RunContext, calls job.run()
+- Returns ServeResponse with structured JSON (200/400/401/404/405/500)
+- Foundation for framework adapters (Hono, Express, Next.js)
+
+## Branded ID Types
+
+- `RunId(value)`, `JobId(value)`, `WorkflowId(value)`, `ProjectId(value)`, `DeploymentId(value)`, `EnvironmentId(value)`, `EventSourceId(value)`, `WorkflowRunId(value)`, `StepRunId(value)`, `BatchOperationId(value)`
+- Compile-time safety: prevents swapping IDs of different entity types
+
 ## Authoring DSL
 
 - `defineJob({ name, slug, endpointUrl, schema, run, ... })`: Define a job with lifecycle handlers (run, onSuccess, onFailure, onStart)
@@ -71,52 +91,114 @@
 
 ## Composition Helpers
 
-- `withRetry(fn, { attempts, delayMs, factor, maxDelayMs, jitter })`: Retry with exponential backoff
-- `waitForRun(getRun, runId, { timeoutMs, initialDelayMs, maxDelayMs, factor })`: Poll until terminal
+- `withRetry(fn, { attempts, delayMs, factor, maxDelayMs, jitter })`: Retry with exponential backoff (Effect Schedule internals)
+- `waitForRun(getRun, runId, { timeoutMs, initialDelayMs, maxDelayMs, factor })`: Poll until terminal status
+- `subscribeToRun(listEvents, getRun, runId, options)`: Cursor-tracked polling AsyncGenerator for real-time events
 - `triggerAndWait(triggerFn, getRun, input, options)`: Trigger + wait combined
 - `paginate(listFn, { limit })`: Cursor-based pagination async generator
 - `collectAll(generator)`: Collect async generator into array
 - `withIdempotency(input, key)`: Add Idempotency-Key header
+- `createCircuitBreaker({ failureThreshold, resetTimeoutMs, halfOpenMaxAttempts })`: Circuit breaker with closed/open/half-open states
 - `createAndFinalizeDeployment(client, input)`: Create + finalize deployment
 - `createFinalizePromoteDeployment(client, input)`: Create + finalize + promote deployment
 - `createCostTracker(options)`: Track AI model cost against a budget
 - `withCheckpointResume(ctx, lastCheckpoint, fn, options)`: Resume from checkpoint state
 - `ok(value)` / `err(error)` / `fromPromise(fn)`: Result type helpers
 
+## Status Types and Helpers
+
+- `RunStatus`, `WorkflowRunStatus`, `StepRunStatus`: Status type unions
+- `isTerminalRunStatus(status)`: Check if a run status is terminal
+- `terminalRunStatuses`: Set of terminal status values
+
 ## AI Integration (import from `@strait/ts/ai`)
 
-- `createStraitProvider(ctx, options)`: AI SDK v6 middleware for usage reporting, tool call logging, and streaming
+- `withStrait(model, ctx, options)`: Wrap any AI SDK v6 LanguageModel with Strait middleware for auto cost tracking, tool call logging, and streaming
+- `createStraitProvider(ctx, options)`: AI SDK v6 middleware (lower-level than withStrait)
 - `createStraitAgent(ctx, options)`: Create a ToolLoopAgent with Strait middleware and tools
 - `createStraitTools(ctx, options)`: Generate AI-callable tools (checkpoint, spawn, saveOutput, waitForEvent, state, complete)
 
 ## FSM State Machines (import from `@strait/ts/fsm`)
 
-- `runMachine`: XState machine for job run states (delayed → queued → executing → completed/failed/...)
+- `runMachine`: XState machine for job run states (delayed -> queued -> executing -> completed/failed/...)
 - `workflowRunMachine`: XState machine for workflow run states
 - `stepRunMachine`: XState machine for step run states
-- `canTransitionRun(from, event)`: Check if run transition is valid
-- `isTerminalRunStatus(status)`: Check if run status is terminal
+- `canTransitionRun(from, event)`: Check if run transition is valid (requires XState)
 
-## Error Types
+## Error Types (all Schema.TaggedError)
 
 - `TransportError`: Network failures
-- `DecodeError`: JSON parse / schema validation failures
+- `DecodeError`: JSON parse / schema validation failures (TreeFormatter messages)
 - `ValidationError`: Config/input validation
 - `UnauthorizedError`: 401/403
 - `NotFoundError`: 404
 - `ConflictError`: 409
-- `RateLimitedError`: 429
+- `RateLimitedError`: 429 (includes `retryAfterMs`)
 - `ApiError`: Other HTTP errors
 - `TimeoutError`: Polling timeout
 - `DagValidationError`: DAG validation failures
 - `CostBudgetExceededError`: AI cost budget exceeded
+- `CircuitBreakerOpenError`: Circuit breaker is open
 
 ## Middleware
 
-- `createClient(config, { middleware: [{ onRequest, onResponse, onError }] })`: Hook into request lifecycle
+- `createClient(config, { middleware: [{ onRequest, onResponse, onError, transformRequest, transformResponse }] })`: Hook into request lifecycle
+- `onResponse` receives response headers
+- `transformRequest` can modify headers and body before sending
+- `transformResponse` can replace the response object
+
+## Testing Utilities (import from `@strait/ts/testing`)
+
+- `createRecordingFetch(baseFetch)`: Record HTTP interactions for replay testing
+- `createReplayFetch(recording, { strict })`: Replay recorded interactions deterministically
+- `createMockClient({ handlers })`: Mock client with call recording and typed handlers
+- `createTestContext(runId)`: Mock RunContext for testing job handlers
+
+## Webhook Verification (import from `@strait/ts/node`)
+
+- `computeWebhookSignature(payload, secret, options)`: Compute HMAC-SHA256 signature
+- `verifyWebhookSignature(payload, signature, secret, options)`: Constant-time signature verification
+
+## OpenTelemetry (import from `@strait/ts/otel`)
+
+- `createOtelConfig({ serviceName, traceEndpoint, metricsEndpoint })`: Configuration helper for OTLP setup
 
 ## Run Context
 
 - `createRunContext(sdkClient, runId)`: Create a RunContext from SDK client operations
 - `createRunContextFromClient(client, runId)`: Create a RunContext from high-level client
 - `createTestContext(runId)`: Create a mock RunContext for testing with full recording
+
+## React Hooks (`@strait/react`)
+
+### Provider
+- `<StraitProvider client={client} queryClient={optional}>`: Wraps QueryClientProvider + context
+
+### SSE Real-Time Hooks
+- `useRunStatus(runId)`: Real-time run status, logs, progress, cost via SSE
+- `useLLMStream(runId)`: LLM text streaming chunks with token count
+- `useWorkflowProgress(workflowRunId)`: Workflow step progress via SSE
+- `useSSE(url, options)`: Low-level SSE hook with exponential backoff, named events, reconnect/close controls
+
+### Data Hooks (TanStack Query)
+- `useJobs(options)`: Fetch jobs list
+- `useRuns(options)`: Fetch runs list
+- `useRun(runId)`: Fetch single run
+
+### Mutation Hooks (TanStack Query)
+- `useTriggerJob()`: Trigger a job run (auto-invalidates runs cache)
+- `useCancelRun()`: Cancel a run
+
+### Trigger Hooks
+- `useRealtimeTrigger(jobSlug)`: Trigger a job + subscribe to live SSE results
+
+### Utility Hooks
+- `useStraitConnection()`: SSE connection health check
+- `useStraitClient()`: Access client from context
+
+## Configuration
+
+- `strait.json` is the only config format (strait.config.ts removed)
+- JSON Schema at `schemas/strait.json.schema.json` for IDE autocomplete
+- Config options: `baseUrl`, `auth`, `defaultHeaders`, `timeoutMs`, `debug`, `validateSchemas`, `autoRetry`, `deduplicateGets`
+- Environment variables: `STRAIT_BASE_URL`, `STRAIT_API_KEY`, `STRAIT_AUTH_TYPE`, `STRAIT_TIMEOUT_MS`, `STRAIT_DEBUG`

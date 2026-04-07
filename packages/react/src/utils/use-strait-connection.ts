@@ -29,11 +29,12 @@ export const useStraitConnection = (): UseStraitConnectionResult => {
   const client = useStraitClient();
   const { baseUrl, authToken } = client.config;
 
-  const sseUrl = baseUrl
-    ? `${baseUrl}/health?token=${encodeURIComponent(authToken)}`
-    : null;
+  const sseUrl = baseUrl ? `${baseUrl}/health` : null;
 
-  const { isConnected, error } = useSSE(sseUrl);
+  const { isConnected, error } = useSSE(sseUrl, {
+    transport: "fetch",
+    headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+  });
 
   return { isConnected, error };
 };

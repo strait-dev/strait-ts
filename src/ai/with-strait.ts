@@ -61,7 +61,7 @@ import type { StraitProviderOptions } from "./types";
 export const withStrait = (
   model: LanguageModel,
   ctx: RunContext,
-  options?: StraitProviderOptions,
+  options?: StraitProviderOptions
 ): LanguageModel =>
   wrapLanguageModel({
     model: model as Parameters<typeof wrapLanguageModel>[0]["model"],

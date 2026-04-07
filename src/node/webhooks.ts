@@ -40,7 +40,7 @@ export type VerifyWebhookOptions = {
 export const computeWebhookSignature = (
   payload: string | Buffer,
   secret: string,
-  options?: Pick<VerifyWebhookOptions, "algorithm" | "encoding">,
+  options?: Pick<VerifyWebhookOptions, "algorithm" | "encoding">
 ): string => {
   const algorithm = options?.algorithm ?? "sha256";
   const encoding = options?.encoding ?? "hex";
@@ -80,7 +80,7 @@ export const verifyWebhookSignature = (
   payload: string | Buffer,
   signature: string,
   secret: string,
-  options?: VerifyWebhookOptions,
+  options?: VerifyWebhookOptions
 ): boolean => {
   const encoding = options?.encoding ?? "hex";
   const expected = computeWebhookSignature(payload, secret, options);

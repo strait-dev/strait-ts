@@ -69,7 +69,7 @@ export type CreateReplayOptions = {
  * ```
  */
 export const createRecordingFetch = (
-  baseFetch: FetchLike,
+  baseFetch: FetchLike
 ): {
   readonly fetch: FetchLike;
   readonly getRecording: () => Recording;
@@ -160,7 +160,7 @@ export const createRecordingFetch = (
  */
 export const createReplayFetch = (
   recording: Recording,
-  options?: CreateReplayOptions,
+  options?: CreateReplayOptions
 ): FetchLike => {
   let index = 0;
 
@@ -168,8 +168,8 @@ export const createReplayFetch = (
     if (index >= recording.interactions.length) {
       return Promise.reject(
         new Error(
-          `Replay exhausted: ${recording.interactions.length} interactions recorded, request #${index + 1} attempted`,
-        ),
+          `Replay exhausted: ${recording.interactions.length} interactions recorded, request #${index + 1} attempted`
+        )
       );
     }
 
@@ -184,8 +184,8 @@ export const createReplayFetch = (
       ) {
         return Promise.reject(
           new Error(
-            `Replay mismatch at #${index}: expected ${interaction.request.method} ${interaction.request.url}, got ${method} ${url}`,
-          ),
+            `Replay mismatch at #${index}: expected ${interaction.request.method} ${interaction.request.url}, got ${method} ${url}`
+          )
         );
       }
     }
@@ -201,7 +201,7 @@ export const createReplayFetch = (
       new Response(body, {
         status: interaction.response.status,
         headers: interaction.response.headers as Record<string, string>,
-      }),
+      })
     );
   };
 };

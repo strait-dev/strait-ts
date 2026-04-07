@@ -10,7 +10,7 @@ export class CircuitBreakerOpenError extends Schema.TaggedError<CircuitBreakerOp
     message: Schema.String,
     consecutiveFailures: Schema.Number,
     lastFailureAt: Schema.optional(Schema.Number),
-  },
+  }
 ) {}
 
 /**
@@ -91,7 +91,7 @@ export type CircuitBreaker = {
  * ```
  */
 export const createCircuitBreaker = (
-  options?: CircuitBreakerOptions,
+  options?: CircuitBreakerOptions
 ): CircuitBreaker => {
   const failureThreshold = options?.failureThreshold ?? 5;
   const resetTimeoutMs = options?.resetTimeoutMs ?? 30_000;

@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
-
+import type { FetchLike } from "../src/runtime";
 import {
   createRecordingFetch,
   createReplayFetch,
 } from "../src/testing/recording";
-import type { FetchLike } from "../src/runtime";
 
 describe("createRecordingFetch", () => {
   test("records request method and URL", async () => {
@@ -23,7 +22,7 @@ describe("createRecordingFetch", () => {
   test("records response status and body", async () => {
     const baseFetch: FetchLike = () =>
       Promise.resolve(
-        new Response(JSON.stringify({ id: "job_1" }), { status: 201 }),
+        new Response(JSON.stringify({ id: "job_1" }), { status: 201 })
       );
 
     const { fetch, getRecording } = createRecordingFetch(baseFetch);
@@ -49,7 +48,7 @@ describe("createRecordingFetch", () => {
   test("original response is still usable after recording", async () => {
     const baseFetch: FetchLike = () =>
       Promise.resolve(
-        new Response(JSON.stringify({ data: true }), { status: 200 }),
+        new Response(JSON.stringify({ data: true }), { status: 200 })
       );
 
     const { fetch } = createRecordingFetch(baseFetch);
@@ -59,8 +58,7 @@ describe("createRecordingFetch", () => {
   });
 
   test("recording metadata includes sdkVersion", () => {
-    const baseFetch: FetchLike = () =>
-      Promise.resolve(new Response("ok"));
+    const baseFetch: FetchLike = () => Promise.resolve(new Response("ok"));
 
     const { getRecording } = createRecordingFetch(baseFetch);
     const recording = getRecording();
@@ -106,7 +104,7 @@ describe("createReplayFetch", () => {
 
     const replayFetch = createReplayFetch(recording);
     await expect(replayFetch("https://api.test")).rejects.toThrow(
-      "Replay exhausted",
+      "Replay exhausted"
     );
   });
 
@@ -129,7 +127,7 @@ describe("createReplayFetch", () => {
     const replayFetch = createReplayFetch(recording, { strict: true });
 
     await expect(
-      replayFetch("https://api.test/wrong", { method: "POST" }),
+      replayFetch("https://api.test/wrong", { method: "POST" })
     ).rejects.toThrow("Replay mismatch");
   });
 });

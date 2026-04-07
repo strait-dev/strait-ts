@@ -6,6 +6,36 @@ import type {
   OperationRequestBodyById,
   OperationResponseBodyById,
 } from "../../schema/_generated/schema";
+import type {
+  RunId,
+  JobId,
+  WorkflowId,
+  WorkflowRunId,
+  ProjectId,
+  DeploymentId,
+  EnvironmentId,
+  EventSourceId,
+} from "../../../ids";
+
+/**
+ * Maps known path parameter names to their branded ID types.
+ * Parameters not in this map remain as `string`.
+ */
+type BrandedParamMap = {
+  readonly runID: RunId;
+  readonly jobID: JobId;
+  readonly workflowID: WorkflowId;
+  readonly workflowRunID: WorkflowRunId;
+  readonly projectID: ProjectId;
+  readonly deploymentID: DeploymentId;
+  readonly envID: EnvironmentId;
+  readonly sourceID: EventSourceId;
+};
+
+/** Converts a path params object to use branded IDs where possible. */
+type BrandParams<T> = T extends undefined
+  ? undefined
+  : { readonly [K in keyof T]: K extends keyof BrandedParamMap ? BrandedParamMap[K] : T[K] };
 
 export type OperationPathParamsById = {
   "getHealth": undefined;
@@ -173,9 +203,6 @@ export type OperationPathParamsById = {
   "getV1ProjectsByProjectIDActivityStream": { "projectID": string };
   "getV1ProjectsByProjectIDSettings": { "projectID": string };
   "putV1ProjectsByProjectIDSettings": { "projectID": string };
-  "getV1Referrals": undefined;
-  "postV1Referrals": undefined;
-  "postV1ReferralsActivate": undefined;
   "getV1Regions": undefined;
   "getV1ResourcePolicies": undefined;
   "postV1ResourcePolicies": undefined;
@@ -289,6 +316,14 @@ export type OperationPathParamsById = {
   "getV1WorkflowsByWorkflowIDVersionsByVersionID": { "workflowID": string; "versionID": string };
   "getV1WorkflowsByWorkflowIDVersionsByVersionIDImpact": { "workflowID": string; "versionID": string };
   "getV1WorkflowsByWorkflowIDVersionsByVersionIDSteps": { "workflowID": string; "versionID": string };
+};
+
+/**
+ * Branded variant of OperationPathParamsById where known param names
+ * (runID, jobID, etc.) use their branded ID types for compile-time safety.
+ */
+export type BrandedPathParamsById = {
+  readonly [K in GeneratedOperationId]: BrandParams<OperationPathParamsById[K]>;
 };
 
 export type OperationQueryParamsById = {
@@ -457,9 +492,6 @@ export type OperationQueryParamsById = {
   "getV1ProjectsByProjectIDActivityStream": undefined;
   "getV1ProjectsByProjectIDSettings": undefined;
   "putV1ProjectsByProjectIDSettings": undefined;
-  "getV1Referrals": { "org_id"?: string };
-  "postV1Referrals": undefined;
-  "postV1ReferralsActivate": undefined;
   "getV1Regions": undefined;
   "getV1ResourcePolicies": { "resource_type"?: string; "resource_id"?: string; "limit"?: string; "cursor"?: string };
   "postV1ResourcePolicies": undefined;
@@ -707,7 +739,7 @@ export type OperationHeaderParamsById = {
   "getV1JobsByJobIDHealth": undefined;
   "postV1JobsByJobIDPause": undefined;
   "postV1JobsByJobIDResume": undefined;
-  "postV1JobsByJobIDTrigger": { "X-Idempotency-Key"?: string; "Idempotency-Key"?: string; "Fly-Region"?: string; "Traceparent"?: string; "Tracestate"?: string };
+  "postV1JobsByJobIDTrigger": { "X-Idempotency-Key"?: string; "Idempotency-Key"?: string; "X-Region"?: string; "Traceparent"?: string; "Tracestate"?: string };
   "postV1JobsByJobIDTriggerBulk": undefined;
   "getV1JobsByJobIDVersions": undefined;
   "getV1JobsByJobIDVersionsByVersionID": undefined;
@@ -741,9 +773,6 @@ export type OperationHeaderParamsById = {
   "getV1ProjectsByProjectIDActivityStream": undefined;
   "getV1ProjectsByProjectIDSettings": undefined;
   "putV1ProjectsByProjectIDSettings": undefined;
-  "getV1Referrals": undefined;
-  "postV1Referrals": undefined;
-  "postV1ReferralsActivate": undefined;
   "getV1Regions": undefined;
   "getV1ResourcePolicies": undefined;
   "postV1ResourcePolicies": undefined;
@@ -1047,9 +1076,6 @@ export const generatedOperationMetadataById = {
   "getV1ProjectsByProjectIDActivityStream": { functionName: "getStreamByProjectID", domainName: "projects", domainMethodName: "getStreamByProjectId", pathParamNames: ["projectID"], summary: "Stream project activity" },
   "getV1ProjectsByProjectIDSettings": { functionName: "listSettings", domainName: "projects", domainMethodName: "listSettings", pathParamNames: ["projectID"], summary: "Get project settings" },
   "putV1ProjectsByProjectIDSettings": { functionName: "upsertSetting", domainName: "projects", domainMethodName: "upsertSetting", pathParamNames: ["projectID"], summary: "Update project settings" },
-  "getV1Referrals": { functionName: "listReferrals", domainName: "referrals", domainMethodName: "list", pathParamNames: [], summary: "List referrals" },
-  "postV1Referrals": { functionName: "createReferral", domainName: "referrals", domainMethodName: "create", pathParamNames: [], summary: "Create a referral code" },
-  "postV1ReferralsActivate": { functionName: "activateReferral", domainName: "referrals", domainMethodName: "activate", pathParamNames: [], summary: "Activate a referral code" },
   "getV1Regions": { functionName: "listRegions", domainName: "regions", domainMethodName: "list", pathParamNames: [], summary: "List available regions" },
   "getV1ResourcePolicies": { functionName: "listResourcePolicies", domainName: "rbac", domainMethodName: "listResourcePolicies", pathParamNames: [], summary: "List resource policies" },
   "postV1ResourcePolicies": { functionName: "createResourcePolicy", domainName: "rbac", domainMethodName: "createResourcePolicy", pathParamNames: [], summary: "Create a resource policy" },

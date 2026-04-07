@@ -7,7 +7,7 @@ describe("schema validation toggle", () => {
   test("with validateSchemas: true, invalid response throws DecodeError", async () => {
     const fetchImpl: FetchLike = () =>
       Promise.resolve(
-        new Response(JSON.stringify({ status: 42 }), { status: 200 }),
+        new Response(JSON.stringify({ status: 42 }), { status: 200 })
       );
 
     const client = createClient(
@@ -15,18 +15,18 @@ describe("schema validation toggle", () => {
         baseUrl: "https://test.dev",
         auth: { type: "bearer", token: "tok" },
       },
-      { fetch: fetchImpl },
+      { fetch: fetchImpl }
     );
 
-    await expect(
-      client.operationsPromise.getHealth({}),
-    ).rejects.toMatchObject({ _tag: "DecodeError" });
+    await expect(client.operationsPromise.getHealth({})).rejects.toMatchObject({
+      _tag: "DecodeError",
+    });
   });
 
   test("with validateSchemas: false, invalid response passes through", async () => {
     const fetchImpl: FetchLike = () =>
       Promise.resolve(
-        new Response(JSON.stringify({ status: 42 }), { status: 200 }),
+        new Response(JSON.stringify({ status: 42 }), { status: 200 })
       );
 
     const client = createClient(
@@ -35,7 +35,7 @@ describe("schema validation toggle", () => {
         auth: { type: "bearer", token: "tok" },
         validateSchemas: false,
       },
-      { fetch: fetchImpl },
+      { fetch: fetchImpl }
     );
 
     const result = await client.operationsPromise.getHealth({});
@@ -45,7 +45,7 @@ describe("schema validation toggle", () => {
   test("defaults to validateSchemas: true", async () => {
     const fetchImpl: FetchLike = () =>
       Promise.resolve(
-        new Response(JSON.stringify({ invalid: "data" }), { status: 200 }),
+        new Response(JSON.stringify({ invalid: "data" }), { status: 200 })
       );
 
     const client = createClient(
@@ -53,11 +53,11 @@ describe("schema validation toggle", () => {
         baseUrl: "https://test.dev",
         auth: { type: "bearer", token: "tok" },
       },
-      { fetch: fetchImpl },
+      { fetch: fetchImpl }
     );
 
-    await expect(
-      client.operationsPromise.getHealth({}),
-    ).rejects.toMatchObject({ _tag: "DecodeError" });
+    await expect(client.operationsPromise.getHealth({})).rejects.toMatchObject({
+      _tag: "DecodeError",
+    });
   });
 });

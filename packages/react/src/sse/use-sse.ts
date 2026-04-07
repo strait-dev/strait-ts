@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useFetchSSE } from "./use-fetch-sse";
+
 /** Granular SSE connection state. */
 export type SSEConnectionState =
   | "idle"
@@ -33,11 +35,11 @@ export type UseSSEResult<T> = {
  * Options for {@link useSSE}.
  */
 export type UseSSEOptions = {
-  /** Pass `true` to send cookies with the request. */
+  /** Pass `true` to send cookies with the request (EventSource only). */
   readonly withCredentials?: boolean;
   /**
    * Named event types to listen for in addition to the default `message` event.
-   * E.g. `["status", "log", "progress"]`.
+   * E.g. `["status", "log", "progress"]`. Only supported with EventSource transport.
    */
   readonly eventTypes?: readonly string[];
   /** Called on every incoming event (before state update). */
@@ -48,6 +50,33 @@ export type UseSSEOptions = {
   readonly initialRetryDelay?: number;
   /** Maximum retry delay in milliseconds. */
   readonly maxRetryDelay?: number;
+  /**
+   * Custom headers to send with the SSE request.
+   *
+   * Only supported with `transport: "fetch"`. EventSource does not support
+   * custom headers. Use this for Authorization header-based auth instead
+   * of passing tokens as query params.
+   *
+   * @example
+   * ```ts
+   * useSSE(url, {
+   *   transport: "fetch",
+   *   headers: { Authorization: `Bearer ${token}` },
+   * });
+   * ```
+   */
+  readonly headers?: Readonly<Record<string, string>>;
+  /**
+   * SSE transport mechanism.
+   *
+   * - `"eventsource"` (default): Uses native `EventSource` API. Supports
+   *   `withCredentials` and named event types, but not custom headers.
+   * - `"fetch"`: Uses `fetch()` + `ReadableStream`. Supports custom
+   *   headers (including `Authorization`) but not named event types.
+   *
+   * @default "eventsource"
+   */
+  readonly transport?: "eventsource" | "fetch";
 };
 
 const DEFAULT_MAX_RETRIES = 10;
@@ -76,6 +105,25 @@ export const useSSE = <T = unknown>(
   url: string | null,
   options?: UseSSEOptions,
 ): UseSSEResult<T> => {
+  const transport = options?.transport ?? "eventsource";
+
+  // Fetch-based transport: delegate entirely to useFetchSSE
+  const fetchResult = useFetchSSE<T>(
+    transport === "fetch" ? url : null,
+    transport === "fetch"
+      ? {
+          headers: options?.headers,
+          onMessage: options?.onMessage,
+          maxRetries: options?.maxRetries,
+          initialRetryDelay: options?.initialRetryDelay,
+          maxRetryDelay: options?.maxRetryDelay,
+        }
+      : undefined,
+  );
+
+  // EventSource transport: use the implementation below
+  const esUrl = transport === "eventsource" ? url : null;
+
   const [data, setData] = useState<T | null>(null);
   const [connectionState, setConnectionState] =
     useState<SSEConnectionState>("idle");
@@ -116,7 +164,7 @@ export const useSSE = <T = unknown>(
   }, []);
 
   const connect = useCallback(() => {
-    if (!url) {
+    if (!esUrl) {
       return;
     }
 
@@ -125,10 +173,10 @@ export const useSSE = <T = unknown>(
       retryCountRef.current > 0 ? "reconnecting" : "connecting",
     );
 
-    const separator = url.includes("?") ? "&" : "?";
+    const separator = esUrl.includes("?") ? "&" : "?";
     const fullUrl = lastEventIdRef.current
-      ? `${url}${separator}lastEventId=${encodeURIComponent(lastEventIdRef.current)}`
-      : url;
+      ? `${esUrl}${separator}lastEventId=${encodeURIComponent(lastEventIdRef.current)}`
+      : esUrl;
 
     const es = new EventSource(fullUrl, {
       withCredentials: options?.withCredentials,
@@ -198,7 +246,7 @@ export const useSSE = <T = unknown>(
       // If readyState is CONNECTING, the browser will auto-reconnect
     };
   }, [
-    url,
+    esUrl,
     options?.withCredentials,
     options?.eventTypes?.join(","),
     options?.onMessage,
@@ -225,6 +273,11 @@ export const useSSE = <T = unknown>(
       cleanup();
     };
   }, [connect, cleanup]);
+
+  // Return fetch transport result when active, otherwise EventSource result
+  if (transport === "fetch") {
+    return fetchResult;
+  }
 
   return {
     data,

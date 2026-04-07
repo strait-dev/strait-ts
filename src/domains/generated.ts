@@ -9,6 +9,7 @@ import {
   generatedOperationsByTag,
 } from "../internal/contracts/_generated/contracts";
 import { request } from "../internal/http/client";
+import type { OperationRequestBodyById } from "../internal/schema/_generated/schema";
 import {
   generatedOperationSchemas,
   type OperationResponseBodyById,
@@ -18,7 +19,6 @@ import type {
   OperationPathParamsById,
   OperationQueryParamsById,
 } from "../internal/types/_generated/operations";
-import type { OperationRequestBodyById } from "../internal/schema/_generated/schema";
 import type { StraitRuntimeTag } from "../runtime";
 
 /** Map of path template tokens to their replacement values. */
@@ -81,7 +81,7 @@ export type StrictOperationInput<TId extends GeneratedOperationId> =
  */
 export type StrictOperationMap = {
   readonly [TId in GeneratedOperationId]: (
-    input: StrictOperationInput<TId>,
+    input: StrictOperationInput<TId>
   ) => OperationEffect<OperationResponseBodyById[TId]>;
 };
 
@@ -94,17 +94,15 @@ export type OperationEffect<RespBody> = Effect.Effect<
 
 /** Type-safe cast for Object.fromEntries where the key type is known. */
 const typedFromEntries = <K extends string, V>(
-  entries: Iterable<readonly [K, V]>,
+  entries: Iterable<readonly [K, V]>
 ): Readonly<Record<K, V>> =>
   Object.fromEntries(entries) as Readonly<Record<K, V>>;
 
 const lookupSchema = <T>(
   schemas: Record<string, unknown> | undefined,
-  key: string,
+  key: string
 ): Schema.Schema<T> | undefined =>
-  schemas && key in schemas
-    ? (schemas[key] as Schema.Schema<T>)
-    : undefined;
+  schemas && key in schemas ? (schemas[key] as Schema.Schema<T>) : undefined;
 
 const pathTokenRegex = /\{([^}]+)\}/g;
 const whitespacePattern = /\s+/;
@@ -152,11 +150,11 @@ const invokeOperation = <ReqBody = unknown, RespBody = unknown>(
 
       const generatedRequestSchema = lookupSchema<ReqBody>(
         generatedSchemas as Record<string, unknown> | undefined,
-        "request",
+        "request"
       );
       const generatedResponseSchema = lookupSchema<RespBody>(
         generatedSchemas as Record<string, unknown> | undefined,
-        "response",
+        "response"
       );
 
       return request<ReqBody, RespBody>({
@@ -185,7 +183,7 @@ const invokeOperation = <ReqBody = unknown, RespBody = unknown>(
  * and returns an {@link OperationEffect}.
  */
 type OperationFn = <ReqBody = unknown, RespBody = unknown>(
-  input?: OperationInput<ReqBody, RespBody>,
+  input?: OperationInput<ReqBody, RespBody>
 ) => OperationEffect<RespBody>;
 
 export const operations: Readonly<Record<string, OperationFn>> =
@@ -195,10 +193,14 @@ export const operations: Readonly<Record<string, OperationFn>> =
         [
           operation.id,
           (<ReqBody = unknown, RespBody = unknown>(
-            input?: OperationInput<ReqBody, RespBody>,
-          ) => invokeOperation<ReqBody, RespBody>(operation, input)) as OperationFn,
-        ] as const,
-    ),
+            input?: OperationInput<ReqBody, RespBody>
+          ) =>
+            invokeOperation<ReqBody, RespBody>(
+              operation,
+              input
+            )) as OperationFn,
+        ] as const
+    )
   );
 
 /**
@@ -235,14 +237,18 @@ export const domains: Readonly<Record<string, Record<string, OperationFn>>> =
             [
               operation.id,
               (<ReqBody = unknown, RespBody = unknown>(
-                input?: OperationInput<ReqBody, RespBody>,
-              ) => invokeOperation<ReqBody, RespBody>(operation, input)) as OperationFn,
-            ] as const,
-        ),
+                input?: OperationInput<ReqBody, RespBody>
+              ) =>
+                invokeOperation<ReqBody, RespBody>(
+                  operation,
+                  input
+                )) as OperationFn,
+            ] as const
+        )
       );
 
       return [toDomainName(tag), entries] as const;
-    }),
+    })
   );
 
 /**

@@ -59,11 +59,15 @@ brew install strait-dev/tap/strait
 3. **Promise consumer API** -- Every Effect operation is wrapped in a Promise-based equivalent so consumers never need to import Effect. `createClient()` returns a fully-bound client with both `.operations` (Effect) and `.operationsPromise` (Promise) surfaces.
 4. **High-level API** -- Auto-generated named functions (e.g. `client.createJob(...)`, `client.jobs.create(...)`) with Result variants for non-GET mutations (e.g. `client.createJobResult(...)`).
 5. **Authoring DSL** -- `defineJob`, `defineWorkflow`, `defineDag`, `defineAgent` with schema-backed payload validation, lifecycle hooks, and typed step builders.
-6. **Composition helpers** -- `withRetry`, `waitForRun`, `paginate`, `withIdempotency`, deployment orchestrators, cost budgeting, and checkpoint/resume.
-7. **Schema adapters** -- Bridge any validation library (Zod, Effect Schema, Valibot, ArkType, custom) to the SDK through the `SchemaAdapter` interface. Standard Schema v1 objects are auto-detected.
-8. **XState FSMs** -- State machines mirroring the server-side run/workflow/step lifecycles for client-side validation and UI state management.
-9. **AI SDK v6 integration** -- Provider middleware, tool generation, and agent helpers for LLM-powered jobs with automatic usage reporting, tool call logging, and streaming.
-10. **Node.js config** -- Config file discovery (`strait.json`, `strait.config.ts`), environment variable loading, and `createClientFromEnv()`/`createClientFromConfigFile()`.
+6. **Composition helpers** -- `withRetry`, `waitForRun`, `subscribeToRun`, `paginate`, `withIdempotency`, `createCircuitBreaker`, deployment orchestrators, cost budgeting, and checkpoint/resume.
+7. **Serve handler** -- `createServeHandler()` receives webhooks from the Strait API, verifies HMAC, matches job slugs, and calls `job.run()`. Framework-agnostic foundation for Hono/Express/Next.js adapters.
+8. **Schema adapters** -- Bridge any validation library (Zod, Effect Schema, Valibot, ArkType, custom) to the SDK through the `SchemaAdapter` interface. Standard Schema v1 objects are auto-detected.
+9. **Branded ID types** -- `RunId`, `JobId`, `WorkflowId`, etc. with compile-time safety to prevent ID swaps.
+10. **Status types** -- `RunStatus`, `WorkflowRunStatus`, `StepRunStatus`, `isTerminalRunStatus()` available from main entry without XState. XState machines in `@strait/ts/fsm`.
+11. **AI SDK v6 integration** -- `withStrait(model, ctx)` wraps any LanguageModel with Strait middleware. Provider middleware, tool generation, and agent helpers.
+12. **React hooks** -- `@strait/react` with TanStack Query v5 for data hooks and SSE via EventSource for real-time hooks.
+13. **Node.js config** -- Config file discovery (`strait.json`), environment variable loading, webhook HMAC verification, and `createClientFromEnv()`/`createClientFromConfigFile()`.
+14. **Testing utilities** -- `createRecordingFetch()`/`createReplayFetch()` for deterministic replay testing, `createMockClient()` for unit tests.
 
 ---
 

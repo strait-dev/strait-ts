@@ -1,13 +1,16 @@
 import { describe, expect, test } from "bun:test";
-
-import { createServeHandler, type ServeJob, type ServeRequest } from "../src/serve";
 import { computeWebhookSignature } from "../src/node/webhooks";
+import {
+  createServeHandler,
+  type ServeJob,
+  type ServeRequest,
+} from "../src/serve";
 
 const SECRET = "test-signing-secret";
 
 const makeRequest = (
   body: Record<string, unknown>,
-  options?: { method?: string; signature?: string; sigHeader?: string },
+  options?: { method?: string; signature?: string; sigHeader?: string }
 ): ServeRequest => {
   const raw = JSON.stringify(body);
   return {
@@ -25,7 +28,7 @@ const makeRequest = (
 
 const signedRequest = (
   body: Record<string, unknown>,
-  secret = SECRET,
+  secret = SECRET
 ): ServeRequest => {
   const raw = JSON.stringify(body);
   const sig = computeWebhookSignature(raw, secret);
@@ -53,25 +56,40 @@ describe("createServeHandler", () => {
   });
 
   test("returns 401 when signature missing and signingSecret set", async () => {
-    const handler = createServeHandler({ jobs: [echoJob], signingSecret: SECRET });
-    const res = await handler(makeRequest({ job_slug: "echo", run_id: "r1", payload: {} }));
+    const handler = createServeHandler({
+      jobs: [echoJob],
+      signingSecret: SECRET,
+    });
+    const res = await handler(
+      makeRequest({ job_slug: "echo", run_id: "r1", payload: {} })
+    );
     expect(res.status).toBe(401);
     expect(JSON.parse(res.body)).toMatchObject({ error: "Missing signature" });
   });
 
   test("returns 401 when signature is invalid", async () => {
-    const handler = createServeHandler({ jobs: [echoJob], signingSecret: SECRET });
+    const handler = createServeHandler({
+      jobs: [echoJob],
+      signingSecret: SECRET,
+    });
     const req = makeRequest(
       { job_slug: "echo", run_id: "r1", payload: {} },
-      { signature: "bad-signature" },
+      { signature: "bad-signature" }
     );
     const res = await handler(req);
     expect(res.status).toBe(401);
   });
 
   test("accepts valid HMAC signature", async () => {
-    const handler = createServeHandler({ jobs: [echoJob], signingSecret: SECRET });
-    const req = signedRequest({ job_slug: "echo", run_id: "r1", payload: { x: 1 } });
+    const handler = createServeHandler({
+      jobs: [echoJob],
+      signingSecret: SECRET,
+    });
+    const req = signedRequest({
+      job_slug: "echo",
+      run_id: "r1",
+      payload: { x: 1 },
+    });
     const res = await handler(req);
     expect(res.status).toBe(200);
   });
@@ -96,7 +114,7 @@ describe("createServeHandler", () => {
   test("returns 404 for unknown job slug", async () => {
     const handler = createServeHandler({ jobs: [echoJob] });
     const res = await handler(
-      makeRequest({ job_slug: "nonexistent", run_id: "r1", payload: {} }),
+      makeRequest({ job_slug: "nonexistent", run_id: "r1", payload: {} })
     );
     expect(res.status).toBe(404);
   });
@@ -104,7 +122,7 @@ describe("createServeHandler", () => {
   test("returns 404 when job has no run handler", async () => {
     const handler = createServeHandler({ jobs: [{ slug: "no-run" }] });
     const res = await handler(
-      makeRequest({ job_slug: "no-run", run_id: "r1", payload: {} }),
+      makeRequest({ job_slug: "no-run", run_id: "r1", payload: {} })
     );
     expect(res.status).toBe(404);
   });
@@ -112,7 +130,11 @@ describe("createServeHandler", () => {
   test("returns 200 with output on successful execution", async () => {
     const handler = createServeHandler({ jobs: [echoJob] });
     const res = await handler(
-      makeRequest({ job_slug: "echo", run_id: "r1", payload: { hello: "world" } }),
+      makeRequest({
+        job_slug: "echo",
+        run_id: "r1",
+        payload: { hello: "world" },
+      })
     );
     expect(res.status).toBe(200);
     const body = JSON.parse(res.body);
@@ -129,7 +151,7 @@ describe("createServeHandler", () => {
     };
     const handler = createServeHandler({ jobs: [failJob] });
     const res = await handler(
-      makeRequest({ job_slug: "fail", run_id: "r1", payload: {} }),
+      makeRequest({ job_slug: "fail", run_id: "r1", payload: {} })
     );
     expect(res.status).toBe(500);
     expect(JSON.parse(res.body).message).toBe("kaboom");
@@ -148,7 +170,9 @@ describe("createServeHandler", () => {
       },
     };
     const handler = createServeHandler({ jobs: [job] });
-    await handler(makeRequest({ job_slug: "ordered", run_id: "r1", payload: {} }));
+    await handler(
+      makeRequest({ job_slug: "ordered", run_id: "r1", payload: {} })
+    );
     expect(order).toEqual(["onStart", "run"]);
   });
 
@@ -162,7 +186,9 @@ describe("createServeHandler", () => {
       },
     };
     const handler = createServeHandler({ jobs: [job] });
-    await handler(makeRequest({ job_slug: "success", run_id: "r1", payload: {} }));
+    await handler(
+      makeRequest({ job_slug: "success", run_id: "r1", payload: {} })
+    );
     expect(captured).toEqual({ result: 42 });
   });
 
@@ -178,7 +204,9 @@ describe("createServeHandler", () => {
       },
     };
     const handler = createServeHandler({ jobs: [job] });
-    await handler(makeRequest({ job_slug: "failing", run_id: "r1", payload: {} }));
+    await handler(
+      makeRequest({ job_slug: "failing", run_id: "r1", payload: {} })
+    );
     expect(captured).toBeInstanceOf(Error);
   });
 
@@ -203,7 +231,7 @@ describe("createServeHandler", () => {
   test("works without signingSecret (no HMAC check)", async () => {
     const handler = createServeHandler({ jobs: [echoJob] });
     const res = await handler(
-      makeRequest({ job_slug: "echo", run_id: "r1", payload: { ok: true } }),
+      makeRequest({ job_slug: "echo", run_id: "r1", payload: { ok: true } })
     );
     expect(res.status).toBe(200);
   });

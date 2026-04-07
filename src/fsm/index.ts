@@ -11,6 +11,13 @@
  */
 import { type RunEvent, runMachine } from "./run-machine";
 
+// Re-export status types for backward compat
+export type {
+  RunStatus,
+  StepRunStatus,
+  WorkflowRunStatus,
+} from "../status";
+export { isTerminalRunStatus } from "../status";
 export { type RunEvent, runMachine } from "./run-machine";
 export { type StepRunEvent, stepRunMachine } from "./step-run-machine";
 export {
@@ -18,17 +25,9 @@ export {
   workflowRunMachine,
 } from "./workflow-run-machine";
 
-// Re-export status types for backward compat
-export type {
-  RunStatus,
-  WorkflowRunStatus,
-  StepRunStatus,
-} from "../status";
-export { isTerminalRunStatus } from "../status";
-
 const getValidTransitions = (
   machineStates: Record<string, unknown>,
-  from: string,
+  from: string
 ): Record<string, string> => {
   const stateConfig = machineStates[from] as
     | { on?: Record<string, string> }
@@ -52,7 +51,7 @@ const getValidTransitions = (
 export const canTransitionRun = (from: string, event: RunEvent): boolean => {
   const transitions = getValidTransitions(
     runMachine.config.states as Record<string, unknown>,
-    from,
+    from
   );
   return event in transitions;
 };

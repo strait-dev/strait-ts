@@ -1,5 +1,4 @@
 import { Effect, Either, type Logger } from "effect";
-import { createDedupFetch } from "./internal/http/dedup";
 import { normalizeBaseUrl, type StraitClientConfigInput } from "./config";
 import { domains, type OperationInput, operations } from "./domains/index";
 import type { StraitSdkError, ValidationError } from "./errors";
@@ -15,6 +14,7 @@ import {
   type GeneratedOperationId,
   generatedOperations,
 } from "./internal/contracts/_generated/contracts";
+import { createDedupFetch } from "./internal/http/dedup";
 import type { OperationResponseBodyById } from "./internal/schema/_generated/schema";
 import { type FetchLike, provideRuntime } from "./runtime";
 

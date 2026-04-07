@@ -63,10 +63,13 @@ export const useRealtimeTrigger = (
 
   const sseUrl =
     runId && baseUrl
-      ? `${baseUrl}/v1/runs/${runId}/stream?token=${encodeURIComponent(authToken)}`
+      ? `${baseUrl}/v1/runs/${runId}/stream`
       : null;
 
-  const sse = useSSE<Record<string, unknown>>(sseUrl);
+  const sse = useSSE<Record<string, unknown>>(sseUrl, {
+    transport: "fetch",
+    headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+  });
 
   return {
     trigger: (payload?: unknown) => mutation.mutate(payload),

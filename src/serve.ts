@@ -1,6 +1,6 @@
-import { verifyWebhookSignature } from "./node/webhooks";
 import type { RunContext } from "./authoring/job";
 import type { SchemaAdapter } from "./authoring/types";
+import { verifyWebhookSignature } from "./node/webhooks";
 
 /**
  * A job definition compatible with the serve handler.
@@ -12,7 +12,7 @@ export type ServeJob = {
   readonly slug: string;
   readonly run?: (
     payload: unknown,
-    ctx: RunContext,
+    ctx: RunContext
   ) => Promise<unknown> | unknown;
   readonly schema?: SchemaAdapter<unknown>;
   readonly onSuccess?: (context: {
@@ -88,7 +88,7 @@ type WebhookBody = {
 
 const jsonResponse = (
   status: number,
-  body: Record<string, unknown>,
+  body: Record<string, unknown>
 ): ServeResponse => ({
   status,
   headers: { "content-type": "application/json" },
@@ -97,7 +97,7 @@ const jsonResponse = (
 
 const createMinimalRunContext = (
   runId: string,
-  attempt: number,
+  attempt: number
 ): RunContext => ({
   runId,
   attempt,
@@ -143,7 +143,7 @@ const createMinimalRunContext = (
  * ```
  */
 export const createServeHandler = (
-  options: ServeHandlerOptions,
+  options: ServeHandlerOptions
 ): ((request: ServeRequest) => Promise<ServeResponse>) => {
   const jobsBySlug = new Map(options.jobs.map((j) => [j.slug, j]));
   const signatureHeader = options.signatureHeader ?? "x-strait-signature";
@@ -165,7 +165,7 @@ export const createServeHandler = (
       const isValid = verifyWebhookSignature(
         request.body,
         signature,
-        options.signingSecret,
+        options.signingSecret
       );
 
       if (!isValid) {

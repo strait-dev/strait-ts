@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { subscribeToRun, type RunStreamEvent } from "../src/composition/subscribe";
+import {
+  type RunStreamEvent,
+  subscribeToRun,
+} from "../src/composition/subscribe";
 
 type MockEvent = RunStreamEvent;
 

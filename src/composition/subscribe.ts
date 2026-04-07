@@ -53,9 +53,7 @@ type EventListResponse = {
 
 type EventListFetcher = (input: {
   readonly pathParams: { readonly runID: string };
-  readonly query?: Readonly<
-    Record<string, string | undefined>
-  >;
+  readonly query?: Readonly<Record<string, string | undefined>>;
 }) => Promise<EventListResponse>;
 
 type RunStatusFetcher = (input: {
@@ -98,7 +96,7 @@ export async function* subscribeToRun(
   listEvents: EventListFetcher,
   getRun: RunStatusFetcher,
   runID: string,
-  options?: SubscribeToRunOptions,
+  options?: SubscribeToRunOptions
 ): AsyncGenerator<RunStreamEvent> {
   const initialDelay = options?.initialDelayMs ?? 500;
   const maxDelay = options?.maxDelayMs ?? 5000;

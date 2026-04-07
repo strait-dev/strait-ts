@@ -69,7 +69,7 @@ export const createDedupFetch = (baseFetch: FetchLike): FetchLike => {
       (error) => {
         inflight.delete(key);
         throw error;
-      },
+      }
     );
 
     inflight.set(key, promise);

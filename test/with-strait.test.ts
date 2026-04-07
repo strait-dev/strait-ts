@@ -30,8 +30,12 @@ describe("withStrait", () => {
   test("returns a LanguageModel object", () => {
     const wrapped = withStrait(mockModel as never, mockRunContext);
     expect(wrapped).toBeDefined();
-    expect(typeof (wrapped as Record<string, unknown>).doGenerate).toBe("function");
-    expect(typeof (wrapped as Record<string, unknown>).doStream).toBe("function");
+    expect(typeof (wrapped as Record<string, unknown>).doGenerate).toBe(
+      "function"
+    );
+    expect(typeof (wrapped as Record<string, unknown>).doStream).toBe(
+      "function"
+    );
   });
 
   test("wrapped model has same modelId as original", () => {

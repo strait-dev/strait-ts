@@ -47,10 +47,13 @@ export const useWorkflowProgress = (
   });
 
   const sseUrl = baseUrl
-    ? `${baseUrl}/v1/runs/${workflowRunId}/stream?token=${encodeURIComponent(authToken)}`
+    ? `${baseUrl}/v1/runs/${workflowRunId}/stream`
     : null;
 
-  const sse = useSSE<Record<string, unknown>>(sseUrl);
+  const sse = useSSE<Record<string, unknown>>(sseUrl, {
+    transport: "fetch",
+    headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+  });
 
   useEffect(() => {
     if (sse.data) {

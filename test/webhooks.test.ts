@@ -17,8 +17,12 @@ describe("webhook signature verification", () => {
   });
 
   test("computeWebhookSignature supports base64 encoding", () => {
-    const sig = computeWebhookSignature(PAYLOAD, SECRET, { encoding: "base64" });
-    const expected = createHmac("sha256", SECRET).update(PAYLOAD).digest("base64");
+    const sig = computeWebhookSignature(PAYLOAD, SECRET, {
+      encoding: "base64",
+    });
+    const expected = createHmac("sha256", SECRET)
+      .update(PAYLOAD)
+      .digest("base64");
     expect(sig).toBe(expected);
   });
 

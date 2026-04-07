@@ -67,10 +67,12 @@ export const useLLMStream = (runId: string): UseLLMStreamResult => {
   }, []);
 
   const sseUrl = baseUrl
-    ? `${baseUrl}/v1/runs/${runId}/stream/chunks?token=${encodeURIComponent(authToken)}`
+    ? `${baseUrl}/v1/runs/${runId}/stream/chunks`
     : null;
 
   const sse = useSSE<LLMChunkEvent>(sseUrl, {
+    transport: "fetch",
+    headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
     onMessage: handleMessage,
   });
 

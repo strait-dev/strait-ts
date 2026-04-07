@@ -38,7 +38,8 @@ describe("enhanced middleware", () => {
     let capturedAuth = "";
 
     const fetchImpl: FetchLike = (_url, init) => {
-      capturedAuth = (init?.headers as Record<string, string>)?.["x-custom"] ?? "";
+      capturedAuth =
+        (init?.headers as Record<string, string>)?.["x-custom"] ?? "";
       return Promise.resolve(makeOkResponse());
     };
 
@@ -64,7 +65,10 @@ describe("enhanced middleware", () => {
     };
 
     const client = createClient(baseConfig, {
-      fetch: () => Promise.resolve(new Response(JSON.stringify({ original: true }), { status: 200 })),
+      fetch: () =>
+        Promise.resolve(
+          new Response(JSON.stringify({ original: true }), { status: 200 })
+        ),
       middleware: [mw],
     });
 

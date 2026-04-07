@@ -77,7 +77,7 @@ export type StraitOtelConfig = {
  * ```
  */
 export const createOtelConfig = (
-  options?: StraitOtelConfig,
+  options?: StraitOtelConfig
 ): Required<Pick<StraitOtelConfig, "serviceName">> & StraitOtelConfig => ({
   ...options,
   serviceName: options?.serviceName ?? "strait-sdk",
