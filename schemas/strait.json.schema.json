@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://schemas.strait.dev/strait.json",
+  "$id": "https://schemas.strait.dev/v1/strait.json",
   "title": "Strait Configuration",
-  "description": "Configuration file for the Strait SDK and CLI. Place as strait.json in your project root.",
+  "description": "Universal configuration file for the Strait platform. Used by all SDKs (TypeScript, Python, Go, Ruby, Rust) and the CLI. Auth tokens are never stored in this file -- they come from environment variables.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "$schema": {
       "type": "string",
-      "description": "JSON Schema reference for IDE autocomplete."
+      "description": "JSON Schema reference for IDE autocomplete and validation."
     },
     "project": {
       "type": "object",
@@ -18,12 +18,16 @@
         "id": {
           "type": "string",
           "description": "Strait project identifier (e.g. \"proj_abc123\")."
+        },
+        "name": {
+          "type": "string",
+          "description": "Human-readable project name."
         }
       }
     },
     "sdk": {
       "type": "object",
-      "description": "SDK client configuration. The auth token is always read from the STRAIT_API_KEY environment variable and never stored in this file.",
+      "description": "SDK client configuration. The auth token is always read from the STRAIT_API_KEY environment variable.",
       "additionalProperties": false,
       "properties": {
         "base_url": {
@@ -40,10 +44,78 @@
         "timeout_ms": {
           "type": "integer",
           "minimum": 1,
-          "description": "Global request timeout in milliseconds."
+          "description": "Global HTTP request timeout in milliseconds."
+        },
+        "debug": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable debug transport logging with redacted auth headers."
         }
       },
       "required": ["base_url"]
+    },
+    "worker": {
+      "type": "object",
+      "description": "Worker/executor configuration for job processing.",
+      "additionalProperties": false,
+      "properties": {
+        "concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 5,
+          "description": "Maximum concurrent job executions."
+        },
+        "poll_interval_ms": {
+          "type": "integer",
+          "minimum": 100,
+          "default": 1000,
+          "description": "Polling interval between work checks in milliseconds."
+        },
+        "endpoint_url": {
+          "type": "string",
+          "format": "uri",
+          "description": "URL where the worker receives webhooks from the Strait API."
+        },
+        "signing_secret_env": {
+          "type": "string",
+          "default": "STRAIT_SIGNING_SECRET",
+          "description": "Environment variable name containing the HMAC signing secret."
+        }
+      }
+    },
+    "environments": {
+      "type": "object",
+      "description": "Environment-specific overrides.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "base_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "auth_type": {
+            "type": "string",
+            "enum": ["bearer", "apiKey", "runToken"]
+          }
+        }
+      }
+    },
+    "cli": {
+      "type": "object",
+      "description": "CLI-specific configuration.",
+      "additionalProperties": false,
+      "properties": {
+        "default_environment": {
+          "type": "string",
+          "description": "Default environment name for CLI commands."
+        },
+        "output_format": {
+          "type": "string",
+          "enum": ["json", "table", "yaml"],
+          "default": "table",
+          "description": "Default output format for CLI commands."
+        }
+      }
     }
   }
 }
