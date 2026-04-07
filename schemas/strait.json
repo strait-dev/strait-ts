@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://schemas.strait.dev/v1/strait.json",
+  "$id": "https://api.strait.dev/schemas/v1/strait.json",
   "title": "Strait Configuration",
   "description": "Universal configuration file for the Strait platform. Language-agnostic -- works with all SDKs (TypeScript, Python, Go, Ruby, Rust) and the CLI. Auth tokens are never stored in this file -- they come from environment variables.",
   "type": "object",
