@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Schema } from "effect";
+import { Logger, Schema } from "effect";
 
 import { createClient } from "../src/client";
 import type { FetchLike } from "../src/runtime";
@@ -208,14 +208,14 @@ describe("createClient", () => {
       { fetch: fetchImpl }
     );
 
-    await expect(
-      client.operationsPromise.postSdkV1RunsByRunIDUsage({
-        pathParams: { runID: "run-1" },
-        body: { model: "gpt-4o" },
-      })
-    ).rejects.toMatchObject({
-      _tag: "DecodeError",
-      message: "request schema encoding failed",
+    const rejection = client.operationsPromise.postSdkV1RunsByRunIDUsage({
+      pathParams: { runID: "run-1" },
+      body: { model: "gpt-4o" },
+    });
+    await expect(rejection).rejects.toMatchObject({ _tag: "DecodeError" });
+    await rejection.catch((e) => {
+      expect(typeof e.message).toBe("string");
+      expect(e.message.length).toBeGreaterThan(0);
     });
 
     expect(fetchCalls).toBe(0);
@@ -233,9 +233,120 @@ describe("createClient", () => {
       { fetch: fetchImpl }
     );
 
-    await expect(client.operationsPromise.getHealth()).rejects.toMatchObject({
-      _tag: "DecodeError",
-      message: "response schema validation failed",
+    const rejection = client.operationsPromise.getHealth();
+    await expect(rejection).rejects.toMatchObject({ _tag: "DecodeError" });
+    await rejection.catch((e) => {
+      expect(typeof e.message).toBe("string");
+      expect(e.message.length).toBeGreaterThan(0);
+    });
+  });
+
+  test("allows per-operation timeout overrides longer than client default", async () => {
+    const fetchImpl: FetchLike = (_, init) =>
+      new Promise<Response>((resolve, reject) => {
+        const signal = init?.signal;
+
+        signal?.addEventListener("abort", () => {
+          reject(signal.reason);
+        });
+
+        setTimeout(() => {
+          resolve(makeJsonResponse(200, { status: "ok" }));
+        }, 20);
+      });
+
+    const client = createClient(
+      {
+        baseUrl: "https://strait.dev",
+        auth: { type: "bearer", token: "abc" },
+        timeoutMs: 5,
+      },
+      { fetch: fetchImpl }
+    );
+
+    await expect(
+      client.health.list({
+        timeoutMs: 50,
+        responseSchema: Schema.Struct({ status: Schema.String }),
+      })
+    ).resolves.toEqual({ status: "ok" });
+  });
+
+  test("allows per-operation timeout overrides shorter than client default", async () => {
+    const fetchImpl: FetchLike = (_, init) =>
+      new Promise<Response>((resolve, reject) => {
+        const signal = init?.signal;
+
+        signal?.addEventListener("abort", () => {
+          reject(signal.reason);
+        });
+
+        setTimeout(() => {
+          resolve(makeJsonResponse(200, { status: "ok" }));
+        }, 20);
+      });
+
+    const client = createClient(
+      {
+        baseUrl: "https://strait.dev",
+        auth: { type: "bearer", token: "abc" },
+        timeoutMs: 100,
+      },
+      { fetch: fetchImpl }
+    );
+
+    await expect(
+      client.operationsPromise.getHealth({
+        timeoutMs: 5,
+        responseSchema: Schema.Struct({ status: Schema.String }),
+      })
+    ).rejects.toBeInstanceOf(Error);
+  });
+
+  test("debug mode logs request and response with redacted authorization header", async () => {
+    const fetchImpl: FetchLike = () =>
+      Promise.resolve(
+        makeJsonResponse(200, { status: "ok", nested: { value: 1 } })
+      );
+
+    const client = createClient(
+      {
+        baseUrl: "https://strait.dev",
+        auth: { type: "bearer", token: "super-secret" },
+        debug: true,
+      },
+      {
+        fetch: fetchImpl,
+        logger: Logger.make(({ message }) => {
+          calls.push((message as readonly Record<string, unknown>[])[0] ?? {});
+        }),
+      }
+    );
+
+    const calls: Record<string, unknown>[] = [];
+
+    await client.operationsPromise.getHealth({
+      responseSchema: Schema.Struct({
+        status: Schema.String,
+        nested: Schema.Struct({ value: Schema.Number }),
+      }),
+    });
+
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toMatchObject({
+      event: "request",
+      method: "GET",
+      url: "https://strait.dev/health",
+      headers: {
+        Authorization: "<redacted>",
+        "Content-Type": "application/json",
+      },
+      body: undefined,
+    });
+    expect(calls[1]).toMatchObject({
+      event: "response",
+      status: 200,
+      body: { status: "ok", nested: { value: 1 } },
     });
   });
 });

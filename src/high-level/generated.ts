@@ -1,6 +1,10 @@
 import type { Schema } from "effect";
 
+import { paginate } from "../composition/paginate";
 import { fromPromise, type SdkResult } from "../composition/result";
+
+const listPrefixPattern = /^list/;
+
 import {
   type GeneratedOperationFunctionName,
   type GeneratedOperationId,
@@ -50,6 +54,8 @@ export type HighLevelOperationInput<TOperationId extends GeneratedOperationId> =
       readonly responseSchema?: Schema.Schema<
         OperationResponseBodyById[TOperationId]
       >;
+      readonly signal?: AbortSignal;
+      readonly timeoutMs?: number;
     };
 
 type OperationIdByFunctionName<
@@ -157,12 +163,52 @@ export const buildHighLevelApi = (
       currentResultDomain[`${operation.domainMethodName}Result`] = invokeResult;
       resultDomains[operation.domainName] = currentResultDomain;
     }
+
+    // Auto-paginating listAll* variants for GET list operations
+    if (
+      operation.method === "GET" &&
+      operation.functionName.startsWith("list")
+    ) {
+      const listAllName = operation.functionName.replace(
+        listPrefixPattern,
+        "listAll"
+      );
+      const listAllDomainName = operation.domainMethodName.replace(
+        listPrefixPattern,
+        "listAll"
+      );
+
+      const listAllFn = (input?: unknown) =>
+        paginate((query) =>
+          execute(
+            operation.id as GeneratedOperationId,
+            {
+              ...((input ?? {}) as Record<string, unknown>),
+              query: {
+                ...(((input ?? {}) as Record<string, unknown>).query ?? {}),
+                ...query,
+              },
+            } as never
+          )
+        );
+
+      functions[listAllName] = listAllFn;
+
+      const listAllDomain = domains[operation.domainName] ?? {};
+      listAllDomain[listAllDomainName] = listAllFn;
+      domains[operation.domainName] = listAllDomain;
+    }
   }
 
-  return {
-    functions: functions as HighLevelFunctionMap,
-    domains: domains as HighLevelDomainMap,
-    resultFunctions: resultFunctions as HighLevelResultFunctionMap,
-    resultDomains: resultDomains as HighLevelResultDomainMap,
+  // The maps are built imperatively from Record<string, unknown> and require
+  // a single boundary cast to their generated mapped types. This is safe
+  // because the loop above populates every operation ID from generatedOperations.
+  type BuildResult = {
+    readonly functions: HighLevelFunctionMap;
+    readonly domains: HighLevelDomainMap;
+    readonly resultFunctions: HighLevelResultFunctionMap;
+    readonly resultDomains: HighLevelResultDomainMap;
   };
+
+  return { functions, domains, resultFunctions, resultDomains } as BuildResult;
 };

@@ -117,6 +117,16 @@ const topologicalSort = (
   return sorted;
 };
 
+/**
+ * Validates a DAG of workflow steps for structural correctness.
+ *
+ * Checks for duplicate refs, missing dependency refs, and cycles.
+ * Returns a topologically sorted list of step refs on success.
+ *
+ * @param steps - The step definitions to validate.
+ * @returns A topologically sorted array of step refs.
+ * @throws {DagValidationError} If validation fails.
+ */
 export const validateDag = (
   steps: readonly WorkflowStepDefinition[]
 ): readonly string[] => {

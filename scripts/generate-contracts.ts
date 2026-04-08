@@ -1280,9 +1280,47 @@ import type {
   OperationRequestBodyById,
   OperationResponseBodyById,
 } from "../../schema/_generated/schema";
+import type {
+  RunId,
+  JobId,
+  WorkflowId,
+  WorkflowRunId,
+  ProjectId,
+  DeploymentId,
+  EnvironmentId,
+  EventSourceId,
+} from "../../../ids";
+
+/**
+ * Maps known path parameter names to their branded ID types.
+ * Parameters not in this map remain as \`string\`.
+ */
+type BrandedParamMap = {
+  readonly runID: RunId;
+  readonly jobID: JobId;
+  readonly workflowID: WorkflowId;
+  readonly workflowRunID: WorkflowRunId;
+  readonly projectID: ProjectId;
+  readonly deploymentID: DeploymentId;
+  readonly envID: EnvironmentId;
+  readonly sourceID: EventSourceId;
+};
+
+/** Converts a path params object to use branded IDs where possible. */
+type BrandParams<T> = T extends undefined
+  ? undefined
+  : { readonly [K in keyof T]: K extends keyof BrandedParamMap ? BrandedParamMap[K] : T[K] };
 
 export type OperationPathParamsById = {
 ${pathMap}
+};
+
+/**
+ * Branded variant of OperationPathParamsById where known param names
+ * (runID, jobID, etc.) use their branded ID types for compile-time safety.
+ */
+export type BrandedPathParamsById = {
+  readonly [K in GeneratedOperationId]: BrandParams<OperationPathParamsById[K]>;
 };
 
 export type OperationQueryParamsById = {
@@ -1345,11 +1383,15 @@ mkdirSync(resolve(typesDir, "_generated"), { recursive: true });
 console.log(`Fetching OpenAPI spec from ${OPENAPI_SPEC_URL}...`);
 const response = await fetch(OPENAPI_SPEC_URL);
 if (!response.ok) {
-  throw new Error(`Failed to fetch OpenAPI spec: ${response.status} ${response.statusText}`);
+  throw new Error(
+    `Failed to fetch OpenAPI spec: ${response.status} ${response.statusText}`
+  );
 }
 const source = await response.text();
 
-const isJson = OPENAPI_SPEC_URL.endsWith(".json") || response.headers.get("content-type")?.includes("json");
+const isJson =
+  OPENAPI_SPEC_URL.endsWith(".json") ||
+  response.headers.get("content-type")?.includes("json");
 const openApiDocument = isJson
   ? (JSON.parse(source) as OpenApiDocument)
   : (parseDocument(source, { uniqueKeys: false }).toJS() as OpenApiDocument);

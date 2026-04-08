@@ -82,6 +82,18 @@ type StraitClientLike = {
   };
 };
 
+/**
+ * Creates a {@link RunContext} from a full Strait SDK client.
+ *
+ * This is a convenience wrapper that extracts the SDK domain methods
+ * from `client.domainsPromise.sdk` and adapts them to the
+ * {@link RunContextClient} interface.
+ *
+ * @param client - A Strait SDK client (or any object with a compatible `domainsPromise.sdk`).
+ * @param runId - The run identifier this context is scoped to.
+ * @param options - Optional attempt number and abort signal.
+ * @returns A {@link RunContext} ready for use in job/workflow handlers.
+ */
 export const createRunContextFromClient = (
   client: StraitClientLike,
   runId: string,

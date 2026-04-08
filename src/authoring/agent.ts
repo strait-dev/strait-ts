@@ -2,12 +2,20 @@ import type { RunContext } from "./job";
 import { type DefineJobOptions, defineJob } from "./job";
 import type { SchemaInput } from "./types";
 
+/**
+ * Extended run context for agent definitions, adding iteration tracking
+ * and cost budget awareness on top of the base {@link RunContext}.
+ */
 export type AgentRunContext = RunContext & {
   readonly iteration: number;
   readonly accumulatedCostMicrousd: () => number;
   readonly isBudgetExceeded: () => boolean;
 };
 
+/**
+ * Options for defining a Strait AI agent with cost budgeting,
+ * iteration tracking, and automatic checkpointing.
+ */
 export type DefineAgentOptions<TPayload, TOutput = unknown> = {
   readonly name: string;
   readonly slug: string;
@@ -32,6 +40,33 @@ export type DefineAgentOptions<TPayload, TOutput = unknown> = {
   readonly onStart?: DefineJobOptions<TPayload, TOutput>["onStart"];
 };
 
+/**
+ * Defines an AI agent as a specialized job with built-in cost tracking,
+ * iteration counting, and optional automatic checkpointing.
+ *
+ * Under the hood, this creates a standard job definition (via
+ * {@link defineJob}) with agent-tuned defaults: 600s timeout, 5 max
+ * attempts, exponential retry, and a `strait.kind: agent` tag.
+ *
+ * @param options - Agent configuration including the `run` handler,
+ *   cost budget, and iteration limits.
+ * @returns A job definition with agent-specific context extensions.
+ *
+ * @example
+ * ```ts
+ * const agent = defineAgent({
+ *   name: "Summarizer",
+ *   slug: "summarizer",
+ *   endpointUrl: "https://worker.dev/agents/summarize",
+ *   schema: zodSchema(z.object({ documentId: z.string() })),
+ *   maxCostMicrousd: 500_000,
+ *   run: async (payload, ctx) => {
+ *     const summary = await generateSummary(payload.documentId, ctx);
+ *     return { summary };
+ *   },
+ * });
+ * ```
+ */
 export const defineAgent = <TPayload, TOutput = unknown>(
   options: DefineAgentOptions<TPayload, TOutput>
 ) => {

@@ -1,9 +1,11 @@
-import { Effect, Schema } from "effect";
+import { Duration, Effect, Metric, Schema } from "effect";
+import { isParseError, TreeFormatter } from "effect/ParseResult";
 
 import { getAuthorizationHeader } from "../../config";
 import {
   DecodeError,
   mapHttpError,
+  RateLimitedError,
   type StraitSdkError,
   TransportError,
 } from "../../errors";
@@ -11,7 +13,33 @@ import { StraitRuntimeTag } from "../../runtime";
 import type { HttpRequestOptions } from "./types";
 
 const successStatusesDefault = [200, 201, 202, 204] as const;
+const redactedHeaderValue = "<redacted>";
 
+const httpRequestsTotal = Metric.counter("strait.http.requests.total");
+const httpErrorsTotal = Metric.counter("strait.http.errors.total");
+
+const redactHeaders = (
+  headers: Readonly<Record<string, string>>
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(headers).map(([key, value]) => [
+      key,
+      key.toLowerCase() === "authorization" ? redactedHeaderValue : value,
+    ])
+  );
+
+const logDebugEvent = (
+  enabled: boolean | undefined,
+  payload: Record<string, unknown>
+): Effect.Effect<void, never, never> =>
+  enabled ? Effect.logDebug(payload) : Effect.void;
+
+/**
+ * Constructs a fully-qualified URL from a base URL, path, and optional
+ * query parameters.
+ *
+ * `null` and `undefined` query values are silently omitted.
+ */
 const buildUrl = (
   baseUrl: string,
   path: string,
@@ -34,6 +62,11 @@ const buildUrl = (
   return url.toString();
 };
 
+/**
+ * Decodes an unknown response body against an optional runtime schema.
+ *
+ * When no schema is provided the raw body is returned as-is (type-cast).
+ */
 const decodeResponse = <A>(
   schema: Schema.Schema<A> | undefined,
   body: unknown
@@ -44,15 +77,21 @@ const decodeResponse = <A>(
 
   return Effect.try({
     try: () => Schema.decodeUnknownSync(schema)(body),
-    catch: (cause) =>
-      new DecodeError({
-        message: "response schema validation failed",
-        body,
-        cause,
-      }),
-  });
+    catch: (cause) => {
+      const message = isParseError(cause)
+        ? TreeFormatter.formatErrorSync(cause)
+        : "response schema validation failed";
+      return new DecodeError({ message, body, cause });
+    },
+  }).pipe(Effect.withSpan("HttpClient.decodeResponse"));
 };
 
+/**
+ * Encodes a typed request body into its serialized form using the provided
+ * schema.
+ *
+ * When no schema is provided the raw body is passed through unchanged.
+ */
 const decodeRequestBody = <A>(
   schema: Schema.Schema<A> | undefined,
   body: A
@@ -63,33 +102,43 @@ const decodeRequestBody = <A>(
 
   return Effect.try({
     try: () => Schema.encodeSync(schema)(body),
-    catch: (cause) =>
-      new DecodeError({
-        message: "request schema encoding failed",
-        body,
-        cause,
-      }),
-  });
+    catch: (cause) => {
+      const message = isParseError(cause)
+        ? TreeFormatter.formatErrorSync(cause)
+        : "request schema encoding failed";
+      return new DecodeError({ message, body, cause });
+    },
+  }).pipe(Effect.withSpan("HttpClient.decodeRequestBody"));
 };
 
+/**
+ * Reads the body of a failed HTTP response, returning `undefined` when the
+ * body cannot be read or parsed.
+ */
 const readErrorBody = (response: Response): Effect.Effect<unknown, never> =>
   Effect.tryPromise({
-    try: async () => {
-      const text = await response.text();
-
-      if (text.length === 0) {
+    try: () => response.text(),
+    catch: () => undefined as unknown,
+  }).pipe(
+    Effect.map((text) => {
+      if (typeof text !== "string" || text.length === 0) {
         return undefined;
       }
-
       try {
         return JSON.parse(text) as unknown;
       } catch {
         return text;
       }
-    },
-    catch: () => undefined,
-  }).pipe(Effect.orElseSucceed(() => undefined));
+    }),
+    Effect.orElseSucceed(() => undefined),
+    Effect.withSpan("HttpClient.readErrorBody")
+  );
 
+/**
+ * Reads and parses the JSON body of a successful HTTP response.
+ *
+ * Returns `undefined` (cast to `A`) for empty bodies (e.g. 204 responses).
+ */
 const readSuccessBody = <A>(
   response: Response
 ): Effect.Effect<A, StraitSdkError> =>
@@ -104,8 +153,14 @@ const readSuccessBody = <A>(
     },
     catch: (cause) =>
       new DecodeError({ message: "failed to decode JSON response", cause }),
-  });
+  }).pipe(Effect.withSpan("HttpClient.readSuccessBody"));
 
+/**
+ * Extracts a human-readable error message from an API error body.
+ *
+ * Checks for `error` and `message` string fields before falling back to
+ * the provided default.
+ */
 const extractErrorMessage = (errorBody: unknown, fallback: string): string => {
   if (typeof errorBody === "object" && errorBody !== null) {
     if (
@@ -125,6 +180,45 @@ const extractErrorMessage = (errorBody: unknown, fallback: string): string => {
   return fallback || "request failed";
 };
 
+/**
+ * Parses a `Retry-After` response header into milliseconds.
+ *
+ * Supports integer seconds and HTTP-date formats. Returns `undefined`
+ * when the header is absent or unparseable.
+ */
+const parseRetryAfter = (header: string | null): number | undefined => {
+  if (!header) {
+    return undefined;
+  }
+
+  const seconds = Number(header);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.ceil(seconds * 1000);
+  }
+
+  const date = Date.parse(header);
+  if (!Number.isNaN(date)) {
+    return Math.max(0, date - Date.now());
+  }
+
+  return undefined;
+};
+
+/**
+ * Executes an HTTP request against the Strait API.
+ *
+ * This is the lowest-level HTTP primitive in the SDK. It resolves the
+ * runtime configuration from context, encodes the request body, issues
+ * the fetch call, maps error responses, and decodes successful responses
+ * against the provided schemas.
+ *
+ * When `autoRetry` is enabled in the client config, 429 responses are
+ * automatically retried after the `Retry-After` delay (capped at
+ * `maxRetryAfterMs`, default 60s) up to `maxRetries` times (default 3).
+ *
+ * The call is automatically wrapped in a trace span named
+ * `"HttpClient.request"` for observability.
+ */
 export const request = <ReqBody = unknown, RespBody = unknown>(
   options: HttpRequestOptions<ReqBody, RespBody>
 ): Effect.Effect<RespBody, StraitSdkError, StraitRuntimeTag> =>
@@ -132,43 +226,97 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
     const runtime = yield* StraitRuntimeTag;
 
     const url = buildUrl(runtime.config.baseUrl, options.path, options.query);
+    const timeoutMs = options.timeoutMs ?? runtime.config.timeoutMs ?? 30_000;
 
-    const encodedBody =
-      options.body === undefined
-        ? undefined
-        : yield* decodeRequestBody(
-            options.requestSchema as Schema.Schema<ReqBody> | undefined,
-            options.body
-          );
+    yield* Effect.annotateCurrentSpan("http.method", options.method);
+    yield* Effect.annotateCurrentSpan("http.path", options.path);
+    yield* Effect.annotateCurrentSpan("http.timeout_ms", timeoutMs);
+
+    const shouldValidate = runtime.config.validateSchemas !== false;
+
+    let encodedBody: unknown;
+    if (options.body === undefined) {
+      encodedBody = undefined;
+    } else if (shouldValidate) {
+      encodedBody = yield* decodeRequestBody(
+        options.requestSchema as Schema.Schema<ReqBody> | undefined,
+        options.body
+      );
+    } else {
+      encodedBody = options.body;
+    }
+
+    const headers = {
+      Authorization: getAuthorizationHeader(runtime.config.auth),
+      "Content-Type": "application/json",
+      ...runtime.config.defaultHeaders,
+      ...options.headers,
+    };
+
+    yield* logDebugEvent(runtime.config.debug, {
+      event: "request",
+      method: options.method,
+      url,
+      headers: redactHeaders(headers),
+      body: encodedBody,
+      timeoutMs,
+    });
 
     const response = yield* Effect.tryPromise({
       try: () =>
         runtime.fetch(url, {
           method: options.method,
-          headers: {
-            Authorization: getAuthorizationHeader(runtime.config.auth),
-            "Content-Type": "application/json",
-            ...runtime.config.defaultHeaders,
-            ...options.headers,
-          },
+          headers,
           body:
             encodedBody === undefined ? undefined : JSON.stringify(encodedBody),
           signal: options.signal
-            ? AbortSignal.any([
-                options.signal,
-                AbortSignal.timeout(runtime.config.timeoutMs ?? 30_000),
-              ])
-            : AbortSignal.timeout(runtime.config.timeoutMs ?? 30_000),
+            ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)])
+            : AbortSignal.timeout(timeoutMs),
         }),
       catch: (cause) =>
         new TransportError({ message: "request transport error", cause }),
     });
 
+    yield* Effect.annotateCurrentSpan("http.status", response.status);
+
+    const taggedRequests = httpRequestsTotal.pipe(
+      Metric.tagged("method", options.method),
+      Metric.tagged("status", String(response.status))
+    );
+    yield* Metric.increment(taggedRequests);
+
     const successStatuses = options.successStatus ?? successStatusesDefault;
 
     if (!successStatuses.includes(response.status)) {
+      const taggedErrors = httpErrorsTotal.pipe(
+        Metric.tagged("method", options.method),
+        Metric.tagged("status", String(response.status))
+      );
+      yield* Metric.increment(taggedErrors);
       const errorBody = yield* readErrorBody(response);
+      yield* logDebugEvent(runtime.config.debug, {
+        event: "response",
+        method: options.method,
+        url,
+        status: response.status,
+        headers: Object.fromEntries(response.headers.entries()),
+        body: errorBody,
+      });
       const statusMessage = extractErrorMessage(errorBody, response.statusText);
+
+      if (response.status === 429) {
+        const retryAfterMs = parseRetryAfter(
+          response.headers.get("Retry-After")
+        );
+        return yield* Effect.fail(
+          new RateLimitedError({
+            status: 429,
+            message: statusMessage,
+            body: errorBody,
+            retryAfterMs,
+          })
+        );
+      }
 
       return yield* Effect.fail(
         mapHttpError(response.status, statusMessage, errorBody)
@@ -176,8 +324,57 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
     }
 
     const rawBody = yield* readSuccessBody<RespBody>(response);
+    yield* logDebugEvent(runtime.config.debug, {
+      event: "response",
+      method: options.method,
+      url,
+      status: response.status,
+      headers: Object.fromEntries(response.headers.entries()),
+      body: rawBody,
+    });
+    // 204 No Content has no body -- skip schema validation
+    if (response.status === 204 || !shouldValidate) {
+      return rawBody;
+    }
     return yield* decodeResponse(
       options.responseSchema as Schema.Schema<RespBody> | undefined,
       rawBody
     );
-  });
+  }).pipe(
+    Effect.withSpan("HttpClient.request", {
+      attributes: { method: options.method, path: options.path },
+    }),
+    // Auto-retry for 429 rate-limited responses. The closure is created fresh
+    // per request() call, so retryCount is scoped to each individual request.
+    (baseEffect) => {
+      let retryCount = 0;
+      const withAutoRetry = (
+        effect: Effect.Effect<RespBody, StraitSdkError, StraitRuntimeTag>
+      ): Effect.Effect<RespBody, StraitSdkError, StraitRuntimeTag> =>
+        Effect.catchTag(effect, "RateLimitedError", (err) =>
+          Effect.gen(function* () {
+            const runtime = yield* StraitRuntimeTag;
+            const autoRetry = runtime.config.autoRetry;
+
+            if (!autoRetry?.enabled) {
+              return yield* Effect.fail(err as StraitSdkError);
+            }
+
+            const maxRetries = autoRetry.maxRetries ?? 3;
+            const maxRetryAfterMs = autoRetry.maxRetryAfterMs ?? 60_000;
+
+            if (retryCount >= maxRetries) {
+              return yield* Effect.fail(err as StraitSdkError);
+            }
+
+            const delayMs = Math.min(err.retryAfterMs ?? 1000, maxRetryAfterMs);
+
+            retryCount++;
+            yield* Effect.sleep(Duration.millis(delayMs));
+            return yield* withAutoRetry(baseEffect);
+          })
+        );
+
+      return withAutoRetry(baseEffect);
+    }
+  );

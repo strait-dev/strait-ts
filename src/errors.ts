@@ -1,53 +1,116 @@
-import { Data } from "effect";
-
-export class TransportError extends Data.TaggedError("TransportError")<{
-  readonly message: string;
-  readonly cause?: unknown;
-}> {}
-
-export class DecodeError extends Data.TaggedError("DecodeError")<{
-  readonly message: string;
-  readonly body?: unknown;
-  readonly cause?: unknown;
-}> {}
-
-export class ValidationError extends Data.TaggedError("ValidationError")<{
-  readonly message: string;
-  readonly issues?: readonly string[];
-}> {}
-
-export class UnauthorizedError extends Data.TaggedError("UnauthorizedError")<{
-  readonly status: 401 | 403;
-  readonly message: string;
-  readonly body?: unknown;
-}> {}
-
-export class ConflictError extends Data.TaggedError("ConflictError")<{
-  readonly status: 409;
-  readonly message: string;
-  readonly body?: unknown;
-}> {}
-
-export class NotFoundError extends Data.TaggedError("NotFoundError")<{
-  readonly status: 404;
-  readonly message: string;
-  readonly body?: unknown;
-}> {}
-
-export class RateLimitedError extends Data.TaggedError("RateLimitedError")<{
-  readonly status: 429;
-  readonly message: string;
-  readonly body?: unknown;
-}> {}
-
-export class ApiError extends Data.TaggedError("ApiError")<{
-  readonly status: number;
-  readonly message: string;
-  readonly body?: unknown;
-}> {}
+import { Match, Schema } from "effect";
 
 /**
- * Thrown when a polling operation (e.g. {@link waitForRun}) exceeds its timeout.
+ * Thrown when the underlying network request fails before a response is received.
+ *
+ * Typically caused by DNS resolution failures, connection resets, or
+ * `AbortSignal` cancellations.
+ */
+export class TransportError extends Schema.TaggedError<TransportError>()(
+  "TransportError",
+  {
+    message: Schema.String,
+    cause: Schema.optional(Schema.Unknown),
+  }
+) {}
+
+/**
+ * Thrown when the SDK cannot decode a response or encode a request body
+ * against its runtime schema.
+ *
+ * Check `body` for the raw value that failed validation and `cause` for
+ * the underlying parse error.
+ */
+export class DecodeError extends Schema.TaggedError<DecodeError>()(
+  "DecodeError",
+  {
+    message: Schema.String,
+    body: Schema.optional(Schema.Unknown),
+    cause: Schema.optional(Schema.Unknown),
+  }
+) {}
+
+/**
+ * Thrown when SDK configuration or operation input fails schema validation.
+ *
+ * `issues` contains human-readable descriptions of each validation failure.
+ */
+export class ValidationError extends Schema.TaggedError<ValidationError>()(
+  "ValidationError",
+  {
+    message: Schema.String,
+    issues: Schema.optional(Schema.Array(Schema.String)),
+  }
+) {}
+
+/**
+ * Thrown when the API responds with `401 Unauthorized` or `403 Forbidden`.
+ *
+ * Inspect `status` to distinguish between missing credentials (401) and
+ * insufficient permissions (403).
+ */
+export class UnauthorizedError extends Schema.TaggedError<UnauthorizedError>()(
+  "UnauthorizedError",
+  {
+    status: Schema.Literal(401, 403),
+    message: Schema.String,
+    body: Schema.optional(Schema.Unknown),
+  }
+) {}
+
+/**
+ * Thrown when the API responds with `409 Conflict`, indicating a state
+ * conflict such as a duplicate resource or concurrent modification.
+ */
+export class ConflictError extends Schema.TaggedError<ConflictError>()(
+  "ConflictError",
+  {
+    status: Schema.Literal(409),
+    message: Schema.String,
+    body: Schema.optional(Schema.Unknown),
+  }
+) {}
+
+/**
+ * Thrown when the API responds with `404 Not Found`.
+ */
+export class NotFoundError extends Schema.TaggedError<NotFoundError>()(
+  "NotFoundError",
+  {
+    status: Schema.Literal(404),
+    message: Schema.String,
+    body: Schema.optional(Schema.Unknown),
+  }
+) {}
+
+/**
+ * Thrown when the API responds with `429 Too Many Requests`.
+ *
+ * The caller should back off and retry after the rate limit window resets.
+ */
+export class RateLimitedError extends Schema.TaggedError<RateLimitedError>()(
+  "RateLimitedError",
+  {
+    status: Schema.Literal(429),
+    message: Schema.String,
+    body: Schema.optional(Schema.Unknown),
+    retryAfterMs: Schema.optional(Schema.Number),
+  }
+) {}
+
+/**
+ * Thrown for API error responses that do not map to a more specific error
+ * class (i.e. status codes other than 401, 403, 404, 409, 429).
+ */
+export class ApiError extends Schema.TaggedError<ApiError>()("ApiError", {
+  status: Schema.Number,
+  message: Schema.String,
+  body: Schema.optional(Schema.Unknown),
+}) {}
+
+/**
+ * Thrown when a polling operation (e.g. {@link waitForRun}) exceeds its
+ * configured timeout.
  *
  * @example
  * ```ts
@@ -60,32 +123,48 @@ export class ApiError extends Data.TaggedError("ApiError")<{
  * }
  * ```
  */
-export class TimeoutError extends Data.TaggedError("TimeoutError")<{
-  readonly message: string;
-  readonly runId: string;
-  readonly elapsedMs: number;
-}> {}
+export class TimeoutError extends Schema.TaggedError<TimeoutError>()(
+  "TimeoutError",
+  {
+    message: Schema.String,
+    runId: Schema.String,
+    elapsedMs: Schema.Number,
+  }
+) {}
 
 /**
  * Thrown when workflow step DAG validation fails at definition time.
  *
  * Contains details about which specific validation rules were violated.
  */
-export class DagValidationError extends Data.TaggedError("DagValidationError")<{
-  readonly message: string;
-  readonly cycles?: readonly string[];
-  readonly missingRefs?: readonly string[];
-  readonly duplicateRefs?: readonly string[];
-}> {}
+export class DagValidationError extends Schema.TaggedError<DagValidationError>()(
+  "DagValidationError",
+  {
+    message: Schema.String,
+    cycles: Schema.optional(Schema.Array(Schema.String)),
+    missingRefs: Schema.optional(Schema.Array(Schema.String)),
+    duplicateRefs: Schema.optional(Schema.Array(Schema.String)),
+  }
+) {}
 
-export class CostBudgetExceededError extends Data.TaggedError(
-  "CostBudgetExceededError"
-)<{
-  readonly message: string;
-  readonly currentCostMicrousd: number;
-  readonly maxCostMicrousd: number;
-}> {}
+/**
+ * Thrown when a cost-budgeted agent or operation exceeds its maximum
+ * allowed spend.
+ */
+export class CostBudgetExceededError extends Schema.TaggedError<CostBudgetExceededError>()(
+  "CostBudgetExceededError",
+  {
+    message: Schema.String,
+    currentCostMicrousd: Schema.Number,
+    maxCostMicrousd: Schema.Number,
+  }
+) {}
 
+/**
+ * Union of all SDK error types that can be raised by client operations.
+ *
+ * Use the `_tag` discriminator to narrow to a specific error variant.
+ */
 export type StraitSdkError =
   | ApiError
   | ConflictError
@@ -99,26 +178,32 @@ export type StraitSdkError =
   | UnauthorizedError
   | ValidationError;
 
+/**
+ * Maps an HTTP status code to the corresponding SDK error type.
+ *
+ * Status codes are matched exhaustively to specific error classes:
+ * - `401 | 403` -> {@link UnauthorizedError}
+ * - `404` -> {@link NotFoundError}
+ * - `409` -> {@link ConflictError}
+ * - `429` -> {@link RateLimitedError}
+ * - all others -> {@link ApiError}
+ */
 export const mapHttpError = (
   status: number,
   message: string,
   body?: unknown
-): StraitSdkError => {
-  if (status === 401 || status === 403) {
-    return new UnauthorizedError({ status, message, body });
-  }
-
-  if (status === 404) {
-    return new NotFoundError({ status, message, body });
-  }
-
-  if (status === 409) {
-    return new ConflictError({ status, message, body });
-  }
-
-  if (status === 429) {
-    return new RateLimitedError({ status, message, body });
-  }
-
-  return new ApiError({ status, message, body });
-};
+): StraitSdkError =>
+  Match.value(status).pipe(
+    Match.when(
+      401,
+      () => new UnauthorizedError({ status: 401, message, body })
+    ),
+    Match.when(
+      403,
+      () => new UnauthorizedError({ status: 403, message, body })
+    ),
+    Match.when(404, () => new NotFoundError({ status: 404, message, body })),
+    Match.when(409, () => new ConflictError({ status: 409, message, body })),
+    Match.when(429, () => new RateLimitedError({ status: 429, message, body })),
+    Match.orElse(() => new ApiError({ status, message, body }))
+  );

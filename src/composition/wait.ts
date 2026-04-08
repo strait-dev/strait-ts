@@ -1,20 +1,7 @@
+import { Duration, Effect, Either } from "effect";
+
 import { TimeoutError } from "../errors";
-
-const terminalRunStatuses = new Set([
-  "completed",
-  "failed",
-  "timed_out",
-  "crashed",
-  "system_failed",
-  "canceled",
-  "expired",
-  "dead_letter",
-]);
-
-const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
+import { terminalRunStatuses } from "../status";
 
 /**
  * Polling policy for {@link waitForRun}.
@@ -43,45 +30,98 @@ type RunFetcher<TRun extends RunStatusResponse> = (input: {
 }) => Promise<TRun>;
 
 /**
+ * Effect-based polling loop that fetches a run until it reaches a terminal
+ * status or the timeout elapses.
+ */
+const waitForRunEffect = <TRun extends RunStatusResponse>(
+  getRun: RunFetcher<TRun>,
+  runID: string,
+  options?: WaitForRunOptions
+): Effect.Effect<TRun, TimeoutError> => {
+  const timeoutMs = options?.timeoutMs ?? 60_000;
+  const factor = options?.factor ?? 1.5;
+  const maxDelayMs = options?.maxDelayMs ?? 10_000;
+  const initialDelayMs = options?.initialDelayMs ?? 500;
+
+  const poll = (
+    delayMs: number,
+    startedAt: number
+  ): Effect.Effect<TRun, TimeoutError> =>
+    Effect.gen(function* () {
+      if (options?.signal?.aborted) {
+        return yield* Effect.die(
+          options.signal.reason ?? new Error("waitForRun aborted")
+        );
+      }
+
+      const run = yield* Effect.tryPromise({
+        try: () => getRun({ pathParams: { runID } }),
+        catch: (cause) => cause,
+      }).pipe(Effect.orDie);
+
+      const status = run.status;
+      const isTerminal =
+        options?.isTerminal?.(status) ??
+        (status !== undefined && terminalRunStatuses.has(status));
+
+      if (isTerminal) {
+        return run;
+      }
+
+      const elapsed = Date.now() - startedAt;
+      if (elapsed > timeoutMs) {
+        return yield* Effect.fail(
+          new TimeoutError({
+            message: `waitForRun timed out after ${timeoutMs}ms for run ${runID}`,
+            runId: runID,
+            elapsedMs: elapsed,
+          })
+        );
+      }
+
+      yield* Effect.sleep(Duration.millis(delayMs));
+      const nextDelay = Math.min(
+        maxDelayMs,
+        Math.max(1, Math.round(delayMs * factor))
+      );
+      return yield* poll(nextDelay, startedAt);
+    });
+
+  return poll(initialDelayMs, Date.now());
+};
+
+/**
  * Polls `getRun` until the run reaches a terminal status or times out.
+ *
+ * Terminal statuses: `completed`, `failed`, `timed_out`, `crashed`,
+ * `system_failed`, `canceled`, `expired`, `dead_letter`.
+ *
+ * @param getRun - Function that fetches the run by ID.
+ * @param runID - The run identifier to poll.
+ * @param options - Polling configuration.
+ * @returns The final run state after reaching a terminal status.
+ * @throws {TimeoutError} When the timeout elapses before a terminal status.
+ *
+ * @example
+ * ```ts
+ * const run = await waitForRun(
+ *   (input) => client.getRun(input),
+ *   "run_abc123",
+ *   { timeoutMs: 30_000 },
+ * );
+ * console.log(run.status); // "completed"
+ * ```
  */
 export const waitForRun = async <TRun extends RunStatusResponse>(
   getRun: RunFetcher<TRun>,
   runID: string,
   options?: WaitForRunOptions
 ): Promise<TRun> => {
-  const timeoutMs = options?.timeoutMs ?? 60_000;
-  const factor = options?.factor ?? 1.5;
-  const maxDelayMs = options?.maxDelayMs ?? 10_000;
-
-  let delayMs = options?.initialDelayMs ?? 500;
-  const startedAt = Date.now();
-
-  for (;;) {
-    if (options?.signal?.aborted) {
-      throw options.signal.reason ?? new Error("waitForRun aborted");
-    }
-
-    const run = await getRun({ pathParams: { runID } });
-    const status = run.status;
-
-    const isTerminal =
-      options?.isTerminal?.(status) ??
-      (status !== undefined && terminalRunStatuses.has(status));
-
-    if (isTerminal) {
-      return run;
-    }
-
-    if (Date.now() - startedAt > timeoutMs) {
-      throw new TimeoutError({
-        message: `waitForRun timed out after ${timeoutMs}ms for run ${runID}`,
-        runId: runID,
-        elapsedMs: Date.now() - startedAt,
-      });
-    }
-
-    await sleep(delayMs);
-    delayMs = Math.min(maxDelayMs, Math.max(1, Math.round(delayMs * factor)));
+  const result = await Effect.runPromise(
+    Effect.either(waitForRunEffect(getRun, runID, options))
+  );
+  if (Either.isLeft(result)) {
+    throw result.left;
   }
+  return result.right;
 };

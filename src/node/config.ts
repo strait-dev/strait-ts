@@ -1,8 +1,7 @@
 import { constants } from "node:fs";
 import { access, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import { Effect, Schema } from "effect";
+import { Effect, type Logger, Schema } from "effect";
 
 import { createClient, type StraitClient } from "../client";
 import {
@@ -13,31 +12,7 @@ import {
 } from "../config";
 import type { FetchLike } from "../runtime";
 
-const defaultConfigCandidates = [
-  "strait.json",
-  "strait.config.ts",
-  "strait.config.mts",
-  "strait.config.js",
-  "strait.config.mjs",
-  "strait.config.cjs",
-] as const;
-
-type StraitConfigModuleExport =
-  | StraitClientConfigInput
-  | { readonly client: StraitClientConfigInput };
-
-type StraitConfigFactory = () =>
-  | StraitConfigModuleExport
-  | Promise<StraitConfigModuleExport>;
-
-type StraitConfigResolvedExport =
-  | StraitConfigModuleExport
-  | StraitConfigFactory;
-
-type StraitConfigModule = {
-  readonly default?: StraitConfigResolvedExport;
-  readonly config?: StraitConfigResolvedExport;
-};
+const defaultConfigCandidate = "strait.json" as const;
 
 /**
  * Options used by config-file discovery and loading helpers.
@@ -47,28 +22,20 @@ export type StraitConfigFileOptions = {
   readonly cwd?: string;
   /** Explicit config file path. Overrides candidate discovery. */
   readonly configPath?: string;
-  /** Candidate file names searched under `cwd` in order. */
-  readonly candidates?: readonly string[];
   /**
    * Whether to apply environment variable overrides on top of the config file.
    *
    * When `true` (default), the following env vars override file-based values:
-   * - `STRAIT_BASE_URL` → `baseUrl`
-   * - `STRAIT_API_KEY` → `auth.token` (with `auth.type` = "bearer")
-   * - `STRAIT_AUTH_TYPE` → `auth.type` ("bearer" | "apiKey" | "runToken")
-   * - `STRAIT_TIMEOUT_MS` → `timeoutMs`
+   * - `STRAIT_BASE_URL` -> `baseUrl`
+   * - `STRAIT_API_KEY` -> `auth.token` (with `auth.type` = "bearer")
+   * - `STRAIT_AUTH_TYPE` -> `auth.type` ("bearer" | "apiKey" | "runToken")
+   * - `STRAIT_TIMEOUT_MS` -> `timeoutMs`
+   * - `STRAIT_DEBUG` -> `debug`
    *
    * @default true
    */
   readonly envOverrides?: boolean;
 };
-
-/**
- * Type helper for `strait.config.ts` authoring.
- */
-export const defineStraitConfig = <TConfig extends StraitClientConfigInput>(
-  config: TConfig
-): TConfig => config;
 
 const fileExists = async (path: string): Promise<boolean> => {
   try {
@@ -80,7 +47,13 @@ const fileExists = async (path: string): Promise<boolean> => {
 };
 
 /**
- * Finds the first matching Strait config file.
+ * Finds the `strait.json` config file in the given working directory.
+ *
+ * If `configPath` is provided it takes precedence over automatic discovery.
+ * Returns `undefined` when no config file is found.
+ *
+ * @param options - Discovery options.
+ * @returns The absolute path to the config file, or `undefined`.
  */
 export const findStraitConfigFile = async (
   options?: StraitConfigFileOptions
@@ -94,15 +67,8 @@ export const findStraitConfigFile = async (
       : undefined;
   }
 
-  const candidates = options?.candidates ?? defaultConfigCandidates;
-  for (const candidate of candidates) {
-    const absoluteCandidatePath = resolve(cwd, candidate);
-    if (await fileExists(absoluteCandidatePath)) {
-      return absoluteCandidatePath;
-    }
-  }
-
-  return undefined;
+  const absolutePath = resolve(cwd, defaultConfigCandidate);
+  return (await fileExists(absolutePath)) ? absolutePath : undefined;
 };
 
 const decodeConfig = Schema.decodeUnknown(StraitClientConfigSchema);
@@ -111,10 +77,11 @@ const decodeConfig = Schema.decodeUnknown(StraitClientConfigSchema);
  * Applies environment variable overrides to a raw config object.
  *
  * Supported env vars:
- * - `STRAIT_BASE_URL` → `baseUrl`
- * - `STRAIT_API_KEY` → `auth.token` (with `auth.type` defaulting to "bearer")
- * - `STRAIT_AUTH_TYPE` → `auth.type`
- * - `STRAIT_TIMEOUT_MS` → `timeoutMs`
+ * - `STRAIT_BASE_URL` -> `baseUrl`
+ * - `STRAIT_API_KEY` -> `auth.token` (with `auth.type` defaulting to "bearer")
+ * - `STRAIT_AUTH_TYPE` -> `auth.type`
+ * - `STRAIT_TIMEOUT_MS` -> `timeoutMs`
+ * - `STRAIT_DEBUG` -> `debug`
  */
 const applyEnvOverrides = (raw: unknown): unknown => {
   if (typeof raw !== "object" || raw === null) {
@@ -154,35 +121,17 @@ const applyEnvOverrides = (raw: unknown): unknown => {
     }
   }
 
+  const debug = process.env.STRAIT_DEBUG;
+  if (debug) {
+    config.debug = debug === "1" || debug.toLowerCase() === "true";
+  }
+
   return config;
 };
 
-const resolveExportedConfig = (
-  value: StraitConfigResolvedExport | undefined
-): Promise<unknown> => {
-  if (typeof value === "function") {
-    return Promise.resolve(value());
-  }
-
-  return Promise.resolve(value);
-};
-
-const unwrapConfigShape = (value: unknown): unknown => {
-  if (
-    typeof value === "object" &&
-    value !== null &&
-    "client" in value &&
-    typeof (value as { readonly client: unknown }).client === "object" &&
-    (value as { readonly client: unknown }).client !== null
-  ) {
-    return (value as { readonly client: unknown }).client;
-  }
-
-  return value;
-};
-
 /**
- * Maps the `sdk` section of a `strait.json` file to `StraitClientConfigInput` shape.
+ * Maps the `sdk` section of a `strait.json` file to the
+ * {@link StraitClientConfigInput} shape expected by {@link createClient}.
  */
 const mapJsonConfigToClientInput = (json: Record<string, unknown>): unknown => {
   const sdk =
@@ -193,23 +142,33 @@ const mapJsonConfigToClientInput = (json: Record<string, unknown>): unknown => {
   const baseUrl = (sdk.base_url as string) ?? "";
   const authType = (sdk.auth_type as string) ?? "apiKey";
   const timeoutMs = sdk.timeout_ms as number | undefined;
+  const debug = sdk.debug as boolean | undefined;
 
-  // Token always comes from env var — never from the file
+  // Token always comes from env var -- never from the file
   const token = process.env.STRAIT_API_KEY ?? "";
 
   return {
     baseUrl,
     auth: { type: authType, token },
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    ...(debug === undefined ? {} : { debug }),
   };
 };
 
-const isJsonConfigPath = (path: string): boolean => path.endsWith(".json");
-
 /**
- * Loads and validates a Strait config file.
+ * Loads and validates a `strait.json` configuration file.
  *
- * Supports both `strait.json` (universal) and `strait.config.ts` (deprecated).
+ * Discovery order:
+ * 1. If `configPath` is set, use that file directly.
+ * 2. Otherwise look for `strait.json` in `cwd` (defaults to `process.cwd()`).
+ *
+ * After loading, environment variable overrides are applied (unless
+ * `envOverrides: false`), and the result is validated against
+ * {@link StraitClientConfigSchema}.
+ *
+ * @param options - Discovery and override options.
+ * @returns The validated and normalized client configuration.
+ * @throws {Error} When no config file is found or validation fails.
  */
 export const loadStraitConfig = async (
   options?: StraitConfigFileOptions
@@ -217,41 +176,13 @@ export const loadStraitConfig = async (
   const configPath = await findStraitConfigFile(options);
   if (!configPath) {
     throw new Error(
-      `No Strait config file found. Looked for ${(
-        options?.candidates ?? defaultConfigCandidates
-      )
-        .map((candidate) => `'${candidate}'`)
-        .join(", ")} in ${options?.cwd ?? process.cwd()}.`
+      `No strait.json found in ${options?.cwd ?? process.cwd()}. Run 'strait init' to create one.`
     );
   }
 
-  let rawConfig: unknown;
-
-  if (isJsonConfigPath(configPath)) {
-    const content = await readFile(configPath, "utf-8");
-    const json = JSON.parse(content) as Record<string, unknown>;
-    rawConfig = mapJsonConfigToClientInput(json);
-  } else {
-    console.warn(
-      "strait.config.ts is deprecated. Run 'strait init' to migrate to strait.json."
-    );
-
-    const moduleUrl = pathToFileURL(configPath).href;
-    const importedModule = (await import(
-      `${moduleUrl}?t=${Date.now()}`
-    )) as StraitConfigModule;
-
-    const resolvedExport = await resolveExportedConfig(
-      importedModule.default ?? importedModule.config
-    );
-    rawConfig = unwrapConfigShape(resolvedExport);
-
-    if (rawConfig === undefined) {
-      throw new Error(
-        `Config file '${configPath}' must export a config via default export or named export 'config'.`
-      );
-    }
-  }
+  const content = await readFile(configPath, "utf-8");
+  const json = JSON.parse(content) as Record<string, unknown>;
+  const rawConfig = mapJsonConfigToClientInput(json);
 
   const shouldApplyEnv = options?.envOverrides !== false;
   const finalConfig = shouldApplyEnv ? applyEnvOverrides(rawConfig) : rawConfig;
@@ -270,13 +201,28 @@ export const loadStraitConfig = async (
 };
 
 /**
- * Creates a fully bound SDK client from `strait.config.ts` discovery/loading.
+ * Creates a fully bound SDK client from `strait.json` discovery and loading.
+ *
+ * @param options - Config discovery options plus optional custom `fetch`.
+ * @returns A fully-bound {@link StraitClient}.
+ *
+ * @example
+ * ```ts
+ * const client = await createClientFromConfigFile();
+ * const jobs = await client.listJobs({ query: { project_id: "proj_1" } });
+ * ```
  */
 export const createClientFromConfigFile = async (
-  options?: StraitConfigFileOptions & { readonly fetch?: FetchLike }
+  options?: StraitConfigFileOptions & {
+    readonly fetch?: FetchLike;
+    readonly logger?: Logger.Logger<unknown, unknown>;
+  }
 ): Promise<StraitClient> => {
   const config = await loadStraitConfig(options);
-  return createClient(config, { fetch: options?.fetch });
+  return createClient(config, {
+    fetch: options?.fetch,
+    logger: options?.logger,
+  });
 };
 
 /**
@@ -284,7 +230,10 @@ export const createClientFromConfigFile = async (
  *
  * Requires at minimum `STRAIT_BASE_URL` and `STRAIT_API_KEY` to be set.
  * Optionally reads `STRAIT_AUTH_TYPE` (default: "bearer") and
- * `STRAIT_TIMEOUT_MS`.
+ * `STRAIT_TIMEOUT_MS` / `STRAIT_DEBUG`.
+ *
+ * @param options - Optional custom `fetch` implementation.
+ * @returns A fully-bound {@link StraitClient}.
  *
  * @example
  * ```ts
@@ -294,6 +243,7 @@ export const createClientFromConfigFile = async (
  */
 export const createClientFromEnv = (options?: {
   readonly fetch?: FetchLike;
+  readonly logger?: Logger.Logger<unknown, unknown>;
 }): StraitClient => {
   const baseUrl = process.env.STRAIT_BASE_URL;
   const apiKey = process.env.STRAIT_API_KEY;
@@ -312,6 +262,7 @@ export const createClientFromEnv = (options?: {
   const timeoutMs = process.env.STRAIT_TIMEOUT_MS
     ? Number(process.env.STRAIT_TIMEOUT_MS)
     : undefined;
+  const debug = process.env.STRAIT_DEBUG;
 
   return createClient(
     {
@@ -320,7 +271,10 @@ export const createClientFromEnv = (options?: {
       ...(timeoutMs && Number.isFinite(timeoutMs) && timeoutMs > 0
         ? { timeoutMs }
         : {}),
+      ...(debug === undefined
+        ? {}
+        : { debug: debug === "1" || debug.toLowerCase() === "true" }),
     },
-    { fetch: options?.fetch }
+    { fetch: options?.fetch, logger: options?.logger }
   );
 };

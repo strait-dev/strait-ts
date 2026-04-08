@@ -11,6 +11,37 @@ If instructions conflict, use this priority order:
 
 ---
 
+## 0) What is Strait
+
+Strait is an open-source agentic workflow orchestration platform. It lets engineering and AI teams define, schedule, and observe jobs, workflows, and DAGs through a single binary backed by Postgres. It provides full observability, real-time streaming, cost tracking, and first-class support for AI agent workloads.
+
+- **Website**: https://strait.dev/
+- **Documentation**: https://docs.strait.dev/introduction
+- **API reference**: https://api.strait.dev/reference/openapi.json
+
+### Ecosystem
+
+| Component | Language | Repository |
+|-----------|----------|------------|
+| **Platform** (server) | Go | [strait-dev/strait](https://github.com/strait-dev/strait) |
+| **CLI** (55+ commands) | Go | [strait-dev/cli](https://github.com/strait-dev/cli) |
+| **MCP server** | TypeScript / Effect | [strait-dev/mcp](https://github.com/strait-dev/mcp) |
+| **TypeScript SDK** (this repo) | TypeScript / Effect | [strait-dev/strait-ts](https://github.com/strait-dev/strait-ts) |
+| **Python SDK** | Python 3.11+ | [strait-dev/strait-python](https://github.com/strait-dev/strait-python) |
+| **Go SDK** | Go | [strait-dev/strait-go](https://github.com/strait-dev/strait-go) |
+| **Ruby SDK** | Ruby 3.1+ | [strait-dev/strait-ruby](https://github.com/strait-dev/strait-ruby) |
+| **Rust SDK** | Rust | [strait-dev/strait-rust](https://github.com/strait-dev/strait-rust) |
+| **Docs** | MDX | [strait-dev/docs](https://github.com/strait-dev/docs) |
+| **Homebrew tap** | - | [strait-dev/homebrew-tap](https://github.com/strait-dev/homebrew-tap) |
+
+### CLI installation
+
+```bash
+brew install strait-dev/tap/strait
+```
+
+---
+
 ## 1) What this project is
 
 - **Project**: Strait TypeScript SDK
@@ -19,46 +50,320 @@ If instructions conflict, use this priority order:
 - **Runtime**: Bun (test runner, scripts) / Node.js (consumers)
 - **Compiler**: tsgo (`@typescript/native-preview`)
 - **Linter**: Biome + ultracite
-- **Purpose**: Official TypeScript SDK for the Strait job orchestration platform:
-  - Generated typed client from OpenAPI spec (273 operations, 31 domains)
-  - Effect-first HTTP client with Promise wrappers
-  - Authoring DSL for jobs, workflows, DAGs, and AI agents
-  - Composition helpers (retry, wait, paginate, idempotency, deployments)
-  - Schema adapters (Zod, Effect, Standard Schema, custom)
-  - XState FSMs for run/workflow/step state machines
-  - AI SDK v6 integration (provider middleware, tools, agent)
-  - Node.js config file discovery and env loading
+- **Purpose**: Official TypeScript SDK for the Strait job orchestration platform
+
+### What the SDK provides
+
+1. **Generated typed client** -- 273 operations across 31 API domains, auto-generated from the live OpenAPI spec. Every endpoint is fully typed for path params, query params, headers, request bodies, and response bodies.
+2. **Effect-first HTTP internals** -- The transport layer uses Effect for error handling, schema validation, and tracing. All errors are `Schema.TaggedError` instances with `_tag` discriminators for precise pattern matching.
+3. **Promise consumer API** -- Every Effect operation is wrapped in a Promise-based equivalent so consumers never need to import Effect. `createClient()` returns a fully-bound client with both `.operations` (Effect) and `.operationsPromise` (Promise) surfaces.
+4. **High-level API** -- Auto-generated named functions (e.g. `client.createJob(...)`, `client.jobs.create(...)`) with Result variants for non-GET mutations (e.g. `client.createJobResult(...)`).
+5. **Authoring DSL** -- `defineJob`, `defineWorkflow`, `defineDag`, `defineAgent` with schema-backed payload validation, lifecycle hooks, and typed step builders.
+6. **Composition helpers** -- `withRetry`, `waitForRun`, `subscribeToRun`, `paginate`, `withIdempotency`, `createCircuitBreaker`, deployment orchestrators, cost budgeting, and checkpoint/resume.
+7. **Serve handler** -- `createServeHandler()` receives webhooks from the Strait API, verifies HMAC, matches job slugs, and calls `job.run()`. Framework-agnostic foundation for Hono/Express/Next.js adapters.
+8. **Schema adapters** -- Bridge any validation library (Zod, Effect Schema, Valibot, ArkType, custom) to the SDK through the `SchemaAdapter` interface. Standard Schema v1 objects are auto-detected.
+9. **Branded ID types** -- `RunId`, `JobId`, `WorkflowId`, etc. with compile-time safety to prevent ID swaps.
+10. **Status types** -- `RunStatus`, `WorkflowRunStatus`, `StepRunStatus`, `isTerminalRunStatus()` available from main entry without XState. XState machines in `@strait/ts/fsm`.
+11. **AI SDK v6 integration** -- `withStrait(model, ctx)` wraps any LanguageModel with Strait middleware. Provider middleware, tool generation, and agent helpers.
+12. **React hooks** -- `@strait/react` with TanStack Query v5 for data hooks and SSE via EventSource for real-time hooks.
+13. **Node.js config** -- Config file discovery (`strait.json`), environment variable loading, webhook HMAC verification, and `createClientFromEnv()`/`createClientFromConfigFile()`.
+14. **Testing utilities** -- `createRecordingFetch()`/`createReplayFetch()` for deterministic replay testing, `createMockClient()` for unit tests.
 
 ---
 
-## 2) Repository map (how to navigate)
+## 2) Architecture
 
-- `src/client.ts` — Main `createClient()` entry point
-- `src/config.ts` — Config schema (Effect Schema), auth modes
-- `src/runtime.ts` — Effect runtime layer, config validation
-- `src/errors.ts` — Tagged error hierarchy (Effect Data.TaggedError)
-- `src/internal/http/` — HTTP client using Effect
-- `src/internal/contracts/_generated/` — Generated operation metadata from OpenAPI
-- `src/internal/schema/_generated/` — Generated Effect schemas for request/response bodies
-- `src/internal/types/_generated/` — Generated TypeScript types for path/query/header params
-- `src/domains/` — Domain-grouped operation bindings and named exports
-- `src/high-level/` — Generated high-level Promise API
-- `src/composition/` — Retry, wait, paginate, idempotency, deployments, result, cost budget, checkpoint resume
-- `src/authoring/` — defineJob, defineWorkflow, defineDag, defineAgent, steps, events, run context, test client
-- `src/schema-adapters/` — Zod, Effect, Standard Schema, custom adapters
-- `src/fsm/` — XState machines for run, workflow, step state transitions
-- `src/ai/` — AI SDK v6 integration (provider, agent, tools)
-- `src/node/` — Node.js config file discovery and env loading
-- `scripts/generate-contracts.ts` — OpenAPI spec fetcher and code generator
-- `test/` — 291+ tests using Bun test runner
+### 2.1 Layer diagram
+
+```
+Consumer code
+    |
+    v
++------------------------------------------------------+
+|  createClient() / createPromiseClient()              |  src/client.ts
+|  Returns: StraitClient (BaseClient + HighLevelAPI)   |
++------------------------------------------------------+
+    |                           |
+    v                           v
++-------------------+   +---------------------------+
+| Low-level API     |   | High-level API            |  src/high-level/generated.ts
+| .operations       |   | .createJob()              |
+| .operationsPromise|   | .jobs.create()            |
+| .domains          |   | .createJobResult()        |
+| .domainsPromise   |   | .jobs.createResult()      |
++-------------------+   +---------------------------+
+    |                           |
+    v                           v
++------------------------------------------------------+
+|  Domain bindings (generated)                         |  src/domains/generated.ts
+|  invokeOperation() -> resolvePath + request()        |
+|  Each call wrapped in Effect.withSpan for tracing    |
++------------------------------------------------------+
+    |
+    v
++------------------------------------------------------+
+|  HTTP Client                                         |  src/internal/http/client.ts
+|  request() -- Effect.gen with:                       |
+|    - Schema encode/decode (request + response)       |
+|    - Auth header injection                           |
+|    - AbortSignal + timeout                           |
+|    - Error mapping (status -> tagged error)          |
+|    - Trace span: HttpClient.request                  |
++------------------------------------------------------+
+    |
+    v
++------------------------------------------------------+
+|  Runtime + Config                                    |  src/runtime.ts, src/config.ts
+|  StraitRuntimeTag (Context.Tag)                      |
+|  Config validation via Effect Schema                 |
+|  FetchLike abstraction for testability               |
++------------------------------------------------------+
+    |
+    v
+  fetch()  (global, custom, or mock)
+```
+
+### 2.2 Request lifecycle
+
+When a consumer calls `client.createJob({ body: { ... } })`:
+
+1. **High-level dispatch** (`high-level/generated.ts`) -- The named function maps to an operation ID (`postV1Jobs`) and calls `promiseOperations[operationId](input)`.
+2. **Runtime binding** (`client.ts`) -- `provideRuntime()` injects the `StraitRuntimeTag` (config + fetch) into the Effect.
+3. **Path resolution** (`domains/generated.ts`) -- `resolvePath()` replaces `{jobID}` tokens in the URL template using `pathParams`.
+4. **Schema encoding** (`internal/http/client.ts`) -- If a request schema exists (generated from OpenAPI), the body is encoded via `Schema.encodeSync`.
+5. **HTTP fetch** -- Headers are built (Authorization, Content-Type, defaults), body is serialized, and `fetch()` is called with a combined AbortSignal (user signal + timeout).
+6. **Error mapping** -- Non-success status codes are mapped via `mapHttpError()` to typed errors (`NotFoundError`, `RateLimitedError`, etc.) using `Match.value`.
+7. **Schema decoding** -- The response body is parsed and validated against the generated response schema.
+8. **Either unwrap** -- `Effect.runPromise(Effect.either(...))` extracts the result, throwing the typed error on failure (preserving `instanceof` checks for consumers).
+
+### 2.3 Code generation pipeline
+
+The `scripts/generate-contracts.ts` script:
+
+1. Fetches the live OpenAPI spec from `https://api.strait.dev/reference/openapi.json`
+2. Parses all paths/operations into a normalized `GeneratedOperation` array
+3. Generates three files:
+   - **`contracts.ts`** -- Operation metadata (id, tag, method, path, functionName, domainName, pathParamNames)
+   - **`schema.ts`** -- Effect `Schema.Struct` definitions for request/response bodies
+   - **`operations.ts`** -- TypeScript types for path params, query params, and header params
+
+These generated files drive the entire type system: the domain bindings, high-level API, and all type maps are derived from them at compile time using mapped types and conditional types.
+
+### 2.4 Dual API surface
+
+The SDK exposes two parallel API surfaces from a single codebase:
+
+| Surface | Import | Returns | Error handling |
+|---------|--------|---------|----------------|
+| **Effect API** | `client.operations.*` / `client.domains.*` | `Effect.Effect<A, StraitSdkError, never>` | `catchTag`, `catchTags` |
+| **Promise API** | `client.operationsPromise.*` / `client.domainsPromise.*` | `Promise<A>` | `try/catch`, `instanceof` |
+| **High-level** | `client.createJob(...)` / `client.jobs.create(...)` | `Promise<A>` | `try/catch`, `instanceof` |
+| **Result** | `client.createJobResult(...)` / `client.jobs.createResult(...)` | `Promise<SdkResult<A>>` | `.ok`, `.error`, `.match()` |
+
+All four surfaces call the same underlying Effect pipeline. The Promise/Result variants use `Effect.either` + `Effect.runPromise` to preserve typed errors through the `instanceof` chain.
+
+### 2.5 Error architecture
+
+All errors extend `Schema.TaggedError` (not `Data.TaggedError`) for serialization support. Each error carries a `_tag` discriminator and structured context fields.
+
+```
+StraitSdkError (union)
+  |-- TransportError        network/fetch failures
+  |-- DecodeError           schema encode/decode failures
+  |-- ValidationError       config/input validation
+  |-- UnauthorizedError     401 | 403
+  |-- NotFoundError         404
+  |-- ConflictError         409
+  |-- RateLimitedError      429
+  |-- ApiError              all other HTTP errors
+  |-- TimeoutError          polling timeout (waitForRun)
+  |-- DagValidationError    DAG cycle/ref errors
+  |-- CostBudgetExceededError  agent cost budget
+```
+
+HTTP status codes are mapped via `Match.value()` in `mapHttpError()` for exhaustive pattern matching. Config validation uses `Effect.catchTag("ParseError", ...)` to convert Effect Schema parse errors into SDK `ValidationError` instances.
+
+### 2.6 Schema adapter system
+
+The authoring DSL (`defineJob`, `defineWorkflow`, etc.) accepts any validation library through the `SchemaAdapter<T>` interface:
+
+```
+SchemaInput<T>  (what users pass)
+    |
+    |-- SchemaAdapter<T>      (explicit adapter)
+    |     |-- zodSchema(z.object({...}))
+    |     |-- effectSchema(Schema.Struct({...}))
+    |     |-- standardSchema(schema)
+    |     |-- customSchema(parseFn)
+    |
+    |-- StandardSchemaV1<T>   (auto-detected)
+          Zod 3.24+, Valibot 1.0+, ArkType 2.0+
+          -> auto-wrapped via standardSchema()
+```
+
+`resolveSchema()` in `src/authoring/utils.ts` handles detection: if the input has `kind` + `parse` it's already an adapter; if it has `~standard` with `version: 1` it's auto-wrapped.
+
+### 2.7 Authoring DSL flow
+
+```
+defineJob({ schema, run, ... })
+    |
+    |-- resolveSchema() -> SchemaAdapter
+    |-- toRegistrationBody() -> snake_case API payload
+    |-- register(client) -> POST /v1/jobs
+    |-- trigger(client, input) -> validate + POST /v1/jobs/{id}/trigger
+    |-- triggerResult() -> SdkResult wrapper
+    |-- triggerAndWait() -> trigger + waitForRun polling
+    |-- batchTrigger() -> POST /v1/jobs/{id}/trigger/bulk
+    |-- run(payload, ctx) -> local execution handler
+```
+
+`defineWorkflow` follows the same pattern but adds step definitions (via the `step` builder) and DAG validation (Kahn's topological sort).
+
+`defineAgent` wraps `defineJob` with agent-specific defaults: cost tracking via `accumulatedCostMicrousd`, iteration counting, automatic checkpointing, and a `strait.kind: agent` tag.
+
+### 2.8 Composition module internals
+
+The composition helpers (`withRetry`, `waitForRun`, etc.) use Effect internally while exposing Promise APIs:
+
+- **`retry.ts`** -- Uses `Schedule.exponential`, `Schedule.jittered`, `Schedule.whileInput` for backoff. Surfaces errors via `Effect.either` to preserve `instanceof` for consumers.
+- **`wait.ts`** -- Recursive `Effect.gen` polling loop with `Effect.sleep` for delays and `Effect.fail` for timeout. Aborted signals are re-thrown as the original reason.
+- **`cost-budget.ts`** -- Mutable `CostTracker` with warning threshold and `CostBudgetExceededError`.
+- **`result.ts`** -- Pure discriminated union (`ok`/`err`) with `match`, `unwrap`, and `fromPromise`.
+- **`paginate.ts`** -- Async generator for cursor-based pagination across list endpoints.
+
+### 2.9 Tracing and observability
+
+The SDK instruments two levels of trace spans:
+
+1. **`HttpClient.request`** -- Every HTTP call, with `http.method`, `http.path`, and `http.status` attributes.
+2. **`Operation.{operationId}`** -- Every domain operation, with `method` and `path` attributes.
+
+These spans are created via `Effect.withSpan` and `Effect.annotateCurrentSpan`, compatible with any OpenTelemetry-based tracing backend when consumers provide a tracer layer.
+
+### 2.10 FSM state machines
+
+Three XState v5 machines mirror the server-side state transitions:
+
+- **`runMachine`** -- Job run lifecycle: `delayed -> queued -> dequeued -> executing -> completed/failed/timed_out/crashed/...`
+- **`workflowRunMachine`** -- Workflow run lifecycle: `pending -> running -> paused -> completed/failed/...`
+- **`stepRunMachine`** -- Step run lifecycle: `pending -> waiting -> running -> completed/failed/skipped/canceled`
+
+Helper functions `canTransitionRun(from, event)` and `isTerminalRunStatus(status)` allow consumers to validate transitions client-side before making API calls.
+
+### 2.11 AI SDK v6 integration
+
+The `@strait/ts/ai` subpath export provides:
+
+- **`createStraitProvider(ctx, options)`** -- Language model middleware that intercepts AI SDK v6 calls to report token usage, log tool calls, and stream chunks to the Strait API.
+- **`createStraitTools(ctx, options)`** -- Generates AI-callable tools (checkpoint, spawn, saveOutput, waitForEvent, state, complete) that map directly to RunContext methods.
+- **`createStraitAgent(ctx, options)`** -- Combines provider middleware + tools into a `ToolLoopAgent` ready for use with `ai.generateText`.
+
+### 2.12 Node.js config loading
+
+The `@strait/ts/node` subpath export provides config discovery:
+
+1. **`findStraitConfigFile()`** -- Searches for `strait.json`, `strait.config.ts`, `.mts`, `.js`, `.mjs`, `.cjs` in order.
+2. **`loadStraitConfig()`** -- Loads and validates the config file, applies env var overrides (`STRAIT_BASE_URL`, `STRAIT_API_KEY`, `STRAIT_AUTH_TYPE`, `STRAIT_TIMEOUT_MS`).
+3. **`createClientFromConfigFile()`** -- Combines discovery + loading + client creation.
+4. **`createClientFromEnv()`** -- Creates a client from environment variables only (no config file).
+
+`strait.json` is the recommended format. `strait.config.ts` is deprecated.
 
 ---
 
-## 3) Documentation reading protocol (mandatory)
+## 3) Repository map (how to navigate)
+
+```
+src/
+  client.ts                  Main createClient() entry point
+  config.ts                  Config schema (Effect Schema), auth modes, Match-based helpers
+  runtime.ts                 Effect runtime layer (Context.Tag), config validation
+  errors.ts                  Tagged error hierarchy (Schema.TaggedError + Match)
+  index.ts                   Root barrel export
+
+  internal/
+    http/
+      client.ts              HTTP request pipeline (Effect.gen + withSpan tracing)
+      types.ts               HttpMethod, HttpRequestOptions
+    contracts/_generated/
+      contracts.ts           Generated operation metadata from OpenAPI (273 operations)
+    schema/_generated/
+      schema.ts              Generated Effect schemas for request/response bodies
+    types/_generated/
+      operations.ts          Generated TypeScript types for path/query/header params
+
+  domains/
+    generated.ts             invokeOperation() + operations/domains maps + withSpan tracing
+    index.ts                 Named domain re-exports (jobs, runs, workflows, etc.)
+
+  high-level/
+    generated.ts             Generated high-level Promise API + Result variants
+
+  composition/
+    retry.ts                 withRetry (Effect Schedule internals, Promise surface)
+    wait.ts                  waitForRun (Effect polling loop, Promise surface)
+    paginate.ts              Cursor-based async generator
+    result.ts                SdkResult discriminated union (ok/err/fromPromise)
+    idempotency.ts           withIdempotency header helper
+    deployments.ts           Deployment orchestration (create/finalize/promote/rollback)
+    cost-budget.ts           CostTracker for agent budget enforcement
+    checkpoint-resume.ts     Checkpoint/resume wrapper for long-running jobs
+    trigger-and-wait.ts      Compose trigger + waitForRun
+    index.ts                 Barrel export
+
+  authoring/
+    job.ts                   defineJob + RunContext type + lifecycle hooks
+    workflow.ts              defineWorkflow + step conversion + DAG validation
+    dag.ts                   defineDag (workflow wrapper branded as DAG)
+    agent.ts                 defineAgent (job wrapper with cost/iteration tracking)
+    steps.ts                 Step builder (job, approval, subWorkflow, waitForEvent, sleep, ai)
+    event.ts                 defineEvent for typed external events
+    dag-validation.ts        Kahn's algorithm topological sort + cycle detection
+    types.ts                 SchemaAdapter, SchemaInput, TriggerResult, FutureLocalExecutorHooks
+    utils.ts                 resolveSchema, requireProjectId, extractEntityId
+    run-context.ts           createRunContext from low-level SDK client
+    test-client.ts           createTestContext with in-memory recording
+    create-run-context-from-client.ts  createRunContextFromClient convenience wrapper
+    index.ts                 Barrel export
+
+  schema-adapters/
+    zod.ts                   zodSchema() adapter
+    effect.ts                effectSchema() adapter
+    standard.ts              standardSchema() + isStandardSchema() + auto-detection
+    custom.ts                customSchema() adapter
+    index.ts                 Barrel export
+
+  fsm/
+    run-machine.ts           XState v5 job run state machine
+    workflow-run-machine.ts  XState v5 workflow run state machine
+    step-run-machine.ts      XState v5 step run state machine
+    index.ts                 Re-exports + canTransitionRun + isTerminalRunStatus
+
+  ai/
+    provider.ts              AI SDK v6 language model middleware
+    tools.ts                 AI-callable tool generation from RunContext
+    agent.ts                 ToolLoopAgent factory
+    types.ts                 StraitProviderOptions
+    index.ts                 Barrel export
+
+  node/
+    config.ts                Config file discovery, env loading, createClientFromEnv
+    index.ts                 Re-export
+
+scripts/
+  generate-contracts.ts      OpenAPI spec fetcher and code generator
+
+test/                        291+ tests using Bun test runner
+```
+
+---
+
+## 4) Documentation reading protocol (mandatory)
 
 Before implementation, read code intentionally instead of guessing.
 
-### 3.1 Read by change type
+### 4.1 Read by change type
 
 - **Client / HTTP behavior**: `src/client.ts`, `src/runtime.ts`, `src/internal/http/client.ts`
 - **Generated contracts**: `src/internal/contracts/_generated/contracts.ts`, `scripts/generate-contracts.ts`
@@ -71,7 +376,7 @@ Before implementation, read code intentionally instead of guessing.
 - **Node.js config**: `src/node/config.ts`
 - **Error handling**: `src/errors.ts`
 
-### 3.2 Clarification rule (mandatory)
+### 4.2 Clarification rule (mandatory)
 
 **If you have any unresolved questions before implementing a plan, always ask the user and wait for feedback before proceeding.**
 
@@ -79,11 +384,15 @@ Do not continue with assumptions that can change API surface, types, or user-fac
 
 ---
 
-## 4) Engineering rules (non-negotiable)
+## 5) Engineering rules (non-negotiable)
 
 1. **Effect for internal plumbing**
-   - Use Effect for runtime validation, error handling, and HTTP client internals.
-   - Expose Promise-based APIs to consumers.
+   - Use Effect for runtime validation, error handling, HTTP client internals, and tracing.
+   - All errors must use `Schema.TaggedError` (not `Data.TaggedError`).
+   - Use `Effect.catchTag`/`Effect.catchTags` for error handling (never `catchAll` or `mapError`).
+   - Use `Match.value` with `Match.exhaustive` or `Match.orElse` instead of `switch` statements.
+   - Wrap key code paths with `Effect.withSpan` or `Effect.fn` for observability.
+   - Expose Promise-based APIs to consumers via `Effect.either` + `Effect.runPromise`.
 
 2. **Generated files are read-only**
    - Never edit files in `_generated/` directories by hand.
@@ -107,24 +416,28 @@ Do not continue with assumptions that can change API surface, types, or user-fac
 7. **No emojis**
    - In code, comments, logs, docs, commits, PR text.
 
+8. **TSDoc on all exports**
+   - Every exported function, type, and class must have a TSDoc comment.
+   - Include `@param`, `@returns`, and `@example` where useful.
+
 ---
 
-## 5) Local setup and commands
+## 6) Local setup and commands
 
-### 5.1 Install dependencies
+### 6.1 Install dependencies
 
 ```bash
 bun install
 ```
 
-### 5.2 Run all checks
+### 6.2 Run all checks
 
 ```bash
 bun run run-all    # format + lint + typecheck
 bun test           # 291+ tests
 ```
 
-### 5.3 Individual commands
+### 6.3 Individual commands
 
 ```bash
 bun run typecheck          # tsgo --noEmit
@@ -136,7 +449,7 @@ bun run generate:contracts # regenerate from live OpenAPI spec
 
 ---
 
-## 6) Validation commands (before proposing merge)
+## 7) Validation commands (before proposing merge)
 
 ```bash
 bun run typecheck
@@ -149,16 +462,16 @@ All four must pass before any merge.
 
 ---
 
-## 7) Code generation protocol
+## 8) Code generation protocol
 
 The `scripts/generate-contracts.ts` script:
 
 1. Fetches the OpenAPI spec from `https://api.strait.dev/reference/openapi.json`
 2. Parses all paths/operations
 3. Generates three files:
-   - `src/internal/contracts/_generated/contracts.ts` — operation metadata
-   - `src/internal/schema/_generated/schema.ts` — Effect schemas
-   - `src/internal/types/_generated/operations.ts` — TypeScript types
+   - `src/internal/contracts/_generated/contracts.ts` -- operation metadata
+   - `src/internal/schema/_generated/schema.ts` -- Effect schemas
+   - `src/internal/types/_generated/operations.ts` -- TypeScript types
 
 After regenerating:
 1. Check if new domains were added and update `src/domains/index.ts`
@@ -168,7 +481,7 @@ After regenerating:
 
 ---
 
-## 8) Workflow for implementing changes
+## 9) Workflow for implementing changes
 
 1. Understand request and constraints.
 2. Read relevant source files and nearest code paths.
@@ -182,7 +495,7 @@ Keep scope narrow: one logical change per PR.
 
 ---
 
-## 9) DOs and DON'Ts
+## 10) DOs and DON'Ts
 
 ### DO
 - Do confirm assumptions when requirements are ambiguous.
@@ -204,9 +517,9 @@ Keep scope narrow: one logical change per PR.
 
 ---
 
-## 10) Commit and PR conventions
+## 11) Commit and PR conventions
 
-### 10.1 Conventional Commits (mandatory)
+### 11.1 Conventional Commits (mandatory)
 
 Every commit must follow Conventional Commits. No exceptions.
 
@@ -232,7 +545,7 @@ Rules:
 6. **never** add "Co-Authored-By" lines to commit messages
 7. **never** add AI attribution of any kind to commit messages or PR descriptions
 
-### 10.2 PR expectations (quality bar)
+### 11.2 PR expectations (quality bar)
 
 Every PR description should include:
 - **Summary**: what this PR does in plain language
@@ -241,7 +554,7 @@ Every PR description should include:
 - **Validation**: exact commands run + outcomes
 - **Testing impact**: what tests were added/updated
 
-### 10.3 PR description DON'Ts
+### 11.3 PR description DON'Ts
 
 - Don't omit **why** the change is needed.
 - Don't paste generic text that could apply to any PR.
@@ -250,9 +563,9 @@ Every PR description should include:
 
 ---
 
-## 11) Consistency checklists
+## 12) Consistency checklists
 
-### 11.1 SDK surface consistency
+### 12.1 SDK surface consistency
 
 - [ ] Generated contracts match live OpenAPI spec
 - [ ] `src/domains/index.ts` exports all generated domains
@@ -260,7 +573,7 @@ Every PR description should include:
 - [ ] Result variants exist for all mutating operations
 - [ ] `llms.txt` reflects current SDK surface
 
-### 11.2 Testing expectations by change type
+### 12.2 Testing expectations by change type
 
 - Client/HTTP logic -> mock fetch tests
 - Authoring DSL -> unit tests with schema validation
@@ -270,7 +583,7 @@ Every PR description should include:
 
 ---
 
-## 12) Security guardrails
+## 13) Security guardrails
 
 - Never commit credentials/secrets/tokens.
 - Auth tokens come from environment variables only, never from config files.
@@ -279,7 +592,7 @@ Every PR description should include:
 
 ---
 
-## 13) Definition of done
+## 14) Definition of done
 
 A change is done only when all apply:
 

@@ -1,5 +1,11 @@
 import type { RunContext } from "./job";
 
+/**
+ * Low-level SDK client contract required to construct a {@link RunContext}.
+ *
+ * Each method maps to one of the SDK run-lifecycle endpoints (checkpoint,
+ * heartbeat, progress, log, usage, etc.).
+ */
 export type RunContextClient = {
   readonly checkpointRun: (input: {
     readonly pathParams: { readonly runID: string };
@@ -112,6 +118,7 @@ export type RunContextClient = {
   }) => Promise<unknown>;
 };
 
+/** Options for constructing a {@link RunContext}. */
 export type CreateRunContextOptions = {
   readonly attempt?: number;
   readonly signal?: AbortSignal;
@@ -121,6 +128,17 @@ const fireAndForget = (promise: Promise<unknown>) => {
   promise.catch(() => undefined);
 };
 
+/**
+ * Constructs a fully-wired {@link RunContext} from a low-level SDK client.
+ *
+ * The returned context provides logger, checkpoint, progress, heartbeat,
+ * and all other run-lifecycle methods backed by real API calls.
+ *
+ * @param sdkClient - Low-level client implementing {@link RunContextClient}.
+ * @param runId - The run identifier this context is scoped to.
+ * @param options - Optional attempt number and abort signal.
+ * @returns A {@link RunContext} ready for use in job/workflow handlers.
+ */
 export const createRunContext = (
   sdkClient: RunContextClient,
   runId: string,

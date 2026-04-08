@@ -53,9 +53,7 @@ describe("deployment SDK support", () => {
         );
       }
 
-      return Promise.resolve(
-        makeJsonResponse(201, mockDeployment)
-      );
+      return Promise.resolve(makeJsonResponse(201, mockDeployment));
     };
 
     const client = createClient(
@@ -105,8 +103,7 @@ describe("deployment SDK support", () => {
       calls.some(
         (call) =>
           call.method === "GET" &&
-          call.url ===
-            "https://strait.dev/v1/deployments?environment=staging"
+          call.url === "https://strait.dev/v1/deployments?environment=staging"
       )
     ).toBe(true);
     expect(
