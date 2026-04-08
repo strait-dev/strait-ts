@@ -90,12 +90,35 @@ export type RunEvent =
  * Maps each status to the set of events it accepts. Derived from the
  * XState machine definition but has no XState dependency.
  */
-const runTransitions: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+const runTransitions: Readonly<
+  Record<string, Readonly<Record<string, string>>>
+> = {
   delayed: { ENQUEUE: "queued", CANCEL: "canceled", EXPIRE: "expired" },
   queued: { DEQUEUE: "dequeued", CANCEL: "canceled", EXPIRE: "expired" },
-  dequeued: { EXECUTE: "executing", REQUEUE: "queued", CANCEL: "canceled", SYSTEM_FAIL: "system_failed" },
-  executing: { COMPLETE: "completed", FAIL: "failed", TIMEOUT: "timed_out", CRASH: "crashed", CANCEL: "canceled", WAIT: "waiting", REQUEUE: "queued", SYSTEM_FAIL: "system_failed", DEAD_LETTER: "dead_letter" },
-  waiting: { EXECUTE: "executing", COMPLETE: "completed", FAIL: "failed", CANCEL: "canceled", TIMEOUT: "timed_out" },
+  dequeued: {
+    EXECUTE: "executing",
+    REQUEUE: "queued",
+    CANCEL: "canceled",
+    SYSTEM_FAIL: "system_failed",
+  },
+  executing: {
+    COMPLETE: "completed",
+    FAIL: "failed",
+    TIMEOUT: "timed_out",
+    CRASH: "crashed",
+    CANCEL: "canceled",
+    WAIT: "waiting",
+    REQUEUE: "queued",
+    SYSTEM_FAIL: "system_failed",
+    DEAD_LETTER: "dead_letter",
+  },
+  waiting: {
+    EXECUTE: "executing",
+    COMPLETE: "completed",
+    FAIL: "failed",
+    CANCEL: "canceled",
+    TIMEOUT: "timed_out",
+  },
   dead_letter: { REQUEUE: "queued", REPLAY: "replay_staged" },
   replay_staged: { ENQUEUE: "queued", CANCEL: "canceled" },
 };
@@ -128,5 +151,5 @@ export const canTransitionRun = (from: string, event: RunEvent): boolean =>
  */
 export const getTransitionTarget = (
   from: string,
-  event: RunEvent,
+  event: RunEvent
 ): string | undefined => runTransitions[from]?.[event];
