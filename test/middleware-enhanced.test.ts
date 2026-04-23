@@ -82,14 +82,14 @@ describe("enhanced middleware", () => {
     const mw: Middleware = {
       transformRequest: () => {
         order.push("transformRequest");
-        return undefined;
+        return;
       },
       onRequest: () => {
         order.push("onRequest");
       },
       transformResponse: () => {
         order.push("transformResponse");
-        return undefined;
+        return;
       },
       onResponse: () => {
         order.push("onResponse");

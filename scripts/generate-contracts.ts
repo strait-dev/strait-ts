@@ -210,7 +210,7 @@ const resolveRef = (doc: OpenApiDocument, ref: string): unknown => {
   let current: unknown = doc;
   for (const token of refPath) {
     if (!(isObjectRecord(current) && token in current)) {
-      return undefined;
+      return;
     }
 
     current = current[token];
@@ -224,7 +224,7 @@ const unwrapRequestBody = (
   requestBody: OpenApiRequestBody | undefined
 ): OpenApiRequestBody | undefined => {
   if (!requestBody) {
-    return undefined;
+    return;
   }
 
   if (requestBody.$ref) {
@@ -242,7 +242,7 @@ const unwrapResponse = (
   response: OpenApiResponse | undefined
 ): OpenApiResponse | undefined => {
   if (!response) {
-    return undefined;
+    return;
   }
 
   if (response.$ref) {
@@ -272,7 +272,7 @@ const resolveSchemaObject = (
   schema: OpenApiSchema | undefined
 ): OpenApiSchema | undefined => {
   if (!schema) {
-    return undefined;
+    return;
   }
 
   if (schema.$ref) {
@@ -287,7 +287,7 @@ const getJsonSchemaFromMedia = (
   content: Readonly<Record<string, OpenApiMedia>> | undefined
 ): OpenApiSchema | undefined => {
   if (!content) {
-    return undefined;
+    return;
   }
 
   if (content["application/json"]?.schema) {
@@ -300,7 +300,7 @@ const getJsonSchemaFromMedia = (
     }
   }
 
-  return undefined;
+  return;
 };
 
 const schemaExprFromRef = (ref: string): string => {
@@ -325,7 +325,7 @@ const scalarEnumExpr = (values: readonly Json[]): string | undefined => {
   });
 
   if (scalarEnum.length === 0) {
-    return undefined;
+    return;
   }
 
   return `Schema.Literal(${scalarEnum.map((value) => JSON.stringify(value)).join(", ")})`;
@@ -367,7 +367,7 @@ const primitiveSchemaExpr = (
 ): string | undefined => {
   switch (baseType) {
     case "array":
-      return undefined;
+      return;
     case "boolean":
       return "Schema.Boolean";
     case "integer":
@@ -377,7 +377,7 @@ const primitiveSchemaExpr = (
     case "string":
       return "Schema.String";
     default:
-      return undefined;
+      return;
   }
 };
 
@@ -448,7 +448,7 @@ const scalarLiteralTypeExpr = (
   values: readonly Json[] | undefined
 ): string | undefined => {
   if (!(values && values.length > 0)) {
-    return undefined;
+    return;
   }
 
   const literals = values
@@ -464,7 +464,7 @@ const scalarLiteralTypeExpr = (
     .map((value) => JSON.stringify(value));
 
   if (literals.length === 0) {
-    return undefined;
+    return;
   }
 
   return literals.join(" | ");
@@ -777,7 +777,7 @@ const pickFirstAvailableName = (
     }
   }
 
-  return undefined;
+  return;
 };
 
 const pickFallbackName = (
@@ -834,7 +834,7 @@ const deriveDomainMethodSeed = (
 
   const stripDomainPrefix = (prefix: string): string | undefined => {
     if (!nameWithoutActionPrefix.startsWith(prefix)) {
-      return undefined;
+      return;
     }
 
     const suffix = nameWithoutActionPrefix.slice(prefix.length);
@@ -861,7 +861,7 @@ const pickRequestSchemaExpr = (
   const resolved = resolveSchemaObject(doc, schema);
 
   if (!resolved) {
-    return undefined;
+    return;
   }
 
   return schemaExpr(doc, schema);
@@ -873,7 +873,7 @@ const pickResponseSchemaExpr = (
 ): string | undefined => {
   const responses = operation.responses;
   if (!responses) {
-    return undefined;
+    return;
   }
 
   const successStatusCode = Object.keys(responses)
@@ -881,7 +881,7 @@ const pickResponseSchemaExpr = (
     .sort((a, b) => Number(a) - Number(b))[0];
 
   if (!successStatusCode) {
-    return undefined;
+    return;
   }
 
   const response = unwrapResponse(doc, responses[successStatusCode]);
@@ -889,7 +889,7 @@ const pickResponseSchemaExpr = (
   const resolved = resolveSchemaObject(doc, schema);
 
   if (!resolved) {
-    return undefined;
+    return;
   }
 
   return schemaExpr(doc, schema);

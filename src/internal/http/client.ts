@@ -111,6 +111,15 @@ const decodeRequestBody = <A>(
   }).pipe(Effect.withSpan("HttpClient.decodeRequestBody"));
 };
 
+/** Attempts to parse a string as JSON, returning the raw string on failure. */
+const tryParseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
+  }
+};
+
 /**
  * Reads the body of a failed HTTP response, returning `undefined` when the
  * body cannot be read or parsed.
@@ -120,16 +129,11 @@ const readErrorBody = (response: Response): Effect.Effect<unknown, never> =>
     try: () => response.text(),
     catch: () => undefined as unknown,
   }).pipe(
-    Effect.map((text) => {
-      if (typeof text !== "string" || text.length === 0) {
-        return undefined;
-      }
-      try {
-        return JSON.parse(text) as unknown;
-      } catch {
-        return text;
-      }
-    }),
+    Effect.map((text) =>
+      typeof text === "string" && text.length > 0
+        ? tryParseJson(text)
+        : undefined
+    ),
     Effect.orElseSucceed(() => undefined),
     Effect.withSpan("HttpClient.readErrorBody")
   );
@@ -188,7 +192,7 @@ const extractErrorMessage = (errorBody: unknown, fallback: string): string => {
  */
 const parseRetryAfter = (header: string | null): number | undefined => {
   if (!header) {
-    return undefined;
+    return;
   }
 
   const seconds = Number(header);
@@ -201,7 +205,7 @@ const parseRetryAfter = (header: string | null): number | undefined => {
     return Math.max(0, date - Date.now());
   }
 
-  return undefined;
+  return;
 };
 
 /**

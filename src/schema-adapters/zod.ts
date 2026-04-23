@@ -12,12 +12,12 @@ const toJsonSchema = (
   schema: ZodSchemaLike<unknown>
 ): JsonSchemaLike | undefined => {
   if (!schema.toJSON) {
-    return undefined;
+    return;
   }
 
   const json = schema.toJSON();
   if (typeof json !== "object" || json === null || Array.isArray(json)) {
-    return undefined;
+    return;
   }
 
   return json as JsonSchemaLike;
