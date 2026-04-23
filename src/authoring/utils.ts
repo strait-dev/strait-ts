@@ -71,5 +71,5 @@ export const extractEntityId = (value: unknown): string | undefined => {
     return (value as { readonly id: string }).id;
   }
 
-  return undefined;
+  return;
 };

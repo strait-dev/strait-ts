@@ -40,7 +40,7 @@ const parseToolInput = (raw: string): Record<string, unknown> | undefined => {
   try {
     return JSON.parse(raw);
   } catch {
-    return undefined;
+    return;
   }
 };
 
