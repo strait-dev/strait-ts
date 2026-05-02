@@ -53,6 +53,11 @@ export const useFetchSSE = <T = unknown>(
   const abortRef = useRef<AbortController | null>(null);
   const retryCountRef = useRef(0);
   const retryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const headersRef = useRef(options?.headers);
+  const onMessageRef = useRef(options?.onMessage);
+
+  headersRef.current = options?.headers;
+  onMessageRef.current = options?.onMessage;
 
   const maxRetries = options?.maxRetries ?? 10;
   const initialRetryDelay = options?.initialRetryDelay ?? 1000;
@@ -98,7 +103,7 @@ export const useFetchSSE = <T = unknown>(
       const response = await fetch(url, {
         headers: {
           Accept: "text/event-stream",
-          ...options?.headers,
+          ...headersRef.current,
         },
         signal: controller.signal,
       });
@@ -150,10 +155,10 @@ export const useFetchSSE = <T = unknown>(
             try {
               const parsed = JSON.parse(eventData) as T;
               setData(parsed);
-              options?.onMessage?.(parsed);
+              onMessageRef.current?.(parsed);
             } catch {
               setData(eventData as T);
-              options?.onMessage?.(eventData);
+              onMessageRef.current?.(eventData);
             }
           }
         }
@@ -177,7 +182,7 @@ export const useFetchSSE = <T = unknown>(
         }, delay);
       }
     }
-  }, [url, options?.headers, options?.onMessage, maxRetries, calculateRetryDelay, cleanup]);
+  }, [url, maxRetries, calculateRetryDelay, cleanup]);
 
   const close = useCallback(() => {
     cleanup();

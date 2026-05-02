@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 describe("useLLMStream", () => {
-  test("accumulates text chunks and updates token count", async () => {
+  test("accumulates text chunks exactly once and tracks token count", async () => {
     globalThis.fetch = ((_url: string) =>
       Promise.resolve(
         new Response(
@@ -29,15 +29,12 @@ describe("useLLMStream", () => {
       wrapper: makeWrapper({ client }),
     });
 
-    await waitFor(() => expect(result.current.chunks.length).toBeGreaterThanOrEqual(3), {
+    await waitFor(() => expect(result.current.chunks.length).toBe(3), {
       timeout: 2000,
     });
-    // First three chunks arrive in order
-    expect(result.current.chunks.slice(0, 3)).toEqual(["Hello", ", ", "world!"]);
-    // text starts with the accumulated content from the first batch
-    expect(result.current.text).toContain("Hello, world!");
-    // token count was updated from streamed events
-    expect(result.current.tokenCount).toBeGreaterThanOrEqual(3);
+    expect(result.current.chunks).toEqual(["Hello", ", ", "world!"]);
+    expect(result.current.text).toBe("Hello, world!");
+    expect(result.current.tokenCount).toBe(3);
   });
 
   test("isDone flag flips when a done event is observed", async () => {
