@@ -17,7 +17,7 @@ Read and follow `AGENTS.md` in this repository root — it is the primary operat
 - **Compiler**: tsgo (`@typescript/native-preview`)
 - **Linter**: Biome + ultracite
 - **Build**: `bun run build` (emits to `dist/`)
-- **Test**: `bun test` (291+ tests across 33 files)
+- **Test**: `bun test` (390+ SDK tests across 50 files; `cd packages/react && bun test` adds 40+ React tests across 11 files)
 - **Lint**: `bun run lint`
 - **Typecheck**: `bun run typecheck`
 - **Generate contracts**: `bun run generate:contracts` (fetches from https://api.strait.dev/reference/openapi.json)

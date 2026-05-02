@@ -13,7 +13,7 @@ If instructions conflict, use this priority order:
 
 ## 0) What is Strait
 
-Strait is an open-source agentic workflow orchestration platform. It lets engineering and AI teams define, schedule, and observe jobs, workflows, and DAGs through a single binary backed by Postgres. It provides full observability, real-time streaming, cost tracking, and first-class support for AI agent workloads.
+Strait is an open-source orchestration platform for agentic workflows. Engineering and AI teams define, schedule, and observe jobs, workflows, and DAGs from a single Go binary backed by Postgres. The platform ships observability, real-time streaming, cost tracking, and AI agents as core primitives — not bolt-ons.
 
 - **Website**: https://strait.dev/
 - **Documentation**: https://docs.strait.dev/introduction
@@ -54,20 +54,20 @@ brew install strait-dev/tap/strait
 
 ### What the SDK provides
 
-1. **Generated typed client** -- 273 operations across 31 API domains, auto-generated from the live OpenAPI spec. Every endpoint is fully typed for path params, query params, headers, request bodies, and response bodies.
-2. **Effect-first HTTP internals** -- The transport layer uses Effect for error handling, schema validation, and tracing. All errors are `Schema.TaggedError` instances with `_tag` discriminators for precise pattern matching.
-3. **Promise consumer API** -- Every Effect operation is wrapped in a Promise-based equivalent so consumers never need to import Effect. `createClient()` returns a fully-bound client with both `.operations` (Effect) and `.operationsPromise` (Promise) surfaces.
-4. **High-level API** -- Auto-generated named functions (e.g. `client.createJob(...)`, `client.jobs.create(...)`) with Result variants for non-GET mutations (e.g. `client.createJobResult(...)`).
-5. **Authoring DSL** -- `defineJob`, `defineWorkflow`, `defineDag`, `defineAgent` with schema-backed payload validation, lifecycle hooks, and typed step builders.
-6. **Composition helpers** -- `withRetry`, `waitForRun`, `subscribeToRun`, `paginate`, `withIdempotency`, `createCircuitBreaker`, deployment orchestrators, cost budgeting, and checkpoint/resume.
-7. **Serve handler** -- `createServeHandler()` receives webhooks from the Strait API, verifies HMAC, matches job slugs, and calls `job.run()`. Framework-agnostic foundation for Hono/Express/Next.js adapters.
-8. **Schema adapters** -- Bridge any validation library (Zod, Effect Schema, Valibot, ArkType, custom) to the SDK through the `SchemaAdapter` interface. Standard Schema v1 objects are auto-detected.
-9. **Branded ID types** -- `RunId`, `JobId`, `WorkflowId`, etc. with compile-time safety to prevent ID swaps.
-10. **Status types** -- `RunStatus`, `WorkflowRunStatus`, `StepRunStatus`, `isTerminalRunStatus()` available from main entry without XState. XState machines in `@strait/ts/fsm`.
-11. **AI SDK v6 integration** -- `withStrait(model, ctx)` wraps any LanguageModel with Strait middleware. Provider middleware, tool generation, and agent helpers.
-12. **React hooks** -- `@strait/react` with TanStack Query v5 for data hooks and SSE via EventSource for real-time hooks.
-13. **Node.js config** -- Config file discovery (`strait.json`), environment variable loading, webhook HMAC verification, and `createClientFromEnv()`/`createClientFromConfigFile()`.
-14. **Testing utilities** -- `createRecordingFetch()`/`createReplayFetch()` for deterministic replay testing, `createMockClient()` for unit tests.
+1. **Generated typed client** — 273 operations across 31 API domains, generated from the live OpenAPI spec. Every endpoint is fully typed: path params, query params, headers, request body, and response body.
+2. **Effect-based HTTP internals** — The transport layer uses Effect for error handling, schema validation, and tracing. Errors are `Schema.TaggedError` instances with `_tag` discriminators for precise pattern matching.
+3. **Promise consumer API** — Every Effect operation has a Promise-based equivalent so consumers never need to import Effect. `createClient()` exposes both `.operations` (Effect) and `.operationsPromise` (Promise) surfaces.
+4. **High-level API** — Generated named functions (`client.createJob(...)`, `client.jobs.create(...)`), with Result variants for non-GET mutations (`client.createJobResult(...)`).
+5. **Authoring DSL** — `defineJob`, `defineWorkflow`, `defineDag`, `defineAgent` — schema-backed payload validation, lifecycle hooks, and typed step builders.
+6. **Composition helpers** — `withRetry`, `waitForRun`, `subscribeToRun`, `paginate`, `withIdempotency`, `createCircuitBreaker`, deployment orchestrators, cost budgeting, checkpoint/resume.
+7. **Serve handler** — `createServeHandler()` receives webhooks from the Strait API, verifies HMAC, matches job slugs, and calls `job.run()`. Adapt it to Hono, Express, or Next.js.
+8. **Schema adapters** — A `SchemaAdapter` interface bridges Zod, Effect Schema, Valibot, ArkType, or your own validator. Standard Schema v1 objects are auto-detected.
+9. **Branded ID types** — `RunId`, `JobId`, `WorkflowId`, etc. with compile-time safety so you can't swap them by accident.
+10. **Status types** — `RunStatus`, `WorkflowRunStatus`, `StepRunStatus`, `isTerminalRunStatus()` from the main entry — no XState dependency. XState machines live in `@strait/ts/fsm`.
+11. **AI SDK v6 integration** — `withStrait(model, ctx)` wraps any LanguageModel with Strait middleware. Provider middleware, tool generation, agent helpers.
+12. **React hooks** — `@strait/react` pairs TanStack Query v5 for data hooks with SSE for real-time hooks.
+13. **Node.js config** — Config file discovery (`strait.json`), env loading, webhook HMAC verification, `createClientFromEnv()`, `createClientFromConfigFile()`.
+14. **Testing utilities** — `createRecordingFetch()` / `createReplayFetch()` for deterministic replay, `createMockClient()` for unit tests.
 
 ---
 
@@ -103,7 +103,7 @@ Consumer code
     v
 +------------------------------------------------------+
 |  HTTP Client                                         |  src/internal/http/client.ts
-|  request() -- Effect.gen with:                       |
+|  request() — Effect.gen with:                       |
 |    - Schema encode/decode (request + response)       |
 |    - Auth header injection                           |
 |    - AbortSignal + timeout                           |
@@ -127,14 +127,14 @@ Consumer code
 
 When a consumer calls `client.createJob({ body: { ... } })`:
 
-1. **High-level dispatch** (`high-level/generated.ts`) -- The named function maps to an operation ID (`postV1Jobs`) and calls `promiseOperations[operationId](input)`.
-2. **Runtime binding** (`client.ts`) -- `provideRuntime()` injects the `StraitRuntimeTag` (config + fetch) into the Effect.
-3. **Path resolution** (`domains/generated.ts`) -- `resolvePath()` replaces `{jobID}` tokens in the URL template using `pathParams`.
-4. **Schema encoding** (`internal/http/client.ts`) -- If a request schema exists (generated from OpenAPI), the body is encoded via `Schema.encodeSync`.
-5. **HTTP fetch** -- Headers are built (Authorization, Content-Type, defaults), body is serialized, and `fetch()` is called with a combined AbortSignal (user signal + timeout).
-6. **Error mapping** -- Non-success status codes are mapped via `mapHttpError()` to typed errors (`NotFoundError`, `RateLimitedError`, etc.) using `Match.value`.
-7. **Schema decoding** -- The response body is parsed and validated against the generated response schema.
-8. **Either unwrap** -- `Effect.runPromise(Effect.either(...))` extracts the result, throwing the typed error on failure (preserving `instanceof` checks for consumers).
+1. **High-level dispatch** (`high-level/generated.ts`) — The named function maps to an operation ID (`postV1Jobs`) and calls `promiseOperations[operationId](input)`.
+2. **Runtime binding** (`client.ts`) — `provideRuntime()` injects the `StraitRuntimeTag` (config + fetch) into the Effect.
+3. **Path resolution** (`domains/generated.ts`) — `resolvePath()` replaces `{jobID}` tokens in the URL template using `pathParams`.
+4. **Schema encoding** (`internal/http/client.ts`) — If a request schema exists (generated from OpenAPI), the body is encoded via `Schema.encodeSync`.
+5. **HTTP fetch** — Headers are built (Authorization, Content-Type, defaults), body is serialized, and `fetch()` is called with a combined AbortSignal (user signal + timeout).
+6. **Error mapping** — Non-success status codes are mapped via `mapHttpError()` to typed errors (`NotFoundError`, `RateLimitedError`, etc.) using `Match.value`.
+7. **Schema decoding** — The response body is parsed and validated against the generated response schema.
+8. **Either unwrap** — `Effect.runPromise(Effect.either(...))` extracts the result, throwing the typed error on failure (preserving `instanceof` checks for consumers).
 
 ### 2.3 Code generation pipeline
 
@@ -143,9 +143,9 @@ The `scripts/generate-contracts.ts` script:
 1. Fetches the live OpenAPI spec from `https://api.strait.dev/reference/openapi.json`
 2. Parses all paths/operations into a normalized `GeneratedOperation` array
 3. Generates three files:
-   - **`contracts.ts`** -- Operation metadata (id, tag, method, path, functionName, domainName, pathParamNames)
-   - **`schema.ts`** -- Effect `Schema.Struct` definitions for request/response bodies
-   - **`operations.ts`** -- TypeScript types for path params, query params, and header params
+   - **`contracts.ts`** — Operation metadata (id, tag, method, path, functionName, domainName, pathParamNames)
+   - **`schema.ts`** — Effect `Schema.Struct` definitions for request/response bodies
+   - **`operations.ts`** — TypeScript types for path params, query params, and header params
 
 These generated files drive the entire type system: the domain bindings, high-level API, and all type maps are derived from them at compile time using mapped types and conditional types.
 
@@ -226,18 +226,18 @@ defineJob({ schema, run, ... })
 
 The composition helpers (`withRetry`, `waitForRun`, etc.) use Effect internally while exposing Promise APIs:
 
-- **`retry.ts`** -- Uses `Schedule.exponential`, `Schedule.jittered`, `Schedule.whileInput` for backoff. Surfaces errors via `Effect.either` to preserve `instanceof` for consumers.
-- **`wait.ts`** -- Recursive `Effect.gen` polling loop with `Effect.sleep` for delays and `Effect.fail` for timeout. Aborted signals are re-thrown as the original reason.
-- **`cost-budget.ts`** -- Mutable `CostTracker` with warning threshold and `CostBudgetExceededError`.
-- **`result.ts`** -- Pure discriminated union (`ok`/`err`) with `match`, `unwrap`, and `fromPromise`.
-- **`paginate.ts`** -- Async generator for cursor-based pagination across list endpoints.
+- **`retry.ts`** — Uses `Schedule.exponential`, `Schedule.jittered`, `Schedule.whileInput` for backoff. Surfaces errors via `Effect.either` to preserve `instanceof` for consumers.
+- **`wait.ts`** — Recursive `Effect.gen` polling loop with `Effect.sleep` for delays and `Effect.fail` for timeout. Aborted signals are re-thrown as the original reason.
+- **`cost-budget.ts`** — Mutable `CostTracker` with warning threshold and `CostBudgetExceededError`.
+- **`result.ts`** — Pure discriminated union (`ok`/`err`) with `match`, `unwrap`, and `fromPromise`.
+- **`paginate.ts`** — Async generator for cursor-based pagination across list endpoints.
 
 ### 2.9 Tracing and observability
 
 The SDK instruments two levels of trace spans:
 
-1. **`HttpClient.request`** -- Every HTTP call, with `http.method`, `http.path`, and `http.status` attributes.
-2. **`Operation.{operationId}`** -- Every domain operation, with `method` and `path` attributes.
+1. **`HttpClient.request`** — Every HTTP call, with `http.method`, `http.path`, and `http.status` attributes.
+2. **`Operation.{operationId}`** — Every domain operation, with `method` and `path` attributes.
 
 These spans are created via `Effect.withSpan` and `Effect.annotateCurrentSpan`, compatible with any OpenTelemetry-based tracing backend when consumers provide a tracer layer.
 
@@ -245,9 +245,9 @@ These spans are created via `Effect.withSpan` and `Effect.annotateCurrentSpan`, 
 
 Three XState v5 machines mirror the server-side state transitions:
 
-- **`runMachine`** -- Job run lifecycle: `delayed -> queued -> dequeued -> executing -> completed/failed/timed_out/crashed/...`
-- **`workflowRunMachine`** -- Workflow run lifecycle: `pending -> running -> paused -> completed/failed/...`
-- **`stepRunMachine`** -- Step run lifecycle: `pending -> waiting -> running -> completed/failed/skipped/canceled`
+- **`runMachine`** — Job run lifecycle: `delayed -> queued -> dequeued -> executing -> completed/failed/timed_out/crashed/...`
+- **`workflowRunMachine`** — Workflow run lifecycle: `pending -> running -> paused -> completed/failed/...`
+- **`stepRunMachine`** — Step run lifecycle: `pending -> waiting -> running -> completed/failed/skipped/canceled`
 
 Helper functions `canTransitionRun(from, event)` and `isTerminalRunStatus(status)` allow consumers to validate transitions client-side before making API calls.
 
@@ -255,18 +255,18 @@ Helper functions `canTransitionRun(from, event)` and `isTerminalRunStatus(status
 
 The `@strait/ts/ai` subpath export provides:
 
-- **`createStraitProvider(ctx, options)`** -- Language model middleware that intercepts AI SDK v6 calls to report token usage, log tool calls, and stream chunks to the Strait API.
-- **`createStraitTools(ctx, options)`** -- Generates AI-callable tools (checkpoint, spawn, saveOutput, waitForEvent, state, complete) that map directly to RunContext methods.
-- **`createStraitAgent(ctx, options)`** -- Combines provider middleware + tools into a `ToolLoopAgent` ready for use with `ai.generateText`.
+- **`createStraitProvider(ctx, options)`** — Language model middleware that intercepts AI SDK v6 calls to report token usage, log tool calls, and stream chunks to the Strait API.
+- **`createStraitTools(ctx, options)`** — Generates AI-callable tools (checkpoint, spawn, saveOutput, waitForEvent, state, complete) that map directly to RunContext methods.
+- **`createStraitAgent(ctx, options)`** — Combines provider middleware + tools into a `ToolLoopAgent` ready for use with `ai.generateText`.
 
 ### 2.12 Node.js config loading
 
 The `@strait/ts/node` subpath export provides config discovery:
 
-1. **`findStraitConfigFile()`** -- Searches for `strait.json`, `strait.config.ts`, `.mts`, `.js`, `.mjs`, `.cjs` in order.
-2. **`loadStraitConfig()`** -- Loads and validates the config file, applies env var overrides (`STRAIT_BASE_URL`, `STRAIT_API_KEY`, `STRAIT_AUTH_TYPE`, `STRAIT_TIMEOUT_MS`).
-3. **`createClientFromConfigFile()`** -- Combines discovery + loading + client creation.
-4. **`createClientFromEnv()`** -- Creates a client from environment variables only (no config file).
+1. **`findStraitConfigFile()`** — Searches for `strait.json`, `strait.config.ts`, `.mts`, `.js`, `.mjs`, `.cjs` in order.
+2. **`loadStraitConfig()`** — Loads and validates the config file, applies env var overrides (`STRAIT_BASE_URL`, `STRAIT_API_KEY`, `STRAIT_AUTH_TYPE`, `STRAIT_TIMEOUT_MS`).
+3. **`createClientFromConfigFile()`** — Combines discovery + loading + client creation.
+4. **`createClientFromEnv()`** — Creates a client from environment variables only (no config file).
 
 `strait.json` is the recommended format. `strait.config.ts` is deprecated.
 
@@ -354,7 +354,7 @@ src/
 scripts/
   generate-contracts.ts      OpenAPI spec fetcher and code generator
 
-test/                        291+ tests using Bun test runner
+test/                        390+ tests using Bun test runner
 ```
 
 ---
@@ -434,7 +434,7 @@ bun install
 
 ```bash
 bun run run-all    # format + lint + typecheck
-bun test           # 291+ tests
+bun test           # 390+ tests
 ```
 
 ### 6.3 Individual commands
@@ -469,9 +469,9 @@ The `scripts/generate-contracts.ts` script:
 1. Fetches the OpenAPI spec from `https://api.strait.dev/reference/openapi.json`
 2. Parses all paths/operations
 3. Generates three files:
-   - `src/internal/contracts/_generated/contracts.ts` -- operation metadata
-   - `src/internal/schema/_generated/schema.ts` -- Effect schemas
-   - `src/internal/types/_generated/operations.ts` -- TypeScript types
+   - `src/internal/contracts/_generated/contracts.ts` — operation metadata
+   - `src/internal/schema/_generated/schema.ts` — Effect schemas
+   - `src/internal/types/_generated/operations.ts` — TypeScript types
 
 After regenerating:
 1. Check if new domains were added and update `src/domains/index.ts`
