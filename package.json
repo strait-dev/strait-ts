@@ -25,6 +25,7 @@
     "test": "bun test",
     "generate:contracts": "bun run ./scripts/generate-contracts.ts",
     "validate:contracts": "bun run ./scripts/validate-contracts.ts",
+    "migrate:names": "bun run ./scripts/migrate-names.ts",
     "prepublishOnly": "bun run build",
     "run-all": "bun run biome:format && bun run biome:write && bun run biome:fix:unsafe && bun run biome:lint && bun run typecheck",
     "update-all": "bunx npm-check-updates -ui"

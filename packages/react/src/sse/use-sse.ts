@@ -138,9 +138,11 @@ export const useSSE = <T = unknown>(
   const eventTypesRef = useRef(options?.eventTypes);
   const withCredentialsRef = useRef(options?.withCredentials);
 
-  onMessageRef.current = options?.onMessage;
-  eventTypesRef.current = options?.eventTypes;
-  withCredentialsRef.current = options?.withCredentials;
+  useEffect(() => {
+    onMessageRef.current = options?.onMessage;
+    eventTypesRef.current = options?.eventTypes;
+    withCredentialsRef.current = options?.withCredentials;
+  });
 
   const maxRetries = options?.maxRetries ?? DEFAULT_MAX_RETRIES;
   const initialRetryDelay =

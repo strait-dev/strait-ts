@@ -90,6 +90,31 @@ describe("createServeHandler runtime context", () => {
     });
   });
 
+  test("exposes state and memory namespaces when client is provided", async () => {
+    const logs: LogCapture[] = [];
+    const client = makeMockClient(logs);
+
+    let capturedState: unknown;
+    let capturedMemory: unknown;
+    const job: ServeJob = {
+      slug: "namespace-job",
+      run: (_payload, ctx) => {
+        capturedState = ctx.state;
+        capturedMemory = ctx.memory;
+        return { ok: true };
+      },
+    };
+
+    const handler = createServeHandler({ jobs: [job], client });
+    const res = await handler(
+      postRequest({ job_slug: "namespace-job", run_id: "run_ns", payload: {} })
+    );
+
+    expect(res.status).toBe(200);
+    expect(capturedState).toBeDefined();
+    expect(capturedMemory).toBeDefined();
+  });
+
   test("falls back to the silent stub when no client is provided", async () => {
     const job: ServeJob = {
       slug: "silent-job",

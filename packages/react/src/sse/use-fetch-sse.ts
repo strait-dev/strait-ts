@@ -56,8 +56,10 @@ export const useFetchSSE = <T = unknown>(
   const headersRef = useRef(options?.headers);
   const onMessageRef = useRef(options?.onMessage);
 
-  headersRef.current = options?.headers;
-  onMessageRef.current = options?.onMessage;
+  useEffect(() => {
+    headersRef.current = options?.headers;
+    onMessageRef.current = options?.onMessage;
+  });
 
   const maxRetries = options?.maxRetries ?? 10;
   const initialRetryDelay = options?.initialRetryDelay ?? 1000;
