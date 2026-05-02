@@ -1,3 +1,5 @@
+import { createRunContextFromClient } from "./authoring/create-run-context-from-client";
+import type { StraitClientLike } from "./authoring/create-run-context-from-client";
 import type { RunContext } from "./authoring/job";
 import type { SchemaAdapter } from "./authoring/types";
 import { verifyWebhookSignature } from "./node/webhooks";
@@ -50,6 +52,27 @@ export type ServeHandlerOptions = {
   readonly signatureHeader?: string;
   /** Called when an unhandled error occurs during job execution. */
   readonly onError?: (error: unknown) => void;
+  /**
+   * A Strait SDK client used to build a fully-wired {@link RunContext} for
+   * each invocation. When provided, jobs can call `ctx.logger.*`,
+   * `ctx.checkpoint`, `ctx.reportProgress`, `ctx.heartbeat`, and the optional
+   * lifecycle methods (`saveOutput`, `state`, `memory`, `spawn`, etc.) and
+   * those calls reach the API. When omitted, the handler falls back to a
+   * minimal stub where logger/checkpoint/progress/heartbeat are silently
+   * dropped — useful for tiny deployments that just want to receive payloads.
+   *
+   * @example
+   * ```ts
+   * import { createClientFromEnv, createServeHandler } from "@strait/ts";
+   *
+   * const handler = createServeHandler({
+   *   jobs: [syncJob],
+   *   signingSecret: process.env.STRAIT_SIGNING_SECRET,
+   *   client: createClientFromEnv(),
+   * });
+   * ```
+   */
+  readonly client?: StraitClientLike;
 };
 
 /**
@@ -95,6 +118,13 @@ const jsonResponse = (
   body: JSON.stringify(body),
 });
 
+/**
+ * Builds a no-op {@link RunContext} used as the fallback when no client is
+ * passed to {@link createServeHandler}. All logger, checkpoint, progress, and
+ * heartbeat calls are silently dropped, and the optional lifecycle methods
+ * (`saveOutput`, `state`, `memory`, ...) are absent. Pass a `client` to
+ * {@link createServeHandler} for full observability.
+ */
 const createMinimalRunContext = (
   runId: string,
   attempt: number
@@ -121,16 +151,22 @@ const createMinimalRunContext = (
  * Next.js, etc.) wrap. Each adapter converts its native request/response
  * to the {@link ServeRequest}/{@link ServeResponse} types.
  *
- * @param options - Handler configuration with jobs and optional signing secret.
+ * Pass `client` to wire jobs to a fully-functional {@link RunContext} so
+ * `ctx.logger.*`, `ctx.checkpoint`, `ctx.reportProgress`, `ctx.heartbeat`,
+ * and the optional lifecycle methods reach the API. Without a client, those
+ * calls are silently dropped.
+ *
+ * @param options - Handler configuration with jobs, optional signing secret, and optional SDK client.
  * @returns An async function that processes a {@link ServeRequest} and returns a {@link ServeResponse}.
  *
  * @example
  * ```ts
- * import { createServeHandler, defineJob } from "@strait/ts";
+ * import { createClientFromEnv, createServeHandler, defineJob } from "@strait/ts";
  *
  * const handler = createServeHandler({
  *   jobs: [syncJob, processJob],
  *   signingSecret: process.env.STRAIT_SIGNING_SECRET,
+ *   client: createClientFromEnv(),
  * });
  *
  * // In your framework adapter:
@@ -220,7 +256,11 @@ export const createServeHandler = (
     }
 
     // Execute job
-    const ctx = createMinimalRunContext(run_id, attempt ?? 1);
+    const ctx = options.client
+      ? createRunContextFromClient(options.client, run_id, {
+          attempt: attempt ?? 1,
+        })
+      : createMinimalRunContext(run_id, attempt ?? 1);
 
     try {
       await job.onStart?.({ payload, ctx });
