@@ -441,8 +441,8 @@ export const resolveAllNames = (
 
   for (const [tag, items] of byDomain.entries()) {
     const tagFirstSegment = toCamelCase(tag).toLowerCase();
-    const tagFirstSegmentSingular = singularizeToken(tagFirstSegment)
-      .toLowerCase();
+    const tagFirstSegmentSingular =
+      singularizeToken(tagFirstSegment).toLowerCase();
 
     const itemSeeds = items.map((item) => {
       const globalName =
@@ -460,8 +460,9 @@ export const resolveAllNames = (
     const seeds: NamingDraft[] = itemSeeds.map(({ item, seed }) => {
       let finalSeed = seed;
       if ((seedCounts.get(seed) ?? 0) > 1) {
-        const firstSegment = toPathSegments(item.operation.path)[0]
-          ?.toLowerCase();
+        const firstSegment = toPathSegments(
+          item.operation.path
+        )[0]?.toLowerCase();
         const isLegacy =
           firstSegment !== undefined &&
           firstSegment !== tagFirstSegment &&

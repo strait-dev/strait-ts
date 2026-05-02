@@ -8,7 +8,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { generatedOperations } from "../src/internal/contracts/_generated/contracts";
-import { resolveAllNames, type Method } from "./_naming";
+import { type Method, resolveAllNames } from "./_naming";
 
 const scriptDir = fileURLToPath(new URL(".", import.meta.url));
 const repoRoot = resolve(scriptDir, "..");
