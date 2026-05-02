@@ -3,6 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { generatedOperations } from "../src/internal/contracts/_generated/contracts";
 
 const pathParamPattern = /\{([^}]+)\}/g;
+const verbSuffixPattern = /(Get|Post|Put|Delete|Patch)$/;
+const opIdSuffixPattern = /(GetV1|PostV1|PutV1|DeleteV1|PatchV1)[A-Z]/;
+const baseActionPattern =
+  /^(get|list|create|update|delete|upsert|post|put|patch)/;
+const startsWithCapitalizedNoun = /^[A-Z][a-z]/;
 
 const pathParamNamesFromTemplate = (path: string): string[] => {
   const names: string[] = [];
@@ -31,6 +36,32 @@ describe("generated operation naming", () => {
 
     for (const [, domainMethods] of grouped.entries()) {
       expect(new Set(domainMethods).size).toBe(domainMethods.length);
+    }
+  });
+
+  test("does not produce verb-suffix or operation-id-suffix degenerate names", () => {
+    for (const operation of generatedOperations) {
+      const baseAction = operation.functionName.match(baseActionPattern)?.[0];
+      // Only flag names where the verb suffix is redundant with the base action
+      // (e.g. "getSummaryGet"). Allow legitimate cases like "getDebug" where
+      // the suffix is part of the noun.
+      if (baseAction) {
+        const tail = operation.functionName.slice(baseAction.length);
+        const verbSuffix = tail.match(verbSuffixPattern);
+        if (verbSuffix) {
+          const withoutSuffix = tail.slice(0, -verbSuffix[0].length);
+          expect(
+            withoutSuffix.length === 0 ||
+              !startsWithCapitalizedNoun.test(withoutSuffix) ||
+              verbSuffix[0].toLowerCase() !==
+                operation.method.toLowerCase().slice(0, 1) +
+                  operation.method.toLowerCase().slice(1)
+          ).toBe(true);
+        }
+      }
+
+      expect(operation.functionName).not.toMatch(opIdSuffixPattern);
+      expect(operation.domainMethodName).not.toMatch(opIdSuffixPattern);
     }
   });
 
