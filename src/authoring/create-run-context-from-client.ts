@@ -74,9 +74,22 @@ type SdkDomain = {
     readonly pathParams: { readonly runID: string };
     readonly body: unknown;
   }) => Promise<unknown>;
+  readonly memoryRun: (input: {
+    readonly pathParams: { readonly runID: string; readonly key: string };
+    readonly body: unknown;
+  }) => Promise<unknown>;
+  readonly getMemory: (input: {
+    readonly pathParams: { readonly runID: string };
+  }) => Promise<unknown>;
+  readonly getMemoryByRunIdAndKey: (input: {
+    readonly pathParams: { readonly runID: string; readonly key: string };
+  }) => Promise<unknown>;
+  readonly deleteMemory: (input: {
+    readonly pathParams: { readonly runID: string; readonly key: string };
+  }) => Promise<unknown>;
 };
 
-type StraitClientLike = {
+export type StraitClientLike = {
   readonly domainsPromise: {
     readonly sdk: SdkDomain;
   };
@@ -123,6 +136,10 @@ export const createRunContextFromClient = (
     getStateByRunIdAndKey: (input) => sdk.getStateByRunIdAndKey(input),
     deleteState: (input) => sdk.deleteState(input),
     streamRun: (input) => sdk.streamRun(input),
+    memoryRun: (input) => sdk.memoryRun(input),
+    getMemory: (input) => sdk.getMemory(input),
+    getMemoryByRunIdAndKey: (input) => sdk.getMemoryByRunIdAndKey(input),
+    deleteMemory: (input) => sdk.deleteMemory(input),
   };
 
   return createRunContext(wrappedClient, runId, options);

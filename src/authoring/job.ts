@@ -76,6 +76,31 @@ export type RunContext = {
     >;
   };
 
+  /**
+   * Persistent key-value memory scoped to the run's parent job.
+   *
+   * Distinct from `state`, which is scoped to a single run. Memory persists
+   * across all runs of the same job, so it can be used to remember context
+   * between executions (cumulative counters, learned defaults, agent
+   * threads, etc.).
+   */
+  readonly memory?: {
+    /** Get a single memory value by key. Returns the stored value or null. */
+    readonly get: (key: string) => Promise<unknown>;
+    /** Set a memory value with optional TTL in seconds. */
+    readonly set: (
+      key: string,
+      value: unknown,
+      ttlSecs?: number
+    ) => Promise<void>;
+    /** Delete a memory value by key. */
+    readonly delete: (key: string) => Promise<void>;
+    /** List all memory entries for the run's job. */
+    readonly list: () => Promise<
+      Array<{ key: string; value: unknown; updatedAt: string }>
+    >;
+  };
+
   readonly streamChunk?: (
     chunk: string,
     options?: {

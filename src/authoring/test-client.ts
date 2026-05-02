@@ -32,6 +32,7 @@ export type TestRunRecord = {
   readonly outputs: { key: string; value: Record<string, unknown> }[];
   readonly progressUpdates: { percent: number; message?: string }[];
   readonly stateStore: Map<string, unknown>;
+  readonly memoryStore: Map<string, { value: unknown; ttlSecs?: number }>;
   readonly streamChunks: {
     chunk: string;
     streamId?: string;
@@ -83,6 +84,7 @@ export const createTestContext = (
     outputs: [],
     progressUpdates: [],
     stateStore: new Map(),
+    memoryStore: new Map(),
     streamChunks: [],
     heartbeats: 0,
     spawns: [],
@@ -203,6 +205,27 @@ export const createTestContext = (
       Promise.resolve(record.stateStore.get(pathParams.key)),
     deleteState: ({ pathParams }) => {
       record.stateStore.delete(pathParams.key);
+      return Promise.resolve();
+    },
+    memoryRun: ({ pathParams, body }) => {
+      record.memoryStore.set(pathParams.key, {
+        value: body.value,
+        ttlSecs: body.ttl_secs,
+      });
+      return Promise.resolve();
+    },
+    getMemory: () =>
+      Promise.resolve(
+        Array.from(record.memoryStore.entries()).map(([key, entry]) => ({
+          key,
+          value: entry.value,
+          updatedAt: new Date().toISOString(),
+        }))
+      ),
+    getMemoryByRunIdAndKey: ({ pathParams }) =>
+      Promise.resolve(record.memoryStore.get(pathParams.key)?.value ?? null),
+    deleteMemory: ({ pathParams }) => {
+      record.memoryStore.delete(pathParams.key);
       return Promise.resolve();
     },
     streamRun: ({ body }) => {

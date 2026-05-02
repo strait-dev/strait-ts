@@ -150,6 +150,26 @@ describe("createTestContext", () => {
     expect(await ctx.state?.get("counter")).toBeUndefined();
   });
 
+  test("memory.get/set/delete/list operations recorded", async () => {
+    const { ctx, record } = createTestContext();
+
+    await ctx.memory?.set("threadId", "thr_123");
+    await ctx.memory?.set("budget", 50, 3600);
+
+    const threadId = await ctx.memory?.get("threadId");
+    expect(threadId).toBe("thr_123");
+
+    expect(record.memoryStore.size).toBe(2);
+    expect(record.memoryStore.get("budget")?.ttlSecs).toBe(3600);
+
+    const items = await ctx.memory?.list();
+    expect(items).toHaveLength(2);
+
+    await ctx.memory?.delete("threadId");
+    expect(record.memoryStore.size).toBe(1);
+    expect(await ctx.memory?.get("threadId")).toBeNull();
+  });
+
   test("streamChunk operations recorded", async () => {
     const { ctx, record } = createTestContext();
 
