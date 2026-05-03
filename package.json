@@ -1,6 +1,6 @@
 {
   "name": "@strait/ts",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": false,
   "type": "module",
   "sideEffects": false,
@@ -25,6 +25,7 @@
     "test": "bun test",
     "generate:contracts": "bun run ./scripts/generate-contracts.ts",
     "validate:contracts": "bun run ./scripts/validate-contracts.ts",
+    "migrate:names": "bun run ./scripts/migrate-names.ts",
     "prepublishOnly": "bun run build",
     "run-all": "bun run biome:format && bun run biome:write && bun run biome:fix:unsafe && bun run biome:lint && bun run typecheck",
     "update-all": "bunx npm-check-updates -ui"
@@ -82,21 +83,21 @@
     }
   },
   "devDependencies": {
-    "@ai-sdk/provider": "^3.0.8",
-    "@biomejs/biome": "2.4.12",
+    "@ai-sdk/provider": "^3.0.10",
+    "@biomejs/biome": "2.4.14",
     "@effect/language-service": "^0.85.1",
     "@types/bun": "^1.3.13",
     "@types/node": "^25.6.0",
-    "@typescript/native-preview": "^7.0.0-dev.20260423.1",
-    "ai": "^6.0.168",
-    "ultracite": "7.6.1"
+    "@typescript/native-preview": "^7.0.0-dev.20260503.1",
+    "ai": "^6.0.174",
+    "ultracite": "7.6.2"
   },
   "dependencies": {
     "@effect/platform": "^0.96.1",
     "@effect/platform-node": "^0.106.0",
     "@standard-schema/spec": "^1.1.0",
     "effect": "^3.21.2",
-    "xstate": "^5.30.0",
-    "yaml": "^2.8.3"
+    "xstate": "^5.31.0",
+    "yaml": "^2.8.4"
   }
 }

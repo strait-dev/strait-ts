@@ -13,6 +13,8 @@ describe("createStraitTools", () => {
     expect(tools.strait_wait_for_event).toBeDefined();
     expect(tools.strait_state_get).toBeDefined();
     expect(tools.strait_state_set).toBeDefined();
+    expect(tools.strait_memory_get).toBeDefined();
+    expect(tools.strait_memory_set).toBeDefined();
     // complete is off by default
     expect(tools.strait_complete).toBeUndefined();
   });
@@ -114,6 +116,28 @@ describe("createStraitTools", () => {
 
     expect(result).toEqual({ key: "counter", value: 42 });
     expect(record.stateStore.get("counter")).toBe(42);
+  });
+
+  test("strait_memory_get and strait_memory_set work together", async () => {
+    const { ctx, record } = createTestContext();
+    const tools = createStraitTools(ctx);
+
+    // biome-ignore lint/style/noNonNullAssertion: test assertion
+    await tools.strait_memory_set.execute!(
+      { key: "threadId", value: "thr_123", ttlSecs: 3600 },
+      { toolCallId: "tc_7", messages: [], abortSignal: undefined as never }
+    );
+    // biome-ignore lint/style/noNonNullAssertion: test assertion
+    const result = await tools.strait_memory_get.execute!(
+      { key: "threadId" },
+      { toolCallId: "tc_8", messages: [], abortSignal: undefined as never }
+    );
+
+    expect(result).toEqual({ key: "threadId", value: "thr_123" });
+    expect(record.memoryStore.get("threadId")).toEqual({
+      value: "thr_123",
+      ttlSecs: 3600,
+    });
   });
 
   test("complete tool is opt-in", () => {

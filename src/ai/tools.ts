@@ -8,6 +8,8 @@ export type CreateStraitToolsOptions = {
   readonly waitForEvent?: boolean;
   readonly stateGet?: boolean;
   readonly stateSet?: boolean;
+  readonly memoryGet?: boolean;
+  readonly memorySet?: boolean;
   readonly complete?: boolean;
 };
 
@@ -173,6 +175,65 @@ const addStateSetTool = (tools: StraitToolSet, ctx: RunContext) => {
   });
 };
 
+const addMemoryGetTool = (tools: StraitToolSet, ctx: RunContext) => {
+  const memory = ctx.memory;
+  if (!memory) {
+    return;
+  }
+  tools.strait_memory_get = tool({
+    description:
+      "Read a value from the durable job-scoped memory store. Memory persists across runs of the same job.",
+    inputSchema: jsonSchema<{ key: string }>({
+      type: "object",
+      properties: {
+        key: {
+          type: "string",
+          description: "The memory key to read",
+        },
+      },
+      required: ["key"],
+    }),
+    execute: async ({ key }) => {
+      const value = await memory.get(key);
+      return { key, value };
+    },
+  });
+};
+
+const addMemorySetTool = (tools: StraitToolSet, ctx: RunContext) => {
+  const memory = ctx.memory;
+  if (!memory) {
+    return;
+  }
+  tools.strait_memory_set = tool({
+    description:
+      "Write a value to the durable job-scoped memory store. Memory persists across runs of the same job.",
+    inputSchema: jsonSchema<{
+      key: string;
+      value: unknown;
+      ttlSecs?: number;
+    }>({
+      type: "object",
+      properties: {
+        key: {
+          type: "string",
+          description: "The memory key to write",
+        },
+        value: { description: "The value to store" },
+        ttlSecs: {
+          type: "number",
+          description: "Optional expiry in seconds",
+        },
+      },
+      required: ["key", "value"],
+    }),
+    execute: async ({ key, value, ttlSecs }) => {
+      await memory.set(key, value, ttlSecs);
+      return { success: true };
+    },
+  });
+};
+
 const addCompleteTool = (tools: StraitToolSet, ctx: RunContext) => {
   const complete = ctx.complete;
   if (!complete) {
@@ -235,6 +296,16 @@ const getToolEntries = (
     key: "stateSet",
     enabled: (options?.stateSet ?? true) && !!ctx.state,
     add: addStateSetTool,
+  },
+  {
+    key: "memoryGet",
+    enabled: (options?.memoryGet ?? true) && !!ctx.memory,
+    add: addMemoryGetTool,
+  },
+  {
+    key: "memorySet",
+    enabled: (options?.memorySet ?? true) && !!ctx.memory,
+    add: addMemorySetTool,
   },
   {
     key: "complete",

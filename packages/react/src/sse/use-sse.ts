@@ -134,6 +134,15 @@ export const useSSE = <T = unknown>(
   const lastEventIdRef = useRef<string | undefined>(undefined);
   const retryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryCountRef = useRef(0);
+  const onMessageRef = useRef(options?.onMessage);
+  const eventTypesRef = useRef(options?.eventTypes);
+  const withCredentialsRef = useRef(options?.withCredentials);
+
+  useEffect(() => {
+    onMessageRef.current = options?.onMessage;
+    eventTypesRef.current = options?.eventTypes;
+    withCredentialsRef.current = options?.withCredentials;
+  });
 
   const maxRetries = options?.maxRetries ?? DEFAULT_MAX_RETRIES;
   const initialRetryDelay =
@@ -179,7 +188,7 @@ export const useSSE = <T = unknown>(
       : esUrl;
 
     const es = new EventSource(fullUrl, {
-      withCredentials: options?.withCredentials,
+      withCredentials: withCredentialsRef.current,
     });
 
     eventSourceRef.current = es;
@@ -199,19 +208,18 @@ export const useSSE = <T = unknown>(
       try {
         const parsed = JSON.parse(event.data as string) as T;
         setData(parsed);
-        options?.onMessage?.(parsed);
+        onMessageRef.current?.(parsed);
       } catch {
         // Non-JSON events are passed as raw strings
         setData(event.data as T);
-        options?.onMessage?.(event.data);
+        onMessageRef.current?.(event.data);
       }
     };
 
     es.onmessage = handleEvent;
 
-    // Register named event listeners
-    if (options?.eventTypes) {
-      for (const eventType of options.eventTypes) {
+    if (eventTypesRef.current) {
+      for (const eventType of eventTypesRef.current) {
         es.addEventListener(eventType, handleEvent as EventListener);
       }
     }
@@ -245,15 +253,7 @@ export const useSSE = <T = unknown>(
       }
       // If readyState is CONNECTING, the browser will auto-reconnect
     };
-  }, [
-    esUrl,
-    options?.withCredentials,
-    options?.eventTypes?.join(","),
-    options?.onMessage,
-    maxRetries,
-    calculateRetryDelay,
-    cleanup,
-  ]);
+  }, [esUrl, maxRetries, calculateRetryDelay, cleanup]);
 
   const close = useCallback(() => {
     cleanup();

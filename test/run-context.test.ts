@@ -46,6 +46,10 @@ const createMockClient = () => {
     getStateByRunIdAndKey: track("getStateByRunIdAndKey"),
     deleteState: track("deleteState"),
     streamRun: track("streamRun"),
+    memoryRun: track("memoryRun"),
+    getMemory: track("getMemory"),
+    getMemoryByRunIdAndKey: track("getMemoryByRunIdAndKey"),
+    deleteMemory: track("deleteMemory"),
   };
 
   return { client, calls };
@@ -312,6 +316,55 @@ describe("createRunContext", () => {
     await ctx.state?.list();
 
     expect(calls[0].method).toBe("getStateByRunId");
+    expect(calls[0].args).toEqual({
+      pathParams: { runID: "run_123" },
+    });
+  });
+
+  test("memory.set sends value and ttl via memoryRun", async () => {
+    const { client, calls } = createMockClient();
+    const ctx = createRunContext(client, "run_123");
+
+    await ctx.memory?.set("threadId", "thr_123", 3600);
+
+    expect(calls[0].method).toBe("memoryRun");
+    expect(calls[0].args).toEqual({
+      pathParams: { runID: "run_123", key: "threadId" },
+      body: { value: "thr_123", ttl_secs: 3600 },
+    });
+  });
+
+  test("memory.get calls getMemoryByRunIdAndKey with key path param", async () => {
+    const { client, calls } = createMockClient();
+    const ctx = createRunContext(client, "run_123");
+
+    await ctx.memory?.get("threadId");
+
+    expect(calls[0].method).toBe("getMemoryByRunIdAndKey");
+    expect(calls[0].args).toEqual({
+      pathParams: { runID: "run_123", key: "threadId" },
+    });
+  });
+
+  test("memory.delete calls deleteMemory with key path param", async () => {
+    const { client, calls } = createMockClient();
+    const ctx = createRunContext(client, "run_123");
+
+    await ctx.memory?.delete("threadId");
+
+    expect(calls[0].method).toBe("deleteMemory");
+    expect(calls[0].args).toEqual({
+      pathParams: { runID: "run_123", key: "threadId" },
+    });
+  });
+
+  test("memory.list calls getMemory", async () => {
+    const { client, calls } = createMockClient();
+    const ctx = createRunContext(client, "run_123");
+
+    await ctx.memory?.list();
+
+    expect(calls[0].method).toBe("getMemory");
     expect(calls[0].args).toEqual({
       pathParams: { runID: "run_123" },
     });

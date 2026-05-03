@@ -107,6 +107,21 @@ export type RunContextClient = {
     readonly pathParams: { readonly runID: string; readonly key: string };
   }) => Promise<unknown>;
 
+  // Job-scoped memory (STR-401)
+  readonly memoryRun: (input: {
+    readonly pathParams: { readonly runID: string; readonly key: string };
+    readonly body: { readonly value: unknown; readonly ttl_secs?: number };
+  }) => Promise<unknown>;
+  readonly getMemory: (input: {
+    readonly pathParams: { readonly runID: string };
+  }) => Promise<unknown>;
+  readonly getMemoryByRunIdAndKey: (input: {
+    readonly pathParams: { readonly runID: string; readonly key: string };
+  }) => Promise<unknown>;
+  readonly deleteMemory: (input: {
+    readonly pathParams: { readonly runID: string; readonly key: string };
+  }) => Promise<unknown>;
+
   // LLM streaming (STR-11)
   readonly streamRun: (input: {
     readonly pathParams: { readonly runID: string };
@@ -294,6 +309,32 @@ export const createRunContext = (
       },
       list: async () => {
         const result = await sdkClient.getStateByRunId({ pathParams });
+        return result as Array<{
+          key: string;
+          value: unknown;
+          updatedAt: string;
+        }>;
+      },
+    },
+
+    memory: {
+      get: (key) =>
+        sdkClient.getMemoryByRunIdAndKey({
+          pathParams: { runID: runId, key },
+        }),
+      set: async (key, value, ttlSecs) => {
+        await sdkClient.memoryRun({
+          pathParams: { runID: runId, key },
+          body: { value, ttl_secs: ttlSecs },
+        });
+      },
+      delete: async (key) => {
+        await sdkClient.deleteMemory({
+          pathParams: { runID: runId, key },
+        });
+      },
+      list: async () => {
+        const result = await sdkClient.getMemory({ pathParams });
         return result as Array<{
           key: string;
           value: unknown;

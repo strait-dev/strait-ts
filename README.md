@@ -1,6 +1,6 @@
 # @strait/ts
 
-TypeScript SDK for the Strait platform API with full feature parity across all five Strait SDKs.
+The TypeScript SDK for [Strait](https://strait.dev). Define jobs and workflows, trigger them from your code, and stream results back. The same surface is available across all five Strait SDKs.
 
 ## Install
 
@@ -72,7 +72,7 @@ const client = await createClientFromConfigFile({ cwd: "/path/to/project" });
 const client = await createClientFromConfigFile({ configPath: "/path/to/custom-config.json" });
 ```
 
-The SDK reads the `sdk` section from the file. Auth tokens are **never** read from the file — they always come from the `STRAIT_API_KEY` environment variable.
+Only the `sdk` section is read from the file. Auth tokens are **never** loaded from disk — they come from the `STRAIT_API_KEY` environment variable.
 
 ### From environment variables
 
@@ -96,9 +96,9 @@ const client = createClient({
 });
 ```
 
-### Environment variable override precedence
+### Override precedence
 
-Environment variables always take precedence over `strait.json` values:
+Environment variables always win over `strait.json`:
 
 | `strait.json` field | Env var | Wins |
 |---|---|---|
@@ -155,7 +155,7 @@ await job.batchTrigger(client, {
 
 ### Schema adapters
 
-The SDK supports multiple schema libraries. You can pass a Standard Schema v1 compliant object directly (Zod 3.24+, Valibot 1.0+, ArkType 2.0+), or use an explicit adapter:
+Pass any Standard Schema v1 object directly — Zod 3.24+, Valibot 1.0+, ArkType 2.0+ are auto-detected — or wrap a schema with an explicit adapter:
 
 ```ts
 import { zodSchema, effectSchema, standardSchema, customSchema } from "@strait/ts";
@@ -213,7 +213,7 @@ await pipeline.trigger(client, { payload: { orderId: "ord_123" } });
 
 ### AI step builder
 
-Use `step.ai()` to add an AI-powered step to a workflow DAG. It applies sensible defaults for long-running AI work: 600s timeout, 5 retries with exponential backoff, and the `large` resource class.
+`step.ai()` adds an AI step with defaults tuned for longer-running model work: 600s timeout, 5 retries with exponential backoff, and the `large` resource class.
 
 ```ts
 const steps = [
@@ -224,7 +224,7 @@ const steps = [
 
 ### DAG definitions
 
-`defineDag()` is an alias for `defineWorkflow()` that brands the definition as `dag`:
+`defineDag()` is `defineWorkflow()` with the definition branded as `dag` — useful when you want the kind to read clearly in your codebase:
 
 ```ts
 import { defineDag, step } from "@strait/ts";
@@ -244,7 +244,7 @@ const dag = defineDag({
 
 ## Durable AI Agents
 
-`defineAgent()` creates a durable, cost-aware agent that can run across multiple iterations and survive restarts.
+`defineAgent()` builds an agent that tracks cost, counts iterations, and survives process restarts. Use it when a single LLM call isn't enough and you need a loop you can budget.
 
 ```ts
 import { defineAgent } from "@strait/ts";
@@ -279,11 +279,11 @@ const agent = defineAgent({
 | `ctx.accumulatedCostMicrousd()` | Total cost so far in micro-USD |
 | `ctx.isBudgetExceeded()` | Whether the cost budget has been exceeded |
 
-Defaults applied by `defineAgent()`: `strait.kind=agent` tag, 600s timeout, 5 max attempts, exponential retry strategy.
+Defaults: `strait.kind=agent` tag, 600s timeout, 5 attempts, exponential backoff.
 
 ## AI SDK Integration
 
-The SDK integrates with [Vercel AI SDK v6](https://ai.vercel.dev) for automatic usage reporting, tool call logging, and streaming.
+Wrap any [Vercel AI SDK v6](https://ai.vercel.dev) model so token usage, tool calls, and streamed output flow back to Strait without extra code.
 
 ```ts
 import { createStraitAgent, createStraitProvider } from "@strait/ts/ai";
@@ -306,7 +306,7 @@ const agent = createStraitAgent(ctx, {
 });
 ```
 
-Built-in Strait tools (automatically available to the agent):
+Built-in tools the agent can call:
 
 | Tool | Description |
 |---|---|
@@ -314,8 +314,10 @@ Built-in Strait tools (automatically available to the agent):
 | `strait_spawn` | Spawn a child job run |
 | `strait_save_output` | Save a structured output |
 | `strait_wait_for_event` | Pause and wait for an external event |
-| `strait_state_get` | Read from durable KV state |
-| `strait_state_set` | Write to durable KV state |
+| `strait_state_get` | Read from durable run-scoped KV state |
+| `strait_state_set` | Write to durable run-scoped KV state |
+| `strait_memory_get` | Read from durable job-scoped memory (persists across runs) |
+| `strait_memory_set` | Write to durable job-scoped memory (persists across runs) |
 | `strait_complete` | Mark the run as completed |
 
 ## Event Definitions
@@ -333,9 +335,9 @@ const approvalEvent = defineEvent(
 const parsed = await approvalEvent.parse(rawData);
 ```
 
-## Extended RunContext
+## RunContext
 
-`RunContext` is the execution context passed to every job and agent handler. It exposes async methods for interacting with the Strait runtime during a run.
+Every job and agent handler receives a `RunContext`. Use it to checkpoint state, emit progress, log structured events, and reach the Strait runtime mid-run.
 
 ```ts
 import { createRunContextFromClient } from "@strait/ts";
@@ -359,15 +361,21 @@ await ctx.state?.set("key", value);
 | `ctx.annotate(annotations)` | Attach key-value annotations |
 | `ctx.complete(result)` | Mark the run as completed |
 | `ctx.fail(error)` | Mark the run as failed |
-| `ctx.state.get(key)` | Read from the run's KV store |
-| `ctx.state.set(key, value)` | Write to the run's KV store |
+| `ctx.state.get(key)` | Read from the run's KV store (run-scoped) |
+| `ctx.state.set(key, value)` | Write to the run's KV store (run-scoped) |
 | `ctx.state.delete(key)` | Delete from the run's KV store |
 | `ctx.state.list()` | List all keys in the run's KV store |
-| `ctx.logger` | Structured logger (info, warn, error) forwarded to Strait |
+| `ctx.memory.get(key)` | Read from the job's persistent memory (survives across runs) |
+| `ctx.memory.set(key, value, ttlSecs?)` | Write a memory entry with optional TTL |
+| `ctx.memory.delete(key)` | Delete a memory entry |
+| `ctx.memory.list()` | List every memory entry for this job |
+| `ctx.logger` | Structured logger (`info`, `warn`, `error`) forwarded to Strait |
+
+`ctx.state` is **run-scoped** — cleared at the end of each run. `ctx.memory` is **job-scoped** and survives across runs of the same job.
 
 ## Test Harness
 
-`createTestContext()` returns an in-memory `RunContext` and a `TestRunRecord` that captures every side-effect, so you can unit-test handlers without a running platform.
+`createTestContext()` returns an in-memory `RunContext` plus a `TestRunRecord` that captures every side effect — enough to unit-test your handlers without a live API.
 
 ```ts
 import { createTestContext } from "@strait/ts";
@@ -380,7 +388,7 @@ expect(record.completed).toBe(true);
 expect(record.stateStore.get("key")).toBe("expected");
 ```
 
-`TestRunRecord` captures everything the handler did:
+Fields on `TestRunRecord`:
 
 | Field | Type | Description |
 |---|---|---|
@@ -390,7 +398,8 @@ expect(record.stateStore.get("key")).toBe("expected");
 | `record.toolCalls` | `{ toolName, input, output, ... }[]` | Tool call logs |
 | `record.outputs` | `{ key, value }[]` | Saved outputs |
 | `record.progressUpdates` | `{ percent, message }[]` | Progress updates |
-| `record.stateStore` | `Map<string, unknown>` | Final KV state |
+| `record.stateStore` | `Map<string, unknown>` | Final run-scoped KV state |
+| `record.memoryStore` | `Map<string, { value, ttlSecs? }>` | Final job-scoped memory entries |
 | `record.streamChunks` | `{ chunk, streamId, done }[]` | Streamed chunks |
 | `record.heartbeats` | `number` | Heartbeat count |
 | `record.spawns` | `{ jobSlug, projectId, payload }[]` | Spawned child runs |
@@ -401,6 +410,44 @@ expect(record.stateStore.get("key")).toBe("expected");
 | `record.failed` | `boolean` | Whether `fail()` was called |
 | `record.failError` | `string \| undefined` | Error message from `fail()` |
 | `record.result` | `Record \| undefined` | Result passed to `complete()` |
+
+## Serve Handler
+
+`createServeHandler()` is the HTTP entry point for jobs you host yourself. It verifies the request signature, routes the incoming `job_slug` to one of your registered jobs, and invokes its `run()` with a wired `RunContext`. The handler shape is framework-agnostic — wrap it for Hono, Express, Next.js, or anything that speaks HTTP.
+
+```ts
+import { createClientFromEnv, createServeHandler } from "@strait/ts";
+
+const client = createClientFromEnv();
+
+const handler = createServeHandler({
+  jobs: [syncJob, summarizeJob],
+  signingSecret: process.env.STRAIT_SIGNING_SECRET,
+  client,
+  onError: (err) => console.error("serve error", err),
+});
+
+// Adapt to your framework, e.g. Hono:
+app.post("/api/strait", async (c) => {
+  const res = await handler({
+    method: c.req.method,
+    url: c.req.url,
+    headers: Object.fromEntries(c.req.raw.headers),
+    body: await c.req.text(),
+  });
+  return c.body(res.body, res.status, res.headers);
+});
+```
+
+| Option | Type | Description |
+|---|---|---|
+| `jobs` | `ServeJob[]` | Job definitions the handler can dispatch to |
+| `signingSecret` | `string \| undefined` | HMAC secret used to verify the signature header |
+| `signatureHeader` | `string \| undefined` | Header name carrying the signature (default `x-strait-signature`) |
+| `client` | `StraitClient \| undefined` | When supplied, jobs get a wired `RunContext` so logs, checkpoints, state, memory, etc. reach the API. When omitted, those calls become no-ops |
+| `onError` | `(err) => void` | Invoked for any unhandled error during dispatch |
+
+Pass a `client` whenever you want logs, checkpoints, progress, and usage to land in Strait. Skip it for thin payload-only deployments — the runtime calls just do nothing in that mode.
 
 ## Composition Helpers
 
@@ -453,7 +500,7 @@ await client.triggerJob(withIdempotency(
 
 ### Cost budget
 
-`createCostTracker()` tracks accumulated cost across retries and iterations. Use `withCostBudget()` to automatically abort when the budget is exceeded.
+`createCostTracker()` accumulates cost across retries and iterations. `withCostBudget()` aborts the operation as soon as the limit is hit.
 
 ```ts
 import { createCostTracker, withCostBudget } from "@strait/ts";
@@ -472,7 +519,7 @@ const result = await withCostBudget(async (t) => {
 
 ### Checkpoint resume
 
-`withCheckpointResume()` wraps a function so it can resume from the last checkpoint after a crash or restart.
+`withCheckpointResume()` lets a function pick up where it left off after a crash or restart.
 
 ```ts
 import { withCheckpointResume } from "@strait/ts";
@@ -493,7 +540,7 @@ const result = await withCheckpointResume(
 
 ### Deployment lifecycle
 
-Compose deployment operations into atomic workflows:
+One-call helpers that chain create → finalize (→ promote) so a deploy is a single async call:
 
 ```ts
 import {
@@ -535,7 +582,7 @@ canTransitionRun("executing", "COMPLETE"); // true
 isTerminalRunStatus("completed");           // true
 ```
 
-XState machines are available for programmatic use:
+Or drive the underlying XState machines yourself:
 
 ```ts
 import { createActor } from "xstate";
@@ -550,6 +597,8 @@ actor.getSnapshot().value; // "executing"
 ```
 
 ## Middleware
+
+Hook into every request, response, and error — useful for logging, metrics, request rewriting, or response transformation:
 
 ```ts
 const client = createClient(
@@ -571,7 +620,7 @@ const client = createClient(
 
 ## Custom Fetch
 
-Pass a custom `fetch` implementation for testing or custom HTTP behavior:
+Pass your own `fetch` to mock HTTP, route through a proxy, or instrument requests at the network layer:
 
 ```ts
 const client = createClient(
@@ -585,7 +634,7 @@ const client = createClient(
 
 ## Error Handling
 
-All errors are typed using Effect's `Data.TaggedError`. Use the `_tag` field to match specific error kinds:
+Every error extends `Schema.TaggedError`, so you can match on `_tag` for typed handling:
 
 ```ts
 import { createClient } from "@strait/ts";
@@ -609,7 +658,7 @@ try {
 }
 ```
 
-Or use Result variants for non-throwing error handling:
+Or use the `Result` variants if you'd rather not throw:
 
 ```ts
 const result = await client.triggerJobResult({
@@ -626,17 +675,17 @@ if (result.ok) {
 
 | Error type | HTTP status | Description |
 |---|---|---|
-| `TransportError` | -- | Network/transport failure |
-| `DecodeError` | -- | JSON decode / schema validation failure |
-| `ValidationError` | -- | Config or input validation |
-| `UnauthorizedError` | 401, 403 | Authentication failure |
+| `TransportError` | — | Network or fetch failure |
+| `DecodeError` | — | JSON decode or schema validation failure |
+| `ValidationError` | — | Config or input failed validation |
+| `UnauthorizedError` | 401, 403 | Authentication or authorization failed |
 | `NotFoundError` | 404 | Resource not found |
-| `ConflictError` | 409 | Conflict (duplicate, etc.) |
-| `RateLimitedError` | 429 | Rate limit exceeded |
-| `ApiError` | other | Generic HTTP error |
-| `TimeoutError` | -- | Polling timeout |
-| `DagValidationError` | -- | Workflow DAG is invalid |
-| `CostBudgetExceededError` | -- | Cost budget exceeded |
+| `ConflictError` | 409 | Duplicate or other conflict |
+| `RateLimitedError` | 429 | Rate limit hit (carries `retryAfterMs`) |
+| `ApiError` | other | Any other non-success HTTP response |
+| `TimeoutError` | — | Polling helper hit its timeout |
+| `DagValidationError` | — | Workflow DAG is invalid (cycle, missing ref) |
+| `CostBudgetExceededError` | — | Cost tracker exceeded its limit |
 
 ## Exports
 
@@ -646,12 +695,16 @@ if (result.ok) {
 | `@strait/ts/node` | Node.js config file discovery, env loading, `createClientFromConfigFile`, `createClientFromEnv` |
 | `@strait/ts/fsm` | XState run, workflow, step state machines |
 | `@strait/ts/ai` | AI SDK v6 provider middleware, agent, tools |
+| `@strait/ts/testing` | Recording / replay fetch wrappers for deterministic integration tests |
+| `@strait/ts/otel` | OpenTelemetry tracer/exporter wiring helpers |
 
 ## Development
 
 ```bash
 bun install
-bun test
+bun test                          # 390+ tests for the SDK
+cd packages/react && bun test     # 40+ tests for @strait/react
 bun run typecheck
 bun run lint
+bun run build
 ```
