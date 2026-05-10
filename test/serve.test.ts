@@ -179,6 +179,48 @@ describe("createServeHandler", () => {
     expect(res.status).toBe(200);
   });
 
+  test("accepts X-Strait-Signature in the server's `v1=<hex>` form", async () => {
+    const timestamp = currentTimestamp();
+    const raw = JSON.stringify({ job_slug: "echo", run_id: "r1", payload: {} });
+    const sig = computeWebhookSignatureWithTimestamp(timestamp, raw, SECRET);
+    const handler = createServeHandler({
+      jobs: [echoJob],
+      signingSecret: SECRET,
+    });
+    const res = await handler({
+      method: "POST",
+      url: "/api/strait",
+      headers: {
+        "content-type": "application/json",
+        "x-strait-signature": `v1=${sig}`,
+        "x-strait-timestamp": timestamp,
+      },
+      body: raw,
+    });
+    expect(res.status).toBe(200);
+  });
+
+  test("accepts X-Strait-Signature in the comma-separated `t=,d=,v1=` form", async () => {
+    const timestamp = currentTimestamp();
+    const raw = JSON.stringify({ job_slug: "echo", run_id: "r1", payload: {} });
+    const sig = computeWebhookSignatureWithTimestamp(timestamp, raw, SECRET);
+    const handler = createServeHandler({
+      jobs: [echoJob],
+      signingSecret: SECRET,
+    });
+    const res = await handler({
+      method: "POST",
+      url: "/api/strait",
+      headers: {
+        "content-type": "application/json",
+        "x-strait-signature": `t=${timestamp},d=delivery-id,v1=${sig}`,
+        "x-strait-timestamp": timestamp,
+      },
+      body: raw,
+    });
+    expect(res.status).toBe(200);
+  });
+
   test("returns 400 for invalid JSON body", async () => {
     const handler = createServeHandler({ jobs: [echoJob] });
     const res = await handler({

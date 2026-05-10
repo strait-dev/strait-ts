@@ -190,6 +190,26 @@ type SignatureCheck =
   | { readonly ok: true }
   | { readonly ok: false; readonly response: ServeResponse };
 
+/**
+ * Extracts the raw HMAC hex from a Strait signature header.
+ *
+ * Strait ships the header as `v1=<hex>` for orchestration webhooks and as
+ * `t=<ts>,d=<delivery>,v1=<hex>` for notification webhooks. Older versions
+ * may ship the bare hex. This helper accepts all three shapes.
+ */
+const parseSignatureHeader = (header: string): string => {
+  if (!header.includes("=")) {
+    return header.trim();
+  }
+  for (const part of header.split(",")) {
+    const [key, ...rest] = part.split("=");
+    if (key?.trim() === "v1" && rest.length > 0) {
+      return rest.join("=").trim();
+    }
+  }
+  return header.trim();
+};
+
 const verifySignedRequest = (
   request: ServeRequest,
   options: Required<
@@ -239,7 +259,7 @@ const verifySignedRequest = (
   const isValid = verifyWebhookSignatureWithTimestamp(
     timestamp,
     request.body,
-    signature,
+    parseSignatureHeader(signature),
     options.signingSecret
   );
 
