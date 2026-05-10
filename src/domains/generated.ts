@@ -224,9 +224,9 @@ const toDomainName = (tag: string): string => {
 };
 
 /**
- * Operations grouped by API domain (tag), with camelCase domain names.
- *
- * For example, `domains.jobs.getV1Jobs(...)` calls the "Get Jobs" endpoint.
+ * Operations grouped by API domain, keyed by the contract's `domainName`
+ * (e.g. `"sdk"`, `"jobs"`) with each inner method keyed by `domainMethodName`
+ * (e.g. `domains.sdk.checkpointRun`, `domains.jobs.list`).
  */
 export const domains: Readonly<Record<string, Record<string, OperationFn>>> =
   typedFromEntries(
@@ -235,7 +235,7 @@ export const domains: Readonly<Record<string, Record<string, OperationFn>>> =
         items.map(
           (operation) =>
             [
-              operation.id,
+              operation.domainMethodName,
               (<ReqBody = unknown, RespBody = unknown>(
                 input?: OperationInput<ReqBody, RespBody>
               ) =>
@@ -247,7 +247,8 @@ export const domains: Readonly<Record<string, Record<string, OperationFn>>> =
         )
       );
 
-      return [toDomainName(tag), entries] as const;
+      const domainName = items[0]?.domainName ?? toDomainName(tag);
+      return [domainName, entries] as const;
     })
   );
 

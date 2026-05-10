@@ -295,10 +295,12 @@ export const createRunContext = (
     },
 
     state: {
-      get: (key) =>
-        sdkClient.getStateByRunIdAndKey({
+      get: async (key) => {
+        const result = (await sdkClient.getStateByRunIdAndKey({
           pathParams: { runID: runId, key },
-        }),
+        })) as { value?: unknown } | null | undefined;
+        return result?.value;
+      },
       set: async (key, value) => {
         await sdkClient.stateRun({ pathParams, body: { key, value } });
       },
@@ -308,20 +310,32 @@ export const createRunContext = (
         });
       },
       list: async () => {
-        const result = await sdkClient.getStateByRunId({ pathParams });
-        return result as Array<{
-          key: string;
-          value: unknown;
-          updatedAt: string;
-        }>;
+        const result = (await sdkClient.getStateByRunId({ pathParams })) as
+          | ReadonlyArray<{
+              state_key?: string;
+              key?: string;
+              value: unknown;
+              updated_at?: string;
+              updatedAt?: string;
+            }>
+          | null
+          | undefined;
+        const rows = Array.isArray(result) ? result : [];
+        return rows.map((row) => ({
+          key: row.state_key ?? row.key ?? "",
+          value: row.value,
+          updatedAt: row.updated_at ?? row.updatedAt ?? "",
+        }));
       },
     },
 
     memory: {
-      get: (key) =>
-        sdkClient.getMemoryByRunIdAndKey({
+      get: async (key) => {
+        const result = (await sdkClient.getMemoryByRunIdAndKey({
           pathParams: { runID: runId, key },
-        }),
+        })) as { value?: unknown } | null | undefined;
+        return result?.value;
+      },
       set: async (key, value, ttlSecs) => {
         await sdkClient.memoryRun({
           pathParams: { runID: runId, key },
@@ -334,12 +348,22 @@ export const createRunContext = (
         });
       },
       list: async () => {
-        const result = await sdkClient.getMemory({ pathParams });
-        return result as Array<{
-          key: string;
-          value: unknown;
-          updatedAt: string;
-        }>;
+        const result = (await sdkClient.getMemory({ pathParams })) as
+          | ReadonlyArray<{
+              memory_key?: string;
+              key?: string;
+              value: unknown;
+              updated_at?: string;
+              updatedAt?: string;
+            }>
+          | null
+          | undefined;
+        const rows = Array.isArray(result) ? result : [];
+        return rows.map((row) => ({
+          key: row.memory_key ?? row.key ?? "",
+          value: row.value,
+          updatedAt: row.updated_at ?? row.updatedAt ?? "",
+        }));
       },
     },
 

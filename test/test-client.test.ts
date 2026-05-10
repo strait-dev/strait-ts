@@ -167,7 +167,7 @@ describe("createTestContext", () => {
 
     await ctx.memory?.delete("threadId");
     expect(record.memoryStore.size).toBe(1);
-    expect(await ctx.memory?.get("threadId")).toBeNull();
+    expect(await ctx.memory?.get("threadId")).toBeUndefined();
   });
 
   test("streamChunk operations recorded", async () => {
