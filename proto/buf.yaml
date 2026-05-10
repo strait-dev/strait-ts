@@ -1,0 +1,10 @@
+version: v2
+modules:
+  - path: .
+    name: buf.build/strait/worker
+breaking:
+  use:
+    - FILE
+lint:
+  use:
+    - DEFAULT

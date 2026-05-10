@@ -90,6 +90,11 @@
       "types": "./dist/serve/express.d.ts",
       "bun": "./src/serve/express.ts",
       "default": "./dist/serve/express.js"
+    },
+    "./worker": {
+      "types": "./dist/worker/index.d.ts",
+      "bun": "./src/worker/index.ts",
+      "default": "./dist/worker/index.js"
     }
   },
   "peerDependencies": {
