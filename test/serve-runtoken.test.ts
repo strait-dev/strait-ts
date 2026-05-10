@@ -40,8 +40,8 @@ const buildClient = (token: string, calls: string[]): StraitClientLike => ({
   },
 });
 
-describe("createServeHandler clientFactory (run_token_jwt)", () => {
-  test("clientFactory receives the token from the webhook body", async () => {
+describe("createServeHandler clientFactory (X-Run-Token)", () => {
+  test("clientFactory receives the token from the X-Run-Token header", async () => {
     const calls: string[] = [];
     let observedToken = "";
 
@@ -65,13 +65,13 @@ describe("createServeHandler clientFactory (run_token_jwt)", () => {
     const res = await handler({
       method: "POST",
       url: "/api/strait",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        job_slug: "tokened",
-        run_id: "run_jwt",
-        payload: {},
-        run_token_jwt: "jwt-abc",
-      }),
+      headers: {
+        "content-type": "application/json",
+        "x-run-id": "run_jwt",
+        "x-job-slug": "tokened",
+        "x-run-token": "jwt-abc",
+      },
+      body: JSON.stringify({}),
     });
 
     expect(res.status).toBe(200);
@@ -80,7 +80,7 @@ describe("createServeHandler clientFactory (run_token_jwt)", () => {
     expect(calls).toContain("checkpoint:jwt-abc");
   });
 
-  test("falls back to client when run_token_jwt is absent", async () => {
+  test("falls back to client when X-Run-Token header is absent", async () => {
     const calls: string[] = [];
     const job: ServeJob = {
       slug: "no-token",
@@ -99,12 +99,12 @@ describe("createServeHandler clientFactory (run_token_jwt)", () => {
     const res = await handler({
       method: "POST",
       url: "/api/strait",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        job_slug: "no-token",
-        run_id: "run_no_jwt",
-        payload: {},
-      }),
+      headers: {
+        "content-type": "application/json",
+        "x-run-id": "run_no_jwt",
+        "x-job-slug": "no-token",
+      },
+      body: JSON.stringify({}),
     });
 
     expect(res.status).toBe(200);

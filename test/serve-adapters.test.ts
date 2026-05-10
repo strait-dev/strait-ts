@@ -18,9 +18,9 @@ const echoJob = {
 };
 
 const buildSignedFetchRequest = (
-  body: Record<string, unknown>
+  payload: unknown
 ): { request: Request; raw: string; timestamp: string } => {
-  const raw = JSON.stringify(body);
+  const raw = JSON.stringify(payload);
   const timestamp = Math.floor(Date.now() / 1000).toString();
   const sig = computeWebhookSignatureWithTimestamp(timestamp, raw, SECRET);
   return {
@@ -30,6 +30,8 @@ const buildSignedFetchRequest = (
       method: "POST",
       headers: {
         "content-type": "application/json",
+        "x-run-id": "r1",
+        "x-job-slug": "echo",
         "x-strait-signature": sig,
         "x-strait-timestamp": timestamp,
       },
@@ -41,11 +43,7 @@ const buildSignedFetchRequest = (
 describe("serve adapters (signed happy-path)", () => {
   test("toVercelHandler", async () => {
     const handler = toVercelHandler({ jobs: [echoJob], signingSecret: SECRET });
-    const { request } = buildSignedFetchRequest({
-      job_slug: "echo",
-      run_id: "r1",
-      payload: { hello: "vercel" },
-    });
+    const { request } = buildSignedFetchRequest({ hello: "vercel" });
     const res = await handler(request);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
@@ -58,11 +56,7 @@ describe("serve adapters (signed happy-path)", () => {
       jobs: [echoJob],
       signingSecret: SECRET,
     });
-    const { request } = buildSignedFetchRequest({
-      job_slug: "echo",
-      run_id: "r1",
-      payload: { hello: "cf" },
-    });
+    const { request } = buildSignedFetchRequest({ hello: "cf" });
     const res = await handler(request);
     expect(res.status).toBe(200);
   });
@@ -72,11 +66,7 @@ describe("serve adapters (signed happy-path)", () => {
       jobs: [echoJob],
       signingSecret: SECRET,
     });
-    const { request } = buildSignedFetchRequest({
-      job_slug: "echo",
-      run_id: "r1",
-      payload: { hello: "netlify" },
-    });
+    const { request } = buildSignedFetchRequest({ hello: "netlify" });
     const res = await handler(request);
     expect(res.status).toBe(200);
   });
@@ -87,11 +77,7 @@ describe("serve adapters (signed happy-path)", () => {
       signingSecret: SECRET,
     });
 
-    const raw = JSON.stringify({
-      job_slug: "echo",
-      run_id: "r1",
-      payload: { hello: "lambda" },
-    });
+    const raw = JSON.stringify({ hello: "lambda" });
     const timestamp = Math.floor(Date.now() / 1000).toString();
     const sig = computeWebhookSignatureWithTimestamp(timestamp, raw, SECRET);
 
@@ -99,6 +85,8 @@ describe("serve adapters (signed happy-path)", () => {
       requestContext: { http: { method: "POST", path: "/api/strait" } },
       headers: {
         "content-type": "application/json",
+        "x-run-id": "r1",
+        "x-job-slug": "echo",
         "x-strait-signature": sig,
         "x-strait-timestamp": timestamp,
       },
@@ -118,11 +106,7 @@ describe("serve adapters (signed happy-path)", () => {
       signingSecret: SECRET,
     });
 
-    const raw = JSON.stringify({
-      job_slug: "echo",
-      run_id: "r1",
-      payload: { hello: "express" },
-    });
+    const raw = JSON.stringify({ hello: "express" });
     const timestamp = Math.floor(Date.now() / 1000).toString();
     const sig = computeWebhookSignatureWithTimestamp(timestamp, raw, SECRET);
 
@@ -131,6 +115,8 @@ describe("serve adapters (signed happy-path)", () => {
       originalUrl: "/api/strait",
       headers: {
         "content-type": "application/json",
+        "x-run-id": "r1",
+        "x-job-slug": "echo",
         "x-strait-signature": sig,
         "x-strait-timestamp": timestamp,
       },

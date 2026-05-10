@@ -7,24 +7,37 @@ import {
 } from "../src/serve";
 
 const SECRET = "test-signing-secret";
+const X_JOB_SLUG_RE = /X-Job-Slug/;
 
 const currentTimestamp = (): string => Math.floor(Date.now() / 1000).toString();
 
+type RequestExtras = {
+  method?: string;
+  signature?: string;
+  sigHeader?: string;
+  timestamp?: string;
+  runId?: string;
+  jobId?: string;
+  jobSlug?: string;
+  attempt?: string;
+  runToken?: string;
+};
+
 const makeRequest = (
-  body: Record<string, unknown>,
-  options?: {
-    method?: string;
-    signature?: string;
-    sigHeader?: string;
-    timestamp?: string;
-  }
+  payload: unknown,
+  options?: RequestExtras
 ): ServeRequest => {
-  const raw = JSON.stringify(body);
+  const raw = payload === undefined ? "" : JSON.stringify(payload);
   return {
     method: options?.method ?? "POST",
     url: "/api/strait",
     headers: {
       "content-type": "application/json",
+      "x-run-id": options?.runId ?? "r1",
+      ...(options?.jobId ? { "x-job-id": options.jobId } : {}),
+      ...(options?.jobSlug ? { "x-job-slug": options.jobSlug } : {}),
+      ...(options?.attempt ? { "x-attempt": options.attempt } : {}),
+      ...(options?.runToken ? { "x-run-token": options.runToken } : {}),
       ...(options?.signature
         ? { [options?.sigHeader ?? "x-strait-signature"]: options.signature }
         : {}),
@@ -37,17 +50,20 @@ const makeRequest = (
 };
 
 const signedRequest = (
-  body: Record<string, unknown>,
+  payload: unknown,
+  options: { jobSlug?: string; runId?: string } = {},
   secret = SECRET,
   timestamp = currentTimestamp()
 ): ServeRequest => {
-  const raw = JSON.stringify(body);
+  const raw = payload === undefined ? "" : JSON.stringify(payload);
   const sig = computeWebhookSignatureWithTimestamp(timestamp, raw, secret);
   return {
     method: "POST",
     url: "/api/strait",
     headers: {
       "content-type": "application/json",
+      "x-run-id": options.runId ?? "r1",
+      ...(options.jobSlug ? { "x-job-slug": options.jobSlug } : {}),
       "x-strait-signature": sig,
       "x-strait-timestamp": timestamp,
     },
@@ -72,9 +88,7 @@ describe("createServeHandler", () => {
       jobs: [echoJob],
       signingSecret: SECRET,
     });
-    const res = await handler(
-      makeRequest({ job_slug: "echo", run_id: "r1", payload: {} })
-    );
+    const res = await handler(makeRequest({}));
     expect(res.status).toBe(401);
     expect(JSON.parse(res.body)).toMatchObject({
       _tag: "SignatureError",
@@ -88,7 +102,7 @@ describe("createServeHandler", () => {
       signingSecret: SECRET,
     });
     const req = makeRequest(
-      { job_slug: "echo", run_id: "r1", payload: {} },
+      {},
       { signature: "bad-signature", timestamp: currentTimestamp() }
     );
     const res = await handler(req);
@@ -100,10 +114,7 @@ describe("createServeHandler", () => {
       jobs: [echoJob],
       signingSecret: SECRET,
     });
-    const req = makeRequest(
-      { job_slug: "echo", run_id: "r1", payload: {} },
-      { signature: "anything" }
-    );
+    const req = makeRequest({}, { signature: "anything" });
     const res = await handler(req);
     expect(res.status).toBe(401);
     expect(JSON.parse(res.body)).toMatchObject({
@@ -114,11 +125,7 @@ describe("createServeHandler", () => {
 
   test("returns 401 with ReplayWindowError when timestamp is stale", async () => {
     const stale = (Math.floor(Date.now() / 1000) - 600).toString();
-    const raw = JSON.stringify({
-      job_slug: "echo",
-      run_id: "r1",
-      payload: {},
-    });
+    const raw = JSON.stringify({});
     const sig = computeWebhookSignatureWithTimestamp(stale, raw, SECRET);
     const handler = createServeHandler({
       jobs: [echoJob],
@@ -129,6 +136,7 @@ describe("createServeHandler", () => {
       url: "/api/strait",
       headers: {
         "content-type": "application/json",
+        "x-run-id": "r1",
         "x-strait-signature": sig,
         "x-strait-timestamp": stale,
       },
@@ -140,11 +148,7 @@ describe("createServeHandler", () => {
 
   test("custom replayWindowSecs is honoured", async () => {
     const stale = (Math.floor(Date.now() / 1000) - 30).toString();
-    const raw = JSON.stringify({
-      job_slug: "echo",
-      run_id: "r1",
-      payload: {},
-    });
+    const raw = JSON.stringify({});
     const sig = computeWebhookSignatureWithTimestamp(stale, raw, SECRET);
     const handler = createServeHandler({
       jobs: [echoJob],
@@ -156,6 +160,7 @@ describe("createServeHandler", () => {
       url: "/api/strait",
       headers: {
         "content-type": "application/json",
+        "x-run-id": "r1",
         "x-strait-signature": sig,
         "x-strait-timestamp": stale,
       },
@@ -170,18 +175,14 @@ describe("createServeHandler", () => {
       jobs: [echoJob],
       signingSecret: SECRET,
     });
-    const req = signedRequest({
-      job_slug: "echo",
-      run_id: "r1",
-      payload: { x: 1 },
-    });
+    const req = signedRequest({ x: 1 });
     const res = await handler(req);
     expect(res.status).toBe(200);
   });
 
   test("accepts X-Strait-Signature in the server's `v1=<hex>` form", async () => {
     const timestamp = currentTimestamp();
-    const raw = JSON.stringify({ job_slug: "echo", run_id: "r1", payload: {} });
+    const raw = JSON.stringify({});
     const sig = computeWebhookSignatureWithTimestamp(timestamp, raw, SECRET);
     const handler = createServeHandler({
       jobs: [echoJob],
@@ -192,6 +193,7 @@ describe("createServeHandler", () => {
       url: "/api/strait",
       headers: {
         "content-type": "application/json",
+        "x-run-id": "r1",
         "x-strait-signature": `v1=${sig}`,
         "x-strait-timestamp": timestamp,
       },
@@ -202,7 +204,7 @@ describe("createServeHandler", () => {
 
   test("accepts X-Strait-Signature in the comma-separated `t=,d=,v1=` form", async () => {
     const timestamp = currentTimestamp();
-    const raw = JSON.stringify({ job_slug: "echo", run_id: "r1", payload: {} });
+    const raw = JSON.stringify({});
     const sig = computeWebhookSignatureWithTimestamp(timestamp, raw, SECRET);
     const handler = createServeHandler({
       jobs: [echoJob],
@@ -213,6 +215,7 @@ describe("createServeHandler", () => {
       url: "/api/strait",
       headers: {
         "content-type": "application/json",
+        "x-run-id": "r1",
         "x-strait-signature": `t=${timestamp},d=delivery-id,v1=${sig}`,
         "x-strait-timestamp": timestamp,
       },
@@ -226,42 +229,56 @@ describe("createServeHandler", () => {
     const res = await handler({
       method: "POST",
       url: "/api/strait",
-      headers: {},
+      headers: { "x-run-id": "r1" },
       body: "not json{{{",
     });
     expect(res.status).toBe(400);
   });
 
-  test("returns 400 when job_slug or run_id missing", async () => {
+  test("returns 400 when X-Run-ID header missing", async () => {
     const handler = createServeHandler({ jobs: [echoJob] });
-    const res = await handler(makeRequest({ payload: {} }));
+    const res = await handler({
+      method: "POST",
+      url: "/api/strait",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    });
     expect(res.status).toBe(400);
   });
 
   test("returns 404 for unknown job slug", async () => {
     const handler = createServeHandler({ jobs: [echoJob] });
-    const res = await handler(
-      makeRequest({ job_slug: "nonexistent", run_id: "r1", payload: {} })
-    );
+    const res = await handler(makeRequest({}, { jobSlug: "nonexistent" }));
     expect(res.status).toBe(404);
+  });
+
+  test("returns 400 when multiple jobs registered and no X-Job-Slug header", async () => {
+    const secondJob: ServeJob = { slug: "other", run: () => ({}) };
+    const handler = createServeHandler({ jobs: [echoJob, secondJob] });
+    const res = await handler(makeRequest({}));
+    expect(res.status).toBe(400);
+    expect(JSON.parse(res.body).error).toMatch(X_JOB_SLUG_RE);
+  });
+
+  test("single-job-per-endpoint: routes without X-Job-Slug when only one job", async () => {
+    const handler = createServeHandler({ jobs: [echoJob] });
+    const res = await handler(makeRequest({ hello: "world" }));
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.body).output).toEqual({
+      echoed: { hello: "world" },
+    });
   });
 
   test("returns 404 when job has no run handler", async () => {
     const handler = createServeHandler({ jobs: [{ slug: "no-run" }] });
-    const res = await handler(
-      makeRequest({ job_slug: "no-run", run_id: "r1", payload: {} })
-    );
+    const res = await handler(makeRequest({}, { jobSlug: "no-run" }));
     expect(res.status).toBe(404);
   });
 
   test("returns 200 with output on successful execution", async () => {
     const handler = createServeHandler({ jobs: [echoJob] });
     const res = await handler(
-      makeRequest({
-        job_slug: "echo",
-        run_id: "r1",
-        payload: { hello: "world" },
-      })
+      makeRequest({ hello: "world" }, { jobSlug: "echo" })
     );
     expect(res.status).toBe(200);
     const body = JSON.parse(res.body);
@@ -277,9 +294,7 @@ describe("createServeHandler", () => {
       },
     };
     const handler = createServeHandler({ jobs: [failJob] });
-    const res = await handler(
-      makeRequest({ job_slug: "fail", run_id: "r1", payload: {} })
-    );
+    const res = await handler(makeRequest({}, { jobSlug: "fail" }));
     expect(res.status).toBe(500);
     expect(JSON.parse(res.body).message).toBe("kaboom");
   });
@@ -297,9 +312,7 @@ describe("createServeHandler", () => {
       },
     };
     const handler = createServeHandler({ jobs: [job] });
-    await handler(
-      makeRequest({ job_slug: "ordered", run_id: "r1", payload: {} })
-    );
+    await handler(makeRequest({}, { jobSlug: "ordered" }));
     expect(order).toEqual(["onStart", "run"]);
   });
 
@@ -313,9 +326,7 @@ describe("createServeHandler", () => {
       },
     };
     const handler = createServeHandler({ jobs: [job] });
-    await handler(
-      makeRequest({ job_slug: "success", run_id: "r1", payload: {} })
-    );
+    await handler(makeRequest({}, { jobSlug: "success" }));
     expect(captured).toEqual({ result: 42 });
   });
 
@@ -331,9 +342,7 @@ describe("createServeHandler", () => {
       },
     };
     const handler = createServeHandler({ jobs: [job] });
-    await handler(
-      makeRequest({ job_slug: "failing", run_id: "r1", payload: {} })
-    );
+    await handler(makeRequest({}, { jobSlug: "failing" }));
     expect(captured).toBeInstanceOf(Error);
   });
 
@@ -351,15 +360,29 @@ describe("createServeHandler", () => {
         captured = e;
       },
     });
-    await handler(makeRequest({ job_slug: "err", run_id: "r1", payload: {} }));
+    await handler(makeRequest({}, { jobSlug: "err" }));
     expect(captured).toBeInstanceOf(Error);
   });
 
   test("works without signingSecret (no HMAC check)", async () => {
     const handler = createServeHandler({ jobs: [echoJob] });
-    const res = await handler(
-      makeRequest({ job_slug: "echo", run_id: "r1", payload: { ok: true } })
-    );
+    const res = await handler(makeRequest({ ok: true }));
     expect(res.status).toBe(200);
+  });
+
+  test("X-Attempt header parsed into RunContext attempt", async () => {
+    let observed: number | undefined;
+    const job: ServeJob = {
+      slug: "attempt-check",
+      run: (_p, ctx) => {
+        observed = ctx.attempt;
+        return {};
+      },
+    };
+    const handler = createServeHandler({ jobs: [job] });
+    await handler(
+      makeRequest({}, { jobSlug: "attempt-check", attempt: "3" })
+    );
+    expect(observed).toBe(3);
   });
 });

@@ -52,11 +52,18 @@ const makeMockClient = (logs: LogCapture[]): StraitClientLike => ({
   },
 });
 
-const postRequest = (body: Record<string, unknown>): ServeRequest => ({
+const postRequest = (
+  payload: unknown,
+  options: { runId: string; jobSlug: string }
+): ServeRequest => ({
   method: "POST",
   url: "/api/strait",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(body),
+  headers: {
+    "content-type": "application/json",
+    "x-run-id": options.runId,
+    "x-job-slug": options.jobSlug,
+  },
+  body: JSON.stringify(payload),
 });
 
 describe("createServeHandler runtime context", () => {
@@ -74,7 +81,7 @@ describe("createServeHandler runtime context", () => {
 
     const handler = createServeHandler({ jobs: [job], client });
     const res = await handler(
-      postRequest({ job_slug: "log-job", run_id: "run_42", payload: {} })
+      postRequest({}, { jobSlug: "log-job", runId: "run_42" })
     );
 
     expect(res.status).toBe(200);
@@ -107,7 +114,7 @@ describe("createServeHandler runtime context", () => {
 
     const handler = createServeHandler({ jobs: [job], client });
     const res = await handler(
-      postRequest({ job_slug: "namespace-job", run_id: "run_ns", payload: {} })
+      postRequest({}, { jobSlug: "namespace-job", runId: "run_ns" })
     );
 
     expect(res.status).toBe(200);
@@ -129,7 +136,7 @@ describe("createServeHandler runtime context", () => {
 
     const handler = createServeHandler({ jobs: [job] });
     const res = await handler(
-      postRequest({ job_slug: "silent-job", run_id: "run_x", payload: {} })
+      postRequest({}, { jobSlug: "silent-job", runId: "run_x" })
     );
 
     expect(res.status).toBe(200);

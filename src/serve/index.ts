@@ -129,14 +129,18 @@ export type ServeResponse = {
 };
 
 /**
- * Shape of the webhook body sent by the Strait API when triggering a job.
+ * Run metadata extracted from the inbound webhook headers.
+ *
+ * The Strait API dispatches webhooks with the user payload as the raw body
+ * and the run metadata in HTTP headers (`X-Run-ID`, `X-Job-ID`,
+ * `X-Attempt`, `X-Run-Token`, and — once the server ships it — `X-Job-Slug`).
  */
-type WebhookBody = {
-  readonly job_slug: string;
-  readonly run_id: string;
-  readonly payload: unknown;
-  readonly attempt?: number;
-  readonly run_token_jwt?: string;
+type RunMetadata = {
+  readonly runId: string;
+  readonly jobId: string | undefined;
+  readonly jobSlug: string | undefined;
+  readonly attempt: number;
+  readonly runTokenJwt: string | undefined;
 };
 
 const jsonResponse = (
@@ -276,25 +280,66 @@ const verifySignedRequest = (
 
 const buildRunContext = (
   options: ServeHandlerOptions,
-  webhookBody: WebhookBody
+  meta: RunMetadata
 ): RunContext => {
-  const { run_id, run_token_jwt, attempt } = webhookBody;
-  const attemptNumber = attempt ?? 1;
+  const { runId, runTokenJwt, attempt } = meta;
 
-  if (run_token_jwt && options.clientFactory) {
-    const scoped = options.clientFactory(run_token_jwt);
-    return createRunContextFromClient(scoped, run_id, {
-      attempt: attemptNumber,
-    });
+  if (runTokenJwt && options.clientFactory) {
+    const scoped = options.clientFactory(runTokenJwt);
+    return createRunContextFromClient(scoped, runId, { attempt });
   }
 
   if (options.client) {
-    return createRunContextFromClient(options.client, run_id, {
-      attempt: attemptNumber,
-    });
+    return createRunContextFromClient(options.client, runId, { attempt });
   }
 
-  return createMinimalRunContext(run_id, attemptNumber);
+  return createMinimalRunContext(runId, attempt);
+};
+
+type JobLookupResult =
+  | { readonly ok: true; readonly job: AnyServeJob }
+  | { readonly ok: false; readonly status: number; readonly error: string };
+
+/**
+ * Selects which {@link AnyServeJob} should handle a request.
+ *
+ * Routing precedence:
+ *   1. If the server supplies `X-Job-Slug`, look up by slug.
+ *   2. Otherwise, fall back to the single-job-per-endpoint convention:
+ *      if exactly one job is registered, dispatch to it.
+ *   3. If neither matches, refuse with 400/404.
+ *
+ * The slug header is the long-term contract; the fallback covers today's
+ * server which only ships `X-Job-ID`. Tracked server-side as a separate
+ * issue.
+ */
+const lookupJob = (
+  jobs: readonly AnyServeJob[],
+  jobsBySlug: ReadonlyMap<string, AnyServeJob>,
+  slugHeader: string | undefined
+): JobLookupResult => {
+  if (slugHeader !== undefined) {
+    const job = jobsBySlug.get(slugHeader);
+    if (!job) {
+      return {
+        ok: false,
+        status: 404,
+        error: `No job registered for slug: ${slugHeader}`,
+      };
+    }
+    return { ok: true, job };
+  }
+
+  if (jobs.length === 1) {
+    return { ok: true, job: jobs[0] as AnyServeJob };
+  }
+
+  return {
+    ok: false,
+    status: 400,
+    error:
+      "Cannot route request: server did not send X-Job-Slug header and multiple jobs are registered on this handler",
+  };
 };
 
 /**
@@ -320,7 +365,7 @@ export const createServeHandler = (
   const replayWindowSecs =
     options.replayWindowSecs ?? DEFAULT_REPLAY_WINDOW_SECS;
 
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: webhook handler validates HMAC, parses body, matches jobs, and executes sequentially by design
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: webhook handler validates HMAC, reads metadata headers, routes to a job, and executes sequentially by design
   return async (request: ServeRequest): Promise<ServeResponse> => {
     if (request.method.toUpperCase() !== "POST") {
       return jsonResponse(405, { error: "Method not allowed" });
@@ -338,35 +383,47 @@ export const createServeHandler = (
       }
     }
 
-    let webhookBody: WebhookBody;
+    const runId = request.headers["x-run-id"];
+    if (!runId) {
+      return jsonResponse(400, {
+        error: "Missing required header: X-Run-ID",
+      });
+    }
+
+    const attemptHeader = request.headers["x-attempt"];
+    const parsedAttempt = attemptHeader
+      ? Number.parseInt(attemptHeader, 10)
+      : 1;
+    const attempt = Number.isFinite(parsedAttempt) ? parsedAttempt : 1;
+
+    const meta: RunMetadata = {
+      runId,
+      jobId: request.headers["x-job-id"],
+      jobSlug: request.headers["x-job-slug"],
+      attempt,
+      runTokenJwt: request.headers["x-run-token"],
+    };
+
+    let payload: unknown;
     try {
       const raw =
         typeof request.body === "string"
           ? request.body
           : request.body.toString("utf-8");
-      webhookBody = JSON.parse(raw) as WebhookBody;
+      payload = raw.length > 0 ? JSON.parse(raw) : undefined;
     } catch {
       return jsonResponse(400, { error: "Invalid JSON body" });
     }
 
-    const { job_slug, run_id, payload } = webhookBody;
-
-    if (job_slug === undefined || run_id === undefined) {
-      return jsonResponse(400, {
-        error: "Missing required fields: job_slug, run_id",
-      });
+    const lookup = lookupJob(options.jobs, jobsBySlug, meta.jobSlug);
+    if (!lookup.ok) {
+      return jsonResponse(lookup.status, { error: lookup.error });
     }
-
-    const job = jobsBySlug.get(job_slug);
-    if (!job) {
-      return jsonResponse(404, {
-        error: `No job registered for slug: ${job_slug}`,
-      });
-    }
+    const job = lookup.job;
 
     if (!job.run) {
       return jsonResponse(404, {
-        error: `Job "${job_slug}" has no run handler`,
+        error: `Job "${job.slug}" has no run handler`,
       });
     }
 
@@ -381,7 +438,7 @@ export const createServeHandler = (
       }
     }
 
-    const ctx = buildRunContext(options, webhookBody);
+    const ctx = buildRunContext(options, meta);
 
     try {
       await job.onStart?.({ payload, ctx });
