@@ -13,13 +13,19 @@ import type {
  * Worker-side job definition. Mirrors the {@link ServeJob} shape from
  * the serve handler — any object returned by `defineJob()` works.
  */
+// `any` is intentional here: payload is contravariant, so a typed
+// `defineJob()` handle only fits this interface when the parameter is
+// `any`. The dispatcher validates payloads through `schema` before
+// calling `run`.
+type AnyPayload = any;
+
 export type WorkerJob = {
   readonly slug: string;
   readonly run?: (
-    payload: unknown,
+    payload: AnyPayload,
     ctx: RunContext
   ) => Promise<unknown> | unknown;
-  readonly schema?: SchemaAdapter<unknown>;
+  readonly schema?: SchemaAdapter<AnyPayload>;
 };
 
 /**

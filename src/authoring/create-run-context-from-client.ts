@@ -5,94 +5,21 @@ import {
   type RunContextClient,
 } from "./run-context";
 
-type SdkDomain = {
-  readonly checkpointRun: (input: {
-    readonly pathParams: { readonly runID: string };
-    readonly body: unknown;
-  }) => Promise<unknown>;
-  readonly heartbeatRun: (input: {
-    readonly pathParams: { readonly runID: string };
-  }) => Promise<unknown>;
-  readonly progressRun: (input: {
-    readonly pathParams: { readonly runID: string };
-    readonly body: unknown;
-  }) => Promise<unknown>;
-  readonly logRun: (input: {
-    readonly pathParams: { readonly runID: string };
-    readonly body: unknown;
-  }) => Promise<unknown>;
-  readonly usageRun: (input: {
-    readonly pathParams: { readonly runID: string };
-    readonly body: unknown;
-  }) => Promise<unknown>;
-  readonly toolCallRun: (input: {
-    readonly pathParams: { readonly runID: string };
-    readonly body: unknown;
-  }) => Promise<unknown>;
-  readonly outputRun: (input: {
-    readonly pathParams: { readonly runID: string };
-    readonly body: unknown;
-  }) => Promise<unknown>;
-  readonly waitForEventRun: (input: {
-    readonly pathParams: { readonly runID: string };
-    readonly body: unknown;
-  }) => Promise<unknown>;
-  readonly spawnRun: (input: {
-    readonly pathParams: { readonly runID: string };
-    readonly body: unknown;
-  }) => Promise<unknown>;
-  readonly continueRun: (input: {
-    readonly pathParams: { readonly runID: string };
-    readonly body?: unknown;
-  }) => Promise<unknown>;
-  readonly annotateRun: (input: {
-    readonly pathParams: { readonly runID: string };
-    readonly body: unknown;
-  }) => Promise<unknown>;
-  readonly completeRun: (input: {
-    readonly pathParams: { readonly runID: string };
-    readonly body?: unknown;
-  }) => Promise<unknown>;
-  readonly failRun: (input: {
-    readonly pathParams: { readonly runID: string };
-    readonly body: unknown;
-  }) => Promise<unknown>;
-  readonly stateRun: (input: {
-    readonly pathParams: { readonly runID: string };
-    readonly body: unknown;
-  }) => Promise<unknown>;
-  readonly getStateByRunId: (input: {
-    readonly pathParams: { readonly runID: string };
-  }) => Promise<unknown>;
-  readonly getStateByRunIdAndKey: (input: {
-    readonly pathParams: { readonly runID: string; readonly key: string };
-  }) => Promise<unknown>;
-  readonly deleteState: (input: {
-    readonly pathParams: { readonly runID: string; readonly key: string };
-  }) => Promise<unknown>;
-  readonly streamRun: (input: {
-    readonly pathParams: { readonly runID: string };
-    readonly body: unknown;
-  }) => Promise<unknown>;
-  readonly memoryRun: (input: {
-    readonly pathParams: { readonly runID: string; readonly key: string };
-    readonly body: unknown;
-  }) => Promise<unknown>;
-  readonly getMemory: (input: {
-    readonly pathParams: { readonly runID: string };
-  }) => Promise<unknown>;
-  readonly getMemoryByRunIdAndKey: (input: {
-    readonly pathParams: { readonly runID: string; readonly key: string };
-  }) => Promise<unknown>;
-  readonly deleteMemory: (input: {
-    readonly pathParams: { readonly runID: string; readonly key: string };
-  }) => Promise<unknown>;
-};
-
+/**
+ * Structural shape required by {@link createRunContextFromClient}.
+ *
+ * Both a strictly-typed mock (with named methods on `domainsPromise.sdk`)
+ * and a fully-bound `StraitClient` from `createClient(...)` satisfy this
+ * type — the index-signature shape mirrors what `StraitClient` actually
+ * exposes while letting tests provide a `SdkDomain`-shaped mock object.
+ */
 export type StraitClientLike = {
-  readonly domainsPromise: {
-    readonly sdk: SdkDomain;
-  };
+  // `any` keeps both a real `StraitClient` (whose domain methods are
+  // typed via index signatures) and strictly-typed test mocks (with
+  // named methods) assignable to this shape.
+  readonly domainsPromise: Readonly<
+    Record<string, Readonly<Record<string, (input?: any) => Promise<unknown>>>>
+  >;
 };
 
 /**

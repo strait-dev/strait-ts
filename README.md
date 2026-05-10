@@ -36,6 +36,80 @@ const run = await client.triggerJob({
 console.log("Run ID:", run.id);
 ```
 
+## Execution modes
+
+Strait orchestrates; your code runs on your infrastructure. Pick one of two transports per job:
+
+### `serve()` — HTTPS push
+
+A signed webhook arrives at your endpoint when a run starts. Use this for serverless platforms.
+
+```ts
+// app/api/strait/route.ts (Next.js / Vercel)
+import { toVercelHandler } from "@strait/ts/serve/vercel";
+import { createServeHandler } from "@strait/ts/serve";
+import { syncInventory } from "@/jobs/sync-inventory";
+
+const handler = createServeHandler({
+  signingSecret: process.env.STRAIT_SIGNING_SECRET!,
+  jobs: [syncInventory],
+  // Optional: build a per-run scoped client when run_token_jwt is in the body.
+  clientFactory: (jwt) => createClient({
+    baseUrl: "https://api.strait.dev",
+    auth: { type: "runToken", token: jwt },
+  }),
+});
+
+export const POST = toVercelHandler(handler);
+```
+
+Adapters are available at `@strait/ts/serve/{vercel,cloudflare,lambda,netlify,express}`. The HMAC scheme signs `${timestamp}.${body}` and rejects requests with a clock skew over five minutes.
+
+### `worker()` — long-lived gRPC stream
+
+A persistent process holds a bidirectional stream against `WorkerService.StreamTasks`, claiming work and reporting back. Use this for Kubernetes, ECS, or anywhere you keep a process alive.
+
+```ts
+import { createWorker } from "@strait/ts/worker";
+import { createClient } from "@strait/ts";
+import { syncInventory } from "./jobs/sync-inventory";
+
+const worker = createWorker({
+  workerId: "wkr-1",
+  name: "billing-worker",
+  queues: ["default"],
+  slotsTotal: 8,
+  jobs: [syncInventory],
+  transportFactory: () => myConnectTransport(),
+  clientFactory: (jwt) => createClient({
+    baseUrl: "https://api.strait.dev",
+    auth: { type: "runToken", token: jwt },
+  }),
+});
+
+await worker.start();
+process.on("SIGTERM", async () => {
+  await worker.drain();
+  await worker.stop();
+});
+```
+
+`createWorker` handles registration, heartbeats, exponential-backoff reconnect, and graceful drain. Each task assignment carries a `run_token_jwt` that scopes `RunContext` (`ctx.checkpoint`, `ctx.heartbeat`, `ctx.memory`, etc) for the run.
+
+`transportFactory` returns any object satisfying the `WorkerTransport` shape (`send` / `receive` / `close`); the SDK ships hand-typed wire types so you can plug in `@connectrpc/connect` or `@grpc/grpc-js` without pulling a codegen dependency through `@strait/ts`. A vendored `worker.proto` is available under `proto/` if you want native protobuf-es classes.
+
+### Selecting the mode
+
+`defineJob` accepts an optional `executionMode: "http" | "worker"`. If omitted, it is derived from `endpointUrl`: present → `http`, absent → `worker`.
+
+```ts
+defineJob({ slug: "ping", endpointUrl: "https://...", run });   // http
+defineJob({ slug: "scan", run });                               // worker
+defineJob({ slug: "scan", executionMode: "worker", run });      // explicit
+```
+
+Runnable demos for each mode live under `examples/`.
+
 ## Configuration
 
 ### From `strait.json` (recommended)

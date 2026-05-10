@@ -60,7 +60,9 @@ brew install strait-dev/tap/strait
 4. **High-level API** — Generated named functions (`client.createJob(...)`, `client.jobs.create(...)`), with Result variants for non-GET mutations (`client.createJobResult(...)`).
 5. **Authoring DSL** — `defineJob`, `defineWorkflow`, `defineDag`, `defineAgent` — schema-backed payload validation, lifecycle hooks, and typed step builders.
 6. **Composition helpers** — `withRetry`, `waitForRun`, `subscribeToRun`, `paginate`, `withIdempotency`, `createCircuitBreaker`, deployment orchestrators, cost budgeting, checkpoint/resume.
-7. **Serve handler** — `createServeHandler()` receives webhooks from the Strait API, verifies HMAC, matches job slugs, and calls `job.run()`. Adapt it to Hono, Express, or Next.js.
+7. **Serve handler** — `createServeHandler()` receives webhooks from the Strait API, verifies the timestamped HMAC (`${timestamp}.${body}`, 5-minute replay window), matches job slugs, and calls `job.run()`. Platform adapters live under `@strait/ts/serve/{vercel,cloudflare,lambda,netlify,express}`.
+7a. **Worker package** — `@strait/ts/worker` exposes `createWorker(...)`, a long-lived bidi-streaming gRPC client against `WorkerService.StreamTasks`. Handles registration, heartbeats, exponential-backoff reconnect, drain on SIGTERM, and per-task `RunContext` scoped by the assignment's `run_token_jwt`. The transport is pluggable so the SDK does not require a codegen dependency.
+7b. **Execution mode** — `defineJob({ executionMode: "http" | "worker" })` selects the transport; if omitted it is derived from whether `endpointUrl` is set. The same field exists on `defineWorkflow` and `defineAgent`.
 8. **Schema adapters** — A `SchemaAdapter` interface bridges Zod, Effect Schema, Valibot, ArkType, or your own validator. Standard Schema v1 objects are auto-detected.
 9. **Branded ID types** — `RunId`, `JobId`, `WorkflowId`, etc. with compile-time safety so you can't swap them by accident.
 10. **Status types** — `RunStatus`, `WorkflowRunStatus`, `StepRunStatus`, `isTerminalRunStatus()` from the main entry — no XState dependency. XState machines live in `@strait/ts/fsm`.

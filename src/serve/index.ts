@@ -14,25 +14,31 @@ const DEFAULT_REPLAY_WINDOW_SECS = 5 * 60;
  * Any object returned by `defineJob()` satisfies this interface, so you
  * can pass job definitions directly to `createServeHandler`.
  */
+// `any` is intentional here: payload is contravariant, so a typed
+// `defineJob()` handle (whose `run` takes a specific payload shape) only
+// fits this interface when the parameter is `any`. The handler itself
+// validates payloads through `schema` before calling `run`.
+type AnyPayload = any;
+
 export type ServeJob = {
   readonly slug: string;
   readonly run?: (
-    payload: unknown,
+    payload: AnyPayload,
     ctx: RunContext
   ) => Promise<unknown> | unknown;
-  readonly schema?: SchemaAdapter<unknown>;
+  readonly schema?: SchemaAdapter<AnyPayload>;
   readonly onSuccess?: (context: {
-    readonly payload: unknown;
-    readonly output: unknown;
+    readonly payload: AnyPayload;
+    readonly output: AnyPayload;
     readonly ctx: RunContext;
   }) => void | Promise<void>;
   readonly onFailure?: (context: {
-    readonly payload: unknown;
-    readonly error: unknown;
+    readonly payload: AnyPayload;
+    readonly error: AnyPayload;
     readonly ctx: RunContext;
   }) => void | Promise<void>;
   readonly onStart?: (context: {
-    readonly payload: unknown;
+    readonly payload: AnyPayload;
     readonly ctx: RunContext;
   }) => void | Promise<void>;
 };
