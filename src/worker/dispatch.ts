@@ -2,6 +2,7 @@ import type { StraitClientLike } from "../authoring/create-run-context-from-clie
 import { createRunContextFromClient } from "../authoring/create-run-context-from-client";
 import type { RunContext } from "../authoring/job";
 import type { SchemaAdapter } from "../authoring/types";
+import { withSpan, type WorkerTracingHooks } from "./tracing";
 import type {
   TaskAssignment,
   TaskResult,
@@ -74,73 +75,91 @@ const buildResultMessage = (result: TaskResult): WorkerMessage => ({
 export const createDispatcher = (
   jobs: ReadonlyMap<string, AnyWorkerJob>,
   clientFactory: (runTokenJwt: string) => StraitClientLike,
-  transport: WorkerTransport
+  transport: WorkerTransport,
+  tracing?: WorkerTracingHooks
 ): ((assignment: TaskAssignment) => TaskHandle) =>
   (assignment: TaskAssignment): TaskHandle => {
     const controller = new AbortController();
     const startedAt = Date.now();
 
-    const promise = (async () => {
-      const job = jobs.get(assignment.jobSlug);
-      if (!job?.run) {
-        await transport.send(
-          buildResultMessage({
-            runId: assignment.runId,
-            status: "failed",
-            errorMessage: `no handler registered for job slug "${assignment.jobSlug}"`,
-            durationMs: Date.now() - startedAt,
-          })
-        );
-        return;
-      }
+    const promise = withSpan(
+      tracing,
+      "strait.worker.task",
+      {
+        "worker.run_id": assignment.runId,
+        "worker.job_slug": assignment.jobSlug,
+        "worker.queue": assignment.queue,
+      },
+      async () => {
+        const job = jobs.get(assignment.jobSlug);
+        if (!job?.run) {
+          await transport.send(
+            buildResultMessage({
+              runId: assignment.runId,
+              status: "failed",
+              errorMessage: `no handler registered for job slug "${assignment.jobSlug}"`,
+              durationMs: Date.now() - startedAt,
+            })
+          );
+          return;
+        }
 
-      let payload: unknown;
-      try {
-        const decoded = decodePayload(assignment.payloadJson);
-        payload = job.schema ? await job.schema.parse(decoded) : decoded;
-      } catch (error) {
-        await transport.send(
-          buildResultMessage({
-            runId: assignment.runId,
-            status: "failed",
-            errorMessage:
-              error instanceof Error
-                ? `payload parse failed: ${error.message}`
-                : "payload parse failed",
-            durationMs: Date.now() - startedAt,
-          })
-        );
-        return;
-      }
+        let payload: unknown;
+        try {
+          const decoded = decodePayload(assignment.payloadJson);
+          payload = job.schema ? await job.schema.parse(decoded) : decoded;
+        } catch (error) {
+          await transport.send(
+            buildResultMessage({
+              runId: assignment.runId,
+              status: "failed",
+              errorMessage:
+                error instanceof Error
+                  ? `payload parse failed: ${error.message}`
+                  : "payload parse failed",
+              durationMs: Date.now() - startedAt,
+            })
+          );
+          return;
+        }
 
-      const scopedClient = clientFactory(assignment.runTokenJwt);
-      const ctx = createRunContextFromClient(scopedClient, assignment.runId, {
-        attempt: 1,
-        signal: controller.signal,
-      });
+        const scopedClient = clientFactory(assignment.runTokenJwt);
+        const ctx = createRunContextFromClient(
+          scopedClient,
+          assignment.runId,
+          {
+            attempt: 1,
+            signal: controller.signal,
+          }
+        );
 
-      try {
-        const output = await job.run(payload, ctx);
-        await transport.send(
-          buildResultMessage({
-            runId: assignment.runId,
-            status: "success",
-            outputJson: encodeOutput(output),
-            durationMs: Date.now() - startedAt,
-          })
-        );
-      } catch (error) {
-        await transport.send(
-          buildResultMessage({
-            runId: assignment.runId,
-            status: "failed",
-            errorMessage:
-              error instanceof Error ? error.message : String(error),
-            durationMs: Date.now() - startedAt,
-          })
-        );
+        try {
+          const output = await job.run(payload, ctx);
+          await transport.send(
+            buildResultMessage({
+              runId: assignment.runId,
+              status: "success",
+              outputJson: encodeOutput(output),
+              durationMs: Date.now() - startedAt,
+            })
+          );
+        } catch (error) {
+          await transport.send(
+            buildResultMessage({
+              runId: assignment.runId,
+              status: "failed",
+              errorMessage:
+                error instanceof Error ? error.message : String(error),
+              durationMs: Date.now() - startedAt,
+            })
+          );
+          throw error;
+        }
       }
-    })();
+    ).then(
+      () => undefined,
+      () => undefined
+    );
 
     return { runId: assignment.runId, controller, promise };
   };

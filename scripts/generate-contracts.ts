@@ -1086,6 +1086,18 @@ const pruneOpenApiManagedMode = (doc: OpenApiDocument): void => {
   for (const field of removedFields) {
     console.warn(`  field: ${field}`);
   }
+
+  // Strict mode (CI): fail when the prune still finds something to remove.
+  // Once the upstream Strait OpenAPI ships the orchestration-only spec, the
+  // prune block becomes dead code and CI catches its removal here.
+  if (process.env.STRICT_OPENAPI === "1") {
+    console.error(
+      "[STR-509 prune] STRICT_OPENAPI=1 is set; failing because the upstream " +
+        "spec still emits managed-mode artifacts. Either ship the cleaned " +
+        "spec server-side or unset STRICT_OPENAPI."
+    );
+    process.exit(1);
+  }
 };
 
 pruneOpenApiManagedMode(openApiDocument);

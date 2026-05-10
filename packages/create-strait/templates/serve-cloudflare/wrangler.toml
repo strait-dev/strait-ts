@@ -1,0 +1,8 @@
+name = "strait-serve-cloudflare"
+main = "src/main.ts"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Set secrets with: wrangler secret put STRAIT_SIGNING_SECRET
+# [vars]
+# STRAIT_PROJECT_ID = "proj_default"

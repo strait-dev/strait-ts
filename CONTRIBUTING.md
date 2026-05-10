@@ -1,35 +1,49 @@
 # Contributing to @strait/ts
 
+Thanks for taking the time to contribute. Read [`AGENTS.md`](./AGENTS.md)
+first — it is the primary operating guide. This file fills in the
+contributor workflow specifics.
+
 ## Prerequisites
 
-- [Bun](https://bun.sh) v1.3+
-- [tsgo](https://github.com/nicolo-ribaudo/tsgo) (installed via `@typescript/native-preview`)
+| Tool | Version | Notes |
+| -- | -- | -- |
+| [Bun](https://bun.sh) | 1.3+ | Test runner, package manager, scripts. |
+| [tsgo](https://github.com/microsoft/typescript-go) | bundled via `@typescript/native-preview` | Native TypeScript compiler. |
+| [buf](https://buf.build/docs/installation) | 1.50+ | Required only when editing proto stubs. |
+| Node | 20+ | Consumers run on Node; we smoke-test ESM resolution against it. |
 
 ## Getting started
 
 ```bash
 bun install
-bun run typecheck
-bun run lint
-bun test
+bun run run-all          # format + lint + typecheck
+bun test                 # SDK tests
+cd packages/react && bun test
 ```
 
 ## Development workflow
 
-1. Make your changes in `src/`
-2. Add or update tests in `test/`
-3. Run all checks: `bun run run-all`
-4. Run tests: `bun test`
+1. Make your changes in `src/`.
+2. Add or update tests in `test/`.
+3. Run `bun run run-all` (this is `biome:format && biome:write &&
+   biome:fix:unsafe && biome:lint && typecheck`).
+4. Run `bun test`.
+5. If the change is user-visible, add a changeset:
+   ```bash
+   bunx changeset
+   ```
+   See [`docs/release.md`](./docs/release.md) for the version-bump policy.
 
 ## Regenerating contracts
 
-When the Strait API changes, regenerate the typed contracts:
+When the Strait OpenAPI spec changes:
 
 ```bash
 bun run generate:contracts
 ```
 
-This fetches the latest OpenAPI spec from `https://api.strait.dev/reference/openapi.json` and regenerates:
+This fetches <https://api.strait.dev/reference/openapi.json> and rewrites:
 
 - `src/internal/contracts/_generated/contracts.ts`
 - `src/internal/schema/_generated/schema.ts`
@@ -37,22 +51,48 @@ This fetches the latest OpenAPI spec from `https://api.strait.dev/reference/open
 
 After regenerating:
 
-1. Check if new domains were added and update `src/domains/index.ts`
-2. Run `bun run typecheck` to catch any type errors
-3. Run `bun test` to verify all tests still pass
-4. Update tests if response schemas changed
+1. If new domains appeared, update `src/domains/index.ts`.
+2. Run `bun run typecheck` and `bun test`.
+3. Update fixtures or tests if response schemas changed.
+
+For the strict-mode CI check (fails when the prune block still has work
+to do), see [`docs/contracts.md`](./docs/contracts.md):
+
+```bash
+STRICT_OPENAPI=1 bun run generate:contracts
+```
+
+## Regenerating proto stubs
+
+The worker package depends on protobuf stubs in
+`src/worker/_generated/`. Regenerate them after editing
+`proto/strait/worker/v1/worker.proto`:
+
+```bash
+bun run generate:proto    # cd proto && buf generate
+bun run check:proto       # verifies committed _generated/ matches the proto
+```
 
 ## Code style
 
-- Biome handles formatting and linting (`bun run lint`)
-- Never edit files in `_generated/` directories
-- Use Effect for error handling and runtime validation
-- Prefer `readonly` on all type fields
-- No emojis in code, comments, or commits
+- Biome + ultracite handle formatting and linting (`bun run lint`).
+- Never edit files in `_generated/` directories — change the generator.
+- Effect is used internally only; public surfaces are Promise-based.
+- Prefer `readonly` on every type field.
+- No emojis in code, comments, logs, docs, or commits.
 
 ## Pull requests
 
-- Keep PRs focused on a single change
-- Include tests for new functionality
-- Ensure all checks pass before requesting review
-- Use the PR template
+- Keep PRs focused on a single change.
+- Include tests for new functionality.
+- Ensure `bun run run-all`, `bun test`, and (if you touched
+  `packages/react`) `cd packages/react && bun test` all pass before
+  requesting review.
+- Conventional commit messages (`feat(scope): …`, `fix(scope): …`).
+- Don't add `Co-Authored-By` lines or AI attribution.
+
+## Release process
+
+See [`docs/release.md`](./docs/release.md). Maintainers cut releases
+from the changesets bot's "Version Packages" PR — contributors only
+need to remember to add a changeset.

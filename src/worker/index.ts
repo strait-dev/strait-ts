@@ -17,6 +17,13 @@ export {
   DEFAULT_BACKOFF,
 } from "./reconnect";
 export type {
+  Span,
+  SpanAttributes,
+  Tracer,
+  WorkerTracingHooks,
+} from "./tracing";
+export { withSpan } from "./tracing";
+export type {
   Acknowledged,
   CancelTask,
   Heartbeat,

@@ -6,6 +6,7 @@ import {
 } from "./dispatch";
 import { drainTasks } from "./drain";
 import { type BackoffConfig, computeBackoffMs, DEFAULT_BACKOFF } from "./reconnect";
+import { withSpan, type WorkerTracingHooks } from "./tracing";
 import type {
   InFlightTask,
   TaskAssignment,
@@ -66,6 +67,14 @@ export type WorkerOptions = {
    * delays during reconnect.
    */
   readonly sleep?: (ms: number) => Promise<void>;
+
+  /**
+   * Optional OpenTelemetry tracing hooks. When `tracing.tracer` is
+   * supplied, the worker emits spans for the stream lifecycle, each
+   * dispatched task, and each reconnect attempt. Without it, no spans
+   * are emitted and there is zero overhead.
+   */
+  readonly tracing?: WorkerTracingHooks;
 };
 
 /** Public handle returned by {@link createWorker}. */
@@ -183,13 +192,35 @@ export const createWorker = (options: WorkerOptions): WorkerHandle => {
     }
   };
 
-  const runOnce = async (): Promise<void> => {
+  const handleCancel = (runId: string): void => {
+    for (const t of tasks) {
+      if (t.runId === runId) {
+        t.controller.abort();
+      }
+    }
+  };
+
+  const consumeStream = async (
+    transport: WorkerTransport,
+    dispatch: ReturnType<typeof createDispatcher>
+  ): Promise<void> => {
+    for await (const message of transport.receive()) {
+      if (message.kind === "task_assignment") {
+        handleAssignment(message.value, options, tasks, dispatch);
+      } else if (message.kind === "cancel_task") {
+        handleCancel(message.value.runId);
+      }
+    }
+  };
+
+  const openStream = async (): Promise<void> => {
     const transport = await options.transportFactory();
     active = transport;
     const dispatch = createDispatcher(
       jobsBySlug,
       options.clientFactory,
-      transport
+      transport,
+      options.tracing
     );
 
     await transport.send(
@@ -198,22 +229,20 @@ export const createWorker = (options: WorkerOptions): WorkerHandle => {
     startHeartbeat(transport);
 
     try {
-      for await (const message of transport.receive()) {
-        if (message.kind === "task_assignment") {
-          handleAssignment(message.value, options, tasks, dispatch);
-        } else if (message.kind === "cancel_task") {
-          for (const t of tasks) {
-            if (t.runId === message.value.runId) {
-              t.controller.abort();
-            }
-          }
-        }
-      }
+      await consumeStream(transport, dispatch);
     } finally {
       stopHeartbeat();
       active = undefined;
     }
   };
+
+  const runOnce = (): Promise<void> =>
+    withSpan(
+      options.tracing,
+      "strait.worker.stream",
+      { "worker.id": options.workerId, "worker.name": options.name },
+      openStream
+    );
 
   const loop = async (): Promise<void> => {
     let attempt = 0;
@@ -229,6 +258,16 @@ export const createWorker = (options: WorkerOptions): WorkerHandle => {
       }
       const delay = computeBackoffMs(attempt, backoff);
       options.onReconnect?.(attempt, delay);
+      await withSpan(
+        options.tracing,
+        "strait.worker.reconnect",
+        {
+          "worker.id": options.workerId,
+          "worker.reconnect.attempt": attempt,
+          "worker.reconnect.delay_ms": delay,
+        },
+        () => undefined
+      );
       attempt += 1;
       await sleep(delay);
     }
