@@ -60,6 +60,36 @@
       "types": "./dist/otel.d.ts",
       "bun": "./src/otel.ts",
       "default": "./dist/otel.js"
+    },
+    "./serve": {
+      "types": "./dist/serve/index.d.ts",
+      "bun": "./src/serve/index.ts",
+      "default": "./dist/serve/index.js"
+    },
+    "./serve/vercel": {
+      "types": "./dist/serve/vercel.d.ts",
+      "bun": "./src/serve/vercel.ts",
+      "default": "./dist/serve/vercel.js"
+    },
+    "./serve/cloudflare": {
+      "types": "./dist/serve/cloudflare.d.ts",
+      "bun": "./src/serve/cloudflare.ts",
+      "default": "./dist/serve/cloudflare.js"
+    },
+    "./serve/lambda": {
+      "types": "./dist/serve/lambda.d.ts",
+      "bun": "./src/serve/lambda.ts",
+      "default": "./dist/serve/lambda.js"
+    },
+    "./serve/netlify": {
+      "types": "./dist/serve/netlify.d.ts",
+      "bun": "./src/serve/netlify.ts",
+      "default": "./dist/serve/netlify.js"
+    },
+    "./serve/express": {
+      "types": "./dist/serve/express.d.ts",
+      "bun": "./src/serve/express.ts",
+      "default": "./dist/serve/express.js"
     }
   },
   "peerDependencies": {

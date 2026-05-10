@@ -93,3 +93,50 @@ export const verifyWebhookSignature = (
 
   return timingSafeEqual(expectedBuf, signatureBuf);
 };
+
+/**
+ * Builds the canonical signing payload `${timestamp}.${body}` used by the
+ * orchestration-only webhook scheme (matches the server's
+ * `apps/strait/internal/worker/sign.go` format).
+ */
+const buildSignedPayload = (
+  timestamp: string,
+  payload: string | Buffer
+): string => {
+  const bodyString =
+    typeof payload === "string" ? payload : payload.toString("utf-8");
+  return `${timestamp}.${bodyString}`;
+};
+
+/**
+ * Computes the HMAC signature for `${timestamp}.${body}`. The matching
+ * verifier is {@link verifyWebhookSignatureWithTimestamp}.
+ */
+export const computeWebhookSignatureWithTimestamp = (
+  timestamp: string,
+  payload: string | Buffer,
+  secret: string,
+  options?: Pick<VerifyWebhookOptions, "algorithm" | "encoding">
+): string =>
+  computeWebhookSignature(buildSignedPayload(timestamp, payload), secret, options);
+
+/**
+ * Verifies an HMAC signature computed over `${timestamp}.${body}`.
+ *
+ * Use this instead of {@link verifyWebhookSignature} when the producer
+ * includes an `X-Strait-Timestamp` header alongside the signature (the
+ * orchestration-only scheme introduced in 0.3.0).
+ */
+export const verifyWebhookSignatureWithTimestamp = (
+  timestamp: string,
+  payload: string | Buffer,
+  signature: string,
+  secret: string,
+  options?: VerifyWebhookOptions
+): boolean =>
+  verifyWebhookSignature(
+    buildSignedPayload(timestamp, payload),
+    signature,
+    secret,
+    options
+  );

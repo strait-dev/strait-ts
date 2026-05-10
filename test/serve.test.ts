@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { computeWebhookSignature } from "../src/node/webhooks";
+import { computeWebhookSignatureWithTimestamp } from "../src/node/webhooks";
 import {
   createServeHandler,
   type ServeJob,
@@ -8,9 +8,16 @@ import {
 
 const SECRET = "test-signing-secret";
 
+const currentTimestamp = (): string => Math.floor(Date.now() / 1000).toString();
+
 const makeRequest = (
   body: Record<string, unknown>,
-  options?: { method?: string; signature?: string; sigHeader?: string }
+  options?: {
+    method?: string;
+    signature?: string;
+    sigHeader?: string;
+    timestamp?: string;
+  }
 ): ServeRequest => {
   const raw = JSON.stringify(body);
   return {
@@ -21,6 +28,9 @@ const makeRequest = (
       ...(options?.signature
         ? { [options?.sigHeader ?? "x-strait-signature"]: options.signature }
         : {}),
+      ...(options?.timestamp
+        ? { "x-strait-timestamp": options.timestamp }
+        : {}),
     },
     body: raw,
   };
@@ -28,16 +38,18 @@ const makeRequest = (
 
 const signedRequest = (
   body: Record<string, unknown>,
-  secret = SECRET
+  secret = SECRET,
+  timestamp = currentTimestamp()
 ): ServeRequest => {
   const raw = JSON.stringify(body);
-  const sig = computeWebhookSignature(raw, secret);
+  const sig = computeWebhookSignatureWithTimestamp(timestamp, raw, secret);
   return {
     method: "POST",
     url: "/api/strait",
     headers: {
       "content-type": "application/json",
       "x-strait-signature": sig,
+      "x-strait-timestamp": timestamp,
     },
     body: raw,
   };
@@ -64,7 +76,10 @@ describe("createServeHandler", () => {
       makeRequest({ job_slug: "echo", run_id: "r1", payload: {} })
     );
     expect(res.status).toBe(401);
-    expect(JSON.parse(res.body)).toMatchObject({ error: "Missing signature" });
+    expect(JSON.parse(res.body)).toMatchObject({
+      _tag: "SignatureError",
+      reason: "missing",
+    });
   });
 
   test("returns 401 when signature is invalid", async () => {
@@ -74,10 +89,80 @@ describe("createServeHandler", () => {
     });
     const req = makeRequest(
       { job_slug: "echo", run_id: "r1", payload: {} },
-      { signature: "bad-signature" }
+      { signature: "bad-signature", timestamp: currentTimestamp() }
     );
     const res = await handler(req);
     expect(res.status).toBe(401);
+  });
+
+  test("returns 401 with SignatureError when timestamp header missing", async () => {
+    const handler = createServeHandler({
+      jobs: [echoJob],
+      signingSecret: SECRET,
+    });
+    const req = makeRequest(
+      { job_slug: "echo", run_id: "r1", payload: {} },
+      { signature: "anything" }
+    );
+    const res = await handler(req);
+    expect(res.status).toBe(401);
+    expect(JSON.parse(res.body)).toMatchObject({
+      _tag: "SignatureError",
+      reason: "missing",
+    });
+  });
+
+  test("returns 401 with ReplayWindowError when timestamp is stale", async () => {
+    const stale = (Math.floor(Date.now() / 1000) - 600).toString();
+    const raw = JSON.stringify({
+      job_slug: "echo",
+      run_id: "r1",
+      payload: {},
+    });
+    const sig = computeWebhookSignatureWithTimestamp(stale, raw, SECRET);
+    const handler = createServeHandler({
+      jobs: [echoJob],
+      signingSecret: SECRET,
+    });
+    const res = await handler({
+      method: "POST",
+      url: "/api/strait",
+      headers: {
+        "content-type": "application/json",
+        "x-strait-signature": sig,
+        "x-strait-timestamp": stale,
+      },
+      body: raw,
+    });
+    expect(res.status).toBe(401);
+    expect(JSON.parse(res.body)).toMatchObject({ _tag: "ReplayWindowError" });
+  });
+
+  test("custom replayWindowSecs is honoured", async () => {
+    const stale = (Math.floor(Date.now() / 1000) - 30).toString();
+    const raw = JSON.stringify({
+      job_slug: "echo",
+      run_id: "r1",
+      payload: {},
+    });
+    const sig = computeWebhookSignatureWithTimestamp(stale, raw, SECRET);
+    const handler = createServeHandler({
+      jobs: [echoJob],
+      signingSecret: SECRET,
+      replayWindowSecs: 10,
+    });
+    const res = await handler({
+      method: "POST",
+      url: "/api/strait",
+      headers: {
+        "content-type": "application/json",
+        "x-strait-signature": sig,
+        "x-strait-timestamp": stale,
+      },
+      body: raw,
+    });
+    expect(res.status).toBe(401);
+    expect(JSON.parse(res.body)._tag).toBe("ReplayWindowError");
   });
 
   test("accepts valid HMAC signature", async () => {

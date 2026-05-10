@@ -161,6 +161,31 @@ export class CostBudgetExceededError extends Schema.TaggedError<CostBudgetExceed
 ) {}
 
 /**
+ * Thrown by the serve handler when an inbound webhook signature is missing
+ * or fails HMAC verification. Mapped to a 401 by the handler.
+ */
+export class SignatureError extends Schema.TaggedError<SignatureError>()(
+  "SignatureError",
+  {
+    message: Schema.String,
+    reason: Schema.Literal("missing", "invalid", "malformed"),
+  }
+) {}
+
+/**
+ * Thrown by the serve handler when the inbound webhook timestamp falls
+ * outside the configured replay window. Mapped to a 401 by the handler.
+ */
+export class ReplayWindowError extends Schema.TaggedError<ReplayWindowError>()(
+  "ReplayWindowError",
+  {
+    message: Schema.String,
+    skewSeconds: Schema.Number,
+    maxSkewSeconds: Schema.Number,
+  }
+) {}
+
+/**
  * Union of all SDK error types that can be raised by client operations.
  *
  * Use the `_tag` discriminator to narrow to a specific error variant.
@@ -173,6 +198,8 @@ export type StraitSdkError =
   | DecodeError
   | NotFoundError
   | RateLimitedError
+  | ReplayWindowError
+  | SignatureError
   | TimeoutError
   | TransportError
   | UnauthorizedError
