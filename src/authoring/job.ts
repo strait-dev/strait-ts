@@ -1,11 +1,16 @@
 import { fromPromise } from "../composition/result";
 import { type WaitForRunOptions, waitForRun } from "../composition/wait";
+import {
+  type ExecutionMode,
+  type JobRegistrationBody,
+  toJobRegistrationBody,
+} from "./to-registration-body";
 import type {
   FutureLocalExecutorHooks,
   SchemaInput,
   TriggerResult,
 } from "./types";
-import { extractEntityId, requireProjectId, resolveSchema } from "./utils";
+import { extractEntityId, resolveSchema } from "./utils";
 
 /**
  * Context object passed to the job's `run` handler.
@@ -168,8 +173,26 @@ export type DefineJobOptions<TPayload, TOutput = unknown> = {
   readonly name: string;
   /** Unique slug identifier. */
   readonly slug: string;
-  /** URL where the job executor is hosted. */
-  readonly endpointUrl: string;
+  /**
+   * URL where the job executor is hosted (orchestration via HTTPS push).
+   *
+   * Optional in 0.3.0+. Omit to run the job in worker mode, where the
+   * Strait control plane dispatches runs over the long-lived gRPC bidi
+   * stream connected by `@strait/ts/worker`. When omitted,
+   * `executionMode` defaults to `"worker"`; when set, it defaults to
+   * `"http"`. Pass `executionMode` explicitly to override.
+   */
+  readonly endpointUrl?: string;
+  /**
+   * Selects the orchestration mode used by the Strait control plane.
+   *
+   * - `"http"` — push runs over HTTPS to {@link endpointUrl}.
+   * - `"worker"` — dispatch runs over the gRPC bidi stream.
+   *
+   * Defaults to `"http"` when {@link endpointUrl} is set, otherwise
+   * `"worker"`.
+   */
+  readonly executionMode?: ExecutionMode;
   /**
    * Schema for payload validation. Accepts either:
    * - A Standard Schema v1 object directly (Zod 3.24+, Valibot 1.0+, ArkType 2.0+)
@@ -329,34 +352,6 @@ export type TriggerJobInput<TPayload> = {
   readonly scheduledAt?: string;
 };
 
-type JobRegistrationBody = {
-  readonly project_id: string;
-  readonly name: string;
-  readonly slug: string;
-  readonly endpoint_url: string;
-  readonly payload_schema?: Readonly<Record<string, unknown>>;
-  readonly description?: string;
-  readonly group_id?: string;
-  readonly tags?: Readonly<Record<string, string>>;
-  readonly environment_id?: string;
-  readonly cron?: string;
-  readonly timezone?: string;
-  readonly execution_window_cron?: string;
-  readonly max_concurrency?: number;
-  readonly rate_limit_max?: number;
-  readonly rate_limit_window_secs?: number;
-  readonly max_attempts?: number;
-  readonly retry_strategy?: string;
-  readonly retry_delays_secs?: readonly number[];
-  readonly timeout_secs?: number;
-  readonly run_ttl_secs?: number;
-  readonly dedup_window_secs?: number;
-  readonly webhook_url?: string;
-  readonly webhook_secret?: string;
-  readonly fallback_endpoint_url?: string;
-  readonly [key: string]: unknown;
-};
-
 type JobTriggerBody = {
   readonly payload?: unknown;
   readonly idempotency_key?: string;
@@ -406,69 +401,8 @@ export const defineJob = <TPayload, TOutput = unknown>(
   const schema = resolveSchema(options.schema);
   let lastRegisteredJobId: string | undefined;
 
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: field mapping is necessarily verbose
-  const toRegistrationBody = (projectId?: string): JobRegistrationBody => {
-    const resolvedProjectId = requireProjectId(
-      options.projectId,
-      projectId,
-      `defineJob(${options.slug})`
-    );
-
-    const payloadSchema = schema.toJsonSchema?.();
-
-    return {
-      project_id: resolvedProjectId,
-      name: options.name,
-      slug: options.slug,
-      endpoint_url: options.endpointUrl,
-      ...(payloadSchema ? { payload_schema: payloadSchema } : {}),
-      ...(options.description ? { description: options.description } : {}),
-      ...(options.groupId ? { group_id: options.groupId } : {}),
-      ...(options.tags ? { tags: options.tags } : {}),
-      ...(options.environmentId
-        ? { environment_id: options.environmentId }
-        : {}),
-      ...(options.cron ? { cron: options.cron } : {}),
-      ...(options.timezone ? { timezone: options.timezone } : {}),
-      ...(options.executionWindowCron
-        ? { execution_window_cron: options.executionWindowCron }
-        : {}),
-      ...(options.maxConcurrency === undefined
-        ? {}
-        : { max_concurrency: options.maxConcurrency }),
-      ...(options.rateLimitMax === undefined
-        ? {}
-        : { rate_limit_max: options.rateLimitMax }),
-      ...(options.rateLimitWindowSecs === undefined
-        ? {}
-        : { rate_limit_window_secs: options.rateLimitWindowSecs }),
-      ...(options.maxAttempts === undefined
-        ? {}
-        : { max_attempts: options.maxAttempts }),
-      ...(options.retryStrategy
-        ? { retry_strategy: options.retryStrategy }
-        : {}),
-      ...(options.retryDelaysSecs
-        ? { retry_delays_secs: options.retryDelaysSecs }
-        : {}),
-      ...(options.timeoutSecs === undefined
-        ? {}
-        : { timeout_secs: options.timeoutSecs }),
-      ...(options.runTtlSecs === undefined
-        ? {}
-        : { run_ttl_secs: options.runTtlSecs }),
-      ...(options.dedupWindowSecs === undefined
-        ? {}
-        : { dedup_window_secs: options.dedupWindowSecs }),
-      ...(options.webhookUrl ? { webhook_url: options.webhookUrl } : {}),
-      ...(options.webhookSecret
-        ? { webhook_secret: options.webhookSecret }
-        : {}),
-      ...(options.fallbackEndpointUrl
-        ? { fallback_endpoint_url: options.fallbackEndpointUrl }
-        : {}),
-    };
-  };
+  const toRegistrationBody = (projectId?: string): JobRegistrationBody =>
+    toJobRegistrationBody(options, projectId, schema);
 
   const resolveJobID = (jobID?: string): string => {
     const resolved = jobID ?? lastRegisteredJobId;

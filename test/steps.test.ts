@@ -21,7 +21,6 @@ describe("step builder", () => {
       timeoutSecsOverride: 120,
       outputTransform: "$.result",
       concurrencyKey: "order-{{ orderId }}",
-      resourceClass: "large",
       condition: { status: "approved" },
       payload: { key: "value" },
     });
@@ -35,7 +34,6 @@ describe("step builder", () => {
     expect(s.timeoutSecsOverride).toBe(120);
     expect(s.outputTransform).toBe("$.result");
     expect(s.concurrencyKey).toBe("order-{{ orderId }}");
-    expect(s.resourceClass).toBe("large");
     expect(s.condition).toEqual({ status: "approved" });
     expect(s.payload).toEqual({ key: "value" });
   });
@@ -176,7 +174,6 @@ describe("stepToApi", () => {
         timeoutSecsOverride: 120,
         outputTransform: "$.data",
         concurrencyKey: "key-1",
-        resourceClass: "medium",
       })
     );
 
@@ -185,7 +182,7 @@ describe("stepToApi", () => {
     expect(api.timeout_secs_override).toBe(120);
     expect(api.output_transform).toBe("$.data");
     expect(api.concurrency_key).toBe("key-1");
-    expect(api.resource_class).toBe("medium");
+    expect(api.resource_class).toBeUndefined();
   });
 
   test("minimal step only includes required fields", () => {

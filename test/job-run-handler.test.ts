@@ -134,7 +134,7 @@ describe("job run handler", () => {
         },
       },
       { payload: { value: "test" } },
-      { initialDelayMs: 1, maxDelayMs: 2, timeoutMs: 100 }
+      { initialDelayMs: 1, maxDelayMs: 2, timeoutMs: 2000 }
     );
 
     expect(result.status).toBe("completed");

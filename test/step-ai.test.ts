@@ -14,19 +14,16 @@ describe("step.ai", () => {
     expect(s.retryBackoff).toBe("exponential");
     expect(s.retryInitialDelaySecs).toBe(2);
     expect(s.retryMaxDelaySecs).toBe(120);
-    expect(s.resourceClass).toBe("large");
   });
 
   test("user overrides take precedence", () => {
     const s = step.ai("llm-process", "job_llm", {
       timeoutSecsOverride: 300,
       retryMaxAttempts: 2,
-      resourceClass: "small",
     });
 
     expect(s.timeoutSecsOverride).toBe(300);
     expect(s.retryMaxAttempts).toBe(2);
-    expect(s.resourceClass).toBe("small");
   });
 
   test("converts to API format via stepToApi", () => {
@@ -43,7 +40,7 @@ describe("step.ai", () => {
     expect(api.retry_max_attempts).toBe(5);
     expect(api.retry_backoff).toBe("exponential");
     expect(api.depends_on).toEqual(["validate"]);
-    expect(api.resource_class).toBe("large");
+    expect(api.resource_class).toBeUndefined();
   });
 
   test("preserves step.job behavior for comparison", () => {

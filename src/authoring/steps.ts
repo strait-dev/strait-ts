@@ -8,7 +8,6 @@
  *   onFailure: "fail_workflow",
  *   retryMaxAttempts: 3,
  *   retryBackoff: "exponential",
- *   resourceClass: "large",
  * })
  * ```
  */
@@ -24,7 +23,6 @@ export type BaseStepOptions = {
   readonly timeoutSecsOverride?: number;
   readonly outputTransform?: string;
   readonly concurrencyKey?: string;
-  readonly resourceClass?: "small" | "medium" | "large";
 };
 
 /** A step that executes a registered job. */
@@ -114,9 +112,6 @@ const baseStepFields = (def: BaseStepOptions): Record<string, unknown> => {
   }
   if (def.concurrencyKey) {
     out.concurrency_key = def.concurrencyKey;
-  }
-  if (def.resourceClass) {
-    out.resource_class = def.resourceClass;
   }
   return out;
 };
@@ -277,8 +272,8 @@ export const step = {
   }),
 
   /**
-   * Creates a job step with LLM-tuned defaults: higher timeout, exponential retry,
-   * and large resource class.
+   * Creates a job step with LLM-tuned defaults: higher timeout and
+   * exponential retry.
    *
    * @param ref - Unique step reference within the workflow.
    * @param jobId - ID of the registered AI job to execute.
@@ -293,7 +288,6 @@ export const step = {
     retryBackoff: opts?.retryBackoff ?? "exponential",
     retryInitialDelaySecs: opts?.retryInitialDelaySecs ?? 2,
     retryMaxDelaySecs: opts?.retryMaxDelaySecs ?? 120,
-    resourceClass: opts?.resourceClass ?? "large",
     ...opts,
   }),
 };
