@@ -11,44 +11,52 @@ const DEFAULT_REPLAY_WINDOW_SECS = 5 * 60;
 /**
  * A job definition compatible with the serve handler.
  *
- * Any object returned by `defineJob()` satisfies this interface, so you
- * can pass job definitions directly to `createServeHandler`.
+ * Any object returned by `defineJob()` satisfies this interface — pass
+ * job definitions directly to `createServeHandler`. Hand-written jobs
+ * can supply the payload type explicitly: `ServeJob<{ sku: string }>`.
+ *
+ * @typeParam TPayload - Type of the parsed webhook payload after schema
+ *   validation. Defaults to `unknown` for safety in hand-written code.
+ * @typeParam TOutput - Type returned by `run` (and surfaced to lifecycle
+ *   hooks). Defaults to `unknown`.
  */
-// `any` is intentional here: payload is contravariant, so a typed
-// `defineJob()` handle (whose `run` takes a specific payload shape) only
-// fits this interface when the parameter is `any`. The handler itself
-// validates payloads through `schema` before calling `run`.
-type AnyPayload = any;
-
-export type ServeJob = {
+export type ServeJob<TPayload = unknown, TOutput = unknown> = {
   readonly slug: string;
   readonly run?: (
-    payload: AnyPayload,
+    payload: TPayload,
     ctx: RunContext
-  ) => Promise<unknown> | unknown;
-  readonly schema?: SchemaAdapter<AnyPayload>;
+  ) => Promise<TOutput> | TOutput;
+  readonly schema?: SchemaAdapter<TPayload>;
   readonly onSuccess?: (context: {
-    readonly payload: AnyPayload;
-    readonly output: AnyPayload;
+    readonly payload: TPayload;
+    readonly output: TOutput;
     readonly ctx: RunContext;
   }) => void | Promise<void>;
   readonly onFailure?: (context: {
-    readonly payload: AnyPayload;
-    readonly error: AnyPayload;
+    readonly payload: TPayload;
+    readonly error: unknown;
     readonly ctx: RunContext;
   }) => void | Promise<void>;
   readonly onStart?: (context: {
-    readonly payload: AnyPayload;
+    readonly payload: TPayload;
     readonly ctx: RunContext;
   }) => void | Promise<void>;
 };
+
+/**
+ * Type-erased {@link ServeJob} used as the array element type inside
+ * {@link ServeHandlerOptions.jobs}. Variance rules make a heterogeneous
+ * collection of typed jobs only assignable through `any` — the runtime
+ * validates each payload through `schema` before invoking `run`.
+ */
+export type AnyServeJob = ServeJob<any, any>;
 
 /**
  * Configuration for {@link createServeHandler}.
  */
 export type ServeHandlerOptions = {
   /** Job definitions the handler can execute. */
-  readonly jobs: readonly ServeJob[];
+  readonly jobs: readonly AnyServeJob[];
   /**
    * HMAC signing secret for webhook verification. When provided, all
    * requests must carry both a valid signature header and a recent

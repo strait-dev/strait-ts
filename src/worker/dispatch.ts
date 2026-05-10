@@ -10,23 +10,30 @@ import type {
 } from "./types";
 
 /**
- * Worker-side job definition. Mirrors the {@link ServeJob} shape from
- * the serve handler — any object returned by `defineJob()` works.
+ * Worker-side job definition. Mirrors `ServeJob` — any object returned
+ * by `defineJob()` works. Hand-written jobs can supply the payload
+ * type explicitly: `WorkerJob<{ sku: string }>`.
+ *
+ * @typeParam TPayload - Type of the parsed task payload after schema
+ *   validation. Defaults to `unknown`.
+ * @typeParam TOutput - Type returned by `run`. Defaults to `unknown`.
  */
-// `any` is intentional here: payload is contravariant, so a typed
-// `defineJob()` handle only fits this interface when the parameter is
-// `any`. The dispatcher validates payloads through `schema` before
-// calling `run`.
-type AnyPayload = any;
-
-export type WorkerJob = {
+export type WorkerJob<TPayload = unknown, TOutput = unknown> = {
   readonly slug: string;
   readonly run?: (
-    payload: AnyPayload,
+    payload: TPayload,
     ctx: RunContext
-  ) => Promise<unknown> | unknown;
-  readonly schema?: SchemaAdapter<AnyPayload>;
+  ) => Promise<TOutput> | TOutput;
+  readonly schema?: SchemaAdapter<TPayload>;
 };
+
+/**
+ * Type-erased {@link WorkerJob} used as the array element type when
+ * constructing a worker. Variance rules force `any` for heterogeneous
+ * collections; the dispatcher validates each payload through `schema`
+ * before invoking `run`.
+ */
+export type AnyWorkerJob = WorkerJob<any, any>;
 
 /**
  * Per-task handle. Tracks the {@link AbortController} for cancellation
@@ -65,7 +72,7 @@ const buildResultMessage = (result: TaskResult): WorkerMessage => ({
  * @param transport - The duplex worker stream used to push results.
  */
 export const createDispatcher = (
-  jobs: ReadonlyMap<string, WorkerJob>,
+  jobs: ReadonlyMap<string, AnyWorkerJob>,
   clientFactory: (runTokenJwt: string) => StraitClientLike,
   transport: WorkerTransport
 ): ((assignment: TaskAssignment) => TaskHandle) =>

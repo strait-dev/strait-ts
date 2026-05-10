@@ -1,5 +1,9 @@
 import type { StraitClientLike } from "../authoring/create-run-context-from-client";
-import { createDispatcher, type TaskHandle, type WorkerJob } from "./dispatch";
+import {
+  type AnyWorkerJob,
+  createDispatcher,
+  type TaskHandle,
+} from "./dispatch";
 import { drainTasks } from "./drain";
 import { type BackoffConfig, computeBackoffMs, DEFAULT_BACKOFF } from "./reconnect";
 import type {
@@ -24,7 +28,7 @@ export type WorkerOptions = {
   readonly metadata?: Readonly<Record<string, string>>;
 
   /** Job definitions the worker can execute. */
-  readonly jobs: readonly WorkerJob[];
+  readonly jobs: readonly AnyWorkerJob[];
 
   /**
    * Factory that opens a fresh duplex worker stream. Called once on

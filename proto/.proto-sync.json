@@ -1,0 +1,13 @@
+{
+  "$comment": "Tracking metadata for the vendored proto. Updated on every re-vendor. Run `bun run check:proto` to verify the local copy hasn't drifted from the recorded values.",
+  "files": [
+    {
+      "path": "worker/v1/worker.proto",
+      "upstreamRepo": "strait-dev/strait",
+      "upstreamPath": "apps/strait/proto/worker/v1/worker.proto",
+      "upstreamCommit": "147b0963247ae2d08371ef969a79202ee610a9eb",
+      "vendoredPreambleLines": 3,
+      "bodySha256": "aa9707756fc2a764230084b2e9668204849f1fcbe53f28c8e7102346903a397a"
+    }
+  ]
+}

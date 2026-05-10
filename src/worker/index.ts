@@ -8,7 +8,7 @@
  */
 export { createWorker } from "./client";
 export type { WorkerHandle, WorkerOptions } from "./client";
-export type { TaskHandle, WorkerJob } from "./dispatch";
+export type { AnyWorkerJob, TaskHandle, WorkerJob } from "./dispatch";
 export { createDispatcher } from "./dispatch";
 export { drainTasks } from "./drain";
 export {
