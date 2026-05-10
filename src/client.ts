@@ -16,6 +16,17 @@ import {
 } from "./internal/contracts/_generated/contracts";
 import { createDedupFetch } from "./internal/http/dedup";
 import type { OperationResponseBodyById } from "./internal/schema/_generated/schema";
+import {
+  type ListWorkerTasksInput,
+  type ListWorkersInput,
+  type Worker,
+  type WorkerDisconnectResponse,
+  type WorkerIdInput,
+  type WorkerTasksListResponse,
+  type WorkersListResponse,
+  WorkersServiceEffect,
+  type WorkersServicePromise,
+} from "./operations";
 import { type FetchLike, provideRuntime } from "./runtime";
 
 /** Effect-returning operation callable. */
@@ -28,6 +39,22 @@ type PromiseOperation = <ReqBody = unknown, RespBody = unknown>(
   input?: OperationInput<ReqBody, RespBody>
 ) => Promise<RespBody>;
 
+/** Effect surface for the WorkersService bound to a specific runtime. */
+type WorkersServiceEffectBound = {
+  readonly list: (
+    input?: ListWorkersInput
+  ) => Effect.Effect<WorkersListResponse, StraitSdkError, never>;
+  readonly get: (
+    input: WorkerIdInput
+  ) => Effect.Effect<Worker, StraitSdkError, never>;
+  readonly disconnect: (
+    input: WorkerIdInput
+  ) => Effect.Effect<WorkerDisconnectResponse, StraitSdkError, never>;
+  readonly listTasks: (
+    input: ListWorkerTasksInput
+  ) => Effect.Effect<WorkerTasksListResponse, StraitSdkError, never>;
+};
+
 /** Low-level client surface exposing both Effect and Promise operations. */
 type BaseClient = {
   readonly operations: Readonly<Record<string, EffectOperation>>;
@@ -38,6 +65,10 @@ type BaseClient = {
   readonly domainsPromise: Readonly<
     Record<string, Record<string, PromiseOperation>>
   >;
+  /** Promise-flavoured WorkersService (orchestration-only). */
+  readonly workers: WorkersServicePromise;
+  /** Effect-flavoured WorkersService (orchestration-only). */
+  readonly workersEffect: WorkersServiceEffectBound;
   readonly run: <A>(
     effect: Effect.Effect<A, StraitSdkError | ValidationError, never>
   ) => Promise<A>;
@@ -188,6 +219,68 @@ const bindPromiseOperations = (
         ),
     ])
   ) as Readonly<Record<GeneratedOperationId, PromiseOperation>>;
+
+const bindWorkersEffect = (
+  input: StraitClientConfigInput,
+  fetchImpl?: FetchLike,
+  logger?: Logger.Logger<unknown, unknown>
+): WorkersServiceEffectBound => ({
+  list: (workersInput) =>
+    provideRuntime(WorkersServiceEffect.list(workersInput), input, {
+      fetch: fetchImpl,
+      logger,
+    }),
+  get: (workersInput) =>
+    provideRuntime(WorkersServiceEffect.get(workersInput), input, {
+      fetch: fetchImpl,
+      logger,
+    }),
+  disconnect: (workersInput) =>
+    provideRuntime(WorkersServiceEffect.disconnect(workersInput), input, {
+      fetch: fetchImpl,
+      logger,
+    }),
+  listTasks: (workersInput) =>
+    provideRuntime(WorkersServiceEffect.listTasks(workersInput), input, {
+      fetch: fetchImpl,
+      logger,
+    }),
+});
+
+const bindWorkersPromise = (
+  input: StraitClientConfigInput,
+  fetchImpl?: FetchLike,
+  logger?: Logger.Logger<unknown, unknown>
+): WorkersServicePromise => ({
+  list: (workersInput) =>
+    runPromiseUnwrapped(
+      provideRuntime(WorkersServiceEffect.list(workersInput), input, {
+        fetch: fetchImpl,
+        logger,
+      })
+    ),
+  get: (workersInput) =>
+    runPromiseUnwrapped(
+      provideRuntime(WorkersServiceEffect.get(workersInput), input, {
+        fetch: fetchImpl,
+        logger,
+      })
+    ),
+  disconnect: (workersInput) =>
+    runPromiseUnwrapped(
+      provideRuntime(WorkersServiceEffect.disconnect(workersInput), input, {
+        fetch: fetchImpl,
+        logger,
+      })
+    ),
+  listTasks: (workersInput) =>
+    runPromiseUnwrapped(
+      provideRuntime(WorkersServiceEffect.listTasks(workersInput), input, {
+        fetch: fetchImpl,
+        logger,
+      })
+    ),
+});
 
 const bindEffectDomains = (
   input: StraitClientConfigInput,
@@ -463,6 +556,8 @@ export const createClient = (
 
   const effectDomains = bindEffectDomains(input, fetchImpl, options?.logger);
   const promiseDomains = bindPromiseDomains(input, fetchImpl, options?.logger);
+  const workersEffect = bindWorkersEffect(input, fetchImpl, options?.logger);
+  const workersPromise = bindWorkersPromise(input, fetchImpl, options?.logger);
 
   const highLevelApi = buildHighLevelApi(
     <TOperationId extends GeneratedOperationId>(
@@ -483,6 +578,8 @@ export const createClient = (
     operationsPromise: promiseOperations,
     domains: effectDomains,
     domainsPromise: promiseDomains,
+    workers: workersPromise,
+    workersEffect,
     run: <A>(
       effect: Effect.Effect<A, StraitSdkError | ValidationError, never>
     ) => runPromiseUnwrapped(effect),
@@ -600,11 +697,31 @@ export const createMockClient = (
 
   const highLevelSurface = buildHighLevelSurface(buildHighLevelApi(execute));
 
+  const workersUnimplemented = (): never => {
+    throw new Error(
+      "createMockClient does not implement client.workers — pass a custom mock or use createClient with a fetch stub"
+    );
+  };
+  const workersPromiseMock: WorkersServicePromise = {
+    list: workersUnimplemented,
+    get: workersUnimplemented,
+    disconnect: workersUnimplemented,
+    listTasks: workersUnimplemented,
+  };
+  const workersEffectMock: WorkersServiceEffectBound = {
+    list: workersUnimplemented,
+    get: workersUnimplemented,
+    disconnect: workersUnimplemented,
+    listTasks: workersUnimplemented,
+  };
+
   return {
     operations: operationsEffect,
     operationsPromise,
     domains: domainsEffect,
     domainsPromise,
+    workers: workersPromiseMock,
+    workersEffect: workersEffectMock,
     run: <A>(
       effect: Effect.Effect<A, StraitSdkError | ValidationError, never>
     ) => runPromiseUnwrapped(effect),

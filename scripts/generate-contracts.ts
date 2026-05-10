@@ -981,6 +981,114 @@ const isJson =
 const openApiDocument = isJson
   ? (JSON.parse(source) as OpenApiDocument)
   : (parseDocument(source, { uniqueKeys: false }).toJS() as OpenApiDocument);
+// MANUAL_PRUNE (STR-509): the orchestration-only pivot drops the Regions and
+// CLI Auth domains and the managed-mode placement fields on jobs / workflow
+// steps. The Strait OpenAPI spec still emits these surfaces today, so we
+// strip them locally on every regen and emit a console warning. Remove this
+// block once the upstream spec drops the same surfaces server-side.
+const PRUNED_TAGS = new Set(["Regions", "CLI Auth", "CLI"]);
+const PRUNED_SCHEMA_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  CreateJobRequest: ["machine_preset", "region", "preferred_regions"],
+  UpdateJobRequest: ["machine_preset", "region", "preferred_regions"],
+  Job: ["machine_preset", "region", "preferred_regions"],
+  JobVersion: ["machine_preset", "region", "preferred_regions"],
+  WorkflowStep: ["resource_class"],
+  WorkflowStepRequest: ["resource_class"],
+};
+
+type MutableSchema = {
+  properties?: Record<string, unknown>;
+  required?: string[];
+};
+
+const prunePathOperations = (doc: OpenApiDocument): string[] => {
+  const removed: string[] = [];
+  for (const [path, pathItem] of Object.entries(doc.paths ?? {})) {
+    for (const methodKey of supportedMethods) {
+      const operation = pathItem[methodKey];
+      const tag = operation?.tags?.[0];
+      if (tag && PRUNED_TAGS.has(tag)) {
+        delete (pathItem as Record<string, unknown>)[methodKey];
+        removed.push(`${methodKey.toUpperCase()} ${path}`);
+      }
+    }
+  }
+  return removed;
+};
+
+const pruneSchemaFields = (
+  schema: MutableSchema,
+  fieldsToRemove: readonly string[],
+  schemaName: string,
+  removed: string[]
+): void => {
+  if (schema.properties) {
+    for (const field of fieldsToRemove) {
+      if (field in schema.properties) {
+        delete schema.properties[field];
+        removed.push(`${schemaName}.${field}`);
+      }
+    }
+  }
+  if (Array.isArray(schema.required)) {
+    schema.required = schema.required.filter(
+      (name) => !fieldsToRemove.includes(name)
+    );
+  }
+};
+
+const pruneComponentSchemas = (doc: OpenApiDocument): string[] => {
+  const removed: string[] = [];
+  const componentSchemas = (
+    doc.components as
+      | { readonly schemas?: Record<string, unknown> }
+      | undefined
+  )?.schemas;
+  if (!componentSchemas) {
+    return removed;
+  }
+
+  for (const [schemaName, fieldsToRemove] of Object.entries(
+    PRUNED_SCHEMA_FIELDS
+  )) {
+    const schema = componentSchemas[schemaName] as MutableSchema | undefined;
+    if (schema) {
+      pruneSchemaFields(schema, fieldsToRemove, schemaName, removed);
+    }
+  }
+
+  const jobCreate = componentSchemas.CreateJobRequest as
+    | MutableSchema
+    | undefined;
+  if (jobCreate?.required) {
+    jobCreate.required = jobCreate.required.filter(
+      (name) => name !== "endpoint_url"
+    );
+  }
+
+  return removed;
+};
+
+const pruneOpenApiManagedMode = (doc: OpenApiDocument): void => {
+  const removedOperations = prunePathOperations(doc);
+  const removedFields = pruneComponentSchemas(doc);
+
+  if (removedOperations.length === 0 && removedFields.length === 0) {
+    return;
+  }
+
+  console.warn(
+    "[STR-509 prune] removed managed-mode artifacts from upstream OpenAPI spec:"
+  );
+  for (const op of removedOperations) {
+    console.warn(`  operation: ${op}`);
+  }
+  for (const field of removedFields) {
+    console.warn(`  field: ${field}`);
+  }
+};
+
+pruneOpenApiManagedMode(openApiDocument);
 const operations = parseOpenApiOperations(openApiDocument);
 
 writeFileSync(
