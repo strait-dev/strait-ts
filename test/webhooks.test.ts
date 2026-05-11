@@ -6,7 +6,7 @@ import {
   verifyWebhookSignature,
 } from "../src/node/webhooks";
 
-const SECRET = "whsec_test_secret_123";
+const SECRET = "FAKE_TEST_SECRET_123";
 const PAYLOAD = '{"event":"run.completed","run_id":"run_abc"}';
 
 describe("webhook signature verification", () => {

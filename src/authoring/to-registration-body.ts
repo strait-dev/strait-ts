@@ -6,6 +6,7 @@
  *
  * @module
  */
+import { assertHttpsUrl } from "../internal/url/validate";
 import type { SchemaAdapter } from "./types";
 import { requireProjectId } from "./utils";
 
@@ -134,6 +135,16 @@ export const toJobRegistrationBody = (
     `defineJob(${options.slug})`
   );
 
+  if (options.endpointUrl !== undefined) {
+    assertHttpsUrl(options.endpointUrl, "endpointUrl");
+  }
+  if (options.webhookUrl !== undefined) {
+    assertHttpsUrl(options.webhookUrl, "webhookUrl");
+  }
+  if (options.fallbackEndpointUrl !== undefined) {
+    assertHttpsUrl(options.fallbackEndpointUrl, "fallbackEndpointUrl");
+  }
+
   return {
     project_id: resolvedProjectId,
     name: options.name,
@@ -219,6 +230,13 @@ export const toWorkflowRegistrationBody = (
     projectIdOverride,
     `defineWorkflow(${options.slug})`
   );
+
+  if (options.endpointUrl !== undefined) {
+    assertHttpsUrl(options.endpointUrl, "endpointUrl");
+  }
+  if (options.webhookUrl !== undefined) {
+    assertHttpsUrl(options.webhookUrl, "webhookUrl");
+  }
 
   const executionMode = deriveExecutionMode(options);
 

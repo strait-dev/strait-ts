@@ -38,7 +38,7 @@ export type ServerMessage =
 /** Snapshot of an in-flight task carried in the registration message. */
 export type InFlightTask = {
   readonly runId: string;
-  readonly status: "completed" | "failed" | "abandoned";
+  readonly status: "in_progress" | "completed" | "failed" | "abandoned";
   readonly errorMessage?: string;
   readonly outputJson?: Uint8Array;
 };

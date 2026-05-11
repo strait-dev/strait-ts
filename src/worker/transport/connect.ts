@@ -4,6 +4,7 @@ import {
   type Transport,
 } from "@connectrpc/connect";
 import { createGrpcTransport } from "@connectrpc/connect-node";
+import { assertHttpsUrl } from "../../internal/url/validate";
 import { WorkerService } from "../_generated/worker/v1/worker_pb";
 import type { ServerMessage, WorkerMessage, WorkerTransport } from "../types";
 import {
@@ -39,6 +40,7 @@ const buildTransport = (options: ConnectWorkerTransportOptions): Transport => {
   if (options.transport) {
     return options.transport;
   }
+  assertHttpsUrl(options.baseUrl, "baseUrl");
   return createGrpcTransport({
     baseUrl: options.baseUrl,
     interceptors: [

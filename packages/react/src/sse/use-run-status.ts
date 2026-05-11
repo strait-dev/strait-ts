@@ -44,7 +44,8 @@ export type UseRunStatusResult = {
 export const useRunStatus = (runId: string): UseRunStatusResult => {
   const client = useStraitClient();
   const queryClient = useQueryClient();
-  const { baseUrl, authToken } = client.config;
+  const { baseUrl } = client.config;
+  const authHeaders = client.getAuthHeaders();
 
   const query = useQuery({
     queryKey: ["strait", "run", runId],
@@ -60,7 +61,8 @@ export const useRunStatus = (runId: string): UseRunStatusResult => {
 
   const sse = useSSE<Record<string, unknown>>(sseUrl, {
     transport: "fetch",
-    headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+    headers:
+      Object.keys(authHeaders).length > 0 ? authHeaders : undefined,
   });
 
   useEffect(() => {

@@ -1,4 +1,10 @@
 import {
+  BodyTooLargeError,
+  DEFAULT_MAX_BODY_BYTES,
+  bodyTooLargeResponse,
+  enforceBufferedBodyLimit,
+} from "./internal/read-body";
+import {
   createServeHandler,
   type ServeHandlerOptions,
   type ServeRequest,
@@ -75,6 +81,7 @@ export const toExpressHandler = (
   next: ExpressNextFunction
 ) => Promise<void>) => {
   const handler = createServeHandler(options);
+  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
 
   return async (
     req: ExpressRequest,
@@ -89,11 +96,28 @@ export const toExpressHandler = (
       }
     }
 
+    const body = resolveBody(req);
+    try {
+      enforceBufferedBodyLimit(body, maxBodyBytes);
+    } catch (err) {
+      if (err instanceof BodyTooLargeError) {
+        const out = bodyTooLargeResponse(err);
+        res.status(out.status);
+        for (const [name, value] of Object.entries(out.headers)) {
+          res.setHeader(name, value);
+        }
+        res.send(out.body);
+        return;
+      }
+      next(err);
+      return;
+    }
+
     const serveRequest: ServeRequest = {
       method: req.method,
       url: req.originalUrl ?? req.url ?? "",
       headers,
-      body: resolveBody(req),
+      body,
     };
 
     try {

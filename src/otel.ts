@@ -78,15 +78,33 @@ export type StraitOtelConfig = {
  */
 export const createOtelConfig = (
   options?: StraitOtelConfig
-): Required<Pick<StraitOtelConfig, "serviceName">> & StraitOtelConfig => ({
-  ...options,
-  serviceName: options?.serviceName ?? "strait-sdk",
-  traceEndpoint: options?.traceEndpoint ?? "http://localhost:4318/v1/traces",
-  metricsEndpoint:
-    options?.metricsEndpoint ?? "http://localhost:4318/v1/metrics",
-  resourceAttributes: {
-    "sdk.name": "@strait/ts",
-    "sdk.language": "typescript",
-    ...options?.resourceAttributes,
-  },
-});
+): Required<Pick<StraitOtelConfig, "serviceName">> & StraitOtelConfig => {
+  const traceEndpoint =
+    options?.traceEndpoint ?? "http://localhost:4318/v1/traces";
+  const metricsEndpoint =
+    options?.metricsEndpoint ?? "http://localhost:4318/v1/metrics";
+
+  if (
+    typeof process !== "undefined" &&
+    process.env?.NODE_ENV === "production" &&
+    (options?.traceEndpoint === undefined ||
+      options?.metricsEndpoint === undefined)
+  ) {
+    process.stderr?.write(
+      "[strait/otel] NODE_ENV=production but OTLP endpoint defaults to http://localhost:4318. " +
+        "Pass explicit traceEndpoint/metricsEndpoint or unset to disable.\n"
+    );
+  }
+
+  return {
+    ...options,
+    serviceName: options?.serviceName ?? "strait-sdk",
+    traceEndpoint,
+    metricsEndpoint,
+    resourceAttributes: {
+      "sdk.name": "@strait/ts",
+      "sdk.language": "typescript",
+      ...options?.resourceAttributes,
+    },
+  };
+};

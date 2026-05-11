@@ -78,7 +78,7 @@ const echoJob: ServeJob = {
 
 describe("createServeHandler", () => {
   test("returns 405 for non-POST requests", async () => {
-    const handler = createServeHandler({ jobs: [echoJob] });
+    const handler = createServeHandler({ jobs: [echoJob], signingSecret: false });
     const res = await handler(makeRequest({}, { method: "GET" }));
     expect(res.status).toBe(405);
   });
@@ -225,7 +225,7 @@ describe("createServeHandler", () => {
   });
 
   test("returns 400 for invalid JSON body", async () => {
-    const handler = createServeHandler({ jobs: [echoJob] });
+    const handler = createServeHandler({ jobs: [echoJob], signingSecret: false });
     const res = await handler({
       method: "POST",
       url: "/api/strait",
@@ -236,7 +236,7 @@ describe("createServeHandler", () => {
   });
 
   test("returns 400 when X-Run-ID header missing", async () => {
-    const handler = createServeHandler({ jobs: [echoJob] });
+    const handler = createServeHandler({ jobs: [echoJob], signingSecret: false });
     const res = await handler({
       method: "POST",
       url: "/api/strait",
@@ -247,21 +247,24 @@ describe("createServeHandler", () => {
   });
 
   test("returns 404 for unknown job slug", async () => {
-    const handler = createServeHandler({ jobs: [echoJob] });
+    const handler = createServeHandler({ jobs: [echoJob], signingSecret: false });
     const res = await handler(makeRequest({}, { jobSlug: "nonexistent" }));
     expect(res.status).toBe(404);
   });
 
   test("returns 400 when multiple jobs registered and no X-Job-Slug header", async () => {
     const secondJob: ServeJob = { slug: "other", run: () => ({}) };
-    const handler = createServeHandler({ jobs: [echoJob, secondJob] });
+    const handler = createServeHandler({
+      jobs: [echoJob, secondJob],
+      signingSecret: false,
+    });
     const res = await handler(makeRequest({}));
     expect(res.status).toBe(400);
     expect(JSON.parse(res.body).error).toMatch(X_JOB_SLUG_RE);
   });
 
   test("single-job-per-endpoint: routes without X-Job-Slug when only one job", async () => {
-    const handler = createServeHandler({ jobs: [echoJob] });
+    const handler = createServeHandler({ jobs: [echoJob], signingSecret: false });
     const res = await handler(makeRequest({ hello: "world" }));
     expect(res.status).toBe(200);
     expect(JSON.parse(res.body).output).toEqual({
@@ -270,13 +273,16 @@ describe("createServeHandler", () => {
   });
 
   test("returns 404 when job has no run handler", async () => {
-    const handler = createServeHandler({ jobs: [{ slug: "no-run" }] });
+    const handler = createServeHandler({
+      jobs: [{ slug: "no-run" }],
+      signingSecret: false,
+    });
     const res = await handler(makeRequest({}, { jobSlug: "no-run" }));
     expect(res.status).toBe(404);
   });
 
   test("returns 200 with output on successful execution", async () => {
-    const handler = createServeHandler({ jobs: [echoJob] });
+    const handler = createServeHandler({ jobs: [echoJob], signingSecret: false });
     const res = await handler(
       makeRequest({ hello: "world" }, { jobSlug: "echo" })
     );
@@ -293,10 +299,10 @@ describe("createServeHandler", () => {
         throw new Error("kaboom");
       },
     };
-    const handler = createServeHandler({ jobs: [failJob] });
+    const handler = createServeHandler({ jobs: [failJob], signingSecret: false });
     const res = await handler(makeRequest({}, { jobSlug: "fail" }));
     expect(res.status).toBe(500);
-    expect(JSON.parse(res.body).message).toBe("kaboom");
+    expect(JSON.parse(res.body).error).toBe("Internal job execution error");
   });
 
   test("calls onStart before run", async () => {
@@ -311,7 +317,7 @@ describe("createServeHandler", () => {
         order.push("onStart");
       },
     };
-    const handler = createServeHandler({ jobs: [job] });
+    const handler = createServeHandler({ jobs: [job], signingSecret: false });
     await handler(makeRequest({}, { jobSlug: "ordered" }));
     expect(order).toEqual(["onStart", "run"]);
   });
@@ -325,7 +331,7 @@ describe("createServeHandler", () => {
         captured = ctx.output;
       },
     };
-    const handler = createServeHandler({ jobs: [job] });
+    const handler = createServeHandler({ jobs: [job], signingSecret: false });
     await handler(makeRequest({}, { jobSlug: "success" }));
     expect(captured).toEqual({ result: 42 });
   });
@@ -341,7 +347,7 @@ describe("createServeHandler", () => {
         captured = ctx.error;
       },
     };
-    const handler = createServeHandler({ jobs: [job] });
+    const handler = createServeHandler({ jobs: [job], signingSecret: false });
     await handler(makeRequest({}, { jobSlug: "failing" }));
     expect(captured).toBeInstanceOf(Error);
   });
@@ -356,6 +362,7 @@ describe("createServeHandler", () => {
     };
     const handler = createServeHandler({
       jobs: [job],
+      signingSecret: false,
       onError: (e) => {
         captured = e;
       },
@@ -365,7 +372,7 @@ describe("createServeHandler", () => {
   });
 
   test("works without signingSecret (no HMAC check)", async () => {
-    const handler = createServeHandler({ jobs: [echoJob] });
+    const handler = createServeHandler({ jobs: [echoJob], signingSecret: false });
     const res = await handler(makeRequest({ ok: true }));
     expect(res.status).toBe(200);
   });
@@ -379,7 +386,7 @@ describe("createServeHandler", () => {
         return {};
       },
     };
-    const handler = createServeHandler({ jobs: [job] });
+    const handler = createServeHandler({ jobs: [job], signingSecret: false });
     await handler(
       makeRequest({}, { jobSlug: "attempt-check", attempt: "3" })
     );

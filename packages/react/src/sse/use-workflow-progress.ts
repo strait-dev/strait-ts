@@ -36,7 +36,8 @@ export const useWorkflowProgress = (
 ): UseWorkflowProgressResult => {
   const client = useStraitClient();
   const queryClient = useQueryClient();
-  const { baseUrl, authToken } = client.config;
+  const { baseUrl } = client.config;
+  const authHeaders = client.getAuthHeaders();
 
   const query = useQuery({
     queryKey: ["strait", "workflowRun", workflowRunId],
@@ -52,7 +53,8 @@ export const useWorkflowProgress = (
 
   const sse = useSSE<Record<string, unknown>>(sseUrl, {
     transport: "fetch",
-    headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+    headers:
+      Object.keys(authHeaders).length > 0 ? authHeaders : undefined,
   });
 
   useEffect(() => {

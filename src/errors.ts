@@ -28,7 +28,18 @@ export class DecodeError extends Schema.TaggedError<DecodeError>()(
     body: Schema.optional(Schema.Unknown),
     cause: Schema.optional(Schema.Unknown),
   }
-) {}
+) {
+  /**
+   * Custom JSON serialization that omits `body` and `cause`. The raw
+   * body that failed to decode often contains secrets, tokens, or PII
+   * that we don't want leaking into logs, error reporters, or HTTP
+   * error responses. Callers that need the full context can still read
+   * `err.body` / `err.cause` directly in code.
+   */
+  toJSON(): Record<string, unknown> {
+    return { _tag: this._tag, message: this.message };
+  }
+}
 
 /**
  * Thrown when SDK configuration or operation input fails schema validation.

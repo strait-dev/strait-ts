@@ -43,6 +43,11 @@ export const computeWebhookSignature = (
   options?: Pick<VerifyWebhookOptions, "algorithm" | "encoding">
 ): string => {
   const algorithm = options?.algorithm ?? "sha256";
+  if (algorithm !== "sha256") {
+    throw new Error(
+      `Unsupported HMAC algorithm: ${String(algorithm)}. Only "sha256" is supported.`
+    );
+  }
   const encoding = options?.encoding ?? "hex";
   return createHmac(algorithm, secret).update(payload).digest(encoding);
 };
@@ -87,6 +92,12 @@ export const verifyWebhookSignature = (
   const expectedBuf = Buffer.from(expected, encoding);
   const signatureBuf = Buffer.from(signature, encoding);
 
+  // The length-equality short-circuit is intentional: `timingSafeEqual`
+  // throws when the inputs have different lengths, so we MUST gate it
+  // on equal lengths. This does leak a one-bit length oracle to a
+  // motivated attacker, but the signature length is fixed by the
+  // algorithm/encoding pair (e.g. SHA-256 hex == 64 chars), so the
+  // oracle reveals nothing the attacker can't compute themselves.
   if (expectedBuf.length !== signatureBuf.length) {
     return false;
   }

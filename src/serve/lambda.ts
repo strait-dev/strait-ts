@@ -1,4 +1,10 @@
 import {
+  BodyTooLargeError,
+  DEFAULT_MAX_BODY_BYTES,
+  bodyTooLargeResponse,
+  enforceBufferedBodyLimit,
+} from "./internal/read-body";
+import {
   createServeHandler,
   type ServeHandlerOptions,
   type ServeRequest,
@@ -47,6 +53,7 @@ export const toLambdaHandler = (
   options: ServeHandlerOptions
 ): ((event: LambdaEvent) => Promise<LambdaResult>) => {
   const handler = createServeHandler(options);
+  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
 
   return async (event: LambdaEvent): Promise<LambdaResult> => {
     const headers: Record<string, string> = {};
@@ -60,6 +67,20 @@ export const toLambdaHandler = (
     const body = event.isBase64Encoded
       ? Buffer.from(rawBody, "base64").toString("utf-8")
       : rawBody;
+
+    try {
+      enforceBufferedBodyLimit(body, maxBodyBytes);
+    } catch (err) {
+      if (err instanceof BodyTooLargeError) {
+        const out = bodyTooLargeResponse(err);
+        return {
+          statusCode: out.status,
+          headers: out.headers,
+          body: out.body,
+        };
+      }
+      throw err;
+    }
 
     const serveRequest: ServeRequest = {
       method: event.requestContext.http.method,

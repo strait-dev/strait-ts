@@ -1,3 +1,5 @@
+import { assertHttpsUrl } from "../internal/url/validate";
+
 /**
  * Base configuration shared by all workflow step types.
  *
@@ -137,6 +139,9 @@ const typeSpecificFields = (
           : { max_nesting_depth: def.maxNestingDepth }),
       };
     case "wait_for_event":
+      if (def.eventNotifyUrl !== undefined) {
+        assertHttpsUrl(def.eventNotifyUrl, "eventNotifyUrl");
+      }
       return {
         event_key: def.eventKey,
         ...(def.eventTimeoutSecs === undefined

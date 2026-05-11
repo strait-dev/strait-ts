@@ -1,5 +1,9 @@
 import { Effect, Either, type Logger } from "effect";
-import { normalizeBaseUrl, type StraitClientConfigInput } from "./config";
+import {
+  getAuthorizationHeader,
+  normalizeBaseUrl,
+  type StraitClientConfigInput,
+} from "./config";
 import { domains, type OperationInput, operations } from "./domains/index";
 import type { StraitSdkError, ValidationError } from "./errors";
 import type {
@@ -72,11 +76,22 @@ type BaseClient = {
   readonly run: <A>(
     effect: Effect.Effect<A, StraitSdkError | ValidationError, never>
   ) => Promise<A>;
-  /** Exposes the resolved base URL and auth token for SSE/WebSocket connections. */
+  /**
+   * Exposes the resolved base URL for SSE/WebSocket connections. The auth
+   * token is intentionally **not** exposed here — call
+   * {@link StraitClient.getAuthHeaders} when you need to forward
+   * authentication to a side-channel transport.
+   */
   readonly config: {
     readonly baseUrl: string;
-    readonly authToken: string;
   };
+  /**
+   * Returns the HTTP headers required to authenticate against the Strait
+   * API. Use this when wiring up an SSE/WebSocket connection that the
+   * SDK doesn't open directly. The returned object is a fresh copy on
+   * every call so callers can safely mutate it.
+   */
+  readonly getAuthHeaders: () => Record<string, string>;
 };
 
 type HighLevelApiSurface = HighLevelFunctionMap &
@@ -570,8 +585,14 @@ export const createClient = (
   );
   const highLevelSurface = buildHighLevelSurface(highLevelApi);
 
-  const authToken = input.auth?.token ?? "";
   const baseUrl = normalizeBaseUrl(input.baseUrl ?? "");
+
+  const getAuthHeaders = (): Record<string, string> => {
+    if (!input.auth) {
+      return {};
+    }
+    return { Authorization: getAuthorizationHeader(input.auth) };
+  };
 
   return {
     operations: effectOperations,
@@ -585,8 +606,8 @@ export const createClient = (
     ) => runPromiseUnwrapped(effect),
     config: {
       baseUrl,
-      authToken,
     },
+    getAuthHeaders,
     ...highLevelSurface,
   };
 };
@@ -727,8 +748,8 @@ export const createMockClient = (
     ) => runPromiseUnwrapped(effect),
     config: {
       baseUrl: "https://mock.strait.dev",
-      authToken: "mock-token",
     },
+    getAuthHeaders: () => ({ Authorization: "Bearer mock-token" }),
     mock: {
       get calls() {
         return calls;

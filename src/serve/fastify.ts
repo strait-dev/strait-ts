@@ -1,4 +1,10 @@
 import {
+  BodyTooLargeError,
+  DEFAULT_MAX_BODY_BYTES,
+  bodyTooLargeResponse,
+  enforceBufferedBodyLimit,
+} from "./internal/read-body";
+import {
   createServeHandler,
   type ServeHandlerOptions,
   type ServeRequest,
@@ -73,6 +79,7 @@ export const toFastifyHandler = (
   options: ServeHandlerOptions
 ): ((req: FastifyLikeRequest, reply: FastifyLikeReply) => Promise<unknown>) => {
   const handler = createServeHandler(options);
+  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
 
   return async (
     req: FastifyLikeRequest,
@@ -86,11 +93,26 @@ export const toFastifyHandler = (
       }
     }
 
+    const body = resolveBody(req);
+    try {
+      enforceBufferedBodyLimit(body, maxBodyBytes);
+    } catch (err) {
+      if (err instanceof BodyTooLargeError) {
+        const out = bodyTooLargeResponse(err);
+        reply.status(out.status);
+        for (const [name, value] of Object.entries(out.headers)) {
+          reply.header(name, value);
+        }
+        return reply.send(out.body);
+      }
+      throw err;
+    }
+
     const serveRequest: ServeRequest = {
       method: req.method,
       url: req.url,
       headers,
-      body: resolveBody(req),
+      body,
     };
 
     const response = await handler(serveRequest);

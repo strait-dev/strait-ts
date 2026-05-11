@@ -45,7 +45,8 @@ type LLMChunkEvent = {
  */
 export const useLLMStream = (runId: string): UseLLMStreamResult => {
   const client = useStraitClient();
-  const { baseUrl, authToken } = client.config;
+  const { baseUrl } = client.config;
+  const authHeaders = client.getAuthHeaders();
 
   const [chunks, setChunks] = useState<string[]>([]);
   const [isDone, setIsDone] = useState(false);
@@ -72,7 +73,8 @@ export const useLLMStream = (runId: string): UseLLMStreamResult => {
 
   const sse = useSSE<LLMChunkEvent>(sseUrl, {
     transport: "fetch",
-    headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+    headers:
+      Object.keys(authHeaders).length > 0 ? authHeaders : undefined,
     onMessage: handleMessage,
   });
 

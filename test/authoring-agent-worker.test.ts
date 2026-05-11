@@ -39,18 +39,31 @@ const inMemoryTransport = (sent: WorkerMessage[]): WorkerTransport => ({
   close: () => Promise.resolve(),
 });
 
-const buildAssignment = (overrides: Partial<TaskAssignment>): TaskAssignment => ({
-  runId: "run_agent_1",
-  jobSlug: "summarizer",
-  queue: "default",
-  payloadJson: new TextEncoder().encode(JSON.stringify({ topic: "ai" })),
-  timeoutSecs: 60,
-  runTokenJwt: "tok",
-  hmacSignature: "",
-  hmacTimestamp: "0",
-  metadata: {},
-  ...overrides,
-});
+const makeJwtForRun = (runId: string): string => {
+  const header = Buffer.from(JSON.stringify({ alg: "none" })).toString(
+    "base64url"
+  );
+  const body = Buffer.from(JSON.stringify({ run_id: runId })).toString(
+    "base64url"
+  );
+  return `${header}.${body}.sig`;
+};
+
+const buildAssignment = (overrides: Partial<TaskAssignment>): TaskAssignment => {
+  const runId = overrides.runId ?? "run_agent_1";
+  return {
+    runId,
+    jobSlug: "summarizer",
+    queue: "default",
+    payloadJson: new TextEncoder().encode(JSON.stringify({ topic: "ai" })),
+    timeoutSecs: 60,
+    runTokenJwt: makeJwtForRun(runId),
+    hmacSignature: "",
+    hmacTimestamp: "0",
+    metadata: {},
+    ...overrides,
+  };
+};
 
 describe("defineAgent + worker dispatch", () => {
   test("agent executes through the worker dispatcher and reports success", async () => {

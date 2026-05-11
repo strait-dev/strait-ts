@@ -28,7 +28,7 @@ export default defineConfig({
   target: "node20",
   platform: "neutral",
   splitting: false,
-  sourcemap: true,
+  sourcemap: false,
   clean: true,
   dts: true,
   treeshake: false,

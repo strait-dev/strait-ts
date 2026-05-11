@@ -5,8 +5,12 @@ import {
   type TaskHandle,
 } from "./dispatch";
 import { drainTasks } from "./drain";
-import { type BackoffConfig, computeBackoffMs, DEFAULT_BACKOFF } from "./reconnect";
-import { withSpan, type WorkerTracingHooks } from "./tracing";
+import {
+  type BackoffConfig,
+  computeBackoffMs,
+  DEFAULT_BACKOFF,
+} from "./reconnect";
+import { type WorkerTracingHooks, withSpan } from "./tracing";
 import type {
   InFlightTask,
   TaskAssignment,
@@ -75,6 +79,22 @@ export type WorkerOptions = {
    * are emitted and there is zero overhead.
    */
   readonly tracing?: WorkerTracingHooks;
+
+  /**
+   * HMAC secret used by the dispatcher to verify each `task_assignment`
+   * received over the bidi stream. Must match the control plane's
+   * worker-dispatch signing secret.
+   *
+   * When **unset**, signature verification is skipped — a startup
+   * warning is logged. Production deployments MUST set this.
+   */
+  readonly taskSigningSecret?: string;
+
+  /**
+   * Optional logger used for one-shot warnings (e.g. when
+   * `taskSigningSecret` is unset). Falls back to `console.warn`.
+   */
+  readonly logger?: { readonly warn: (msg: string) => void };
 };
 
 /** Public handle returned by {@link createWorker}. */
@@ -162,11 +182,28 @@ export const createWorker = (options: WorkerOptions): WorkerHandle => {
       : options.heartbeatIntervalMs;
   const drainTimeoutMs = options.drainTimeoutMs ?? DEFAULT_DRAIN_TIMEOUT_MS;
   const backoff = options.backoff ?? DEFAULT_BACKOFF;
+  const noopWarn = (_msg: string): void => {
+    // Intentional no-op: silence the default warning channel.
+  };
+  const logger = options.logger ?? { warn: noopWarn };
+
+  if (!options.taskSigningSecret) {
+    logger.warn(
+      "[strait] createWorker: taskSigningSecret is not set. " +
+        "Task-assignment HMAC verification is disabled — production deployments must set taskSigningSecret."
+    );
+  }
 
   let stopped = false;
   let active: WorkerTransport | undefined;
   let mainLoop: Promise<void> | undefined;
   let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
+
+  // Run IDs assigned on the **current** transport instance. Reset every
+  // time we (re)open the stream so a stale `cancel_task` for a run from
+  // a previous connection cannot abort a fresh task that happens to
+  // share the same runId (L-9).
+  let currentTransportRunIds = new Set<string>();
 
   const startHeartbeat = (transport: WorkerTransport): void => {
     if (heartbeatInterval === null) {
@@ -193,6 +230,9 @@ export const createWorker = (options: WorkerOptions): WorkerHandle => {
   };
 
   const handleCancel = (runId: string): void => {
+    if (!currentTransportRunIds.has(runId)) {
+      return;
+    }
     for (const t of tasks) {
       if (t.runId === runId) {
         t.controller.abort();
@@ -206,6 +246,7 @@ export const createWorker = (options: WorkerOptions): WorkerHandle => {
   ): Promise<void> => {
     for await (const message of transport.receive()) {
       if (message.kind === "task_assignment") {
+        currentTransportRunIds.add(message.value.runId);
         handleAssignment(message.value, options, tasks, dispatch);
       } else if (message.kind === "cancel_task") {
         handleCancel(message.value.runId);
@@ -213,18 +254,30 @@ export const createWorker = (options: WorkerOptions): WorkerHandle => {
     }
   };
 
+  const buildInFlightSnapshot = (): readonly InFlightTask[] =>
+    Array.from(tasks).map((t) => ({
+      runId: t.runId,
+      status: "in_progress" as const,
+    }));
+
   const openStream = async (): Promise<void> => {
     const transport = await options.transportFactory();
     active = transport;
+    currentTransportRunIds = new Set<string>();
     const dispatch = createDispatcher(
       jobsBySlug,
       options.clientFactory,
       transport,
-      options.tracing
+      options.tracing,
+      { taskSigningSecret: options.taskSigningSecret }
     );
 
     await transport.send(
-      buildRegistration(options, [], options.slotsTotal - tasks.size)
+      buildRegistration(
+        options,
+        buildInFlightSnapshot(),
+        options.slotsTotal - tasks.size
+      )
     );
     startHeartbeat(transport);
 

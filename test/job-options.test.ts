@@ -112,13 +112,13 @@ describe("DefineJobOptions → toRegistrationBody mapping", () => {
       projectId: "proj_1",
       schema: mockSchema,
       webhookUrl: "https://hooks.example.com/notify",
-      webhookSecret: "whsec_123",
+      webhookSecret: "FAKE_TEST_SECRET_123",
       fallbackEndpointUrl: "https://fallback.example.com",
     });
 
     const body = job.toRegistrationBody();
     expect(body.webhook_url).toBe("https://hooks.example.com/notify");
-    expect(body.webhook_secret).toBe("whsec_123");
+    expect(body.webhook_secret).toBe("FAKE_TEST_SECRET_123");
     expect(body.fallback_endpoint_url).toBe("https://fallback.example.com");
   });
 

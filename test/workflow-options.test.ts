@@ -74,12 +74,12 @@ describe("DefineWorkflowOptions → toRegistrationBody mapping", () => {
       schema: mockSchema,
       steps: [],
       webhookUrl: "https://hooks.example.com",
-      webhookSecret: "whsec_456",
+      webhookSecret: "FAKE_TEST_SECRET_456",
     });
 
     const body = wf.toRegistrationBody();
     expect(body.webhook_url).toBe("https://hooks.example.com");
-    expect(body.webhook_secret).toBe("whsec_456");
+    expect(body.webhook_secret).toBe("FAKE_TEST_SECRET_456");
   });
 
   test("typed trigger sends all fields as snake_case", async () => {

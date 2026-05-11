@@ -85,10 +85,19 @@ export const withSpan = <T>(
         span.setStatus?.({ code: STATUS_OK });
         return result;
       } catch (error) {
-        span.recordException?.(error);
+        // Normalize the exception before recording — raw SDK errors can
+        // carry `body` / `cause` fields containing secrets or payloads.
+        // The span only needs the class name and a short message.
+        const safe = {
+          name:
+            (error as { constructor?: { name?: string } })?.constructor
+              ?.name ?? "Error",
+          message: error instanceof Error ? error.message : String(error),
+        };
+        span.recordException?.(safe);
         span.setStatus?.({
           code: STATUS_ERROR,
-          message: error instanceof Error ? error.message : String(error),
+          message: safe.message,
         });
         throw error;
       } finally {

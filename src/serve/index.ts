@@ -8,6 +8,20 @@ import { verifyWebhookSignatureWithTimestamp } from "../node/webhooks";
 /** Default 5-minute replay window per the orchestration-only spec. */
 const DEFAULT_REPLAY_WINDOW_SECS = 5 * 60;
 
+/** Cap on signature/timestamp header length (defence against trivial DoS). */
+const SIGNATURE_HEADER_MAX_LENGTH = 512;
+
+/** Cap on the parsed `X-Attempt` value. */
+const MAX_ATTEMPT = 1_000_000;
+
+/** JWT shape: three base64url segments separated by `.`. */
+const RUN_TOKEN_PATTERN = /^[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]*$/;
+
+/** Lower bound on `tsSeconds` (~Sep 2001) to catch obvious garbage. */
+const MIN_REASONABLE_TS_SECONDS = 1_000_000_000;
+/** Upper bound on future skew: now + 1 day. */
+const MAX_FUTURE_TS_SKEW_SECONDS = 86_400;
+
 /**
  * A job definition compatible with the serve handler.
  *
@@ -58,11 +72,14 @@ export type ServeHandlerOptions = {
   /** Job definitions the handler can execute. */
   readonly jobs: readonly AnyServeJob[];
   /**
-   * HMAC signing secret for webhook verification. When provided, all
-   * requests must carry both a valid signature header and a recent
-   * timestamp header (default `X-Strait-Timestamp`).
+   * HMAC signing secret for webhook verification. Required: pass the
+   * secret string for production, or pass `false` to explicitly opt out
+   * (local dev only — never set in production).
+   *
+   * When a string, all requests must carry both a valid signature header
+   * and a recent timestamp header (default `X-Strait-Timestamp`).
    */
-  readonly signingSecret?: string;
+  readonly signingSecret: string | false;
   /**
    * Name of the HTTP header carrying the HMAC signature.
    *
@@ -102,6 +119,13 @@ export type ServeHandlerOptions = {
    * token is present.
    */
   readonly clientFactory?: (runTokenJwt: string) => StraitClientLike;
+  /**
+   * Maximum inbound body size in bytes. Bodies larger than this are
+   * rejected with a 413. Defaults to 1 MiB.
+   *
+   * @default 1_048_576
+   */
+  readonly maxBodyBytes?: number;
 };
 
 /**
@@ -160,7 +184,7 @@ const errorToJson = (
   ...(err._tag === "SignatureError" ? { reason: err.reason } : {}),
   ...(err._tag === "ReplayWindowError"
     ? {
-        skewSeconds: err.skewSeconds,
+        skewSeconds: Math.round(err.skewSeconds),
         maxSkewSeconds: err.maxSkewSeconds,
       }
     : {}),
@@ -199,19 +223,25 @@ type SignatureCheck =
  *
  * Strait ships the header as `v1=<hex>` for orchestration webhooks and as
  * `t=<ts>,d=<delivery>,v1=<hex>` for notification webhooks. Older versions
- * may ship the bare hex. This helper accepts all three shapes.
+ * may ship the bare hex (lowercase hex characters only). Returns `null`
+ * when the header matches neither shape — callers MUST treat that as a
+ * malformed signature rather than letting raw header bytes flow into the
+ * HMAC compare.
  */
-const parseSignatureHeader = (header: string): string => {
+const BARE_HEX_PATTERN = /^[0-9a-fA-F]+$/;
+const parseSignatureHeader = (header: string): string | null => {
   if (!header.includes("=")) {
-    return header.trim();
+    const trimmed = header.trim();
+    return BARE_HEX_PATTERN.test(trimmed) ? trimmed : null;
   }
   for (const part of header.split(",")) {
     const [key, ...rest] = part.split("=");
     if (key?.trim() === "v1" && rest.length > 0) {
-      return rest.join("=").trim();
+      const value = rest.join("=").trim();
+      return BARE_HEX_PATTERN.test(value) ? value : null;
     }
   }
-  return header.trim();
+  return null;
 };
 
 const verifySignedRequest = (
@@ -232,6 +262,14 @@ const verifySignedRequest = (
     return { ok: false, response: jsonResponse(401, errorToJson(err)) };
   }
 
+  if (signature.length > SIGNATURE_HEADER_MAX_LENGTH) {
+    const err = new SignatureError({
+      message: `${options.signatureHeader} header exceeds maximum length`,
+      reason: "malformed",
+    });
+    return { ok: false, response: jsonResponse(401, errorToJson(err)) };
+  }
+
   const timestamp = request.headers[options.timestampHeader];
   if (!timestamp) {
     const err = new SignatureError({
@@ -241,8 +279,21 @@ const verifySignedRequest = (
     return { ok: false, response: jsonResponse(401, errorToJson(err)) };
   }
 
+  if (timestamp.length > SIGNATURE_HEADER_MAX_LENGTH) {
+    const err = new SignatureError({
+      message: `${options.timestampHeader} header exceeds maximum length`,
+      reason: "malformed",
+    });
+    return { ok: false, response: jsonResponse(401, errorToJson(err)) };
+  }
+
   const tsSeconds = Number(timestamp);
-  if (!Number.isFinite(tsSeconds)) {
+  const nowSeconds = Date.now() / 1000;
+  if (
+    !Number.isFinite(tsSeconds) ||
+    tsSeconds < MIN_REASONABLE_TS_SECONDS ||
+    tsSeconds > nowSeconds + MAX_FUTURE_TS_SKEW_SECONDS
+  ) {
     const err = new SignatureError({
       message: `malformed ${options.timestampHeader} header`,
       reason: "malformed",
@@ -250,7 +301,7 @@ const verifySignedRequest = (
     return { ok: false, response: jsonResponse(401, errorToJson(err)) };
   }
 
-  const skewSeconds = Math.abs(Date.now() / 1000 - tsSeconds);
+  const skewSeconds = Math.abs(nowSeconds - tsSeconds);
   if (skewSeconds > options.replayWindowSecs) {
     const err = new ReplayWindowError({
       message: `timestamp skew ${skewSeconds.toFixed(0)}s exceeds window ${options.replayWindowSecs}s`,
@@ -260,10 +311,19 @@ const verifySignedRequest = (
     return { ok: false, response: jsonResponse(401, errorToJson(err)) };
   }
 
+  const parsedSignature = parseSignatureHeader(signature);
+  if (parsedSignature === null) {
+    const err = new SignatureError({
+      message: `malformed ${options.signatureHeader} header`,
+      reason: "malformed",
+    });
+    return { ok: false, response: jsonResponse(401, errorToJson(err)) };
+  }
+
   const isValid = verifyWebhookSignatureWithTimestamp(
     timestamp,
     request.body,
-    parseSignatureHeader(signature),
+    parsedSignature,
     options.signingSecret
   );
 
@@ -324,7 +384,7 @@ const lookupJob = (
       return {
         ok: false,
         status: 404,
-        error: `No job registered for slug: ${slugHeader}`,
+        error: "Unknown job slug",
       };
     }
     return { ok: true, job };
@@ -343,6 +403,35 @@ const lookupJob = (
 };
 
 /**
+ * Builds a stable, value-free summary of a thrown payload-validation
+ * error. We never echo received values back to the caller — only the
+ * field paths and the error class name.
+ */
+const summarizeValidationError = (err: unknown): Record<string, unknown> => {
+  const name =
+    err instanceof Error && err.constructor?.name
+      ? err.constructor.name
+      : "ValidationError";
+  // Zod / Effect Schema commonly expose an `issues` array with `path` arrays.
+  const maybeIssues = (err as { issues?: unknown }).issues;
+  if (Array.isArray(maybeIssues)) {
+    const paths: string[] = [];
+    for (const issue of maybeIssues) {
+      if (issue && typeof issue === "object") {
+        const path = (issue as { path?: unknown }).path;
+        if (Array.isArray(path)) {
+          paths.push(path.map((seg) => String(seg)).join("."));
+        }
+      }
+    }
+    if (paths.length > 0) {
+      return { name, fields: paths };
+    }
+  }
+  return { name };
+};
+
+/**
  * Creates a framework-agnostic HTTP handler that receives webhooks from
  * the Strait API, verifies HMAC signatures (over `${timestamp}.${body}`)
  * with a replay-window check, matches job slugs to registered
@@ -352,6 +441,9 @@ const lookupJob = (
  * every invocation. Pass `clientFactory` to build a per-run, JWT-scoped
  * client whenever the webhook body carries `run_token_jwt`.
  *
+ * `signingSecret` is required at construction time. Pass the secret for
+ * production; pass `false` to explicitly opt out (local dev only).
+ *
  * @param options - Handler configuration.
  * @returns An async function that processes a {@link ServeRequest} and
  *   returns a {@link ServeResponse}.
@@ -359,6 +451,16 @@ const lookupJob = (
 export const createServeHandler = (
   options: ServeHandlerOptions
 ): ((request: ServeRequest) => Promise<ServeResponse>) => {
+  if (
+    options.signingSecret !== false &&
+    (typeof options.signingSecret !== "string" ||
+      options.signingSecret.length === 0)
+  ) {
+    throw new Error(
+      "createServeHandler: signingSecret is required. Pass the HMAC secret string, or pass `false` to explicitly opt out (local dev only)."
+    );
+  }
+
   const jobsBySlug = new Map(options.jobs.map((j) => [j.slug, j]));
   const signatureHeader = options.signatureHeader ?? "x-strait-signature";
   const timestampHeader = options.timestampHeader ?? "x-strait-timestamp";
@@ -371,7 +473,7 @@ export const createServeHandler = (
       return jsonResponse(405, { error: "Method not allowed" });
     }
 
-    if (options.signingSecret) {
+    if (options.signingSecret !== false) {
       const check = verifySignedRequest(request, {
         signatureHeader,
         timestampHeader,
@@ -394,14 +496,26 @@ export const createServeHandler = (
     const parsedAttempt = attemptHeader
       ? Number.parseInt(attemptHeader, 10)
       : 1;
-    const attempt = Number.isFinite(parsedAttempt) ? parsedAttempt : 1;
+    const attempt =
+      Number.isFinite(parsedAttempt) &&
+      parsedAttempt >= 1 &&
+      parsedAttempt <= MAX_ATTEMPT
+        ? parsedAttempt
+        : 1;
+
+    const runTokenJwt = request.headers["x-run-token"];
+    if (runTokenJwt !== undefined && !RUN_TOKEN_PATTERN.test(runTokenJwt)) {
+      return jsonResponse(400, {
+        error: "Malformed X-Run-Token header",
+      });
+    }
 
     const meta: RunMetadata = {
       runId,
       jobId: request.headers["x-job-id"],
       jobSlug: request.headers["x-job-slug"],
       attempt,
-      runTokenJwt: request.headers["x-run-token"],
+      runTokenJwt,
     };
 
     let payload: unknown;
@@ -417,6 +531,11 @@ export const createServeHandler = (
 
     const lookup = lookupJob(options.jobs, jobsBySlug, meta.jobSlug);
     if (!lookup.ok) {
+      if (lookup.status === 404 && meta.jobSlug !== undefined) {
+        options.onError?.(
+          new Error(`Unknown job slug received: ${meta.jobSlug}`)
+        );
+      }
       return jsonResponse(lookup.status, { error: lookup.error });
     }
     const job = lookup.job;
@@ -429,11 +548,11 @@ export const createServeHandler = (
 
     if (job.schema) {
       try {
-        await job.schema.parse(payload);
+        payload = await job.schema.parse(payload);
       } catch (validationError) {
         return jsonResponse(400, {
           error: "Payload validation failed",
-          details: String(validationError),
+          details: summarizeValidationError(validationError),
         });
       }
     }
@@ -453,8 +572,7 @@ export const createServeHandler = (
       }
       options.onError?.(error);
       return jsonResponse(500, {
-        error: "Job execution failed",
-        message: error instanceof Error ? error.message : String(error),
+        error: "Internal job execution error",
       });
     }
   };

@@ -56,6 +56,7 @@ describe("createServeHandler clientFactory (X-Run-Token)", () => {
 
     const handler = createServeHandler({
       jobs: [job],
+      signingSecret: false,
       clientFactory: (token) => {
         observedToken = token;
         return buildClient(token, calls);
@@ -69,15 +70,15 @@ describe("createServeHandler clientFactory (X-Run-Token)", () => {
         "content-type": "application/json",
         "x-run-id": "run_jwt",
         "x-job-slug": "tokened",
-        "x-run-token": "jwt-abc",
+        "x-run-token": "aGVhZGVy.cGF5bG9hZA.c2ln",
       },
       body: JSON.stringify({}),
     });
 
     expect(res.status).toBe(200);
-    expect(observedToken).toBe("jwt-abc");
-    expect(calls).toContain("heartbeat:jwt-abc");
-    expect(calls).toContain("checkpoint:jwt-abc");
+    expect(observedToken).toBe("aGVhZGVy.cGF5bG9hZA.c2ln");
+    expect(calls).toContain("heartbeat:aGVhZGVy.cGF5bG9hZA.c2ln");
+    expect(calls).toContain("checkpoint:aGVhZGVy.cGF5bG9hZA.c2ln");
   });
 
   test("falls back to client when X-Run-Token header is absent", async () => {
@@ -92,6 +93,7 @@ describe("createServeHandler clientFactory (X-Run-Token)", () => {
 
     const handler = createServeHandler({
       jobs: [job],
+      signingSecret: false,
       client: buildClient("default", calls),
       clientFactory: (token) => buildClient(token, calls),
     });

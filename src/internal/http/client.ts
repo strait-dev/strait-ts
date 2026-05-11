@@ -10,10 +10,21 @@ import {
   TransportError,
 } from "../../errors";
 import { StraitRuntimeTag } from "../../runtime";
+import { assertSafePath } from "../url/validate";
 import type { HttpRequestOptions } from "./types";
 
 const successStatusesDefault = [200, 201, 202, 204] as const;
 const redactedHeaderValue = "<redacted>";
+
+const SENSITIVE_HEADER_NAMES = new Set([
+  "authorization",
+  "cookie",
+  "set-cookie",
+  "x-api-key",
+  "x-run-token",
+  "x-strait-signature",
+  "proxy-authorization",
+]);
 
 const httpRequestsTotal = Metric.counter("strait.http.requests.total");
 const httpErrorsTotal = Metric.counter("strait.http.errors.total");
@@ -24,9 +35,21 @@ const redactHeaders = (
   Object.fromEntries(
     Object.entries(headers).map(([key, value]) => [
       key,
-      key.toLowerCase() === "authorization" ? redactedHeaderValue : value,
+      SENSITIVE_HEADER_NAMES.has(key.toLowerCase())
+        ? redactedHeaderValue
+        : value,
     ])
   );
+
+const redactResponseHeaders = (response: Response): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const [key, value] of response.headers.entries()) {
+    out[key] = SENSITIVE_HEADER_NAMES.has(key.toLowerCase())
+      ? redactedHeaderValue
+      : value;
+  }
+  return out;
+};
 
 const logDebugEvent = (
   enabled: boolean | undefined,
@@ -45,6 +68,7 @@ const buildUrl = (
   path: string,
   query?: Readonly<Record<string, boolean | number | string | null | undefined>>
 ): string => {
+  assertSafePath(path);
   const url = new URL(`${baseUrl}${path}`);
 
   if (!query) {
@@ -273,6 +297,11 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
           headers,
           body:
             encodedBody === undefined ? undefined : JSON.stringify(encodedBody),
+          // Surface redirects as transport errors rather than silently
+          // following them — cross-origin redirects strip the Authorization
+          // header in some runtimes but not others, and a same-origin
+          // redirect to an attacker-controlled path is itself a smell.
+          redirect: "error",
           signal: options.signal
             ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)])
             : AbortSignal.timeout(timeoutMs),
@@ -303,7 +332,7 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
         method: options.method,
         url,
         status: response.status,
-        headers: Object.fromEntries(response.headers.entries()),
+        headers: redactResponseHeaders(response),
         body: errorBody,
       });
       const statusMessage = extractErrorMessage(errorBody, response.statusText);
@@ -333,7 +362,7 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
       method: options.method,
       url,
       status: response.status,
-      headers: Object.fromEntries(response.headers.entries()),
+      headers: redactResponseHeaders(response),
       body: rawBody,
     });
     // 204 No Content has no body -- skip schema validation

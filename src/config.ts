@@ -1,5 +1,7 @@
 import { Match, Schema } from "effect";
 
+import { parseSafeUrl } from "./internal/url/validate";
+
 const trailingSlashPattern = /\/+$/;
 
 /**
@@ -31,7 +33,12 @@ export const AuthModeSchema = Schema.Union(
  * `debug` transport logging.
  */
 export const StraitClientConfigSchema = Schema.Struct({
-  baseUrl: Schema.String,
+  baseUrl: Schema.String.pipe(
+    Schema.filter((s) => parseSafeUrl(s).ok, {
+      message: () =>
+        "baseUrl must be an https:// URL (http:// is only allowed for localhost)",
+    })
+  ),
   auth: AuthModeSchema,
   defaultHeaders: Schema.optional(
     Schema.Record({ key: Schema.String, value: Schema.String })

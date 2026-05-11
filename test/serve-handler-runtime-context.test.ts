@@ -79,7 +79,11 @@ describe("createServeHandler runtime context", () => {
       },
     };
 
-    const handler = createServeHandler({ jobs: [job], client });
+    const handler = createServeHandler({
+      jobs: [job],
+      signingSecret: false,
+      client,
+    });
     const res = await handler(
       postRequest({}, { jobSlug: "log-job", runId: "run_42" })
     );
@@ -112,7 +116,11 @@ describe("createServeHandler runtime context", () => {
       },
     };
 
-    const handler = createServeHandler({ jobs: [job], client });
+    const handler = createServeHandler({
+      jobs: [job],
+      signingSecret: false,
+      client,
+    });
     const res = await handler(
       postRequest({}, { jobSlug: "namespace-job", runId: "run_ns" })
     );
@@ -134,7 +142,7 @@ describe("createServeHandler runtime context", () => {
       },
     };
 
-    const handler = createServeHandler({ jobs: [job] });
+    const handler = createServeHandler({ jobs: [job], signingSecret: false });
     const res = await handler(
       postRequest({}, { jobSlug: "silent-job", runId: "run_x" })
     );

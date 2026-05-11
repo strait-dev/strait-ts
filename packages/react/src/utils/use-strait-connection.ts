@@ -27,13 +27,15 @@ export type UseStraitConnectionResult = {
  */
 export const useStraitConnection = (): UseStraitConnectionResult => {
   const client = useStraitClient();
-  const { baseUrl, authToken } = client.config;
+  const { baseUrl } = client.config;
+  const authHeaders = client.getAuthHeaders();
 
   const sseUrl = baseUrl ? `${baseUrl}/health` : null;
 
   const { isConnected, error } = useSSE(sseUrl, {
     transport: "fetch",
-    headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+    headers:
+      Object.keys(authHeaders).length > 0 ? authHeaders : undefined,
   });
 
   return { isConnected, error };

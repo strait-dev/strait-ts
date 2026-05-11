@@ -108,7 +108,9 @@ describe("withSpan", () => {
     ).rejects.toBe(boom);
 
     expect(spans).toHaveLength(1);
-    expect(spans[0].exceptions).toEqual([boom]);
+    expect(spans[0].exceptions).toEqual([
+      { name: "Error", message: "boom" },
+    ]);
     expect(spans[0].status?.code).toBe(2);
     expect(spans[0].status?.message).toBe("boom");
     expect(spans[0].ended).toBe(true);

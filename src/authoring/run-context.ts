@@ -1,3 +1,4 @@
+import { assertHttpsUrl } from "../internal/url/validate";
 import type { RunContext } from "./job";
 
 /**
@@ -168,7 +169,11 @@ const wrapWithCancelDetection = (
 ): RunContextClient => {
   const handle = (err: unknown): never => {
     if (isRunTerminatedError(err) && !controller.signal.aborted) {
-      controller.abort(err);
+      // Abort with a generic reason — the raw SDK error can carry response
+      // bodies via `err.body` that we do not want propagated to abort
+      // listeners or span attributes. Callers still see the original error
+      // through the `throw` below.
+      controller.abort(new Error("run terminated"));
     }
     throw err;
   };
@@ -312,6 +317,9 @@ export const createRunContext = (
     },
 
     waitForEvent: async (eventKey, eventOptions?) => {
+      if (eventOptions?.notifyUrl !== undefined) {
+        assertHttpsUrl(eventOptions.notifyUrl, "notifyUrl");
+      }
       const result = await sdkClient.waitForEventRun({
         pathParams,
         body: {

@@ -46,18 +46,31 @@ const buildClient = (calls: string[]): StraitClientLike => ({
   },
 });
 
-const makeAssignment = (overrides: Partial<TaskAssignment>): TaskAssignment => ({
-  runId: "run_1",
-  jobSlug: "echo",
-  queue: "default",
-  payloadJson: new TextEncoder().encode(JSON.stringify({ hello: "world" })),
-  timeoutSecs: 30,
-  runTokenJwt: "jwt-test",
-  hmacSignature: "sig",
-  hmacTimestamp: "0",
-  metadata: {},
-  ...overrides,
-});
+const makeJwtForRun = (runId: string): string => {
+  const header = Buffer.from(JSON.stringify({ alg: "none" })).toString(
+    "base64url"
+  );
+  const body = Buffer.from(JSON.stringify({ run_id: runId })).toString(
+    "base64url"
+  );
+  return `${header}.${body}.sig`;
+};
+
+const makeAssignment = (overrides: Partial<TaskAssignment>): TaskAssignment => {
+  const runId = overrides.runId ?? "run_1";
+  return {
+    runId,
+    jobSlug: "echo",
+    queue: "default",
+    payloadJson: new TextEncoder().encode(JSON.stringify({ hello: "world" })),
+    timeoutSecs: 30,
+    runTokenJwt: makeJwtForRun(runId),
+    hmacSignature: "sig",
+    hmacTimestamp: "0",
+    metadata: {},
+    ...overrides,
+  };
+};
 
 const decodeOutput = (bytes?: Uint8Array): unknown =>
   bytes ? JSON.parse(new TextDecoder().decode(bytes)) : undefined;
@@ -113,7 +126,7 @@ describe("createWorker — lifecycle", () => {
     expect(decodeOutput(result.outputJson)).toEqual({
       echoed: { hello: "world" },
     });
-    expect(observedToken).toBe("jwt-test");
+    expect(observedToken).toBe(makeJwtForRun("run_42"));
 
     await worker.stop();
   });
