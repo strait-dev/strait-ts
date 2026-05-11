@@ -1,3 +1,5 @@
+import { Duration, Effect, Either } from "effect";
+
 import type { StraitClientLike } from "../authoring/create-run-context-from-client";
 import { createRunContextFromClient } from "../authoring/create-run-context-from-client";
 import type { RunContext } from "../authoring/job";
@@ -137,6 +139,14 @@ export type ServeHandlerOptions = {
    * @default 1_048_576
    */
   readonly maxBodyBytes?: number;
+  /**
+   * Optional per-request budget for the job's `run` handler (plus the
+   * surrounding `onStart`/`onSuccess` hooks). When the budget elapses
+   * the handler returns 504 Gateway Timeout, fires `onError` with the
+   * synthetic timeout error, and the wire payload is sanitized. When
+   * unset (the default), no Effect-level timeout is enforced.
+   */
+  readonly executionTimeoutMs?: number;
 };
 
 /**
@@ -478,133 +488,183 @@ export const createServeHandler = (
   const replayWindowSecs =
     options.replayWindowSecs ?? DEFAULT_REPLAY_WINDOW_SECS;
 
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: webhook handler validates HMAC, reads metadata headers, routes to a job, and executes sequentially by design
-  return async (request: ServeRequest): Promise<ServeResponse> => {
-    if (request.method.toUpperCase() !== "POST") {
-      return jsonResponse(405, { error: "Method not allowed" });
-    }
-
-    if (options.signingSecret !== false) {
-      const check = verifySignedRequest(request, {
-        signatureHeader,
-        timestampHeader,
-        signingSecret: options.signingSecret,
-        replayWindowSecs,
-      });
-      if (!check.ok) {
-        return check.response;
+  const pipelineE = (
+    request: ServeRequest
+  ): Effect.Effect<ServeResponse> =>
+    // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: webhook handler validates HMAC, reads metadata headers, routes to a job, and executes sequentially by design
+    Effect.gen(function* () {
+      if (request.method.toUpperCase() !== "POST") {
+        return jsonResponse(405, { error: "Method not allowed" });
       }
-    }
 
-    const runId = request.headers["x-run-id"];
-    if (!runId) {
-      return jsonResponse(400, {
-        error: "Missing required header: X-Run-ID",
-      });
-    }
+      if (options.signingSecret !== false) {
+        const check = verifySignedRequest(request, {
+          signatureHeader,
+          timestampHeader,
+          signingSecret: options.signingSecret,
+          replayWindowSecs,
+        });
+        if (!check.ok) {
+          return check.response;
+        }
+      }
 
-    const attemptHeader = request.headers["x-attempt"];
-    const parsedAttempt = attemptHeader
-      ? Number.parseInt(attemptHeader, 10)
-      : 1;
-    const attempt =
-      Number.isFinite(parsedAttempt) &&
-      parsedAttempt >= 1 &&
-      parsedAttempt <= MAX_ATTEMPT
-        ? parsedAttempt
+      const runId = request.headers["x-run-id"];
+      if (!runId) {
+        return jsonResponse(400, {
+          error: "Missing required header: X-Run-ID",
+        });
+      }
+
+      const attemptHeader = request.headers["x-attempt"];
+      const parsedAttempt = attemptHeader
+        ? Number.parseInt(attemptHeader, 10)
         : 1;
+      const attempt =
+        Number.isFinite(parsedAttempt) &&
+        parsedAttempt >= 1 &&
+        parsedAttempt <= MAX_ATTEMPT
+          ? parsedAttempt
+          : 1;
 
-    const runTokenJwt = request.headers["x-run-token"];
-    if (runTokenJwt !== undefined && !RUN_TOKEN_PATTERN.test(runTokenJwt)) {
-      return jsonResponse(400, {
-        error: "Malformed X-Run-Token header",
-      });
-    }
-
-    const meta: RunMetadata = {
-      runId,
-      jobId: request.headers["x-job-id"],
-      jobSlug: request.headers["x-job-slug"],
-      attempt,
-      runTokenJwt,
-    };
-
-    let payload: unknown;
-    try {
-      const raw =
-        typeof request.body === "string"
-          ? request.body
-          : request.body.toString("utf-8");
-      payload = raw.length > 0 ? JSON.parse(raw) : undefined;
-    } catch {
-      return jsonResponse(400, { error: "Invalid JSON body" });
-    }
-
-    const lookup = lookupJob(options.jobs, jobsBySlug, meta.jobSlug);
-    if (!lookup.ok) {
-      if (lookup.status === 404 && meta.jobSlug !== undefined) {
-        options.onError?.(
-          new Error(`Unknown job slug received: ${meta.jobSlug}`),
-          {
-            source: "serve",
-            phase: "preflight",
-            runId: meta.runId,
-            jobSlug: meta.jobSlug,
-            attempt: meta.attempt,
-          }
-        );
+      const runTokenJwt = request.headers["x-run-token"];
+      if (runTokenJwt !== undefined && !RUN_TOKEN_PATTERN.test(runTokenJwt)) {
+        return jsonResponse(400, {
+          error: "Malformed X-Run-Token header",
+        });
       }
-      return jsonResponse(lookup.status, { error: lookup.error });
-    }
-    const job = lookup.job;
 
-    if (!job.run) {
-      return jsonResponse(404, {
-        error: `Job "${job.slug}" has no run handler`,
+      const meta: RunMetadata = {
+        runId,
+        jobId: request.headers["x-job-id"],
+        jobSlug: request.headers["x-job-slug"],
+        attempt,
+        runTokenJwt,
+      };
+
+      const parsedBody = yield* Effect.try({
+        try: () => {
+          const raw =
+            typeof request.body === "string"
+              ? request.body
+              : request.body.toString("utf-8");
+          return raw.length > 0 ? JSON.parse(raw) : undefined;
+        },
+        catch: () => "invalid",
+      }).pipe(Effect.either);
+      if (Either.isLeft(parsedBody)) {
+        return jsonResponse(400, { error: "Invalid JSON body" });
+      }
+      let payload: unknown = parsedBody.right;
+
+      const lookup = lookupJob(options.jobs, jobsBySlug, meta.jobSlug);
+      if (!lookup.ok) {
+        if (lookup.status === 404 && meta.jobSlug !== undefined) {
+          options.onError?.(
+            new Error(`Unknown job slug received: ${meta.jobSlug}`),
+            {
+              source: "serve",
+              phase: "preflight",
+              runId: meta.runId,
+              jobSlug: meta.jobSlug,
+              attempt: meta.attempt,
+            }
+          );
+        }
+        return jsonResponse(lookup.status, { error: lookup.error });
+      }
+      const job = lookup.job;
+
+      if (!job.run) {
+        return jsonResponse(404, {
+          error: `Job "${job.slug}" has no run handler`,
+        });
+      }
+
+      if (job.schema) {
+        const validated = yield* Effect.tryPromise({
+          try: () =>
+            Promise.resolve(
+              (job.schema as SchemaAdapter<unknown>).parse(payload)
+            ),
+          catch: (err) => err,
+        }).pipe(Effect.either);
+        if (Either.isLeft(validated)) {
+          options.onError?.(validated.left, {
+            source: "serve",
+            phase: "validation",
+            runId: meta.runId,
+            jobSlug: job.slug,
+            attempt: meta.attempt,
+          });
+          return jsonResponse(400, {
+            error: "Payload validation failed",
+            details: summarizeValidationError(validated.left),
+          });
+        }
+        payload = validated.right;
+      }
+
+      const ctx = buildRunContext(options, meta);
+      const runFn = job.run;
+
+      // `Effect.tryPromise` wraps the user-supplied handler trio. When
+      // `executionTimeoutMs` is set, `Effect.timeoutFail` enforces it and
+      // converts the late completion into a synthetic 504. Either way, the
+      // wire body is sanitized — the raw cause is routed to `onError`.
+      const TIMEOUT_TAG = Symbol.for("strait.serve.execution.timeout");
+
+      const runE = Effect.tryPromise({
+        try: async () => {
+          await job.onStart?.({ payload, ctx });
+          const output = await runFn(payload, ctx);
+          await job.onSuccess?.({ payload, output, ctx });
+          return output;
+        },
+        catch: (err) => err,
       });
-    }
 
-    if (job.schema) {
-      try {
-        payload = await job.schema.parse(payload);
-      } catch (validationError) {
-        options.onError?.(validationError, {
+      const runWithTimeout =
+        options.executionTimeoutMs !== undefined &&
+        options.executionTimeoutMs > 0
+          ? runE.pipe(
+              Effect.timeoutFail({
+                duration: Duration.millis(options.executionTimeoutMs),
+                onTimeout: () => TIMEOUT_TAG,
+              })
+            )
+          : runE;
+
+      const outcome = yield* runWithTimeout.pipe(Effect.either);
+
+      if (Either.isLeft(outcome)) {
+        const error = outcome.left;
+        const isTimeout = error === TIMEOUT_TAG;
+        const raw = isTimeout
+          ? new Error(
+              `job "${job.slug}" exceeded executionTimeoutMs of ${options.executionTimeoutMs}ms`
+            )
+          : error;
+        yield* Effect.tryPromise({
+          try: () =>
+            Promise.resolve(job.onFailure?.({ payload, error: raw, ctx })),
+          catch: () => undefined,
+        }).pipe(Effect.ignore);
+        options.onError?.(raw, {
           source: "serve",
-          phase: "validation",
+          phase: "execution",
           runId: meta.runId,
           jobSlug: job.slug,
           attempt: meta.attempt,
         });
-        return jsonResponse(400, {
-          error: "Payload validation failed",
-          details: summarizeValidationError(validationError),
-        });
+        return isTimeout
+          ? jsonResponse(504, { error: "Job execution timed out" })
+          : jsonResponse(500, { error: "Internal job execution error" });
       }
-    }
 
-    const ctx = buildRunContext(options, meta);
+      return jsonResponse(200, { success: true, output: outcome.right });
+    });
 
-    try {
-      await job.onStart?.({ payload, ctx });
-      const output = await job.run(payload, ctx);
-      await job.onSuccess?.({ payload, output, ctx });
-      return jsonResponse(200, { success: true, output });
-    } catch (error) {
-      try {
-        await job.onFailure?.({ payload, error, ctx });
-      } catch {
-        // onFailure itself failed
-      }
-      options.onError?.(error, {
-        source: "serve",
-        phase: "execution",
-        runId: meta.runId,
-        jobSlug: job.slug,
-        attempt: meta.attempt,
-      });
-      return jsonResponse(500, {
-        error: "Internal job execution error",
-      });
-    }
-  };
+  return (request: ServeRequest): Promise<ServeResponse> =>
+    Effect.runPromise(pipelineE(request));
 };

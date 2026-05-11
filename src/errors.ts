@@ -194,6 +194,26 @@ export class CostBudgetExceededError extends Schema.TaggedError<CostBudgetExceed
 ) {}
 
 /**
+ * Thrown internally by the worker dispatcher when a user-supplied `run`
+ * handler throws or exceeds its declared timeout.
+ *
+ * The `cause` carries the raw error from user code; the wire payload
+ * is always sanitized to `"task execution failed"` and the raw cause
+ * is routed to `WorkerOptions.onError`.
+ *
+ * @internal — not part of the public surface; reflected in
+ * `ErrorContext` instead.
+ */
+export class TaskRunError extends Schema.TaggedError<TaskRunError>()(
+  "TaskRunError",
+  {
+    message: Schema.String,
+    timedOut: Schema.optional(Schema.Boolean),
+    cause: Schema.optional(Schema.Unknown),
+  }
+) {}
+
+/**
  * Thrown by the serve handler when an inbound webhook signature is missing
  * or fails HMAC verification. Mapped to a 401 by the handler.
  */

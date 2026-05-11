@@ -1,8 +1,11 @@
+import { Duration, Effect, Either } from "effect";
+
 import type { StraitClientLike } from "../authoring/create-run-context-from-client";
-import type { ErrorContext } from "../errors";
 import { createRunContextFromClient } from "../authoring/create-run-context-from-client";
 import type { RunContext } from "../authoring/job";
 import type { SchemaAdapter } from "../authoring/types";
+import type { ErrorContext } from "../errors";
+import { TaskRunError } from "../errors";
 import { verifyWebhookSignatureWithTimestamp } from "../node/webhooks";
 import { type WorkerTracingHooks, withSpan } from "./tracing";
 import type {
@@ -104,112 +107,6 @@ const decodePayload = (payloadJson: Uint8Array): unknown => {
   return JSON.parse(TEXT_DECODER.decode(payloadJson));
 };
 
-type VerificationOk = { readonly ok: true };
-type VerificationFail = { readonly ok: false; readonly errorMessage: string };
-type VerificationResult = VerificationOk | VerificationFail;
-
-const OK: VerificationOk = { ok: true };
-const fail = (errorMessage: string): VerificationFail => ({
-  ok: false,
-  errorMessage,
-});
-
-const verifyAssignmentHmac = (
-  assignment: TaskAssignment,
-  secret: string
-): VerificationResult => {
-  const tsSeconds = Number(assignment.hmacTimestamp);
-  const hasFields =
-    Boolean(assignment.hmacSignature) &&
-    Boolean(assignment.hmacTimestamp) &&
-    Number.isFinite(tsSeconds);
-  if (!hasFields || tsSeconds < MIN_REASONABLE_TS_SECONDS) {
-    return fail("signature_invalid: missing or malformed");
-  }
-  const skewSeconds = Math.abs(Date.now() / 1000 - tsSeconds);
-  if (skewSeconds > WORKER_REPLAY_WINDOW_SECS) {
-    return fail("signature_invalid: replay window exceeded");
-  }
-  const isValid = verifyWebhookSignatureWithTimestamp(
-    assignment.hmacTimestamp,
-    Buffer.from(assignment.payloadJson),
-    assignment.hmacSignature,
-    secret
-  );
-  return isValid ? OK : fail("signature_invalid");
-};
-
-const verifyAssignmentRunToken = (
-  assignment: TaskAssignment
-): VerificationResult => {
-  if (!RUN_TOKEN_PATTERN.test(assignment.runTokenJwt)) {
-    return fail("malformed_run_token");
-  }
-  const claimedRunId = extractRunIdClaim(assignment.runTokenJwt);
-  if (claimedRunId !== undefined && claimedRunId !== assignment.runId) {
-    return fail("run_token_run_id_mismatch");
-  }
-  return OK;
-};
-
-const parseAssignmentPayload = async (
-  assignment: TaskAssignment,
-  schema: SchemaAdapter<unknown> | undefined
-): Promise<{ ok: true; payload: unknown } | VerificationFail> => {
-  try {
-    const decoded = decodePayload(assignment.payloadJson);
-    const payload = schema ? await schema.parse(decoded) : decoded;
-    return { ok: true, payload };
-  } catch (error) {
-    return fail(
-      error instanceof Error
-        ? `payload parse failed: ${error.message}`
-        : "payload parse failed"
-    );
-  }
-};
-
-type PreflightOk = {
-  readonly ok: true;
-  readonly job: AnyWorkerJob & { readonly run: NonNullable<AnyWorkerJob["run"]> };
-  readonly payload: unknown;
-};
-
-const preflightAssignment = async (
-  assignment: TaskAssignment,
-  jobs: ReadonlyMap<string, AnyWorkerJob>,
-  security: DispatcherSecurityOptions | undefined
-): Promise<PreflightOk | VerificationFail> => {
-  if (security?.taskSigningSecret) {
-    const hmacResult = verifyAssignmentHmac(
-      assignment,
-      security.taskSigningSecret
-    );
-    if (!hmacResult.ok) {
-      return hmacResult;
-    }
-  }
-  const tokenResult = verifyAssignmentRunToken(assignment);
-  if (!tokenResult.ok) {
-    return tokenResult;
-  }
-  const job = jobs.get(assignment.jobSlug);
-  if (!job?.run) {
-    return fail(
-      `no handler registered for job slug "${assignment.jobSlug}"`
-    );
-  }
-  const parsed = await parseAssignmentPayload(assignment, job.schema);
-  if (!parsed.ok) {
-    return parsed;
-  }
-  return {
-    ok: true,
-    job: job as PreflightOk["job"],
-    payload: parsed.payload,
-  };
-};
-
 const encodeOutput = (output: unknown): Uint8Array =>
   TEXT_ENCODER.encode(JSON.stringify(output ?? null));
 
@@ -218,11 +115,113 @@ const buildResultMessage = (result: TaskResult): WorkerMessage => ({
   value: result,
 });
 
+type PreflightOk = {
+  readonly job: AnyWorkerJob & { readonly run: NonNullable<AnyWorkerJob["run"]> };
+  readonly payload: unknown;
+};
+
+/** Tagged failure used while running the preflight Effect pipeline. */
+type PreflightFail = { readonly _tag: "PreflightFail"; readonly message: string };
+
+const preflightFail = (message: string): PreflightFail => ({
+  _tag: "PreflightFail",
+  message,
+});
+
+const verifyHmacE = (
+  assignment: TaskAssignment,
+  secret: string
+): Effect.Effect<void, PreflightFail> =>
+  Effect.suspend(() => {
+    const tsSeconds = Number(assignment.hmacTimestamp);
+    const hasFields =
+      Boolean(assignment.hmacSignature) &&
+      Boolean(assignment.hmacTimestamp) &&
+      Number.isFinite(tsSeconds);
+    if (!hasFields || tsSeconds < MIN_REASONABLE_TS_SECONDS) {
+      return Effect.fail(
+        preflightFail("signature_invalid: missing or malformed")
+      );
+    }
+    const skewSeconds = Math.abs(Date.now() / 1000 - tsSeconds);
+    if (skewSeconds > WORKER_REPLAY_WINDOW_SECS) {
+      return Effect.fail(
+        preflightFail("signature_invalid: replay window exceeded")
+      );
+    }
+    const isValid = verifyWebhookSignatureWithTimestamp(
+      assignment.hmacTimestamp,
+      Buffer.from(assignment.payloadJson),
+      assignment.hmacSignature,
+      secret
+    );
+    return isValid ? Effect.void : Effect.fail(preflightFail("signature_invalid"));
+  });
+
+const verifyRunTokenE = (
+  assignment: TaskAssignment
+): Effect.Effect<void, PreflightFail> =>
+  Effect.suspend(() => {
+    if (!RUN_TOKEN_PATTERN.test(assignment.runTokenJwt)) {
+      return Effect.fail(preflightFail("malformed_run_token"));
+    }
+    const claimedRunId = extractRunIdClaim(assignment.runTokenJwt);
+    if (claimedRunId !== undefined && claimedRunId !== assignment.runId) {
+      return Effect.fail(preflightFail("run_token_run_id_mismatch"));
+    }
+    return Effect.void;
+  });
+
+const parsePayloadE = (
+  assignment: TaskAssignment,
+  schema: SchemaAdapter<unknown> | undefined
+): Effect.Effect<unknown, PreflightFail> =>
+  Effect.tryPromise({
+    try: async () => {
+      const decoded = decodePayload(assignment.payloadJson);
+      return schema ? await schema.parse(decoded) : decoded;
+    },
+    catch: (error) =>
+      preflightFail(
+        error instanceof Error
+          ? `payload parse failed: ${error.message}`
+          : "payload parse failed"
+      ),
+  });
+
+const preflightE = (
+  assignment: TaskAssignment,
+  jobs: ReadonlyMap<string, AnyWorkerJob>,
+  security: DispatcherSecurityOptions | undefined
+): Effect.Effect<PreflightOk, PreflightFail> =>
+  Effect.gen(function* () {
+    if (security?.taskSigningSecret) {
+      yield* verifyHmacE(assignment, security.taskSigningSecret);
+    }
+    yield* verifyRunTokenE(assignment);
+    const job = jobs.get(assignment.jobSlug);
+    if (!job?.run) {
+      return yield* Effect.fail(
+        preflightFail(
+          `no handler registered for job slug "${assignment.jobSlug}"`
+        )
+      );
+    }
+    const payload = yield* parsePayloadE(assignment, job.schema);
+    return { job: job as PreflightOk["job"], payload };
+  });
+
 /**
  * Builds the dispatcher closure for a worker. Each call to the returned
  * function processes one {@link TaskAssignment}: validates the payload,
  * constructs a JWT-scoped {@link RunContext}, runs the job handler, and
  * sends a {@link TaskResult} back through the transport.
+ *
+ * Internally the pipeline is an `Effect.gen` program: preflight checks
+ * run as typed effects, the user-supplied `run` handler is wrapped in
+ * `Effect.tryPromise` with `Effect.timeoutFail` enforcing the
+ * server-supplied `timeoutSecs` budget, and the boundary returns a plain
+ * Promise so the worker client surface stays unchanged.
  *
  * @param jobs - Job definitions indexed by slug.
  * @param clientFactory - Builds a per-run scoped Strait client from the
@@ -259,16 +258,86 @@ export const createDispatcher =
       }
     };
 
-    const failAssignment = async (errorMessage: string): Promise<void> => {
-      await transport.send(
-        buildResultMessage({
+    const sendResult = (result: TaskResult): Effect.Effect<void> =>
+      Effect.promise(() => transport.send(buildResultMessage(result)));
+
+    const dispatchEffect = Effect.gen(function* () {
+      const preflight = yield* preflightE(assignment, jobs, security).pipe(
+        Effect.either
+      );
+      if (Either.isLeft(preflight)) {
+        const message = preflight.left.message;
+        yield* Effect.sync(() => reportError(new Error(message), "preflight"));
+        yield* sendResult({
           runId: assignment.runId,
           status: "failed",
-          errorMessage,
+          errorMessage: message,
           durationMs: Date.now() - startedAt,
-        })
-      );
-    };
+        });
+        return;
+      }
+
+      const { job, payload } = preflight.right;
+      const scopedClient = clientFactory(assignment.runTokenJwt);
+      const ctx = createRunContextFromClient(scopedClient, assignment.runId, {
+        attempt: 1,
+        signal: controller.signal,
+      });
+
+      const runE = Effect.tryPromise({
+        try: () => Promise.resolve(job.run(payload, ctx)),
+        catch: (error) =>
+          new TaskRunError({
+            message: "task execution failed",
+            cause: error,
+          }),
+      });
+
+      // `Effect.timeoutFail` enforces the server-supplied deadline.
+      // `timeoutSecs <= 0` means "no timeout" — match prior behavior.
+      const runWithTimeout =
+        assignment.timeoutSecs > 0
+          ? runE.pipe(
+              Effect.timeoutFail({
+                duration: Duration.seconds(assignment.timeoutSecs),
+                onTimeout: () =>
+                  new TaskRunError({
+                    message: "task execution timed out",
+                    timedOut: true,
+                  }),
+              })
+            )
+          : runE;
+
+      const outcome = yield* runWithTimeout.pipe(Effect.either);
+
+      if (Either.isLeft(outcome)) {
+        const err = outcome.left;
+        // On timeout, signal the user-supplied AbortController so any
+        // in-flight work tied to `ctx.signal` can unwind.
+        if (err.timedOut) {
+          yield* Effect.sync(() => controller.abort());
+        }
+        // Surface the underlying cause to user observers — never the
+        // wrapped sentinel — so Sentry/log handlers see the real error.
+        const raw = err.timedOut ? err : (err.cause ?? err);
+        yield* Effect.sync(() => reportError(raw, "execution"));
+        yield* sendResult({
+          runId: assignment.runId,
+          status: "failed",
+          errorMessage: "task execution failed",
+          durationMs: Date.now() - startedAt,
+        });
+        return;
+      }
+
+      yield* sendResult({
+        runId: assignment.runId,
+        status: "success",
+        outputJson: encodeOutput(outcome.right),
+        durationMs: Date.now() - startedAt,
+      });
+    });
 
     const promise = withSpan(
       tracing,
@@ -278,47 +347,7 @@ export const createDispatcher =
         "worker.job_slug": assignment.jobSlug,
         "worker.queue": assignment.queue,
       },
-      async () => {
-        const preflight = await preflightAssignment(assignment, jobs, security);
-        if (!preflight.ok) {
-          reportError(new Error(preflight.errorMessage), "preflight");
-          await failAssignment(preflight.errorMessage);
-          return;
-        }
-
-        const scopedClient = clientFactory(assignment.runTokenJwt);
-        const ctx = createRunContextFromClient(scopedClient, assignment.runId, {
-          attempt: 1,
-          signal: controller.signal,
-        });
-
-        try {
-          const output = await preflight.job.run(preflight.payload, ctx);
-          await transport.send(
-            buildResultMessage({
-              runId: assignment.runId,
-              status: "success",
-              outputJson: encodeOutput(output),
-              durationMs: Date.now() - startedAt,
-            })
-          );
-        } catch (error) {
-          reportError(error, "execution");
-          await transport.send(
-            buildResultMessage({
-              runId: assignment.runId,
-              status: "failed",
-              // Wire payload is sanitized; the raw cause is routed to
-              // `onError` so callers (Sentry, logging) can capture it
-              // without leaking implementation details to the control
-              // plane / other consumers of `TaskResult`.
-              errorMessage: "task execution failed",
-              durationMs: Date.now() - startedAt,
-            })
-          );
-          throw error;
-        }
-      }
+      () => Effect.runPromise(dispatchEffect)
     ).then(
       () => undefined,
       () => undefined
