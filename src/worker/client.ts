@@ -1,4 +1,5 @@
 import type { StraitClientLike } from "../authoring/create-run-context-from-client";
+import type { ErrorContext } from "../errors";
 import {
   type AnyWorkerJob,
   createDispatcher,
@@ -94,7 +95,25 @@ export type WorkerOptions = {
    * Optional logger used for one-shot warnings (e.g. when
    * `taskSigningSecret` is unset). Falls back to `console.warn`.
    */
-  readonly logger?: { readonly warn: (msg: string) => void };
+  readonly logger?: {
+    readonly warn: (msg: string) => void;
+  };
+
+  /**
+   * Invoked when the reconnect loop gives up after exhausting
+   * `backoff.maxAttempts`. Receives the number of attempts that were
+   * made. The worker stops itself after this fires.
+   */
+  readonly onPermanentFailure?: (attempts: number) => void;
+
+  /**
+   * Invoked whenever a task fails inside the dispatcher (preflight
+   * validation, signature verification, or the user-supplied `run`
+   * handler throws). The raw cause is forwarded here so callers can
+   * route it to Sentry / structured logs — the wire `TaskResult` only
+   * carries a sanitized message.
+   */
+  readonly onError?: (error: unknown, ctx: ErrorContext) => void;
 };
 
 /** Public handle returned by {@link createWorker}. */
@@ -269,7 +288,8 @@ export const createWorker = (options: WorkerOptions): WorkerHandle => {
       options.clientFactory,
       transport,
       options.tracing,
-      { taskSigningSecret: options.taskSigningSecret }
+      { taskSigningSecret: options.taskSigningSecret },
+      options.onError
     );
 
     await transport.send(
@@ -307,6 +327,14 @@ export const createWorker = (options: WorkerOptions): WorkerHandle => {
         // fall through to backoff
       }
       if (stopped) {
+        break;
+      }
+      if (
+        backoff.maxAttempts !== undefined &&
+        attempt >= backoff.maxAttempts
+      ) {
+        stopped = true;
+        options.onPermanentFailure?.(attempt);
         break;
       }
       const delay = computeBackoffMs(attempt, backoff);

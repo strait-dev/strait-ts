@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 
+
 import { useStraitClient } from "../context";
 import { useSSE } from "./use-sse";
 
@@ -48,7 +49,11 @@ export const useLLMStream = (runId: string): UseLLMStreamResult => {
   const { baseUrl } = client.config;
   const authHeaders = client.getAuthHeaders();
 
-  const [chunks, setChunks] = useState<string[]>([]);
+  // Chunks are appended to a stable array stored in a ref to avoid the
+  // O(n^2) `[...prev, chunk]` copy on every token. A monotonic `version`
+  // counter forces a re-render whenever new chunks are pushed.
+  const chunksRef = useRef<string[]>([]);
+  const [, setVersion] = useState(0);
   const [isDone, setIsDone] = useState(false);
   const [tokenCount, setTokenCount] = useState(0);
   const textRef = useRef("");
@@ -57,7 +62,8 @@ export const useLLMStream = (runId: string): UseLLMStreamResult => {
     const event = data as LLMChunkEvent;
     if (event.chunk) {
       textRef.current += event.chunk;
-      setChunks((prev) => [...prev, event.chunk!]);
+      chunksRef.current.push(event.chunk);
+      setVersion((v) => v + 1);
     }
     if (event.done) {
       setIsDone(true);
@@ -80,7 +86,7 @@ export const useLLMStream = (runId: string): UseLLMStreamResult => {
 
   return {
     text: textRef.current,
-    chunks,
+    chunks: chunksRef.current,
     isDone,
     tokenCount,
     isConnected: sse.isConnected,

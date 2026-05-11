@@ -213,7 +213,9 @@ describe("createWorker — lifecycle", () => {
     const result = fake.sent.find((m) => m.kind === "task_result")
       ?.value as TaskResult;
     expect(result.status).toBe("failed");
-    expect(result.errorMessage).toBe("kaboom");
+    // Wire payload is sanitized; raw cause is surfaced via `onError`
+    // (see test/worker-onerror.test.ts).
+    expect(result.errorMessage).toBe("task execution failed");
 
     await worker.stop();
   });

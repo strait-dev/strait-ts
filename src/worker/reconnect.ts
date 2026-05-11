@@ -4,6 +4,14 @@ export type BackoffConfig = {
   readonly maxDelayMs: number;
   readonly multiplier: number;
   readonly jitter: number;
+  /**
+   * Maximum reconnect attempts before giving up.
+   *
+   * `undefined` means retry forever (the historical behavior). Set this
+   * to bound recovery from a long control-plane outage and surface a
+   * permanent-failure signal to the caller.
+   */
+  readonly maxAttempts?: number;
 };
 
 /** Default exponential-backoff curve: 1s, 2s, 4s, 8s, ..., capped at 30s. */

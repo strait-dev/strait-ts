@@ -2,7 +2,11 @@ import type { StraitClientLike } from "../authoring/create-run-context-from-clie
 import { createRunContextFromClient } from "../authoring/create-run-context-from-client";
 import type { RunContext } from "../authoring/job";
 import type { SchemaAdapter } from "../authoring/types";
-import { ReplayWindowError, SignatureError } from "../errors";
+import {
+  type ErrorContext,
+  ReplayWindowError,
+  SignatureError,
+} from "../errors";
 import { verifyWebhookSignatureWithTimestamp } from "../node/webhooks";
 
 /** Default 5-minute replay window per the orchestration-only spec. */
@@ -101,8 +105,15 @@ export type ServeHandlerOptions = {
    * @default 300 (5 minutes)
    */
   readonly replayWindowSecs?: number;
-  /** Called when an unhandled error occurs during job execution. */
-  readonly onError?: (error: unknown) => void;
+  /**
+   * Called when an unhandled error occurs during the handler pipeline.
+   *
+   * Receives the raw error plus an {@link ErrorContext} describing where
+   * in the lifecycle the failure happened. The legacy single-argument
+   * shape is still accepted — callbacks that only declare `(error)` work
+   * unchanged.
+   */
+  readonly onError?: (error: unknown, ctx?: ErrorContext) => void;
   /**
    * Optional Strait SDK client used to build a fully-wired
    * {@link RunContext} for each invocation. Pass this when the same client
@@ -533,7 +544,14 @@ export const createServeHandler = (
     if (!lookup.ok) {
       if (lookup.status === 404 && meta.jobSlug !== undefined) {
         options.onError?.(
-          new Error(`Unknown job slug received: ${meta.jobSlug}`)
+          new Error(`Unknown job slug received: ${meta.jobSlug}`),
+          {
+            source: "serve",
+            phase: "preflight",
+            runId: meta.runId,
+            jobSlug: meta.jobSlug,
+            attempt: meta.attempt,
+          }
         );
       }
       return jsonResponse(lookup.status, { error: lookup.error });
@@ -550,6 +568,13 @@ export const createServeHandler = (
       try {
         payload = await job.schema.parse(payload);
       } catch (validationError) {
+        options.onError?.(validationError, {
+          source: "serve",
+          phase: "validation",
+          runId: meta.runId,
+          jobSlug: job.slug,
+          attempt: meta.attempt,
+        });
         return jsonResponse(400, {
           error: "Payload validation failed",
           details: summarizeValidationError(validationError),
@@ -570,7 +595,13 @@ export const createServeHandler = (
       } catch {
         // onFailure itself failed
       }
-      options.onError?.(error);
+      options.onError?.(error, {
+        source: "serve",
+        phase: "execution",
+        runId: meta.runId,
+        jobSlug: job.slug,
+        attempt: meta.attempt,
+      });
       return jsonResponse(500, {
         error: "Internal job execution error",
       });

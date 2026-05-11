@@ -1,4 +1,5 @@
 import type { StraitClientLike } from "../authoring/create-run-context-from-client";
+import type { ErrorContext } from "../errors";
 import { createRunContextFromClient } from "../authoring/create-run-context-from-client";
 import type { RunContext } from "../authoring/job";
 import type { SchemaAdapter } from "../authoring/types";
@@ -13,6 +14,9 @@ import type {
 
 /** Default 5-minute replay window for worker HMAC verification. */
 const WORKER_REPLAY_WINDOW_SECS = 5 * 60;
+
+const TEXT_DECODER = new TextDecoder();
+const TEXT_ENCODER = new TextEncoder();
 
 /** Same JWT-shape regex used by the serve handler. */
 const RUN_TOKEN_PATTERN = /^[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]*$/;
@@ -97,7 +101,7 @@ const decodePayload = (payloadJson: Uint8Array): unknown => {
   if (payloadJson.length === 0) {
     return null;
   }
-  return JSON.parse(new TextDecoder().decode(payloadJson));
+  return JSON.parse(TEXT_DECODER.decode(payloadJson));
 };
 
 type VerificationOk = { readonly ok: true };
@@ -207,7 +211,7 @@ const preflightAssignment = async (
 };
 
 const encodeOutput = (output: unknown): Uint8Array =>
-  new TextEncoder().encode(JSON.stringify(output ?? null));
+  TEXT_ENCODER.encode(JSON.stringify(output ?? null));
 
 const buildResultMessage = (result: TaskResult): WorkerMessage => ({
   kind: "task_result",
@@ -231,11 +235,29 @@ export const createDispatcher =
     clientFactory: (runTokenJwt: string) => StraitClientLike,
     transport: WorkerTransport,
     tracing?: WorkerTracingHooks,
-    security?: DispatcherSecurityOptions
+    security?: DispatcherSecurityOptions,
+    onError?: (error: unknown, ctx: ErrorContext) => void
   ): ((assignment: TaskAssignment) => TaskHandle) =>
   (assignment: TaskAssignment): TaskHandle => {
     const controller = new AbortController();
     const startedAt = Date.now();
+
+    const reportError = (
+      error: unknown,
+      phase: ErrorContext["phase"]
+    ): void => {
+      try {
+        onError?.(error, {
+          source: "worker",
+          phase,
+          runId: assignment.runId,
+          jobSlug: assignment.jobSlug,
+          attempt: 1,
+        });
+      } catch {
+        // onError must never break dispatch.
+      }
+    };
 
     const failAssignment = async (errorMessage: string): Promise<void> => {
       await transport.send(
@@ -259,6 +281,7 @@ export const createDispatcher =
       async () => {
         const preflight = await preflightAssignment(assignment, jobs, security);
         if (!preflight.ok) {
+          reportError(new Error(preflight.errorMessage), "preflight");
           await failAssignment(preflight.errorMessage);
           return;
         }
@@ -280,12 +303,16 @@ export const createDispatcher =
             })
           );
         } catch (error) {
+          reportError(error, "execution");
           await transport.send(
             buildResultMessage({
               runId: assignment.runId,
               status: "failed",
-              errorMessage:
-                error instanceof Error ? error.message : String(error),
+              // Wire payload is sanitized; the raw cause is routed to
+              // `onError` so callers (Sentry, logging) can capture it
+              // without leaking implementation details to the control
+              // plane / other consumers of `TaskResult`.
+              errorMessage: "task execution failed",
               durationMs: Date.now() - startedAt,
             })
           );

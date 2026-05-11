@@ -1,5 +1,27 @@
 import { Match, Schema } from "effect";
 
+import type { CircuitBreakerOpenError } from "./composition/circuit-breaker";
+
+/**
+ * Contextual metadata supplied alongside an error to `onError` callbacks
+ * on both {@link createServeHandler} and {@link createWorker}.
+ *
+ * The shape is intentionally narrow so producers and observers can rely
+ * on the same fields regardless of where the error originated.
+ */
+export type ErrorContext = {
+  /** Which SDK entry point raised the error. */
+  readonly source: "serve" | "worker";
+  /** The lifecycle phase in which the error occurred. */
+  readonly phase: "preflight" | "validation" | "execution";
+  /** Run identifier when available (worker assignment or webhook body). */
+  readonly runId?: string;
+  /** Job slug being executed. */
+  readonly jobSlug?: string;
+  /** Worker attempt counter when available. */
+  readonly attempt?: number;
+};
+
 /**
  * Thrown when the underlying network request fails before a response is received.
  *
@@ -203,6 +225,7 @@ export class ReplayWindowError extends Schema.TaggedError<ReplayWindowError>()(
  */
 export type StraitSdkError =
   | ApiError
+  | CircuitBreakerOpenError
   | ConflictError
   | CostBudgetExceededError
   | DagValidationError

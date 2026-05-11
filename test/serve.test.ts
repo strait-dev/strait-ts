@@ -371,6 +371,37 @@ describe("createServeHandler", () => {
     expect(captured).toBeInstanceOf(Error);
   });
 
+  test("onError receives ErrorContext with phase + meta", async () => {
+    const ctxes: Array<{ error: unknown; ctx: unknown }> = [];
+    const job: ServeJob = {
+      slug: "err-ctx",
+      run: () => {
+        throw new Error("kaboom");
+      },
+    };
+    const handler = createServeHandler({
+      jobs: [job],
+      signingSecret: false,
+      onError: (error, ctx) => {
+        ctxes.push({ error, ctx });
+      },
+    });
+    await handler(
+      makeRequest({}, { jobSlug: "err-ctx", runId: "run_ctx", attempt: "2" })
+    );
+    expect(ctxes.length).toBe(1);
+    const { error, ctx } = ctxes[0];
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("kaboom");
+    expect(ctx).toEqual({
+      source: "serve",
+      phase: "execution",
+      runId: "run_ctx",
+      jobSlug: "err-ctx",
+      attempt: 2,
+    });
+  });
+
   test("works without signingSecret (no HMAC check)", async () => {
     const handler = createServeHandler({ jobs: [echoJob], signingSecret: false });
     const res = await handler(makeRequest({ ok: true }));

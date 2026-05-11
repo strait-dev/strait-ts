@@ -11,6 +11,15 @@ export type UseFetchSSEOptions = {
   readonly maxRetries?: number;
   readonly initialRetryDelay?: number;
   readonly maxRetryDelay?: number;
+  /**
+   * Optional coalescing window in milliseconds. When set, multiple SSE
+   * events that arrive within `coalesceMs` are batched into a single
+   * React re-render (only the last event's data is committed). `0` or
+   * `undefined` preserves the legacy per-event behavior.
+   *
+   * `onMessage` still fires for every event regardless of coalescing.
+   */
+  readonly coalesceMs?: number;
 };
 
 /**
@@ -55,10 +64,14 @@ export const useFetchSSE = <T = unknown>(
   const retryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const headersRef = useRef(options?.headers);
   const onMessageRef = useRef(options?.onMessage);
+  const coalesceMsRef = useRef(options?.coalesceMs);
+  const pendingDataRef = useRef<T | null>(null);
+  const flushTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     headersRef.current = options?.headers;
     onMessageRef.current = options?.onMessage;
+    coalesceMsRef.current = options?.coalesceMs;
   });
 
   const maxRetries = options?.maxRetries ?? 10;
@@ -81,10 +94,34 @@ export const useFetchSSE = <T = unknown>(
       clearTimeout(retryTimeoutRef.current);
       retryTimeoutRef.current = null;
     }
+    if (flushTimeoutRef.current) {
+      clearTimeout(flushTimeoutRef.current);
+      flushTimeoutRef.current = null;
+    }
     if (abortRef.current) {
       abortRef.current.abort();
       abortRef.current = null;
     }
+  }, []);
+
+  const commitData = useCallback((value: T) => {
+    const coalesceMs = coalesceMsRef.current;
+    if (!coalesceMs || coalesceMs <= 0) {
+      setData(value);
+      return;
+    }
+    pendingDataRef.current = value;
+    if (flushTimeoutRef.current) {
+      return;
+    }
+    flushTimeoutRef.current = setTimeout(() => {
+      flushTimeoutRef.current = null;
+      const pending = pendingDataRef.current;
+      pendingDataRef.current = null;
+      if (pending !== null) {
+        setData(pending);
+      }
+    }, coalesceMs);
   }, []);
 
   const connect = useCallback(async () => {
@@ -156,10 +193,10 @@ export const useFetchSSE = <T = unknown>(
           if (eventData) {
             try {
               const parsed = JSON.parse(eventData) as T;
-              setData(parsed);
+              commitData(parsed);
               onMessageRef.current?.(parsed);
             } catch {
-              setData(eventData as T);
+              commitData(eventData as T);
               onMessageRef.current?.(eventData);
             }
           }
@@ -184,7 +221,7 @@ export const useFetchSSE = <T = unknown>(
         }, delay);
       }
     }
-  }, [url, maxRetries, calculateRetryDelay, cleanup]);
+  }, [url, maxRetries, calculateRetryDelay, cleanup, commitData]);
 
   const close = useCallback(() => {
     cleanup();

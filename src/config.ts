@@ -56,6 +56,29 @@ export const StraitClientConfigSchema = Schema.Struct({
         Schema.Number.pipe(Schema.int(), Schema.positive())
       ),
       maxRetryAfterMs: Schema.optional(Schema.Number.pipe(Schema.positive())),
+      transport: Schema.optional(
+        Schema.Struct({
+          enabled: Schema.optional(Schema.Boolean),
+          maxAttempts: Schema.optional(
+            Schema.Number.pipe(Schema.int(), Schema.positive())
+          ),
+          initialDelayMs: Schema.optional(
+            Schema.Number.pipe(Schema.positive())
+          ),
+          maxDelayMs: Schema.optional(Schema.Number.pipe(Schema.positive())),
+        })
+      ),
+    })
+  ),
+  circuitBreaker: Schema.optional(
+    Schema.Struct({
+      failureThreshold: Schema.optional(
+        Schema.Number.pipe(Schema.int(), Schema.positive())
+      ),
+      resetTimeoutMs: Schema.optional(Schema.Number.pipe(Schema.positive())),
+      halfOpenMaxAttempts: Schema.optional(
+        Schema.Number.pipe(Schema.int(), Schema.positive())
+      ),
     })
   ),
 });

@@ -1,5 +1,9 @@
 import { Effect, Either, type Logger } from "effect";
 import {
+  type CircuitBreaker,
+  createCircuitBreaker,
+} from "./composition/circuit-breaker";
+import {
   getAuthorizationHeader,
   normalizeBaseUrl,
   type StraitClientConfigInput,
@@ -200,7 +204,8 @@ const buildHighLevelSurface = (highLevelApi: {
 const bindEffectOperations = (
   input: StraitClientConfigInput,
   fetchImpl?: FetchLike,
-  logger?: Logger.Logger<unknown, unknown>
+  logger?: Logger.Logger<unknown, unknown>,
+  circuitBreaker?: CircuitBreaker
 ): Readonly<Record<string, EffectOperation>> =>
   Object.fromEntries(
     Object.entries(operations).map(([key, operation]) => [
@@ -211,6 +216,7 @@ const bindEffectOperations = (
         provideRuntime(operation<ReqBody, RespBody>(operationInput), input, {
           fetch: fetchImpl,
           logger,
+          circuitBreaker,
         }),
     ])
   ) as Readonly<Record<string, EffectOperation>>;
@@ -218,7 +224,8 @@ const bindEffectOperations = (
 const bindPromiseOperations = (
   input: StraitClientConfigInput,
   fetchImpl?: FetchLike,
-  logger?: Logger.Logger<unknown, unknown>
+  logger?: Logger.Logger<unknown, unknown>,
+  circuitBreaker?: CircuitBreaker
 ): Readonly<Record<GeneratedOperationId, PromiseOperation>> =>
   Object.fromEntries(
     Object.entries(operations).map(([key, operation]) => [
@@ -230,6 +237,7 @@ const bindPromiseOperations = (
           provideRuntime(operation<ReqBody, RespBody>(operationInput), input, {
             fetch: fetchImpl,
             logger,
+            circuitBreaker,
           })
         ),
     ])
@@ -238,40 +246,47 @@ const bindPromiseOperations = (
 const bindWorkersEffect = (
   input: StraitClientConfigInput,
   fetchImpl?: FetchLike,
-  logger?: Logger.Logger<unknown, unknown>
+  logger?: Logger.Logger<unknown, unknown>,
+  circuitBreaker?: CircuitBreaker
 ): WorkersServiceEffectBound => ({
   list: (workersInput) =>
     provideRuntime(WorkersServiceEffect.list(workersInput), input, {
       fetch: fetchImpl,
       logger,
+      circuitBreaker,
     }),
   get: (workersInput) =>
     provideRuntime(WorkersServiceEffect.get(workersInput), input, {
       fetch: fetchImpl,
       logger,
+      circuitBreaker,
     }),
   disconnect: (workersInput) =>
     provideRuntime(WorkersServiceEffect.disconnect(workersInput), input, {
       fetch: fetchImpl,
       logger,
+      circuitBreaker,
     }),
   listTasks: (workersInput) =>
     provideRuntime(WorkersServiceEffect.listTasks(workersInput), input, {
       fetch: fetchImpl,
       logger,
+      circuitBreaker,
     }),
 });
 
 const bindWorkersPromise = (
   input: StraitClientConfigInput,
   fetchImpl?: FetchLike,
-  logger?: Logger.Logger<unknown, unknown>
+  logger?: Logger.Logger<unknown, unknown>,
+  circuitBreaker?: CircuitBreaker
 ): WorkersServicePromise => ({
   list: (workersInput) =>
     runPromiseUnwrapped(
       provideRuntime(WorkersServiceEffect.list(workersInput), input, {
         fetch: fetchImpl,
         logger,
+        circuitBreaker,
       })
     ),
   get: (workersInput) =>
@@ -279,6 +294,7 @@ const bindWorkersPromise = (
       provideRuntime(WorkersServiceEffect.get(workersInput), input, {
         fetch: fetchImpl,
         logger,
+        circuitBreaker,
       })
     ),
   disconnect: (workersInput) =>
@@ -286,6 +302,7 @@ const bindWorkersPromise = (
       provideRuntime(WorkersServiceEffect.disconnect(workersInput), input, {
         fetch: fetchImpl,
         logger,
+        circuitBreaker,
       })
     ),
   listTasks: (workersInput) =>
@@ -293,6 +310,7 @@ const bindWorkersPromise = (
       provideRuntime(WorkersServiceEffect.listTasks(workersInput), input, {
         fetch: fetchImpl,
         logger,
+        circuitBreaker,
       })
     ),
 });
@@ -300,7 +318,8 @@ const bindWorkersPromise = (
 const bindEffectDomains = (
   input: StraitClientConfigInput,
   fetchImpl?: FetchLike,
-  logger?: Logger.Logger<unknown, unknown>
+  logger?: Logger.Logger<unknown, unknown>,
+  circuitBreaker?: CircuitBreaker
 ): Readonly<Record<string, Record<string, EffectOperation>>> =>
   Object.fromEntries(
     Object.entries(domains).map(([domainName, operationGroup]) => [
@@ -317,6 +336,7 @@ const bindEffectDomains = (
               {
                 fetch: fetchImpl,
                 logger,
+                circuitBreaker,
               }
             ),
         ])
@@ -327,7 +347,8 @@ const bindEffectDomains = (
 const bindPromiseDomains = (
   input: StraitClientConfigInput,
   fetchImpl?: FetchLike,
-  logger?: Logger.Logger<unknown, unknown>
+  logger?: Logger.Logger<unknown, unknown>,
+  circuitBreaker?: CircuitBreaker
 ): Readonly<Record<string, Record<string, PromiseOperation>>> =>
   Object.fromEntries(
     Object.entries(domains).map(([domainName, operationGroup]) => [
@@ -345,6 +366,7 @@ const bindPromiseDomains = (
                 {
                   fetch: fetchImpl,
                   logger,
+                  circuitBreaker,
                 }
               )
             ),
@@ -558,21 +580,47 @@ export const createClient = (
     ? wrapFetchWithMiddleware(dedupFetch, options.middleware)
     : dedupFetch;
 
+  const sharedBreaker = input.circuitBreaker
+    ? createCircuitBreaker(input.circuitBreaker)
+    : undefined;
+
   const effectOperations = bindEffectOperations(
     input,
     fetchImpl,
-    options?.logger
+    options?.logger,
+    sharedBreaker
   );
   const promiseOperations = bindPromiseOperations(
     input,
     fetchImpl,
-    options?.logger
+    options?.logger,
+    sharedBreaker
   );
 
-  const effectDomains = bindEffectDomains(input, fetchImpl, options?.logger);
-  const promiseDomains = bindPromiseDomains(input, fetchImpl, options?.logger);
-  const workersEffect = bindWorkersEffect(input, fetchImpl, options?.logger);
-  const workersPromise = bindWorkersPromise(input, fetchImpl, options?.logger);
+  const effectDomains = bindEffectDomains(
+    input,
+    fetchImpl,
+    options?.logger,
+    sharedBreaker
+  );
+  const promiseDomains = bindPromiseDomains(
+    input,
+    fetchImpl,
+    options?.logger,
+    sharedBreaker
+  );
+  const workersEffect = bindWorkersEffect(
+    input,
+    fetchImpl,
+    options?.logger,
+    sharedBreaker
+  );
+  const workersPromise = bindWorkersPromise(
+    input,
+    fetchImpl,
+    options?.logger,
+    sharedBreaker
+  );
 
   const highLevelApi = buildHighLevelApi(
     <TOperationId extends GeneratedOperationId>(

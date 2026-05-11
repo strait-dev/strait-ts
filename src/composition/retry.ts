@@ -37,8 +37,11 @@ export type RetryOptions<TError = unknown> = {
  * Combines exponential backoff, jitter, attempt limits, and a
  * caller-supplied `shouldRetry` predicate into a single
  * {@link Schedule.Schedule}.
+ *
+ * Exported so the HTTP client can reuse the same schedule shape for
+ * `TransportError` retry without re-deriving the primitives.
  */
-const buildRetrySchedule = <TError>(
+export const buildRetrySchedule = <TError>(
   options?: RetryOptions<TError>
 ): Schedule.Schedule<number, TError> => {
   const maxAttempts = Math.max(1, options?.attempts ?? 3);
