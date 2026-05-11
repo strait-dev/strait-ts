@@ -14,12 +14,17 @@ describe("createTestContext", () => {
   });
 
   test("custom runId and options", () => {
-    const signal = AbortSignal.timeout(5000);
-    const { ctx } = createTestContext("custom-run", { attempt: 3, signal });
+    const external = new AbortController();
+    const { ctx } = createTestContext("custom-run", {
+      attempt: 3,
+      signal: external.signal,
+    });
 
     expect(ctx.runId).toBe("custom-run");
     expect(ctx.attempt).toBe(3);
-    expect(ctx.signal).toBe(signal);
+    expect(ctx.signal.aborted).toBe(false);
+    external.abort();
+    expect(ctx.signal.aborted).toBe(true);
   });
 
   test("checkpoint records state", async () => {

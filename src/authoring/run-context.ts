@@ -144,6 +144,59 @@ const fireAndForget = (promise: Promise<unknown>) => {
 };
 
 /**
+ * Detects whether a thrown error indicates the run has reached a terminal
+ * state on the server (e.g. cancellation, expiry, timeout). The server
+ * returns HTTP 410 Gone from every lifecycle endpoint once a run is no
+ * longer dispatchable.
+ */
+const isRunTerminatedError = (err: unknown): boolean => {
+  if (!err || typeof err !== "object") {
+    return false;
+  }
+  const status = (err as { status?: unknown }).status;
+  return status === 410;
+};
+
+/**
+ * Wraps the SDK client so any 410 Gone response from a lifecycle endpoint
+ * aborts the supplied controller. The wrapped client otherwise behaves
+ * identically — errors still propagate to callers.
+ */
+const wrapWithCancelDetection = (
+  sdkClient: RunContextClient,
+  controller: AbortController
+): RunContextClient => {
+  const handle = (err: unknown): never => {
+    if (isRunTerminatedError(err) && !controller.signal.aborted) {
+      controller.abort(err);
+    }
+    throw err;
+  };
+  return new Proxy(sdkClient, {
+    get: (target, prop, receiver) => {
+      const original = Reflect.get(target, prop, receiver);
+      if (typeof original !== "function") {
+        return original;
+      }
+      return (...args: unknown[]) => {
+        try {
+          const result = (original as (...a: unknown[]) => unknown).apply(
+            target,
+            args
+          );
+          if (result instanceof Promise) {
+            return result.catch(handle);
+          }
+          return result;
+        } catch (err) {
+          return handle(err);
+        }
+      };
+    },
+  }) as RunContextClient;
+};
+
+/**
  * Constructs a fully-wired {@link RunContext} from a low-level SDK client.
  *
  * The returned context provides logger, checkpoint, progress, heartbeat,
@@ -155,13 +208,30 @@ const fireAndForget = (promise: Promise<unknown>) => {
  * @returns A {@link RunContext} ready for use in job/workflow handlers.
  */
 export const createRunContext = (
-  sdkClient: RunContextClient,
+  rawClient: RunContextClient,
   runId: string,
   options?: CreateRunContextOptions
 ): RunContext => {
   const pathParams = { runID: runId } as const;
   const attempt = options?.attempt ?? 1;
-  const signal = options?.signal ?? new AbortController().signal;
+  const cancelController = new AbortController();
+  // If the caller supplied an external signal, forward its abort to ours so
+  // user-initiated cancels still propagate; server-initiated cancels (via
+  // 410 Gone on any lifecycle endpoint) also abort the controller below.
+  const externalSignal = options?.signal;
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      cancelController.abort(externalSignal.reason);
+    } else {
+      externalSignal.addEventListener(
+        "abort",
+        () => cancelController.abort(externalSignal.reason),
+        { once: true }
+      );
+    }
+  }
+  const signal = cancelController.signal;
+  const sdkClient = wrapWithCancelDetection(rawClient, cancelController);
 
   return {
     runId,
@@ -171,7 +241,7 @@ export const createRunContext = (
     logger: {
       info: (message, data) => {
         fireAndForget(
-          sdkClient.logRun({
+         sdkClient.logRun({
             pathParams,
             body: { level: "info", message, data },
           })
@@ -179,7 +249,7 @@ export const createRunContext = (
       },
       warn: (message, data) => {
         fireAndForget(
-          sdkClient.logRun({
+         sdkClient.logRun({
             pathParams,
             body: { level: "warn", message, data },
           })
@@ -187,7 +257,7 @@ export const createRunContext = (
       },
       error: (message, data) => {
         fireAndForget(
-          sdkClient.logRun({
+         sdkClient.logRun({
             pathParams,
             body: { level: "error", message, data },
           })
