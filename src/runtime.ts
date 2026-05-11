@@ -2,6 +2,10 @@ import { Context, Effect, Layer, Logger, LogLevel, Schema } from "effect";
 import { TreeFormatter } from "effect/ParseResult";
 
 import {
+  type CircuitBreaker,
+  createCircuitBreaker,
+} from "./composition/circuit-breaker";
+import {
   normalizeBaseUrl,
   type StraitClientConfig,
   type StraitClientConfigInput,
@@ -30,6 +34,11 @@ export type FetchLike = (
 export type StraitRuntime = {
   readonly config: StraitClientConfig;
   readonly fetch: FetchLike;
+  /**
+   * Per-runtime circuit breaker. Built once at runtime construction
+   * when `config.circuitBreaker` is set; `undefined` means no breaker.
+   */
+  readonly circuitBreaker?: CircuitBreaker;
 };
 
 /**
@@ -57,6 +66,7 @@ export const createRuntime = (
   input: StraitClientConfigInput,
   options?: {
     readonly fetch?: FetchLike;
+    readonly circuitBreaker?: CircuitBreaker;
   }
 ): Effect.Effect<StraitRuntime, ValidationError, never> =>
   decodeConfig(input).pipe(
@@ -66,6 +76,11 @@ export const createRuntime = (
         baseUrl: normalizeBaseUrl(decoded.baseUrl),
       },
       fetch: options?.fetch ?? globalThis.fetch,
+      circuitBreaker:
+        options?.circuitBreaker ??
+        (decoded.circuitBreaker
+          ? createCircuitBreaker(decoded.circuitBreaker)
+          : undefined),
     })),
     Effect.catchTag("ParseError", (cause) => {
       const formatted = TreeFormatter.formatErrorSync(cause);
@@ -86,6 +101,7 @@ export const runtimeLayer = (
   input: StraitClientConfigInput,
   options?: {
     readonly fetch?: FetchLike;
+    readonly circuitBreaker?: CircuitBreaker;
   }
 ): Layer.Layer<StraitRuntimeTag, ValidationError, never> =>
   Layer.effect(StraitRuntimeTag, createRuntime(input, options));
@@ -103,6 +119,7 @@ export const provideRuntime = <A, E, R>(
   options?: {
     readonly fetch?: FetchLike;
     readonly logger?: Logger.Logger<unknown, unknown>;
+    readonly circuitBreaker?: CircuitBreaker;
   }
 ): Effect.Effect<A, E | ValidationError, Exclude<R, StraitRuntimeTag>> => {
   const runtimeProvided = Effect.provide(effect, runtimeLayer(input, options));

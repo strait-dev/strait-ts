@@ -1,0 +1,5 @@
+name = "strait-serve"
+main = "src/worker.ts"
+compatibility_date = "2025-09-01"
+
+# Set via `wrangler secret put STRAIT_SIGNING_SECRET`

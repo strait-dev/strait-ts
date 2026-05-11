@@ -3,12 +3,17 @@ import { type WaitForRunOptions, waitForRun } from "../composition/wait";
 import { validateDag } from "./dag-validation";
 import type { RunContext } from "./job";
 import { stepToApi, type WorkflowStepDefinition } from "./steps";
+import {
+  type ExecutionMode,
+  toWorkflowRegistrationBody,
+  type WorkflowRegistrationBody,
+} from "./to-registration-body";
 import type {
   FutureLocalExecutorHooks,
   SchemaInput,
   TriggerResult,
 } from "./types";
-import { extractEntityId, requireProjectId, resolveSchema } from "./utils";
+import { extractEntityId, resolveSchema } from "./utils";
 
 /**
  * Options for defining a Strait workflow with full configuration.
@@ -46,6 +51,18 @@ export type DefineWorkflowOptions<TPayload> = {
   readonly schema: SchemaInput<TPayload>;
   /** Project ID — can also be provided at register() time. */
   readonly projectId?: string;
+
+  /**
+   * Default endpoint URL for the workflow when running in HTTP mode. Steps
+   * inherit this URL unless they override it. Optional in 0.3.0+: omit to
+   * run the workflow in worker mode.
+   */
+  readonly endpointUrl?: string;
+  /**
+   * Selects the orchestration mode for this workflow. Defaults to `"http"`
+   * when `endpointUrl` is set, otherwise `"worker"`.
+   */
+  readonly executionMode?: ExecutionMode;
 
   /** Human-readable description. */
   readonly description?: string;
@@ -144,26 +161,6 @@ export type TriggerWorkflowInput<TPayload> = {
   readonly stepOverrides?: Readonly<Record<string, unknown>>;
 };
 
-type WorkflowRegistrationBody = {
-  readonly project_id: string;
-  readonly name: string;
-  readonly slug: string;
-  readonly steps: readonly Readonly<Record<string, unknown>>[];
-  readonly description?: string;
-  readonly tags?: Readonly<Record<string, string>>;
-  readonly environment_id?: string;
-  readonly max_concurrent_runs?: number;
-  readonly max_parallel_steps?: number;
-  readonly timeout_secs?: number;
-  readonly max_attempts?: number;
-  readonly retry_strategy?: string;
-  readonly cron?: string;
-  readonly timezone?: string;
-  readonly webhook_url?: string;
-  readonly webhook_secret?: string;
-  readonly [key: string]: unknown;
-};
-
 type WorkflowTriggerBody = {
   readonly payload?: unknown;
   readonly idempotency_key?: string;
@@ -207,27 +204,17 @@ export const defineWorkflow = <TPayload>(
   const schema = resolveSchema(options.schema);
   let lastRegisteredWorkflowId: string | undefined;
 
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: field mapping is necessarily verbose
+  const isTypedStep = (
+    s: Readonly<Record<string, unknown>>
+  ): s is WorkflowStepDefinition => "stepRef" in s && "type" in s;
+
   const toRegistrationBody = (projectId?: string): WorkflowRegistrationBody => {
-    const resolvedProjectId = requireProjectId(
-      options.projectId,
-      projectId,
-      `defineWorkflow(${options.slug})`
-    );
-
-    // Convert typed step definitions to API format if they have a `type` field
-    // (indicating they came from the step builder), otherwise pass through as-is
-    const isTypedStep = (
-      s: Readonly<Record<string, unknown>>
-    ): s is WorkflowStepDefinition => "stepRef" in s && "type" in s;
-
     const convertedSteps = options.steps.map((s) =>
       isTypedStep(s as Readonly<Record<string, unknown>>)
         ? stepToApi(s as WorkflowStepDefinition)
         : s
-    );
+    ) as readonly Readonly<Record<string, unknown>>[];
 
-    // Validate DAG if steps are typed (have dependsOn fields)
     const typedSteps = options.steps.filter((s) =>
       isTypedStep(s as Readonly<Record<string, unknown>>)
     ) as WorkflowStepDefinition[];
@@ -236,38 +223,7 @@ export const defineWorkflow = <TPayload>(
       validateDag(typedSteps);
     }
 
-    return {
-      project_id: resolvedProjectId,
-      name: options.name,
-      slug: options.slug,
-      steps: convertedSteps as readonly Readonly<Record<string, unknown>>[],
-      ...(options.description ? { description: options.description } : {}),
-      ...(options.tags ? { tags: options.tags } : {}),
-      ...(options.environmentId
-        ? { environment_id: options.environmentId }
-        : {}),
-      ...(options.maxConcurrentRuns === undefined
-        ? {}
-        : { max_concurrent_runs: options.maxConcurrentRuns }),
-      ...(options.maxParallelSteps === undefined
-        ? {}
-        : { max_parallel_steps: options.maxParallelSteps }),
-      ...(options.timeoutSecs === undefined
-        ? {}
-        : { timeout_secs: options.timeoutSecs }),
-      ...(options.maxAttempts === undefined
-        ? {}
-        : { max_attempts: options.maxAttempts }),
-      ...(options.retryStrategy
-        ? { retry_strategy: options.retryStrategy }
-        : {}),
-      ...(options.cron ? { cron: options.cron } : {}),
-      ...(options.timezone ? { timezone: options.timezone } : {}),
-      ...(options.webhookUrl ? { webhook_url: options.webhookUrl } : {}),
-      ...(options.webhookSecret
-        ? { webhook_secret: options.webhookSecret }
-        : {}),
-    };
+    return toWorkflowRegistrationBody(options, projectId, convertedSteps);
   };
 
   const resolveWorkflowID = (workflowID?: string): string => {

@@ -1,5 +1,6 @@
 import type { RunContext } from "./job";
 import { type DefineJobOptions, defineJob } from "./job";
+import type { ExecutionMode } from "./to-registration-body";
 import type { SchemaInput } from "./types";
 
 /**
@@ -19,7 +20,19 @@ export type AgentRunContext = RunContext & {
 export type DefineAgentOptions<TPayload, TOutput = unknown> = {
   readonly name: string;
   readonly slug: string;
-  readonly endpointUrl: string;
+  /**
+   * URL where the agent executor is hosted (orchestration via HTTPS push).
+   *
+   * Optional in 0.3.0+. Omit to run the agent in worker mode, where the
+   * Strait control plane dispatches runs over the gRPC bidi stream.
+   */
+  readonly endpointUrl?: string;
+  /**
+   * Selects the orchestration mode used by the Strait control plane.
+   * Defaults to `"http"` when {@link endpointUrl} is set, otherwise
+   * `"worker"`.
+   */
+  readonly executionMode?: ExecutionMode;
   readonly schema: SchemaInput<TPayload>;
   readonly projectId?: string;
   readonly maxIterations?: number;
@@ -77,6 +90,7 @@ export const defineAgent = <TPayload, TOutput = unknown>(
     name: options.name,
     slug: options.slug,
     endpointUrl: options.endpointUrl,
+    executionMode: options.executionMode,
     schema: options.schema,
     projectId: options.projectId,
     description: options.description,

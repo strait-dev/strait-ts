@@ -83,6 +83,21 @@ const decodeConfig = Schema.decodeUnknown(StraitClientConfigSchema);
  * - `STRAIT_TIMEOUT_MS` -> `timeoutMs`
  * - `STRAIT_DEBUG` -> `debug`
  */
+const ALLOWED_AUTH_TYPES = ["bearer", "apiKey", "runToken"] as const;
+type AuthType = (typeof ALLOWED_AUTH_TYPES)[number];
+
+const assertAuthType = (value: string | undefined): AuthType | undefined => {
+  if (value === undefined) {
+    return;
+  }
+  if (!(ALLOWED_AUTH_TYPES as readonly string[]).includes(value)) {
+    throw new Error(
+      `Invalid STRAIT_AUTH_TYPE: ${JSON.stringify(value)}. Allowed: ${ALLOWED_AUTH_TYPES.join(", ")}`
+    );
+  }
+  return value as AuthType;
+};
+
 const applyEnvOverrides = (raw: unknown): unknown => {
   if (typeof raw !== "object" || raw === null) {
     return raw;
@@ -96,10 +111,10 @@ const applyEnvOverrides = (raw: unknown): unknown => {
   }
 
   const apiKey = process.env.STRAIT_API_KEY;
-  const authType = process.env.STRAIT_AUTH_TYPE;
+  const authType = assertAuthType(process.env.STRAIT_AUTH_TYPE);
   if (apiKey) {
     config.auth = {
-      type: (authType as "bearer" | "apiKey" | "runToken") ?? "bearer",
+      type: authType ?? "bearer",
       token: apiKey,
     };
   } else if (
@@ -255,9 +270,7 @@ export const createClientFromEnv = (options?: {
     throw new Error("STRAIT_API_KEY environment variable is required");
   }
 
-  const authType =
-    (process.env.STRAIT_AUTH_TYPE as "bearer" | "apiKey" | "runToken") ??
-    "bearer";
+  const authType = assertAuthType(process.env.STRAIT_AUTH_TYPE) ?? "bearer";
 
   const timeoutMs = process.env.STRAIT_TIMEOUT_MS
     ? Number(process.env.STRAIT_TIMEOUT_MS)

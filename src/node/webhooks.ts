@@ -43,6 +43,11 @@ export const computeWebhookSignature = (
   options?: Pick<VerifyWebhookOptions, "algorithm" | "encoding">
 ): string => {
   const algorithm = options?.algorithm ?? "sha256";
+  if (algorithm !== "sha256") {
+    throw new Error(
+      `Unsupported HMAC algorithm: ${String(algorithm)}. Only "sha256" is supported.`
+    );
+  }
   const encoding = options?.encoding ?? "hex";
   return createHmac(algorithm, secret).update(payload).digest(encoding);
 };
@@ -87,9 +92,62 @@ export const verifyWebhookSignature = (
   const expectedBuf = Buffer.from(expected, encoding);
   const signatureBuf = Buffer.from(signature, encoding);
 
+  // The length-equality short-circuit is intentional: `timingSafeEqual`
+  // throws when the inputs have different lengths, so we MUST gate it
+  // on equal lengths. This does leak a one-bit length oracle to a
+  // motivated attacker, but the signature length is fixed by the
+  // algorithm/encoding pair (e.g. SHA-256 hex == 64 chars), so the
+  // oracle reveals nothing the attacker can't compute themselves.
   if (expectedBuf.length !== signatureBuf.length) {
     return false;
   }
 
   return timingSafeEqual(expectedBuf, signatureBuf);
 };
+
+/**
+ * Builds the canonical signing payload `${timestamp}.${body}` used by the
+ * orchestration-only webhook scheme (matches the server's
+ * `apps/strait/internal/worker/sign.go` format).
+ */
+const buildSignedPayload = (
+  timestamp: string,
+  payload: string | Buffer
+): string => {
+  const bodyString =
+    typeof payload === "string" ? payload : payload.toString("utf-8");
+  return `${timestamp}.${bodyString}`;
+};
+
+/**
+ * Computes the HMAC signature for `${timestamp}.${body}`. The matching
+ * verifier is {@link verifyWebhookSignatureWithTimestamp}.
+ */
+export const computeWebhookSignatureWithTimestamp = (
+  timestamp: string,
+  payload: string | Buffer,
+  secret: string,
+  options?: Pick<VerifyWebhookOptions, "algorithm" | "encoding">
+): string =>
+  computeWebhookSignature(buildSignedPayload(timestamp, payload), secret, options);
+
+/**
+ * Verifies an HMAC signature computed over `${timestamp}.${body}`.
+ *
+ * Use this instead of {@link verifyWebhookSignature} when the producer
+ * includes an `X-Strait-Timestamp` header alongside the signature (the
+ * orchestration-only scheme introduced in 0.3.0).
+ */
+export const verifyWebhookSignatureWithTimestamp = (
+  timestamp: string,
+  payload: string | Buffer,
+  signature: string,
+  secret: string,
+  options?: VerifyWebhookOptions
+): boolean =>
+  verifyWebhookSignature(
+    buildSignedPayload(timestamp, payload),
+    signature,
+    secret,
+    options
+  );

@@ -1,0 +1,19 @@
+{
+  "name": "strait-serve-hono-template",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --watch src/main.ts",
+    "start": "bun run src/main.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@strait/ts": "^0.4.0",
+    "hono": "^4.6.20"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.13",
+    "typescript": "^5.7.0"
+  }
+}

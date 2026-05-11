@@ -38,12 +38,15 @@ export const makeMockClient = (
     },
   });
 
+  const authToken = config.authToken ?? "mock-token";
+
   return {
     operationsPromise,
     config: {
       baseUrl: config.baseUrl ?? "https://mock.strait.dev",
-      authToken: config.authToken ?? "mock-token",
     },
+    getAuthHeaders: (): Record<string, string> =>
+      authToken ? { Authorization: `Bearer ${authToken}` } : {},
   };
 };
 

@@ -1,0 +1,23 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+
+Resources:
+  StraitFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs22.x
+      Handler: handler.handler
+      Environment:
+        Variables:
+          STRAIT_SIGNING_SECRET: !Ref StraitSigningSecret
+      Events:
+        Webhook:
+          Type: HttpApi
+          Properties:
+            Path: /strait
+            Method: POST
+
+Parameters:
+  StraitSigningSecret:
+    Type: String
+    NoEcho: true

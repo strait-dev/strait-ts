@@ -1,14 +1,14 @@
 {
   "name": "@strait/ts",
-  "version": "0.2.0",
+  "version": "0.6.0",
   "private": false,
   "type": "module",
   "sideEffects": false,
-  "main": "./dist/index.js",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "src",
     "schemas",
     "LICENSE",
     "README.md"
@@ -21,9 +21,13 @@
     "biome:fix:unsafe": "biome check --fix --unsafe src test scripts",
     "lint": "bun run biome:lint",
     "typecheck": "tsgo --noEmit",
-    "build": "tsgo -p tsconfig.build.json",
+    "build": "tsup",
     "test": "bun test",
+    "bench": "bun run bench/worker-throughput.ts && bun run bench/sse-throughput.ts && bun run bench/dispatch-microbench.ts",
+    "docs": "typedoc",
     "generate:contracts": "bun run ./scripts/generate-contracts.ts",
+    "generate:proto": "cd proto && buf generate",
+    "check:proto": "bun run ./scripts/check-proto-sync.ts",
     "validate:contracts": "bun run ./scripts/validate-contracts.ts",
     "migrate:names": "bun run ./scripts/migrate-names.ts",
     "prepublishOnly": "bun run build",
@@ -34,45 +38,141 @@
     ".": {
       "types": "./dist/index.d.ts",
       "bun": "./src/index.ts",
-      "default": "./dist/index.js"
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
     },
     "./node": {
       "types": "./dist/node/index.d.ts",
       "bun": "./src/node/index.ts",
-      "default": "./dist/node/index.js"
+      "import": "./dist/node/index.js",
+      "require": "./dist/node/index.cjs"
     },
     "./fsm": {
       "types": "./dist/fsm/index.d.ts",
       "bun": "./src/fsm/index.ts",
-      "default": "./dist/fsm/index.js"
+      "import": "./dist/fsm/index.js",
+      "require": "./dist/fsm/index.cjs"
     },
     "./ai": {
       "types": "./dist/ai/index.d.ts",
       "bun": "./src/ai/index.ts",
-      "default": "./dist/ai/index.js"
+      "import": "./dist/ai/index.js",
+      "require": "./dist/ai/index.cjs"
     },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "bun": "./src/testing/index.ts",
-      "default": "./dist/testing/index.js"
+      "import": "./dist/testing/index.js",
+      "require": "./dist/testing/index.cjs"
     },
     "./otel": {
       "types": "./dist/otel.d.ts",
       "bun": "./src/otel.ts",
-      "default": "./dist/otel.js"
+      "import": "./dist/otel.js",
+      "require": "./dist/otel.cjs"
+    },
+    "./serve": {
+      "types": "./dist/serve/index.d.ts",
+      "bun": "./src/serve/index.ts",
+      "import": "./dist/serve/index.js",
+      "require": "./dist/serve/index.cjs"
+    },
+    "./serve/vercel": {
+      "types": "./dist/serve/vercel.d.ts",
+      "bun": "./src/serve/vercel.ts",
+      "import": "./dist/serve/vercel.js",
+      "require": "./dist/serve/vercel.cjs"
+    },
+    "./serve/cloudflare": {
+      "types": "./dist/serve/cloudflare.d.ts",
+      "bun": "./src/serve/cloudflare.ts",
+      "import": "./dist/serve/cloudflare.js",
+      "require": "./dist/serve/cloudflare.cjs"
+    },
+    "./serve/lambda": {
+      "types": "./dist/serve/lambda.d.ts",
+      "bun": "./src/serve/lambda.ts",
+      "import": "./dist/serve/lambda.js",
+      "require": "./dist/serve/lambda.cjs"
+    },
+    "./serve/netlify": {
+      "types": "./dist/serve/netlify.d.ts",
+      "bun": "./src/serve/netlify.ts",
+      "import": "./dist/serve/netlify.js",
+      "require": "./dist/serve/netlify.cjs"
+    },
+    "./serve/express": {
+      "types": "./dist/serve/express.d.ts",
+      "bun": "./src/serve/express.ts",
+      "import": "./dist/serve/express.js",
+      "require": "./dist/serve/express.cjs"
+    },
+    "./serve/hono": {
+      "types": "./dist/serve/hono.d.ts",
+      "bun": "./src/serve/hono.ts",
+      "import": "./dist/serve/hono.js",
+      "require": "./dist/serve/hono.cjs"
+    },
+    "./serve/bun": {
+      "types": "./dist/serve/bun.d.ts",
+      "bun": "./src/serve/bun.ts",
+      "import": "./dist/serve/bun.js",
+      "require": "./dist/serve/bun.cjs"
+    },
+    "./serve/sveltekit": {
+      "types": "./dist/serve/sveltekit.d.ts",
+      "bun": "./src/serve/sveltekit.ts",
+      "import": "./dist/serve/sveltekit.js",
+      "require": "./dist/serve/sveltekit.cjs"
+    },
+    "./serve/fastify": {
+      "types": "./dist/serve/fastify.d.ts",
+      "bun": "./src/serve/fastify.ts",
+      "import": "./dist/serve/fastify.js",
+      "require": "./dist/serve/fastify.cjs"
+    },
+    "./worker": {
+      "types": "./dist/worker/index.d.ts",
+      "bun": "./src/worker/index.ts",
+      "import": "./dist/worker/index.js",
+      "require": "./dist/worker/index.cjs"
+    },
+    "./worker/transport": {
+      "types": "./dist/worker/transport/index.d.ts",
+      "bun": "./src/worker/transport/index.ts",
+      "import": "./dist/worker/transport/index.js",
+      "require": "./dist/worker/transport/index.cjs"
     }
   },
   "peerDependencies": {
     "ai": ">=6.0.0",
+    "@bufbuild/protobuf": ">=2.0.0",
+    "@connectrpc/connect": ">=2.0.0",
+    "@connectrpc/connect-node": ">=2.0.0",
     "@effect/opentelemetry": ">=0.39.0",
+    "@opentelemetry/api": ">=1.9.0",
     "@opentelemetry/sdk-trace-node": ">=1.0.0",
-    "@opentelemetry/exporter-trace-otlp-http": ">=0.50.0"
+    "@opentelemetry/exporter-trace-otlp-http": ">=0.50.0",
+    "fastify": ">=4.0.0",
+    "hono": ">=4.0.0"
   },
   "peerDependenciesMeta": {
     "ai": {
       "optional": true
     },
+    "@bufbuild/protobuf": {
+      "optional": true
+    },
+    "@connectrpc/connect": {
+      "optional": true
+    },
+    "@connectrpc/connect-node": {
+      "optional": true
+    },
     "@effect/opentelemetry": {
+      "optional": true
+    },
+    "@opentelemetry/api": {
       "optional": true
     },
     "@opentelemetry/sdk-trace-node": {
@@ -80,24 +180,38 @@
     },
     "@opentelemetry/exporter-trace-otlp-http": {
       "optional": true
+    },
+    "fastify": {
+      "optional": true
+    },
+    "hono": {
+      "optional": true
     }
   },
   "devDependencies": {
     "@ai-sdk/provider": "^3.0.10",
-    "@biomejs/biome": "2.4.14",
+    "@biomejs/biome": "2.4.15",
+    "@bufbuild/protobuf": "^2.12.0",
+    "@connectrpc/connect": "^2.1.1",
+    "@connectrpc/connect-node": "^2.1.1",
     "@effect/language-service": "^0.85.1",
+    "@opentelemetry/api": "^1.9.0",
+    "@effect/platform": "0.96.1",
+    "@effect/platform-node": "0.106.0",
     "@types/bun": "^1.3.13",
-    "@types/node": "^25.6.0",
-    "@typescript/native-preview": "^7.0.0-dev.20260503.1",
-    "ai": "^6.0.174",
-    "ultracite": "7.6.2"
+    "@types/node": "^25.6.2",
+    "@typescript/native-preview": "7.0.0-dev.20260510.1",
+    "ai": "^6.0.177",
+    "fastify": "^5.2.1",
+    "hono": "^4.6.20",
+    "tsup": "^8.5.1",
+    "typedoc": "^0.27.6",
+    "ultracite": "7.6.5",
+    "yaml": "2.8.4"
   },
   "dependencies": {
-    "@effect/platform": "^0.96.1",
-    "@effect/platform-node": "^0.106.0",
-    "@standard-schema/spec": "^1.1.0",
-    "effect": "^3.21.2",
-    "xstate": "^5.31.0",
-    "yaml": "^2.8.4"
+    "@standard-schema/spec": "1.1.0",
+    "effect": "3.21.2",
+    "xstate": "5.31.1"
   }
 }

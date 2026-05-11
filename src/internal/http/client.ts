@@ -1,6 +1,8 @@
 import { Duration, Effect, Metric, Schema } from "effect";
 import { isParseError, TreeFormatter } from "effect/ParseResult";
 
+import type { CircuitBreakerOpenError } from "../../composition/circuit-breaker";
+import { buildRetrySchedule } from "../../composition/retry";
 import { getAuthorizationHeader } from "../../config";
 import {
   DecodeError,
@@ -10,10 +12,54 @@ import {
   TransportError,
 } from "../../errors";
 import { StraitRuntimeTag } from "../../runtime";
+import { assertSafePath } from "../url/validate";
 import type { HttpRequestOptions } from "./types";
+
+/**
+ * Internal sentinel used to thread a `Response` through `CircuitBreaker.execute`.
+ *
+ * The breaker records `failure` for any thrown error, so we need a way
+ * to mark a 5xx response as "this counts as a breaker failure" while
+ * still letting the caller read the response body and produce the
+ * normal `mapHttpError` chain. We throw this from inside the breaker
+ * and unwrap it on the other side.
+ */
+class HttpServerErrorSentinel extends Error {
+  readonly response: Response;
+  constructor(response: Response) {
+    super(`server error: ${response.status}`);
+    this.response = response;
+  }
+}
+
+const IDEMPOTENT_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+const isRetryableMethod = (
+  method: string,
+  headers: Readonly<Record<string, string>>
+): boolean => {
+  if (IDEMPOTENT_METHODS.has(method.toUpperCase())) {
+    return true;
+  }
+  // Callers may opt mutating requests into retries by sending an
+  // explicit `Idempotency-Key` — the convention RFC 9110 names.
+  return Object.keys(headers).some(
+    (k) => k.toLowerCase() === "idempotency-key"
+  );
+};
 
 const successStatusesDefault = [200, 201, 202, 204] as const;
 const redactedHeaderValue = "<redacted>";
+
+const SENSITIVE_HEADER_NAMES = new Set([
+  "authorization",
+  "cookie",
+  "set-cookie",
+  "x-api-key",
+  "x-run-token",
+  "x-strait-signature",
+  "proxy-authorization",
+]);
 
 const httpRequestsTotal = Metric.counter("strait.http.requests.total");
 const httpErrorsTotal = Metric.counter("strait.http.errors.total");
@@ -24,9 +70,21 @@ const redactHeaders = (
   Object.fromEntries(
     Object.entries(headers).map(([key, value]) => [
       key,
-      key.toLowerCase() === "authorization" ? redactedHeaderValue : value,
+      SENSITIVE_HEADER_NAMES.has(key.toLowerCase())
+        ? redactedHeaderValue
+        : value,
     ])
   );
+
+const redactResponseHeaders = (response: Response): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const [key, value] of response.headers.entries()) {
+    out[key] = SENSITIVE_HEADER_NAMES.has(key.toLowerCase())
+      ? redactedHeaderValue
+      : value;
+  }
+  return out;
+};
 
 const logDebugEvent = (
   enabled: boolean | undefined,
@@ -45,6 +103,7 @@ const buildUrl = (
   path: string,
   query?: Readonly<Record<string, boolean | number | string | null | undefined>>
 ): string => {
+  assertSafePath(path);
   const url = new URL(`${baseUrl}${path}`);
 
   if (!query) {
@@ -266,19 +325,57 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
       timeoutMs,
     });
 
+    const doFetch = (): Promise<Response> =>
+      runtime.fetch(url, {
+        method: options.method,
+        headers,
+        body:
+          encodedBody === undefined ? undefined : JSON.stringify(encodedBody),
+        // Surface redirects as transport errors rather than silently
+        // following them — cross-origin redirects strip the Authorization
+        // header in some runtimes but not others, and a same-origin
+        // redirect to an attacker-controlled path is itself a smell.
+        redirect: "error",
+        signal: options.signal
+          ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)])
+          : AbortSignal.timeout(timeoutMs),
+      });
+
+    const breaker = runtime.circuitBreaker;
+
     const response = yield* Effect.tryPromise({
-      try: () =>
-        runtime.fetch(url, {
-          method: options.method,
-          headers,
-          body:
-            encodedBody === undefined ? undefined : JSON.stringify(encodedBody),
-          signal: options.signal
-            ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)])
-            : AbortSignal.timeout(timeoutMs),
-        }),
-      catch: (cause) =>
-        new TransportError({ message: "request transport error", cause }),
+      try: async () => {
+        if (!breaker) {
+          return doFetch();
+        }
+        try {
+          return await breaker.execute(async () => {
+            const r = await doFetch();
+            if (r.status >= 500) {
+              throw new HttpServerErrorSentinel(r);
+            }
+            return r;
+          });
+        } catch (e) {
+          if (e instanceof HttpServerErrorSentinel) {
+            return e.response;
+          }
+          throw e;
+        }
+      },
+      catch: (cause) => {
+        if (
+          cause !== null &&
+          typeof cause === "object" &&
+          (cause as { _tag?: unknown })._tag === "CircuitBreakerOpenError"
+        ) {
+          return cause as CircuitBreakerOpenError;
+        }
+        return new TransportError({
+          message: "request transport error",
+          cause,
+        });
+      },
     });
 
     yield* Effect.annotateCurrentSpan("http.status", response.status);
@@ -303,7 +400,7 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
         method: options.method,
         url,
         status: response.status,
-        headers: Object.fromEntries(response.headers.entries()),
+        headers: redactResponseHeaders(response),
         body: errorBody,
       });
       const statusMessage = extractErrorMessage(errorBody, response.statusText);
@@ -333,7 +430,7 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
       method: options.method,
       url,
       status: response.status,
-      headers: Object.fromEntries(response.headers.entries()),
+      headers: redactResponseHeaders(response),
       body: rawBody,
     });
     // 204 No Content has no body -- skip schema validation
@@ -380,5 +477,29 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
         );
 
       return withAutoRetry(baseEffect);
-    }
+    },
+    // Auto-retry for transport-level failures (network blip, DNS, TLS).
+    // Default-on for idempotent methods (GET/HEAD/OPTIONS) and any
+    // request carrying an `Idempotency-Key` header. Mutating methods
+    // without that header are never retried — at-most-once semantics.
+    (baseEffect) =>
+      Effect.gen(function* () {
+        const runtime = yield* StraitRuntimeTag;
+        const transport = runtime.config.autoRetry?.transport;
+        // Opt-out: `transport: { enabled: false }`. Default = on.
+        if (transport?.enabled === false) {
+          return yield* baseEffect;
+        }
+        if (!isRetryableMethod(options.method, options.headers ?? {})) {
+          return yield* baseEffect;
+        }
+        const schedule = buildRetrySchedule<StraitSdkError>({
+          attempts: transport?.maxAttempts ?? 3,
+          delayMs: transport?.initialDelayMs ?? 250,
+          maxDelayMs: transport?.maxDelayMs ?? 5000,
+          jitter: "full",
+          shouldRetry: (err) => err._tag === "TransportError",
+        });
+        return yield* Effect.retry(baseEffect, schedule);
+      })
   );

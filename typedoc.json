@@ -1,0 +1,47 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "name": "@strait/ts",
+  "entryPoints": [
+    "src/index.ts",
+    "src/node/index.ts",
+    "src/fsm/index.ts",
+    "src/ai/index.ts",
+    "src/testing/index.ts",
+    "src/otel.ts",
+    "src/serve/index.ts",
+    "src/serve/vercel.ts",
+    "src/serve/cloudflare.ts",
+    "src/serve/lambda.ts",
+    "src/serve/netlify.ts",
+    "src/serve/express.ts",
+    "src/serve/hono.ts",
+    "src/serve/bun.ts",
+    "src/serve/sveltekit.ts",
+    "src/serve/fastify.ts",
+    "src/worker/index.ts",
+    "src/worker/transport/index.ts"
+  ],
+  "out": "docs/api",
+  "tsconfig": "tsconfig.build.json",
+  "readme": "README.md",
+  "exclude": [
+    "src/**/_generated/**",
+    "src/internal/**",
+    "**/*.test.ts"
+  ],
+  "excludePrivate": true,
+  "excludeProtected": true,
+  "excludeInternal": true,
+  "skipErrorChecking": true,
+  "treatWarningsAsErrors": false,
+  "validation": {
+    "notExported": false,
+    "invalidLink": true,
+    "notDocumented": false
+  },
+  "sort": ["source-order"],
+  "navigation": {
+    "includeCategories": true,
+    "includeGroups": true
+  }
+}

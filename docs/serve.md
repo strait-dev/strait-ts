@@ -1,0 +1,98 @@
+# Serve handler
+
+`createServeHandler({ signingSecret, jobs })` returns a framework-agnostic
+handler that processes Strait HTTPS push deliveries.
+
+```
+Strait API ──HTTPS POST──► your handler
+                                │
+                                │  1. extract HMAC + timestamp headers
+                                │  2. verify HMAC-SHA256(`${ts}.${rawBody}`, secret)
+                                │  3. enforce 5-minute replay window
+                                │  4. match job slug → call run(payload, ctx)
+                                ▼
+                          { result | error } → 200 / 400 / 401
+```
+
+The core handler is wire-shape agnostic: it accepts a `ServeRequest`
+(method, url, headers, raw body) and returns a `ServeResponse` (status,
+body, headers). Adapters do nothing more than translate the
+framework-native request/response into that shape and back.
+
+## HMAC signing
+
+Per delivery the API sends:
+
+| Header | Value |
+| -- | -- |
+| `Strait-Signature` | `sha256=<hex digest>` |
+| `Strait-Timestamp` | `<unix epoch seconds>` |
+
+The handler computes:
+
+```
+HMAC-SHA256(signingSecret, `${timestamp}.${rawBody}`)
+```
+
+and rejects mismatches (401) and timestamps older than 5 minutes (400).
+Use a constant-time comparison; `createServeHandler` already does.
+
+## Adapters
+
+```ts
+import { createServeHandler } from "@strait/ts/serve";
+
+const handler = createServeHandler({ signingSecret, jobs: [job1, job2] });
+
+// Pick the adapter for your framework:
+import { toVercelHandler }     from "@strait/ts/serve/vercel";
+import { toCloudflareHandler } from "@strait/ts/serve/cloudflare";
+import { toLambdaHandler }     from "@strait/ts/serve/lambda";
+import { toNetlifyHandler }    from "@strait/ts/serve/netlify";
+import { toExpressHandler }    from "@strait/ts/serve/express";
+import { toHonoHandler }       from "@strait/ts/serve/hono";
+import { toBunHandler }        from "@strait/ts/serve/bun";
+import { toSvelteKitHandler }  from "@strait/ts/serve/sveltekit";
+import { toFastifyHandler }    from "@strait/ts/serve/fastify";
+```
+
+Each adapter is < 30 lines: it decodes the request body, calls
+`handler(serveRequest)`, and re-encodes the response.
+
+### Authoring a new adapter
+
+The shape is always:
+
+```ts
+import type { ServeHandler } from "@strait/ts/serve";
+
+export const toMyFrameworkHandler =
+  (opts: { handler: ServeHandler }) =>
+  async (frameworkRequest: MyReq): Promise<MyRes> => {
+    const rawBody = /* read raw bytes; do NOT JSON.parse */;
+    const response = await opts.handler({
+      method: frameworkRequest.method,
+      url: frameworkRequest.url,
+      headers: extractHeaders(frameworkRequest),
+      body: rawBody,
+    });
+    return /* convert ServeResponse → MyRes */;
+  };
+```
+
+The raw body is critical — HMAC verification fails if the body is
+re-serialised by the framework (different whitespace, key order,
+escape sequences). Adapters that go through `JSON.parse` then
+`JSON.stringify` will break signing.
+
+## Replay window
+
+Default: 300 seconds. Configurable via
+`createServeHandler({ replayWindowSec })`. Test deliveries from the
+dashboard "send test" button are within this window in practice; CI
+fixtures usually need a stub clock.
+
+## See also
+
+- `examples/serve-{vercel,cloudflare,lambda,netlify,express,hono,bun,sveltekit,fastify}/` — runnable starters.
+- `test/serve-adapters*.test.ts` — wire-shape coverage per adapter.

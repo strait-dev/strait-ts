@@ -1,0 +1,670 @@
+import { Duration, Effect, Either } from "effect";
+
+import type { StraitClientLike } from "../authoring/create-run-context-from-client";
+import { createRunContextFromClient } from "../authoring/create-run-context-from-client";
+import type { RunContext } from "../authoring/job";
+import type { SchemaAdapter } from "../authoring/types";
+import {
+  type ErrorContext,
+  ReplayWindowError,
+  SignatureError,
+} from "../errors";
+import { verifyWebhookSignatureWithTimestamp } from "../node/webhooks";
+
+/** Default 5-minute replay window per the orchestration-only spec. */
+const DEFAULT_REPLAY_WINDOW_SECS = 5 * 60;
+
+/** Cap on signature/timestamp header length (defence against trivial DoS). */
+const SIGNATURE_HEADER_MAX_LENGTH = 512;
+
+/** Cap on the parsed `X-Attempt` value. */
+const MAX_ATTEMPT = 1_000_000;
+
+/** JWT shape: three base64url segments separated by `.`. */
+const RUN_TOKEN_PATTERN = /^[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]*$/;
+
+/** Lower bound on `tsSeconds` (~Sep 2001) to catch obvious garbage. */
+const MIN_REASONABLE_TS_SECONDS = 1_000_000_000;
+/** Upper bound on future skew: now + 1 day. */
+const MAX_FUTURE_TS_SKEW_SECONDS = 86_400;
+
+/**
+ * A job definition compatible with the serve handler.
+ *
+ * Any object returned by `defineJob()` satisfies this interface — pass
+ * job definitions directly to `createServeHandler`. Hand-written jobs
+ * can supply the payload type explicitly: `ServeJob<{ sku: string }>`.
+ *
+ * @typeParam TPayload - Type of the parsed webhook payload after schema
+ *   validation. Defaults to `unknown` for safety in hand-written code.
+ * @typeParam TOutput - Type returned by `run` (and surfaced to lifecycle
+ *   hooks). Defaults to `unknown`.
+ */
+export type ServeJob<TPayload = unknown, TOutput = unknown> = {
+  readonly slug: string;
+  readonly run?: (
+    payload: TPayload,
+    ctx: RunContext
+  ) => Promise<TOutput> | TOutput;
+  readonly schema?: SchemaAdapter<TPayload>;
+  readonly onSuccess?: (context: {
+    readonly payload: TPayload;
+    readonly output: TOutput;
+    readonly ctx: RunContext;
+  }) => void | Promise<void>;
+  readonly onFailure?: (context: {
+    readonly payload: TPayload;
+    readonly error: unknown;
+    readonly ctx: RunContext;
+  }) => void | Promise<void>;
+  readonly onStart?: (context: {
+    readonly payload: TPayload;
+    readonly ctx: RunContext;
+  }) => void | Promise<void>;
+};
+
+/**
+ * Type-erased {@link ServeJob} used as the array element type inside
+ * {@link ServeHandlerOptions.jobs}. Variance rules make a heterogeneous
+ * collection of typed jobs only assignable through `any` — the runtime
+ * validates each payload through `schema` before invoking `run`.
+ */
+export type AnyServeJob = ServeJob<any, any>;
+
+/**
+ * Configuration for {@link createServeHandler}.
+ */
+export type ServeHandlerOptions = {
+  /** Job definitions the handler can execute. */
+  readonly jobs: readonly AnyServeJob[];
+  /**
+   * HMAC signing secret for webhook verification. Required: pass the
+   * secret string for production, or pass `false` to explicitly opt out
+   * (local dev only — never set in production).
+   *
+   * When a string, all requests must carry both a valid signature header
+   * and a recent timestamp header (default `X-Strait-Timestamp`).
+   */
+  readonly signingSecret: string | false;
+  /**
+   * Name of the HTTP header carrying the HMAC signature.
+   *
+   * @default "x-strait-signature"
+   */
+  readonly signatureHeader?: string;
+  /**
+   * Name of the HTTP header carrying the unix-seconds timestamp used in
+   * `${timestamp}.${body}` HMAC signing.
+   *
+   * @default "x-strait-timestamp"
+   */
+  readonly timestampHeader?: string;
+  /**
+   * Maximum allowed clock skew (in seconds) between the producer's
+   * timestamp and the handler's local clock. Requests outside the window
+   * are rejected with {@link ReplayWindowError}.
+   *
+   * @default 300 (5 minutes)
+   */
+  readonly replayWindowSecs?: number;
+  /**
+   * Called when an unhandled error occurs during the handler pipeline.
+   *
+   * Receives the raw error plus an {@link ErrorContext} describing where
+   * in the lifecycle the failure happened. The legacy single-argument
+   * shape is still accepted — callbacks that only declare `(error)` work
+   * unchanged.
+   */
+  readonly onError?: (error: unknown, ctx?: ErrorContext) => void;
+  /**
+   * Optional Strait SDK client used to build a fully-wired
+   * {@link RunContext} for each invocation. Pass this when the same client
+   * (with org-level credentials) should service every run.
+   */
+  readonly client?: StraitClientLike;
+  /**
+   * Optional factory invoked when the inbound webhook body carries
+   * `run_token_jwt`. Lets the handler build a per-run, JWT-scoped client
+   * so `ctx.checkpoint`/`ctx.heartbeat`/etc. authorise as the run.
+   *
+   * Takes precedence over {@link client} when both are configured and the
+   * webhook body contains a token. Falls back to {@link client} when no
+   * token is present.
+   */
+  readonly clientFactory?: (runTokenJwt: string) => StraitClientLike;
+  /**
+   * Maximum inbound body size in bytes. Bodies larger than this are
+   * rejected with a 413. Defaults to 1 MiB.
+   *
+   * @default 1_048_576
+   */
+  readonly maxBodyBytes?: number;
+  /**
+   * Optional per-request budget for the job's `run` handler (plus the
+   * surrounding `onStart`/`onSuccess` hooks). When the budget elapses
+   * the handler returns 504 Gateway Timeout, fires `onError` with the
+   * synthetic timeout error, and the wire payload is sanitized. When
+   * unset (the default), no Effect-level timeout is enforced.
+   */
+  readonly executionTimeoutMs?: number;
+};
+
+/**
+ * Framework-agnostic HTTP request shape.
+ *
+ * Framework adapters (Hono, Express, Next.js, etc.) convert their native
+ * request objects to this shape before passing to the serve handler.
+ */
+export type ServeRequest = {
+  readonly method: string;
+  readonly url: string;
+  readonly headers: Readonly<Record<string, string | undefined>>;
+  readonly body: string | Buffer;
+};
+
+/**
+ * Framework-agnostic HTTP response shape.
+ *
+ * Framework adapters convert this back to their native response format.
+ */
+export type ServeResponse = {
+  readonly status: number;
+  readonly headers: Record<string, string>;
+  readonly body: string;
+};
+
+/**
+ * Run metadata extracted from the inbound webhook headers.
+ *
+ * The Strait API dispatches webhooks with the user payload as the raw body
+ * and the run metadata in HTTP headers (`X-Run-ID`, `X-Job-ID`,
+ * `X-Attempt`, `X-Run-Token`, and — once the server ships it — `X-Job-Slug`).
+ */
+type RunMetadata = {
+  readonly runId: string;
+  readonly jobId: string | undefined;
+  readonly jobSlug: string | undefined;
+  readonly attempt: number;
+  readonly runTokenJwt: string | undefined;
+};
+
+const jsonResponse = (
+  status: number,
+  body: Record<string, unknown>
+): ServeResponse => ({
+  status,
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+const errorToJson = (
+  err: ReplayWindowError | SignatureError
+): Record<string, unknown> => ({
+  error: err.message,
+  _tag: err._tag,
+  ...(err._tag === "SignatureError" ? { reason: err.reason } : {}),
+  ...(err._tag === "ReplayWindowError"
+    ? {
+        skewSeconds: Math.round(err.skewSeconds),
+        maxSkewSeconds: err.maxSkewSeconds,
+      }
+    : {}),
+});
+
+/**
+ * Builds a no-op {@link RunContext} used as the fallback when no client is
+ * passed to {@link createServeHandler}. All logger, checkpoint, progress, and
+ * heartbeat calls are silently dropped, and the optional lifecycle methods
+ * (`saveOutput`, `state`, `memory`, ...) are absent. Pass a `client` to
+ * {@link createServeHandler} for full observability.
+ */
+const createMinimalRunContext = (
+  runId: string,
+  attempt: number
+): RunContext => ({
+  runId,
+  attempt,
+  signal: new AbortController().signal,
+  logger: {
+    info: () => undefined,
+    warn: () => undefined,
+    error: () => undefined,
+  },
+  checkpoint: () => Promise.resolve(),
+  reportProgress: () => Promise.resolve(),
+  heartbeat: () => Promise.resolve(),
+});
+
+type SignatureCheck =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly response: ServeResponse };
+
+/**
+ * Extracts the raw HMAC hex from a Strait signature header.
+ *
+ * Strait ships the header as `v1=<hex>` for orchestration webhooks and as
+ * `t=<ts>,d=<delivery>,v1=<hex>` for notification webhooks. Older versions
+ * may ship the bare hex (lowercase hex characters only). Returns `null`
+ * when the header matches neither shape — callers MUST treat that as a
+ * malformed signature rather than letting raw header bytes flow into the
+ * HMAC compare.
+ */
+const BARE_HEX_PATTERN = /^[0-9a-fA-F]+$/;
+const parseSignatureHeader = (header: string): string | null => {
+  if (!header.includes("=")) {
+    const trimmed = header.trim();
+    return BARE_HEX_PATTERN.test(trimmed) ? trimmed : null;
+  }
+  for (const part of header.split(",")) {
+    const [key, ...rest] = part.split("=");
+    if (key?.trim() === "v1" && rest.length > 0) {
+      const value = rest.join("=").trim();
+      return BARE_HEX_PATTERN.test(value) ? value : null;
+    }
+  }
+  return null;
+};
+
+const verifySignedRequest = (
+  request: ServeRequest,
+  options: Required<
+    Pick<ServeHandlerOptions, "signatureHeader" | "timestampHeader">
+  > & {
+    readonly signingSecret: string;
+    readonly replayWindowSecs: number;
+  }
+): SignatureCheck => {
+  const signature = request.headers[options.signatureHeader];
+  if (!signature) {
+    const err = new SignatureError({
+      message: `missing ${options.signatureHeader} header`,
+      reason: "missing",
+    });
+    return { ok: false, response: jsonResponse(401, errorToJson(err)) };
+  }
+
+  if (signature.length > SIGNATURE_HEADER_MAX_LENGTH) {
+    const err = new SignatureError({
+      message: `${options.signatureHeader} header exceeds maximum length`,
+      reason: "malformed",
+    });
+    return { ok: false, response: jsonResponse(401, errorToJson(err)) };
+  }
+
+  const timestamp = request.headers[options.timestampHeader];
+  if (!timestamp) {
+    const err = new SignatureError({
+      message: `missing ${options.timestampHeader} header`,
+      reason: "missing",
+    });
+    return { ok: false, response: jsonResponse(401, errorToJson(err)) };
+  }
+
+  if (timestamp.length > SIGNATURE_HEADER_MAX_LENGTH) {
+    const err = new SignatureError({
+      message: `${options.timestampHeader} header exceeds maximum length`,
+      reason: "malformed",
+    });
+    return { ok: false, response: jsonResponse(401, errorToJson(err)) };
+  }
+
+  const tsSeconds = Number(timestamp);
+  const nowSeconds = Date.now() / 1000;
+  if (
+    !Number.isFinite(tsSeconds) ||
+    tsSeconds < MIN_REASONABLE_TS_SECONDS ||
+    tsSeconds > nowSeconds + MAX_FUTURE_TS_SKEW_SECONDS
+  ) {
+    const err = new SignatureError({
+      message: `malformed ${options.timestampHeader} header`,
+      reason: "malformed",
+    });
+    return { ok: false, response: jsonResponse(401, errorToJson(err)) };
+  }
+
+  const skewSeconds = Math.abs(nowSeconds - tsSeconds);
+  if (skewSeconds > options.replayWindowSecs) {
+    const err = new ReplayWindowError({
+      message: `timestamp skew ${skewSeconds.toFixed(0)}s exceeds window ${options.replayWindowSecs}s`,
+      skewSeconds,
+      maxSkewSeconds: options.replayWindowSecs,
+    });
+    return { ok: false, response: jsonResponse(401, errorToJson(err)) };
+  }
+
+  const parsedSignature = parseSignatureHeader(signature);
+  if (parsedSignature === null) {
+    const err = new SignatureError({
+      message: `malformed ${options.signatureHeader} header`,
+      reason: "malformed",
+    });
+    return { ok: false, response: jsonResponse(401, errorToJson(err)) };
+  }
+
+  const isValid = verifyWebhookSignatureWithTimestamp(
+    timestamp,
+    request.body,
+    parsedSignature,
+    options.signingSecret
+  );
+
+  if (!isValid) {
+    const err = new SignatureError({
+      message: "invalid signature",
+      reason: "invalid",
+    });
+    return { ok: false, response: jsonResponse(401, errorToJson(err)) };
+  }
+
+  return { ok: true };
+};
+
+const buildRunContext = (
+  options: ServeHandlerOptions,
+  meta: RunMetadata
+): RunContext => {
+  const { runId, runTokenJwt, attempt } = meta;
+
+  if (runTokenJwt && options.clientFactory) {
+    const scoped = options.clientFactory(runTokenJwt);
+    return createRunContextFromClient(scoped, runId, { attempt });
+  }
+
+  if (options.client) {
+    return createRunContextFromClient(options.client, runId, { attempt });
+  }
+
+  return createMinimalRunContext(runId, attempt);
+};
+
+type JobLookupResult =
+  | { readonly ok: true; readonly job: AnyServeJob }
+  | { readonly ok: false; readonly status: number; readonly error: string };
+
+/**
+ * Selects which {@link AnyServeJob} should handle a request.
+ *
+ * Routing precedence:
+ *   1. If the server supplies `X-Job-Slug`, look up by slug.
+ *   2. Otherwise, fall back to the single-job-per-endpoint convention:
+ *      if exactly one job is registered, dispatch to it.
+ *   3. If neither matches, refuse with 400/404.
+ *
+ * The slug header is the long-term contract; the fallback covers today's
+ * server which only ships `X-Job-ID`. Tracked server-side as a separate
+ * issue.
+ */
+const lookupJob = (
+  jobs: readonly AnyServeJob[],
+  jobsBySlug: ReadonlyMap<string, AnyServeJob>,
+  slugHeader: string | undefined
+): JobLookupResult => {
+  if (slugHeader !== undefined) {
+    const job = jobsBySlug.get(slugHeader);
+    if (!job) {
+      return {
+        ok: false,
+        status: 404,
+        error: "Unknown job slug",
+      };
+    }
+    return { ok: true, job };
+  }
+
+  if (jobs.length === 1) {
+    return { ok: true, job: jobs[0] as AnyServeJob };
+  }
+
+  return {
+    ok: false,
+    status: 400,
+    error:
+      "Cannot route request: server did not send X-Job-Slug header and multiple jobs are registered on this handler",
+  };
+};
+
+/**
+ * Builds a stable, value-free summary of a thrown payload-validation
+ * error. We never echo received values back to the caller — only the
+ * field paths and the error class name.
+ */
+const summarizeValidationError = (err: unknown): Record<string, unknown> => {
+  const name =
+    err instanceof Error && err.constructor?.name
+      ? err.constructor.name
+      : "ValidationError";
+  // Zod / Effect Schema commonly expose an `issues` array with `path` arrays.
+  const maybeIssues = (err as { issues?: unknown }).issues;
+  if (Array.isArray(maybeIssues)) {
+    const paths: string[] = [];
+    for (const issue of maybeIssues) {
+      if (issue && typeof issue === "object") {
+        const path = (issue as { path?: unknown }).path;
+        if (Array.isArray(path)) {
+          paths.push(path.map((seg) => String(seg)).join("."));
+        }
+      }
+    }
+    if (paths.length > 0) {
+      return { name, fields: paths };
+    }
+  }
+  return { name };
+};
+
+/**
+ * Creates a framework-agnostic HTTP handler that receives webhooks from
+ * the Strait API, verifies HMAC signatures (over `${timestamp}.${body}`)
+ * with a replay-window check, matches job slugs to registered
+ * definitions, and executes them.
+ *
+ * Pass `client` to wire jobs to a fully-functional {@link RunContext} for
+ * every invocation. Pass `clientFactory` to build a per-run, JWT-scoped
+ * client whenever the webhook body carries `run_token_jwt`.
+ *
+ * `signingSecret` is required at construction time. Pass the secret for
+ * production; pass `false` to explicitly opt out (local dev only).
+ *
+ * @param options - Handler configuration.
+ * @returns An async function that processes a {@link ServeRequest} and
+ *   returns a {@link ServeResponse}.
+ */
+export const createServeHandler = (
+  options: ServeHandlerOptions
+): ((request: ServeRequest) => Promise<ServeResponse>) => {
+  if (
+    options.signingSecret !== false &&
+    (typeof options.signingSecret !== "string" ||
+      options.signingSecret.length === 0)
+  ) {
+    throw new Error(
+      "createServeHandler: signingSecret is required. Pass the HMAC secret string, or pass `false` to explicitly opt out (local dev only)."
+    );
+  }
+
+  const jobsBySlug = new Map(options.jobs.map((j) => [j.slug, j]));
+  const signatureHeader = options.signatureHeader ?? "x-strait-signature";
+  const timestampHeader = options.timestampHeader ?? "x-strait-timestamp";
+  const replayWindowSecs =
+    options.replayWindowSecs ?? DEFAULT_REPLAY_WINDOW_SECS;
+
+  const pipelineE = (
+    request: ServeRequest
+  ): Effect.Effect<ServeResponse> =>
+    // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: webhook handler validates HMAC, reads metadata headers, routes to a job, and executes sequentially by design
+    Effect.gen(function* () {
+      if (request.method.toUpperCase() !== "POST") {
+        return jsonResponse(405, { error: "Method not allowed" });
+      }
+
+      if (options.signingSecret !== false) {
+        const check = verifySignedRequest(request, {
+          signatureHeader,
+          timestampHeader,
+          signingSecret: options.signingSecret,
+          replayWindowSecs,
+        });
+        if (!check.ok) {
+          return check.response;
+        }
+      }
+
+      const runId = request.headers["x-run-id"];
+      if (!runId) {
+        return jsonResponse(400, {
+          error: "Missing required header: X-Run-ID",
+        });
+      }
+
+      const attemptHeader = request.headers["x-attempt"];
+      const parsedAttempt = attemptHeader
+        ? Number.parseInt(attemptHeader, 10)
+        : 1;
+      const attempt =
+        Number.isFinite(parsedAttempt) &&
+        parsedAttempt >= 1 &&
+        parsedAttempt <= MAX_ATTEMPT
+          ? parsedAttempt
+          : 1;
+
+      const runTokenJwt = request.headers["x-run-token"];
+      if (runTokenJwt !== undefined && !RUN_TOKEN_PATTERN.test(runTokenJwt)) {
+        return jsonResponse(400, {
+          error: "Malformed X-Run-Token header",
+        });
+      }
+
+      const meta: RunMetadata = {
+        runId,
+        jobId: request.headers["x-job-id"],
+        jobSlug: request.headers["x-job-slug"],
+        attempt,
+        runTokenJwt,
+      };
+
+      const parsedBody = yield* Effect.try({
+        try: () => {
+          const raw =
+            typeof request.body === "string"
+              ? request.body
+              : request.body.toString("utf-8");
+          return raw.length > 0 ? JSON.parse(raw) : undefined;
+        },
+        catch: () => "invalid",
+      }).pipe(Effect.either);
+      if (Either.isLeft(parsedBody)) {
+        return jsonResponse(400, { error: "Invalid JSON body" });
+      }
+      let payload: unknown = parsedBody.right;
+
+      const lookup = lookupJob(options.jobs, jobsBySlug, meta.jobSlug);
+      if (!lookup.ok) {
+        if (lookup.status === 404 && meta.jobSlug !== undefined) {
+          options.onError?.(
+            new Error(`Unknown job slug received: ${meta.jobSlug}`),
+            {
+              source: "serve",
+              phase: "preflight",
+              runId: meta.runId,
+              jobSlug: meta.jobSlug,
+              attempt: meta.attempt,
+            }
+          );
+        }
+        return jsonResponse(lookup.status, { error: lookup.error });
+      }
+      const job = lookup.job;
+
+      if (!job.run) {
+        return jsonResponse(404, {
+          error: `Job "${job.slug}" has no run handler`,
+        });
+      }
+
+      if (job.schema) {
+        const validated = yield* Effect.tryPromise({
+          try: () =>
+            Promise.resolve(
+              (job.schema as SchemaAdapter<unknown>).parse(payload)
+            ),
+          catch: (err) => err,
+        }).pipe(Effect.either);
+        if (Either.isLeft(validated)) {
+          options.onError?.(validated.left, {
+            source: "serve",
+            phase: "validation",
+            runId: meta.runId,
+            jobSlug: job.slug,
+            attempt: meta.attempt,
+          });
+          return jsonResponse(400, {
+            error: "Payload validation failed",
+            details: summarizeValidationError(validated.left),
+          });
+        }
+        payload = validated.right;
+      }
+
+      const ctx = buildRunContext(options, meta);
+      const runFn = job.run;
+
+      // `Effect.tryPromise` wraps the user-supplied handler trio. When
+      // `executionTimeoutMs` is set, `Effect.timeoutFail` enforces it and
+      // converts the late completion into a synthetic 504. Either way, the
+      // wire body is sanitized — the raw cause is routed to `onError`.
+      const TIMEOUT_TAG = Symbol.for("strait.serve.execution.timeout");
+
+      const runE = Effect.tryPromise({
+        try: async () => {
+          await job.onStart?.({ payload, ctx });
+          const output = await runFn(payload, ctx);
+          await job.onSuccess?.({ payload, output, ctx });
+          return output;
+        },
+        catch: (err) => err,
+      });
+
+      const runWithTimeout =
+        options.executionTimeoutMs !== undefined &&
+        options.executionTimeoutMs > 0
+          ? runE.pipe(
+              Effect.timeoutFail({
+                duration: Duration.millis(options.executionTimeoutMs),
+                onTimeout: () => TIMEOUT_TAG,
+              })
+            )
+          : runE;
+
+      const outcome = yield* runWithTimeout.pipe(Effect.either);
+
+      if (Either.isLeft(outcome)) {
+        const error = outcome.left;
+        const isTimeout = error === TIMEOUT_TAG;
+        const raw = isTimeout
+          ? new Error(
+              `job "${job.slug}" exceeded executionTimeoutMs of ${options.executionTimeoutMs}ms`
+            )
+          : error;
+        yield* Effect.tryPromise({
+          try: () =>
+            Promise.resolve(job.onFailure?.({ payload, error: raw, ctx })),
+          catch: () => undefined,
+        }).pipe(Effect.ignore);
+        options.onError?.(raw, {
+          source: "serve",
+          phase: "execution",
+          runId: meta.runId,
+          jobSlug: job.slug,
+          attempt: meta.attempt,
+        });
+        return isTimeout
+          ? jsonResponse(504, { error: "Job execution timed out" })
+          : jsonResponse(500, { error: "Internal job execution error" });
+      }
+
+      return jsonResponse(200, { success: true, output: outcome.right });
+    });
+
+  return (request: ServeRequest): Promise<ServeResponse> =>
+    Effect.runPromise(pipelineE(request));
+};

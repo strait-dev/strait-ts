@@ -1,5 +1,27 @@
 import { Match, Schema } from "effect";
 
+import type { CircuitBreakerOpenError } from "./composition/circuit-breaker";
+
+/**
+ * Contextual metadata supplied alongside an error to `onError` callbacks
+ * on both {@link createServeHandler} and {@link createWorker}.
+ *
+ * The shape is intentionally narrow so producers and observers can rely
+ * on the same fields regardless of where the error originated.
+ */
+export type ErrorContext = {
+  /** Which SDK entry point raised the error. */
+  readonly source: "serve" | "worker";
+  /** The lifecycle phase in which the error occurred. */
+  readonly phase: "preflight" | "validation" | "execution";
+  /** Run identifier when available (worker assignment or webhook body). */
+  readonly runId?: string;
+  /** Job slug being executed. */
+  readonly jobSlug?: string;
+  /** Worker attempt counter when available. */
+  readonly attempt?: number;
+};
+
 /**
  * Thrown when the underlying network request fails before a response is received.
  *
@@ -28,7 +50,18 @@ export class DecodeError extends Schema.TaggedError<DecodeError>()(
     body: Schema.optional(Schema.Unknown),
     cause: Schema.optional(Schema.Unknown),
   }
-) {}
+) {
+  /**
+   * Custom JSON serialization that omits `body` and `cause`. The raw
+   * body that failed to decode often contains secrets, tokens, or PII
+   * that we don't want leaking into logs, error reporters, or HTTP
+   * error responses. Callers that need the full context can still read
+   * `err.body` / `err.cause` directly in code.
+   */
+  toJSON(): Record<string, unknown> {
+    return { _tag: this._tag, message: this.message };
+  }
+}
 
 /**
  * Thrown when SDK configuration or operation input fails schema validation.
@@ -161,18 +194,66 @@ export class CostBudgetExceededError extends Schema.TaggedError<CostBudgetExceed
 ) {}
 
 /**
+ * Thrown internally by the worker dispatcher when a user-supplied `run`
+ * handler throws or exceeds its declared timeout.
+ *
+ * The `cause` carries the raw error from user code; the wire payload
+ * is always sanitized to `"task execution failed"` and the raw cause
+ * is routed to `WorkerOptions.onError`.
+ *
+ * @internal — not part of the public surface; reflected in
+ * `ErrorContext` instead.
+ */
+export class TaskRunError extends Schema.TaggedError<TaskRunError>()(
+  "TaskRunError",
+  {
+    message: Schema.String,
+    timedOut: Schema.optional(Schema.Boolean),
+    cause: Schema.optional(Schema.Unknown),
+  }
+) {}
+
+/**
+ * Thrown by the serve handler when an inbound webhook signature is missing
+ * or fails HMAC verification. Mapped to a 401 by the handler.
+ */
+export class SignatureError extends Schema.TaggedError<SignatureError>()(
+  "SignatureError",
+  {
+    message: Schema.String,
+    reason: Schema.Literal("missing", "invalid", "malformed"),
+  }
+) {}
+
+/**
+ * Thrown by the serve handler when the inbound webhook timestamp falls
+ * outside the configured replay window. Mapped to a 401 by the handler.
+ */
+export class ReplayWindowError extends Schema.TaggedError<ReplayWindowError>()(
+  "ReplayWindowError",
+  {
+    message: Schema.String,
+    skewSeconds: Schema.Number,
+    maxSkewSeconds: Schema.Number,
+  }
+) {}
+
+/**
  * Union of all SDK error types that can be raised by client operations.
  *
  * Use the `_tag` discriminator to narrow to a specific error variant.
  */
 export type StraitSdkError =
   | ApiError
+  | CircuitBreakerOpenError
   | ConflictError
   | CostBudgetExceededError
   | DagValidationError
   | DecodeError
   | NotFoundError
   | RateLimitedError
+  | ReplayWindowError
+  | SignatureError
   | TimeoutError
   | TransportError
   | UnauthorizedError

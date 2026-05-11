@@ -279,6 +279,7 @@ describe("middleware wiring — hooks fire on actual HTTP requests", () => {
       {
         baseUrl: "https://api.test.io",
         auth: { type: "bearer", token: "tok_123" },
+        autoRetry: { transport: { enabled: false } },
       },
       {
         fetch: fetchImpl,

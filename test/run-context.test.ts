@@ -56,14 +56,30 @@ const createMockClient = () => {
 };
 
 describe("createRunContext", () => {
-  test("sets runId, attempt, and signal", () => {
+  test("sets runId, attempt, and forwards external signal aborts", () => {
     const { client } = createMockClient();
-    const signal = AbortSignal.timeout(5000);
-    const ctx = createRunContext(client, "run_123", { attempt: 3, signal });
+    const external = new AbortController();
+    const ctx = createRunContext(client, "run_123", {
+      attempt: 3,
+      signal: external.signal,
+    });
 
     expect(ctx.runId).toBe("run_123");
     expect(ctx.attempt).toBe(3);
-    expect(ctx.signal).toBe(signal);
+    expect(ctx.signal.aborted).toBe(false);
+    external.abort("user-cancel");
+    expect(ctx.signal.aborted).toBe(true);
+  });
+
+  test("ctx.signal aborts when a lifecycle call returns 410 Gone", async () => {
+    const { client } = createMockClient();
+    // Override heartbeatRun to throw a 410-like error once.
+    (client as any).heartbeatRun = () =>
+      Promise.reject({ status: 410, message: "run has reached a terminal state" });
+    const ctx = createRunContext(client, "run_123");
+    expect(ctx.signal.aborted).toBe(false);
+    await expect(ctx.heartbeat()).rejects.toBeDefined();
+    expect(ctx.signal.aborted).toBe(true);
   });
 
   test("defaults attempt to 1", () => {

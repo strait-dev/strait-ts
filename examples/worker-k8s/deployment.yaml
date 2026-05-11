@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: billing-worker
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: billing-worker }
+  template:
+    metadata:
+      labels: { app: billing-worker }
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: worker
+          image: ghcr.io/your-org/billing-worker:latest
+          env:
+            - name: STRAIT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: strait
+                  key: api-key
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 512Mi }

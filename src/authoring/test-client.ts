@@ -196,13 +196,17 @@ export const createTestContext = (
     getStateByRunId: () =>
       Promise.resolve(
         Array.from(record.stateStore.entries()).map(([key, value]) => ({
-          key,
+          state_key: key,
           value,
-          updatedAt: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
         }))
       ),
     getStateByRunIdAndKey: ({ pathParams }) =>
-      Promise.resolve(record.stateStore.get(pathParams.key)),
+      Promise.resolve(
+        record.stateStore.has(pathParams.key)
+          ? { value: record.stateStore.get(pathParams.key) }
+          : null
+      ),
     deleteState: ({ pathParams }) => {
       record.stateStore.delete(pathParams.key);
       return Promise.resolve();
@@ -217,13 +221,17 @@ export const createTestContext = (
     getMemory: () =>
       Promise.resolve(
         Array.from(record.memoryStore.entries()).map(([key, entry]) => ({
-          key,
+          memory_key: key,
           value: entry.value,
-          updatedAt: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
         }))
       ),
     getMemoryByRunIdAndKey: ({ pathParams }) =>
-      Promise.resolve(record.memoryStore.get(pathParams.key)?.value ?? null),
+      Promise.resolve(
+        record.memoryStore.has(pathParams.key)
+          ? { value: record.memoryStore.get(pathParams.key)?.value }
+          : null
+      ),
     deleteMemory: ({ pathParams }) => {
       record.memoryStore.delete(pathParams.key);
       return Promise.resolve();

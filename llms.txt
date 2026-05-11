@@ -1,11 +1,12 @@
 # Strait TypeScript SDK
 
-> Official TypeScript SDK for the Strait job orchestration platform. Provides Effect and Promise-based APIs, authoring DSL, composition helpers, serve handler, branded IDs, and 273 API operations across 31 domains.
+> Official TypeScript SDK for the Strait orchestration platform. Strait is orchestration-only: customer code runs on customer infrastructure via either an HTTPS push handler (`serve()`) or a long-lived gRPC worker (`worker()`). Provides Effect and Promise-based APIs, authoring DSL, composition helpers, branded IDs, and 30 hand-typed API domains.
 
 ## Installation
 
 - `npm install @strait/ts` or `bun add @strait/ts`
 - `npm install @strait/react` for React hooks (peer deps: `@tanstack/react-query@5`)
+- Optional peers for the worker package: `@bufbuild/protobuf@>=2`, `@connectrpc/connect@>=2`, `@connectrpc/connect-node@>=2`. Install only when using `@strait/ts/worker`.
 
 ## Client Creation
 
@@ -15,7 +16,7 @@
 - `createMockClient({ handlers })`: Create a mock client for testing with call recording
 - `client.config.baseUrl` / `client.config.authToken`: Access resolved config for SSE/WebSocket URLs
 
-## Domains (31)
+## Domains (30)
 
 - `client.jobs`: Jobs — list, create, get, update, delete, clone, trigger, bulkTrigger, pause, resume, listVersions, getVersion, listDependencies
 - `client.runs`: Runs — list, get, delete, listCheckpoints, getChildren, debug, listEvents, replay, reschedule, listToolCalls, getUsage, bulkCancel
@@ -23,6 +24,7 @@
 - `client.workflowRuns`: WorkflowRuns — list, get, delete, pause, resume, retry, listSteps, approveStep, retryStep, skipStep, compare, compensate, getCompensationPlan, debug
 - `client.workflowSteps`: WorkflowSteps — listStepsByVersion
 - `client.workflowPolicies`: WorkflowPolicies — get, upsert
+- `client.workers`: Workers — list, get, disconnect, listTasks (manage long-lived gRPC workers)
 - `client.deployments`: Deployments — list, create, finalize, promote, rollback
 - `client.canaryDeployments`: CanaryDeployments — create
 - `client.environments`: Environments — list, create, get, update, delete, listVariables
@@ -45,33 +47,30 @@
 - `client.billing`: Billing — checkOrgLimit
 - `client.plans`: Plans — list, get
 - `client.notifications`: Notifications — listPreferences, updatePreferences
-- `client.regions`: Regions — list
 - `client.referrals`: Referrals — activate, getStatus, getStats
-- `client.cliAuth`: CLIAuth — deviceCodeAuth, tokenAuth, approveDeviceCode
+
+(`regions` and `cliAuth` were removed in 0.3.0 — Strait no longer manages compute regions and the CLI device-code flow now lives in the Strait CLI directly.)
 
 ## Auto-Pagination
 
 - Every `list*` operation has a `listAll*` variant returning `AsyncGenerator<Item>`
 - Example: `client.listAllJobs({})`, `client.listAllRuns({})`
 
-## Serve Handler
+## Execution modes
 
-- `createServeHandler({ jobs, signingSecret })`: Framework-agnostic webhook handler
-- Verifies HMAC signatures, matches job slugs, creates RunContext, calls job.run()
-- Returns ServeResponse with structured JSON (200/400/401/404/405/500)
-- Foundation for framework adapters (Hono, Express, Next.js)
+Strait runs your code on your infrastructure. Two modes — pick per job, workflow, or agent:
 
-## Branded ID Types
+- `executionMode: "http"` — Strait pushes a signed webhook to your `endpointUrl`. Use `@strait/ts/serve` to receive it.
+- `executionMode: "worker"` — your worker holds a long-lived gRPC stream open against the Strait control plane and the server pushes assignments. Use `@strait/ts/worker`.
 
-- `RunId(value)`, `JobId(value)`, `WorkflowId(value)`, `ProjectId(value)`, `DeploymentId(value)`, `EnvironmentId(value)`, `EventSourceId(value)`, `WorkflowRunId(value)`, `StepRunId(value)`, `BatchOperationId(value)`
-- Compile-time safety: prevents swapping IDs of different entity types
+`executionMode` is inferred when omitted: present `endpointUrl` ⇒ `"http"`, else `"worker"`. You can override explicitly.
 
 ## Authoring DSL
 
-- `defineJob({ name, slug, endpointUrl, schema, run, ... })`: Define a job with lifecycle handlers (run, onSuccess, onFailure, onStart)
-- `defineWorkflow({ name, slug, steps, schema, ... })`: Define a workflow with DAG steps
+- `defineJob({ name, slug, endpointUrl?, executionMode?, schema, run, ... })`: Define a job. `endpointUrl` is optional in 0.3.0; omit for worker-mode jobs. Lifecycle handlers: `run`, `onSuccess`, `onFailure`, `onStart`.
+- `defineWorkflow({ name, slug, endpointUrl?, executionMode?, steps, schema, ... })`: Define a workflow. Workflow-level mode is inherited by steps unless they override it.
 - `defineDag({ name, slug, steps, schema, ... })`: Define a DAG-flavored workflow
-- `defineAgent({ name, slug, endpointUrl, schema, run, ... })`: Define an AI agent job with cost tracking
+- `defineAgent({ name, slug, endpointUrl?, executionMode?, schema, run, ... })`: Define an AI agent job with cost tracking
 - `defineEvent(key, schema)`: Define a typed event
 - `step.job(ref, jobId, options)`: Create a job step for workflow DAG
 - `step.approval(ref, options)`: Create an approval gate step
@@ -81,6 +80,8 @@
 - `step.ai(ref, jobId, options)`: Create an AI job step with LLM defaults
 - `validateDag(steps)`: Validate DAG using Kahn's topological sort
 
+(`resourceClass` was removed from step options in 0.3.0 — Strait no longer schedules compute presets.)
+
 ## Schema Adapters
 
 - `zodSchema(schema)`: Adapt a Zod schema
@@ -88,6 +89,43 @@
 - `standardSchema(schema)`: Adapt any Standard Schema v1 (Zod 3.24+, Valibot 1.0+, ArkType 2.0+)
 - `customSchema(parseFn)`: Adapt a custom validation function
 - Schemas can also be passed directly to defineJob/defineWorkflow if they implement Standard Schema v1
+
+## Branded ID Types
+
+- `RunId(value)`, `JobId(value)`, `WorkflowId(value)`, `ProjectId(value)`, `DeploymentId(value)`, `EnvironmentId(value)`, `EventSourceId(value)`, `WorkflowRunId(value)`, `StepRunId(value)`, `BatchOperationId(value)`
+- Compile-time safety: prevents swapping IDs of different entity types
+
+## Serve Handler (HTTP push mode)
+
+- `createServeHandler({ jobs, signingSecret?, signatureHeader?, timestampHeader?, replayWindowSecs?, client?, clientFactory?, onError? })`: Framework-agnostic webhook handler. Verifies `HMAC-SHA256(${timestamp}.${body})` and rejects requests where `|now - timestamp| > replayWindowSecs` (default 5 min).
+- Webhook body: `{ job_slug, run_id, payload, attempt?, run_token_jwt? }`. When `run_token_jwt` is present and `clientFactory` is set, the handler builds a per-run, JWT-scoped Strait client so `ctx.checkpoint`/`heartbeat`/`reportProgress` authorise as the run.
+- Returns ServeResponse with structured JSON (200/400/401/404/405/500).
+- `ServeJob<TPayload, TOutput>` is generic — typed schemas flow through to `run`/`onSuccess`/`onFailure`. Use `AnyServeJob` for heterogeneous job arrays.
+
+### Platform sub-paths
+
+- `@strait/ts/serve/vercel` — `toVercelHandler(handler)` for Next.js app-router `route.ts`
+- `@strait/ts/serve/cloudflare` — `toCloudflareHandler(handler)` for Workers `fetch(request, env, ctx)`
+- `@strait/ts/serve/lambda` — `toLambdaHandler(handler)` for AWS Lambda APIGatewayProxyEventV2
+- `@strait/ts/serve/netlify` — `toNetlifyHandler(handler)` for Netlify Functions
+- `@strait/ts/serve/express` — `toExpressMiddleware(handler)` for Express `(req, res, next)`
+
+## Worker Package (gRPC mode, import from `@strait/ts/worker`)
+
+- `createWorker({ workerId, name, queues, slotsTotal, jobs, transportFactory, clientFactory, heartbeatIntervalMs?, backoff?, drainTimeoutMs? })`: Returns `{ start, drain, stop }`.
+  - Opens a long-lived bidi `WorkerService.StreamTasks` stream.
+  - Sends `WorkerRegistration` on connect; reports `Heartbeat` every 10s.
+  - Receives `TaskAssignment`/`CancelTask`; pushes `TaskResult`/`LogLine`.
+  - Reconnects with exponential backoff (capped at 30s, jittered) on stream end.
+  - `drain(timeoutMs?)` stops accepting new assignments and awaits in-flight tasks (default 30s).
+- `WorkerJob<TPayload, TOutput>` mirrors `ServeJob` for the worker dispatcher; `AnyWorkerJob` for heterogeneous arrays.
+- Each task receives a per-run `RunContext` built from `assignment.run_token_jwt`, so `ctx.checkpoint`/`heartbeat`/etc. authorise as the run.
+
+### Worker transport (import from `@strait/ts/worker/transport`)
+
+- `createConnectWorkerTransport({ baseUrl, apiKey, transport?, interceptors? })`: gRPC bidi adapter built on `@connectrpc/connect-node`. Pass a custom `transport` (e.g. `createRouterTransport`) for in-process tests.
+- `toWireWorkerMessage` / `fromWireServerMessage` / `fromWireWorkerMessage`: pure codec functions mapping SDK types to `@bufbuild/protobuf` wire messages.
+- `createAsyncPushQueue<T>()`: single-producer/single-consumer queue used internally to bridge push-based `send()` to Connect's pull-based `AsyncIterable` input.
 
 ## Composition Helpers
 
@@ -139,6 +177,8 @@
 - `DagValidationError`: DAG validation failures
 - `CostBudgetExceededError`: AI cost budget exceeded
 - `CircuitBreakerOpenError`: Circuit breaker is open
+- `SignatureError`: Webhook HMAC signature is missing/malformed/invalid (serve handler)
+- `ReplayWindowError`: Webhook timestamp falls outside the configured replay window (serve handler)
 
 ## Middleware
 
@@ -156,8 +196,10 @@
 
 ## Webhook Verification (import from `@strait/ts/node`)
 
-- `computeWebhookSignature(payload, secret, options)`: Compute HMAC-SHA256 signature
-- `verifyWebhookSignature(payload, signature, secret, options)`: Constant-time signature verification
+- `computeWebhookSignature(payload, secret, options)`: Compute HMAC-SHA256 signature over the body
+- `verifyWebhookSignature(payload, signature, secret, options)`: Constant-time signature verification (body-only, kept for compatibility)
+- `computeWebhookSignatureWithTimestamp(timestamp, body, secret)`: HMAC-SHA256 over `${timestamp}.${body}` (the 0.3.0 scheme used by `serve`)
+- `verifyWebhookSignatureWithTimestamp(timestamp, body, signature, secret)`: Constant-time verification of the timestamped scheme
 
 ## OpenTelemetry (import from `@strait/ts/otel`)
 
@@ -166,7 +208,7 @@
 ## Run Context
 
 - `createRunContext(sdkClient, runId)`: Create a RunContext from SDK client operations
-- `createRunContextFromClient(client, runId)`: Create a RunContext from high-level client
+- `createRunContextFromClient(client, runId)`: Create a RunContext from high-level client (used by both `serve` and `worker` to wire per-run scoped clients from `run_token_jwt`)
 - `createTestContext(runId)`: Create a mock RunContext for testing with full recording
 
 ## React Hooks (`@strait/react`)
@@ -202,3 +244,10 @@
 - JSON Schema at `schemas/strait.json.schema.json` for IDE autocomplete
 - Config options: `baseUrl`, `auth`, `defaultHeaders`, `timeoutMs`, `debug`, `validateSchemas`, `autoRetry`, `deduplicateGets`
 - Environment variables: `STRAIT_BASE_URL`, `STRAIT_API_KEY`, `STRAIT_AUTH_TYPE`, `STRAIT_TIMEOUT_MS`, `STRAIT_DEBUG`
+
+## Vendored proto + drift check
+
+- `proto/worker/v1/worker.proto`: vendored from `strait-dev/strait`. Pinned commit + body hash live in `proto/.proto-sync.json`.
+- `bun run check:proto`: verifies vendored body matches the pinned hash. CI runs it on every change.
+- `bun run check:proto --upstream <repo-root>`: also diffs against an upstream checkout for full sync verification.
+- `bun run generate:proto`: regenerates `src/worker/_generated/` via `buf` + `protoc-gen-es`.
