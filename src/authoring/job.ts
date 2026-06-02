@@ -38,6 +38,19 @@ import { extractEntityId, resolveSchema } from "./utils";
  * await job.run(payload, ctx);
  * ```
  */
+/**
+ * Inbound distributed-tracing context propagated by the Strait server on
+ * each push delivery. Surfaced verbatim so handlers can continue the trace
+ * (the serve handler also feeds these into the OTel propagator when
+ * `@opentelemetry/api` is installed).
+ */
+export type TraceContext = {
+  readonly traceparent?: string;
+  readonly tracestate?: string;
+  readonly sentryTrace?: string;
+  readonly baggage?: string;
+};
+
 export type RunContext = {
   readonly runId: string;
   readonly attempt: number;
@@ -50,6 +63,28 @@ export type RunContext = {
   readonly checkpoint: (state: Record<string, unknown>) => Promise<void>;
   readonly reportProgress: (percent: number, message?: string) => Promise<void>;
   readonly heartbeat: () => Promise<void>;
+
+  /**
+   * Secrets injected by the server for this run, keyed by secret name.
+   * Populated from the `X-Secret-*` push headers; empty when none were
+   * sent. Note: HTTP header names are case-insensitive, so keys are
+   * surfaced lowercased.
+   */
+  readonly secrets?: Readonly<Record<string, string>>;
+  /**
+   * On a retry, the error message from the previous failed attempt
+   * (`X-Previous-Error`). Undefined on the first attempt.
+   */
+  readonly previousError?: string;
+  /**
+   * On a retry, the last checkpoint state the run saved before failing
+   * (`X-Last-Checkpoint`), so handlers can resume instead of restarting.
+   */
+  readonly lastCheckpoint?: Record<string, unknown>;
+  /** ISO timestamp of {@link lastCheckpoint} (`X-Checkpoint-At`). */
+  readonly lastCheckpointAt?: string;
+  /** Inbound distributed-tracing context (`traceparent`/`tracestate`/etc.). */
+  readonly trace?: TraceContext;
 
   readonly reportUsage?: (usage: {
     readonly provider: string;
@@ -444,6 +479,15 @@ export const defineJob = <TPayload, TOutput = unknown>(
   return {
     kind: "job" as const,
     slug: options.slug,
+    /**
+     * The server-assigned job id, once this job has been registered in the
+     * current process. Lets the serve handler route by `X-Job-ID` when the
+     * server has not yet shipped `X-Job-Slug`. Undefined until `register()`
+     * succeeds.
+     */
+    get jobId(): string | undefined {
+      return lastRegisteredJobId;
+    },
     schema,
     hooks: options.hooks,
 

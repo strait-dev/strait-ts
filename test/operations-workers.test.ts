@@ -15,7 +15,9 @@ type Captured = {
   headers: Record<string, string>;
 };
 
-const captureFetch = (response: () => Response): {
+const captureFetch = (
+  response: () => Response
+): {
   fetchImpl: FetchLike;
   captured: Captured;
 } => {
@@ -108,7 +110,7 @@ describe("WorkersService — Promise surface", () => {
     expect(worker.id).toBe("wkr_1");
   });
 
-  test("disconnect issues POST /v1/workers/{id}/disconnect", async () => {
+  test("disconnect issues DELETE /v1/workers/{id}", async () => {
     const { fetchImpl, captured } = captureFetch(() =>
       json(200, { id: "wkr_1", disconnected_at: "2026-01-01T00:00:00Z" })
     );
@@ -123,8 +125,9 @@ describe("WorkersService — Promise surface", () => {
 
     const result = await client.workers.disconnect({ workerId: "wkr_1" });
 
-    expect(captured.method).toBe("POST");
-    expect(captured.url).toContain("/v1/workers/wkr_1/disconnect");
+    expect(captured.method).toBe("DELETE");
+    expect(captured.url).toContain("/v1/workers/wkr_1");
+    expect(captured.url).not.toContain("/disconnect");
     expect(result.id).toBe("wkr_1");
     expect(result.disconnected_at).toBe("2026-01-01T00:00:00Z");
   });

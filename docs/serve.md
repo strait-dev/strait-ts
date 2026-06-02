@@ -37,6 +37,36 @@ HMAC-SHA256(signingSecret, `${timestamp}.${rawBody}`)
 and rejects mismatches (401) and timestamps older than 5 minutes (400).
 Use a constant-time comparison; `createServeHandler` already does.
 
+## Run context from push headers
+
+Beyond `runId`/`attempt`, the server stamps additional headers that the
+handler surfaces on `ctx` so a `run(payload, ctx)` handler can use them:
+
+| Header(s) | `ctx` field | Notes |
+| -- | -- | -- |
+| `X-Secret-*` | `ctx.secrets` | One header per job secret, surfaced as a `{ name: value }` map (names are lowercased — HTTP header names are case-insensitive). |
+| `X-Previous-Error` | `ctx.previousError` | The prior attempt's error message (retries only). |
+| `X-Last-Checkpoint` / `X-Checkpoint-At` | `ctx.lastCheckpoint` / `ctx.lastCheckpointAt` | The last checkpoint state + ISO timestamp, so a retry can resume instead of restarting. Malformed JSON is ignored. |
+| `traceparent` / `tracestate` / `sentry-trace` / `baggage` | `ctx.trace` | Inbound distributed-tracing context. |
+
+When `@opentelemetry/api` is installed, the handler also runs inside the
+extracted trace context, so spans created in `run` link back to the
+server trace automatically.
+
+## Routing
+
+Routing precedence:
+
+1. `X-Job-Slug` → look up the registered job by slug (the long-term contract).
+2. `X-Job-ID` → match a job that was `register()`-ed in this process (so its
+   server id is known). This unblocks multi-job endpoints before the server
+   ships `X-Job-Slug`; `defineJob(...).jobId` exposes the id after registration.
+3. Single registered job → dispatch to it.
+4. Otherwise → `400`.
+
+Multi-process deployments (jobs registered in a separate process from the one
+serving) still rely on the server sending `X-Job-Slug`.
+
 ## Adapters
 
 ```ts

@@ -1,17 +1,17 @@
 import { create } from "@bufbuild/protobuf";
 import {
-  type Acknowledged as WireAcknowledged,
   AcknowledgedSchema,
-  type CancelTask as WireCancelTask,
-  type Heartbeat as WireHeartbeat,
   HeartbeatSchema,
   InFlightTaskSchema,
-  type LogLine as WireLogLine,
   LogLineSchema,
+  TaskResultSchema,
+  type Acknowledged as WireAcknowledged,
+  type CancelTask as WireCancelTask,
+  type Heartbeat as WireHeartbeat,
+  type LogLine as WireLogLine,
   type ServerMessage as WireServerMessage,
   type TaskAssignment as WireTaskAssignment,
   type TaskResult as WireTaskResult,
-  TaskResultSchema,
   type WorkerMessage as WireWorkerMessage,
   type WorkerRegistration as WireWorkerRegistration,
   WorkerMessageSchema,
@@ -39,8 +39,37 @@ const inFlightStatusFromWire = (
   return;
 };
 
-const taskStatusFromWire = (status: string): TaskResult["status"] | undefined =>
+const taskStatusFromWire = (
+  status: string
+): TaskResult["status"] | undefined =>
   status === "success" || status === "failed" ? status : undefined;
+
+/** proto3 scalars default to ""/0; treat those as "unset" on the domain side. */
+const emptyToUndef = (value: string): string | undefined =>
+  value === "" ? undefined : value;
+const zeroToUndef = (value: number): number | undefined =>
+  value === 0 ? undefined : value;
+
+const fromWireTaskResult = (
+  value: WireTaskResult
+): WorkerMessage | undefined => {
+  const status = taskStatusFromWire(value.status);
+  if (status === undefined) {
+    return;
+  }
+  return {
+    kind: "task_result",
+    value: {
+      runId: value.runId,
+      status,
+      outputJson: value.outputJson.length === 0 ? undefined : value.outputJson,
+      errorMessage: emptyToUndef(value.errorMessage),
+      durationMs: Number(value.durationMs),
+      assignmentId: emptyToUndef(value.assignmentId),
+      attempt: zeroToUndef(value.attempt),
+    },
+  };
+};
 
 const toWireRegistration = (
   value: WorkerRegistration
@@ -61,6 +90,8 @@ const toWireRegistration = (
         status: t.status,
         errorMessage: t.errorMessage ?? "",
         outputJson: t.outputJson ?? new Uint8Array(),
+        assignmentId: t.assignmentId ?? "",
+        attempt: t.attempt ?? 0,
       })
     ),
     metadata: { ...value.metadata },
@@ -79,6 +110,8 @@ const toWireTaskResult = (value: TaskResult): WireTaskResult =>
     outputJson: value.outputJson ?? new Uint8Array(),
     errorMessage: value.errorMessage ?? "",
     durationMs: BigInt(value.durationMs),
+    assignmentId: value.assignmentId ?? "",
+    attempt: value.attempt ?? 0,
   });
 
 const toWireLogLine = (value: LogLine): WireLogLine =>
@@ -142,6 +175,8 @@ const fromWireTaskAssignment = (wire: WireTaskAssignment): TaskAssignment => ({
   hmacSignature: wire.hmacSignature,
   hmacTimestamp: wire.hmacTimestamp,
   metadata: { ...wire.metadata },
+  assignmentId: wire.assignmentId,
+  attempt: wire.attempt,
 });
 
 const fromWireCancelTask = (wire: WireCancelTask): CancelTask => ({
@@ -208,8 +243,10 @@ export const fromWireWorkerMessage = (
         inFlight.push({
           runId: t.runId,
           status,
-          errorMessage: t.errorMessage === "" ? undefined : t.errorMessage,
+          errorMessage: emptyToUndef(t.errorMessage),
           outputJson: t.outputJson.length === 0 ? undefined : t.outputJson,
+          assignmentId: emptyToUndef(t.assignmentId),
+          attempt: zeroToUndef(t.attempt),
         });
       }
       return {
@@ -237,28 +274,8 @@ export const fromWireWorkerMessage = (
           timestampUnix: Number(payload.value.timestampUnix),
         },
       };
-    case "taskResult": {
-      const status = taskStatusFromWire(payload.value.status);
-      if (status === undefined) {
-        return;
-      }
-      return {
-        kind: "task_result",
-        value: {
-          runId: payload.value.runId,
-          status,
-          outputJson:
-            payload.value.outputJson.length === 0
-              ? undefined
-              : payload.value.outputJson,
-          errorMessage:
-            payload.value.errorMessage === ""
-              ? undefined
-              : payload.value.errorMessage,
-          durationMs: Number(payload.value.durationMs),
-        },
-      };
-    }
+    case "taskResult":
+      return fromWireTaskResult(payload.value);
     case "logLine":
       return {
         kind: "log_line",

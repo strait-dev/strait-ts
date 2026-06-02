@@ -66,9 +66,12 @@ export type WorkerTasksListResponse = Schema.Schema.Type<
   typeof WorkerTasksListResponseSchema
 >;
 
-export const WorkerDisconnectResponseSchema = Schema.Struct({
-  id: Schema.String,
-  disconnected_at: Schema.String,
+// The server's force-disconnect endpoint (DELETE /v1/workers/{workerID})
+// responds with a free-form string map (e.g. { id, disconnected_at }), so we
+// model it as an open record of strings rather than a fixed shape.
+export const WorkerDisconnectResponseSchema = Schema.Record({
+  key: Schema.String,
+  value: Schema.String,
 });
 
 export type WorkerDisconnectResponse = Schema.Schema.Type<
@@ -150,18 +153,14 @@ export const WorkersServiceEffect = {
     StraitRuntimeTag
   > =>
     request<unknown, WorkerDisconnectResponse>({
-      method: "POST",
-      path: `/v1/workers/${encodeURIComponent(input.workerId)}/disconnect`,
+      method: "DELETE",
+      path: `/v1/workers/${encodeURIComponent(input.workerId)}`,
       responseSchema: WorkerDisconnectResponseSchema,
     }),
 
   listTasks: (
     input: ListWorkerTasksInput
-  ): Effect.Effect<
-    WorkerTasksListResponse,
-    StraitSdkError,
-    StraitRuntimeTag
-  > =>
+  ): Effect.Effect<WorkerTasksListResponse, StraitSdkError, StraitRuntimeTag> =>
     request<unknown, WorkerTasksListResponse>({
       method: "GET",
       path: `/v1/workers/${encodeURIComponent(input.workerId)}/tasks`,

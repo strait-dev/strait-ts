@@ -68,6 +68,8 @@ const makeAssignment = (overrides: Partial<TaskAssignment>): TaskAssignment => {
     hmacSignature: "sig",
     hmacTimestamp: "0",
     metadata: {},
+    assignmentId: "asn_default",
+    attempt: 1,
     ...overrides,
   };
 };
@@ -126,6 +128,9 @@ describe("createWorker — lifecycle", () => {
     expect(decodeOutput(result.outputJson)).toEqual({
       echoed: { hello: "world" },
     });
+    // The result echoes the server-assigned correlation fields.
+    expect(result.assignmentId).toBe("asn_default");
+    expect(result.attempt).toBe(1);
     expect(observedToken).toBe(makeJwtForRun("run_42"));
 
     await worker.stop();

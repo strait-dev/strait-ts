@@ -1,6 +1,12 @@
 import type { GeneratedOperation } from "../src/internal/contracts/_generated/contracts";
 
-export const OPENAPI_SPEC_URL = "https://api.strait.dev/reference/openapi.json";
+// Mirrors generate-contracts.ts: override with STRAIT_OPENAPI_URL to validate
+// against a local/dev service. Note the prune set (Regions, CLI Auth, Admin
+// DLQ/Outbox) is intentionally absent from the SDK, so validating against a
+// raw dev spec reports those as "missing" by design.
+export const OPENAPI_SPEC_URL =
+  process.env.STRAIT_OPENAPI_URL ??
+  "https://api.strait.dev/reference/openapi.json";
 
 const supportedMethods = ["get", "post", "put", "patch", "delete"] as const;
 

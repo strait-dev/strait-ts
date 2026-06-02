@@ -2,7 +2,7 @@ import { Duration, Effect, Either } from "effect";
 
 import type { StraitClientLike } from "../authoring/create-run-context-from-client";
 import { createRunContextFromClient } from "../authoring/create-run-context-from-client";
-import type { RunContext } from "../authoring/job";
+import type { RunContext, TraceContext } from "../authoring/job";
 import type { SchemaAdapter } from "../authoring/types";
 import {
   type ErrorContext,
@@ -10,6 +10,24 @@ import {
   SignatureError,
 } from "../errors";
 import { verifyWebhookSignatureWithTimestamp } from "../node/webhooks";
+import { runWithExtractedContext } from "./internal/trace";
+
+/** Header names the Strait server stamps on each push delivery. */
+const HEADERS = {
+  runId: "x-run-id",
+  jobId: "x-job-id",
+  jobSlug: "x-job-slug",
+  attempt: "x-attempt",
+  runToken: "x-run-token",
+  previousError: "x-previous-error",
+  lastCheckpoint: "x-last-checkpoint",
+  checkpointAt: "x-checkpoint-at",
+  secretPrefix: "x-secret-",
+  traceparent: "traceparent",
+  tracestate: "tracestate",
+  sentryTrace: "sentry-trace",
+  baggage: "baggage",
+} as const;
 
 /** Default 5-minute replay window per the orchestration-only spec. */
 const DEFAULT_REPLAY_WINDOW_SECS = 5 * 60;
@@ -42,6 +60,12 @@ const MAX_FUTURE_TS_SKEW_SECONDS = 86_400;
  */
 export type ServeJob<TPayload = unknown, TOutput = unknown> = {
   readonly slug: string;
+  /**
+   * Server-assigned job id, when known (e.g. after `register()` in this
+   * process). Used to route by `X-Job-ID` when the server has not yet
+   * shipped `X-Job-Slug`.
+   */
+  readonly jobId?: string;
   readonly run?: (
     payload: TPayload,
     ctx: RunContext
@@ -186,6 +210,66 @@ type RunMetadata = {
   readonly jobSlug: string | undefined;
   readonly attempt: number;
   readonly runTokenJwt: string | undefined;
+  readonly secrets: Readonly<Record<string, string>> | undefined;
+  readonly previousError: string | undefined;
+  readonly lastCheckpoint: Record<string, unknown> | undefined;
+  readonly lastCheckpointAt: string | undefined;
+  readonly trace: TraceContext | undefined;
+};
+
+/**
+ * Collects `X-Secret-*` headers into a name->value map, stripping the
+ * prefix. HTTP header names are case-insensitive, so keys are surfaced as
+ * received (adapters lowercase them). Returns undefined when none present.
+ */
+const extractSecrets = (
+  headers: Readonly<Record<string, string | undefined>>
+): Readonly<Record<string, string>> | undefined => {
+  let out: Record<string, string> | undefined;
+  for (const [key, value] of Object.entries(headers)) {
+    if (
+      value !== undefined &&
+      key.toLowerCase().startsWith(HEADERS.secretPrefix)
+    ) {
+      const name = key.slice(HEADERS.secretPrefix.length);
+      if (name.length > 0) {
+        out ??= {};
+        out[name] = value;
+      }
+    }
+  }
+  return out;
+};
+
+/** Parses the `X-Last-Checkpoint` JSON header, ignoring malformed values. */
+const parseLastCheckpoint = (
+  raw: string | undefined
+): Record<string, unknown> | undefined => {
+  if (!raw) {
+    return;
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return;
+  }
+};
+
+/** Builds an inbound {@link TraceContext} from the trace headers, if any. */
+const extractTrace = (
+  headers: Readonly<Record<string, string | undefined>>
+): TraceContext | undefined => {
+  const traceparent = headers[HEADERS.traceparent];
+  const tracestate = headers[HEADERS.tracestate];
+  const sentryTrace = headers[HEADERS.sentryTrace];
+  const baggage = headers[HEADERS.baggage];
+  if (!(traceparent || tracestate || sentryTrace || baggage)) {
+    return;
+  }
+  return { traceparent, tracestate, sentryTrace, baggage };
 };
 
 const jsonResponse = (
@@ -218,12 +302,9 @@ const errorToJson = (
  * (`saveOutput`, `state`, `memory`, ...) are absent. Pass a `client` to
  * {@link createServeHandler} for full observability.
  */
-const createMinimalRunContext = (
-  runId: string,
-  attempt: number
-): RunContext => ({
-  runId,
-  attempt,
+const createMinimalRunContext = (meta: RunMetadata): RunContext => ({
+  runId: meta.runId,
+  attempt: meta.attempt,
   signal: new AbortController().signal,
   logger: {
     info: () => undefined,
@@ -233,6 +314,17 @@ const createMinimalRunContext = (
   checkpoint: () => Promise.resolve(),
   reportProgress: () => Promise.resolve(),
   heartbeat: () => Promise.resolve(),
+  ...(meta.secrets ? { secrets: meta.secrets } : {}),
+  ...(meta.previousError === undefined
+    ? {}
+    : { previousError: meta.previousError }),
+  ...(meta.lastCheckpoint === undefined
+    ? {}
+    : { lastCheckpoint: meta.lastCheckpoint }),
+  ...(meta.lastCheckpointAt === undefined
+    ? {}
+    : { lastCheckpointAt: meta.lastCheckpointAt }),
+  ...(meta.trace ? { trace: meta.trace } : {}),
 });
 
 type SignatureCheck =
@@ -364,17 +456,25 @@ const buildRunContext = (
   meta: RunMetadata
 ): RunContext => {
   const { runId, runTokenJwt, attempt } = meta;
+  const extras = {
+    attempt,
+    secrets: meta.secrets,
+    previousError: meta.previousError,
+    lastCheckpoint: meta.lastCheckpoint,
+    lastCheckpointAt: meta.lastCheckpointAt,
+    trace: meta.trace,
+  };
 
   if (runTokenJwt && options.clientFactory) {
     const scoped = options.clientFactory(runTokenJwt);
-    return createRunContextFromClient(scoped, runId, { attempt });
+    return createRunContextFromClient(scoped, runId, extras);
   }
 
   if (options.client) {
-    return createRunContextFromClient(options.client, runId, { attempt });
+    return createRunContextFromClient(options.client, runId, extras);
   }
 
-  return createMinimalRunContext(runId, attempt);
+  return createMinimalRunContext(meta);
 };
 
 type JobLookupResult =
@@ -386,18 +486,20 @@ type JobLookupResult =
  *
  * Routing precedence:
  *   1. If the server supplies `X-Job-Slug`, look up by slug.
- *   2. Otherwise, fall back to the single-job-per-endpoint convention:
- *      if exactly one job is registered, dispatch to it.
- *   3. If neither matches, refuse with 400/404.
+ *   2. Else, if it supplies `X-Job-ID` and the matching job was registered
+ *      in this process (so its server id is known), route by id.
+ *   3. Else fall back to the single-job-per-endpoint convention.
+ *   4. If none match, refuse with 400/404.
  *
- * The slug header is the long-term contract; the fallback covers today's
- * server which only ships `X-Job-ID`. Tracked server-side as a separate
- * issue.
+ * The slug header is the long-term contract. The id fallback unblocks
+ * multi-job endpoints today for in-process deployments; multi-process
+ * deployments still need the server to ship `X-Job-Slug`.
  */
 const lookupJob = (
   jobs: readonly AnyServeJob[],
   jobsBySlug: ReadonlyMap<string, AnyServeJob>,
-  slugHeader: string | undefined
+  slugHeader: string | undefined,
+  jobIdHeader: string | undefined
 ): JobLookupResult => {
   if (slugHeader !== undefined) {
     const job = jobsBySlug.get(slugHeader);
@@ -411,6 +513,13 @@ const lookupJob = (
     return { ok: true, job };
   }
 
+  if (jobIdHeader !== undefined) {
+    const byId = jobs.find((j) => j.jobId === jobIdHeader);
+    if (byId) {
+      return { ok: true, job: byId };
+    }
+  }
+
   if (jobs.length === 1) {
     return { ok: true, job: jobs[0] as AnyServeJob };
   }
@@ -419,7 +528,7 @@ const lookupJob = (
     ok: false,
     status: 400,
     error:
-      "Cannot route request: server did not send X-Job-Slug header and multiple jobs are registered on this handler",
+      "Cannot route request: server did not send X-Job-Slug, and X-Job-ID did not match a job registered in this process. Register the job in this process or have the server send X-Job-Slug.",
   };
 };
 
@@ -488,9 +597,7 @@ export const createServeHandler = (
   const replayWindowSecs =
     options.replayWindowSecs ?? DEFAULT_REPLAY_WINDOW_SECS;
 
-  const pipelineE = (
-    request: ServeRequest
-  ): Effect.Effect<ServeResponse> =>
+  const pipelineE = (request: ServeRequest): Effect.Effect<ServeResponse> =>
     // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: webhook handler validates HMAC, reads metadata headers, routes to a job, and executes sequentially by design
     Effect.gen(function* () {
       if (request.method.toUpperCase() !== "POST") {
@@ -536,10 +643,17 @@ export const createServeHandler = (
 
       const meta: RunMetadata = {
         runId,
-        jobId: request.headers["x-job-id"],
-        jobSlug: request.headers["x-job-slug"],
+        jobId: request.headers[HEADERS.jobId],
+        jobSlug: request.headers[HEADERS.jobSlug],
         attempt,
         runTokenJwt,
+        secrets: extractSecrets(request.headers),
+        previousError: request.headers[HEADERS.previousError],
+        lastCheckpoint: parseLastCheckpoint(
+          request.headers[HEADERS.lastCheckpoint]
+        ),
+        lastCheckpointAt: request.headers[HEADERS.checkpointAt],
+        trace: extractTrace(request.headers),
       };
 
       const parsedBody = yield* Effect.try({
@@ -557,7 +671,12 @@ export const createServeHandler = (
       }
       let payload: unknown = parsedBody.right;
 
-      const lookup = lookupJob(options.jobs, jobsBySlug, meta.jobSlug);
+      const lookup = lookupJob(
+        options.jobs,
+        jobsBySlug,
+        meta.jobSlug,
+        meta.jobId
+      );
       if (!lookup.ok) {
         if (lookup.status === 404 && meta.jobSlug !== undefined) {
           options.onError?.(
@@ -615,12 +734,13 @@ export const createServeHandler = (
       const TIMEOUT_TAG = Symbol.for("strait.serve.execution.timeout");
 
       const runE = Effect.tryPromise({
-        try: async () => {
-          await job.onStart?.({ payload, ctx });
-          const output = await runFn(payload, ctx);
-          await job.onSuccess?.({ payload, output, ctx });
-          return output;
-        },
+        try: () =>
+          runWithExtractedContext(meta.trace, async () => {
+            await job.onStart?.({ payload, ctx });
+            const output = await runFn(payload, ctx);
+            await job.onSuccess?.({ payload, output, ctx });
+            return output;
+          }),
         catch: (err) => err,
       });
 

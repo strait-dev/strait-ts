@@ -9,10 +9,7 @@ import {
   fromWireWorkerMessage,
   toWireWorkerMessage,
 } from "../src/worker/transport/codec";
-import type {
-  ServerMessage,
-  WorkerMessage,
-} from "../src/worker/types";
+import type { ServerMessage, WorkerMessage } from "../src/worker/types";
 
 const REGISTRATION: WorkerMessage = {
   kind: "registration",
@@ -31,6 +28,8 @@ const REGISTRATION: WorkerMessage = {
         runId: "run_a",
         status: "completed",
         outputJson: new Uint8Array([0x01, 0x02]),
+        assignmentId: "asn_a",
+        attempt: 3,
       },
       {
         runId: "run_b",
@@ -54,6 +53,8 @@ const TASK_RESULT: WorkerMessage = {
     status: "success",
     outputJson: new Uint8Array([0xff]),
     durationMs: 1234,
+    assignmentId: "asn_x",
+    attempt: 2,
   },
 };
 
@@ -216,6 +217,8 @@ describe("fromWireServerMessage", () => {
       hmacSignature: "sig",
       hmacTimestamp: "1715000000",
       metadata: { trace: "abc" },
+      assignmentId: "asn_1",
+      attempt: 2,
     },
   });
 
@@ -233,6 +236,8 @@ describe("fromWireServerMessage", () => {
           hmacSignature: "sig",
           hmacTimestamp: "1715000000",
           metadata: { trace: "abc" },
+          assignmentId: "asn_1",
+          attempt: 2,
         },
       },
     });

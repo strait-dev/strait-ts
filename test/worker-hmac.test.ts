@@ -129,6 +129,8 @@ const buildAssignment = (
     hmacSignature: pickSignature(options, sig),
     hmacTimestamp: options.missingSig ? "" : timestamp,
     metadata: {},
+    assignmentId: "asn_default",
+    attempt: 1,
   };
 };
 
@@ -166,7 +168,10 @@ describe("worker dispatcher HMAC verification", () => {
     );
     const handle = dispatch(buildAssignment({ x: 1 }, { missingSig: true }));
     await drain(handle);
-    const result = captured[0]?.value as { status: string; errorMessage: string };
+    const result = captured[0]?.value as {
+      status: string;
+      errorMessage: string;
+    };
     expect(result.status).toBe("failed");
     expect(result.errorMessage).toMatch(SIG_INVALID_RE);
   });
@@ -183,7 +188,10 @@ describe("worker dispatcher HMAC verification", () => {
     );
     const handle = dispatch(buildAssignment({ x: 1 }, { badSig: true }));
     await drain(handle);
-    const result = captured[0]?.value as { status: string; errorMessage: string };
+    const result = captured[0]?.value as {
+      status: string;
+      errorMessage: string;
+    };
     expect(result.status).toBe("failed");
     expect(result.errorMessage).toMatch(SIG_INVALID_RE);
   });
@@ -202,7 +210,10 @@ describe("worker dispatcher HMAC verification", () => {
       buildAssignment({ x: 1 }, { skewSeconds: -10 * 60 })
     );
     await drain(handle);
-    const result = captured[0]?.value as { status: string; errorMessage: string };
+    const result = captured[0]?.value as {
+      status: string;
+      errorMessage: string;
+    };
     expect(result.status).toBe("failed");
     expect(result.errorMessage).toMatch(REPLAY_RE);
   });
@@ -237,7 +248,10 @@ describe("worker dispatcher HMAC verification", () => {
     );
     const handle = dispatch(buildAssignment({ x: 1 }, { badJwt: true }));
     await drain(handle);
-    const result = captured[0]?.value as { status: string; errorMessage: string };
+    const result = captured[0]?.value as {
+      status: string;
+      errorMessage: string;
+    };
     expect(result.status).toBe("failed");
     expect(result.errorMessage).toMatch(MALFORMED_RE);
   });
@@ -252,11 +266,12 @@ describe("worker dispatcher HMAC verification", () => {
       undefined,
       { taskSigningSecret: SECRET }
     );
-    const handle = dispatch(
-      buildAssignment({ x: 1 }, { runIdMismatch: true })
-    );
+    const handle = dispatch(buildAssignment({ x: 1 }, { runIdMismatch: true }));
     await drain(handle);
-    const result = captured[0]?.value as { status: string; errorMessage: string };
+    const result = captured[0]?.value as {
+      status: string;
+      errorMessage: string;
+    };
     expect(result.status).toBe("failed");
     expect(result.errorMessage).toMatch(RUN_ID_MISMATCH_RE);
   });

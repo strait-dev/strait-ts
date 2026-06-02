@@ -277,6 +277,8 @@ export const createWorker = (options: WorkerOptions): WorkerHandle => {
     Array.from(tasks).map((t) => ({
       runId: t.runId,
       status: "in_progress" as const,
+      assignmentId: t.assignmentId,
+      attempt: t.attempt,
     }));
 
   const openStream = async (): Promise<void> => {
@@ -329,10 +331,7 @@ export const createWorker = (options: WorkerOptions): WorkerHandle => {
       if (stopped) {
         break;
       }
-      if (
-        backoff.maxAttempts !== undefined &&
-        attempt >= backoff.maxAttempts
-      ) {
+      if (backoff.maxAttempts !== undefined && attempt >= backoff.maxAttempts) {
         stopped = true;
         options.onPermanentFailure?.(attempt);
         break;

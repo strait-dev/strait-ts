@@ -49,7 +49,9 @@ const makeJwtForRun = (runId: string): string => {
   return `${header}.${body}.sig`;
 };
 
-const buildAssignment = (overrides: Partial<TaskAssignment>): TaskAssignment => {
+const buildAssignment = (
+  overrides: Partial<TaskAssignment>
+): TaskAssignment => {
   const runId = overrides.runId ?? "run_agent_1";
   return {
     runId,
@@ -61,6 +63,8 @@ const buildAssignment = (overrides: Partial<TaskAssignment>): TaskAssignment => 
     hmacSignature: "",
     hmacTimestamp: "0",
     metadata: {},
+    assignmentId: "asn_default",
+    attempt: 1,
     ...overrides,
   };
 };

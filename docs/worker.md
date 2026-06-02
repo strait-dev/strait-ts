@@ -113,6 +113,31 @@ Span names:
 `@opentelemetry/api` is an optional peer dep. The SDK only imports its
 types; with no tracer the helper returns `fn()` directly — zero overhead.
 
+## Delivery correlation
+
+Each `TaskAssignment` carries the server-assigned `assignmentId` and
+`attempt`. The worker echoes both back on the `TaskResult` and on the
+in-flight snapshot sent in the registration message on reconnect, so the
+server can correlate at-least-once deliveries and reconcile in-flight work
+after a stream drop. `ctx.attempt` inside a `run` handler reflects the
+assignment's `attempt` (falling back to `1` for older servers that omit it).
+
+## Keeping the proto in sync
+
+The proto under `proto/worker/v1/worker.proto` is vendored from the server
+repo and pinned in `proto/.proto-sync.json`. `bun run check:proto` verifies
+the local copy matches the pinned hash. To detect when the upstream proto
+has moved ahead of the vendored copy:
+
+```bash
+bun run check:proto --upstream-remote          # fetch + diff the default branch
+bun run check:proto --upstream-remote --ref X  # diff a specific branch/sha
+```
+
+The remote check authenticates via `GITHUB_TOKEN`/`GH_TOKEN` or the `gh`
+CLI (the server repo is private). Re-vendor on drift, regenerate stubs with
+`bun run generate:proto`, and update `proto/.proto-sync.json`.
+
 ## Transport
 
 `createConnectWorkerTransport` (in `@strait/ts/worker/transport`) wraps
