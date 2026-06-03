@@ -5,15 +5,12 @@ import {
   ServerMessageSchema,
   WorkerService,
 } from "../src/worker/_generated/worker/v1/worker_pb";
-import { createConnectWorkerTransport } from "../src/worker/transport/connect";
 import {
   fromWireWorkerMessage,
   toWireWorkerMessage,
 } from "../src/worker/transport/codec";
-import type {
-  ServerMessage,
-  WorkerMessage,
-} from "../src/worker/types";
+import { createConnectWorkerTransport } from "../src/worker/transport/connect";
+import type { ServerMessage, WorkerMessage } from "../src/worker/types";
 
 const collect = async <T>(
   iter: AsyncIterable<T>,

@@ -90,8 +90,8 @@ export const withSpan = <T>(
         // The span only needs the class name and a short message.
         const safe = {
           name:
-            (error as { constructor?: { name?: string } })?.constructor
-              ?.name ?? "Error",
+            (error as { constructor?: { name?: string } })?.constructor?.name ??
+            "Error",
           message: error instanceof Error ? error.message : String(error),
         };
         span.recordException?.(safe);

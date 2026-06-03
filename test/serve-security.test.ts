@@ -42,9 +42,9 @@ const echoJob: ServeJob = {
 
 describe("createServeHandler security hardening", () => {
   test("H-1: throws when signingSecret is omitted entirely", () => {
-    expect(() =>
-      createServeHandler({ jobs: [echoJob] } as never)
-    ).toThrow(SIGNING_SECRET_REQUIRED_RE);
+    expect(() => createServeHandler({ jobs: [echoJob] } as never)).toThrow(
+      SIGNING_SECRET_REQUIRED_RE
+    );
   });
 
   test("H-1: throws when signingSecret is empty string", () => {

@@ -35,9 +35,13 @@ const buildHandler = (captured: CapturedRun[]) =>
  * by hand: collect chunks → expose as `req.rawBody` → invoke handler.
  * This mirrors what `express.raw({ type: "application/json" })` does.
  */
-const startServer = (captured: CapturedRun[]): Promise<{ port: number; close: () => Promise<void> }> => {
+const startServer = (
+  captured: CapturedRun[]
+): Promise<{ port: number; close: () => Promise<void> }> => {
   const handler = buildHandler(captured);
-  const collectRaw = (req: import("node:http").IncomingMessage): Promise<Buffer> =>
+  const collectRaw = (
+    req: import("node:http").IncomingMessage
+  ): Promise<Buffer> =>
     new Promise((resolve, reject) => {
       const chunks: Buffer[] = [];
       req.on("data", (c: Buffer) => chunks.push(c));
@@ -51,7 +55,10 @@ const startServer = (captured: CapturedRun[]): Promise<{ port: number; close: ()
         const exReq: ExpressRequest = {
           method: nodeReq.method ?? "POST",
           originalUrl: nodeReq.url ?? "/",
-          headers: nodeReq.headers as Record<string, string | string[] | undefined>,
+          headers: nodeReq.headers as Record<
+            string,
+            string | string[] | undefined
+          >,
           rawBody,
         };
         const exRes: ExpressResponse = {
@@ -186,7 +193,10 @@ describe("toExpressHandler — chunked request body", () => {
         const exReq: ExpressRequest = {
           method: nodeReq.method ?? "POST",
           originalUrl: nodeReq.url ?? "/",
-          headers: nodeReq.headers as Record<string, string | string[] | undefined>,
+          headers: nodeReq.headers as Record<
+            string,
+            string | string[] | undefined
+          >,
           rawBody: raw,
         };
         const exRes: ExpressResponse = {
@@ -213,13 +223,17 @@ describe("toExpressHandler — chunked request body", () => {
       const big = "x".repeat(2048);
       const timestamp = Math.floor(Date.now() / 1000).toString();
       const sig = computeWebhookSignatureWithTimestamp(timestamp, big, SECRET);
-      const reply = await postChunked(port, [big.slice(0, 1024), big.slice(1024)], {
-        "content-type": "application/json",
-        "x-run-id": "r1",
-        "x-job-slug": "echo",
-        "x-strait-signature": sig,
-        "x-strait-timestamp": timestamp,
-      });
+      const reply = await postChunked(
+        port,
+        [big.slice(0, 1024), big.slice(1024)],
+        {
+          "content-type": "application/json",
+          "x-run-id": "r1",
+          "x-job-slug": "echo",
+          "x-strait-signature": sig,
+          "x-strait-timestamp": timestamp,
+        }
+      );
       expect(reply.status).toBe(413);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));

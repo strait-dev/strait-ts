@@ -78,7 +78,10 @@ describe("STR-509 — managed-mode prune", () => {
 
   test("operation type maps no longer reference pruned operation IDs", () => {
     // strip the leading MANUAL_PRUNE comment block so its IDs don't trigger false positives
-    const body = operationsSource.replace(MANUAL_PRUNE_HEADER_PATTERN, "import");
+    const body = operationsSource.replace(
+      MANUAL_PRUNE_HEADER_PATTERN,
+      "import"
+    );
     expect(body).not.toContain('"getV1Regions"');
     expect(body).not.toContain('"postV1CliAuthDeviceCode"');
     expect(body).not.toContain('"postV1CliAuthToken"');

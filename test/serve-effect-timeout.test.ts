@@ -2,10 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { ErrorContext } from "../src/errors";
 import { computeWebhookSignatureWithTimestamp } from "../src/node/webhooks";
-import {
-  createServeHandler,
-  type ServeRequest,
-} from "../src/serve";
+import { createServeHandler, type ServeRequest } from "../src/serve";
 
 const SECRET = "serve-timeout-secret";
 
@@ -98,6 +95,9 @@ describe("createServeHandler — executionTimeoutMs (Effect.timeoutFail)", () =>
 
     const reply = await handler(signed(JSON.stringify({}), "run_t3"));
     expect(reply.status).toBe(200);
-    expect(JSON.parse(reply.body)).toMatchObject({ success: true, output: "ok" });
+    expect(JSON.parse(reply.body)).toMatchObject({
+      success: true,
+      output: "ok",
+    });
   });
 });

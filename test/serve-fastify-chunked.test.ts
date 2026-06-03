@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import Fastify from "fastify";
 import { request } from "node:http";
 import type { AddressInfo } from "node:net";
+import Fastify from "fastify";
 
 import { computeWebhookSignatureWithTimestamp } from "../src/node/webhooks";
 import {

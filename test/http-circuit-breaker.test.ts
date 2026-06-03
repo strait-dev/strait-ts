@@ -25,7 +25,9 @@ describe("HTTP circuit breaker", () => {
 
     // Trip the breaker: 3 consecutive 5xx responses.
     for (let i = 0; i < 3; i++) {
-      await expect(client.operationsPromise.getHealth({})).rejects.toBeDefined();
+      await expect(
+        client.operationsPromise.getHealth({})
+      ).rejects.toBeDefined();
     }
     expect(callCount).toBe(3);
 
@@ -56,7 +58,9 @@ describe("HTTP circuit breaker", () => {
     );
 
     for (let i = 0; i < 4; i++) {
-      await expect(client.operationsPromise.getHealth({})).rejects.toBeDefined();
+      await expect(
+        client.operationsPromise.getHealth({})
+      ).rejects.toBeDefined();
     }
     expect(callCount).toBe(4);
   });

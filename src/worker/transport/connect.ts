@@ -7,10 +7,7 @@ import { createGrpcTransport } from "@connectrpc/connect-node";
 import { assertHttpsUrl } from "../../internal/url/validate";
 import { WorkerService } from "../_generated/worker/v1/worker_pb";
 import type { ServerMessage, WorkerMessage, WorkerTransport } from "../types";
-import {
-  fromWireServerMessage,
-  toWireWorkerMessage,
-} from "./codec";
+import { fromWireServerMessage, toWireWorkerMessage } from "./codec";
 import { createAsyncPushQueue } from "./queue";
 
 /** Configuration accepted by {@link createConnectWorkerTransport}. */

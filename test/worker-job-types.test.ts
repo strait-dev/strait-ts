@@ -1,7 +1,6 @@
 import { describe, expect, expectTypeOf, test } from "bun:test";
-
-import type { AnyWorkerJob, WorkerJob } from "../src/worker";
 import type { RunContext } from "../src/authoring/job";
+import type { AnyWorkerJob, WorkerJob } from "../src/worker";
 
 describe("WorkerJob — type inference", () => {
   test("hand-written WorkerJob<P> infers payload and output", () => {
