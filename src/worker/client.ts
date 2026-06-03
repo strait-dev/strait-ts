@@ -15,6 +15,7 @@ import { type WorkerTracingHooks, withSpan } from "./tracing";
 import type {
   InFlightTask,
   TaskAssignment,
+  TaskResult,
   WorkerMessage,
   WorkerTransport,
 } from "./types";
@@ -114,6 +115,14 @@ export type WorkerOptions = {
    * carries a sanitized message.
    */
   readonly onError?: (error: unknown, ctx: ErrorContext) => void;
+
+  /**
+   * Invoked after the dispatcher sends a {@link TaskResult} back to the
+   * server (success or failure). Useful for observability — and lets tests
+   * await task completion deterministically instead of sleeping. Errors
+   * thrown here never affect dispatch.
+   */
+  readonly onTaskResult?: (result: TaskResult) => void;
 };
 
 /** Public handle returned by {@link createWorker}. */
@@ -291,7 +300,8 @@ export const createWorker = (options: WorkerOptions): WorkerHandle => {
       transport,
       options.tracing,
       { taskSigningSecret: options.taskSigningSecret },
-      options.onError
+      options.onError,
+      options.onTaskResult
     );
 
     await transport.send(

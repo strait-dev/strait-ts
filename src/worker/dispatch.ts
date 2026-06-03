@@ -246,7 +246,8 @@ export const createDispatcher =
     transport: WorkerTransport,
     tracing?: WorkerTracingHooks,
     security?: DispatcherSecurityOptions,
-    onError?: (error: unknown, ctx: ErrorContext) => void
+    onError?: (error: unknown, ctx: ErrorContext) => void,
+    onTaskResult?: (result: TaskResult) => void
   ): ((assignment: TaskAssignment) => TaskHandle) =>
   (assignment: TaskAssignment): TaskHandle => {
     const controller = new AbortController();
@@ -270,7 +271,17 @@ export const createDispatcher =
     };
 
     const sendResult = (result: TaskResult): Effect.Effect<void> =>
-      Effect.promise(() => transport.send(buildResultMessage(result)));
+      Effect.promise(() => transport.send(buildResultMessage(result))).pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            try {
+              onTaskResult?.(result);
+            } catch {
+              // onTaskResult must never break dispatch.
+            }
+          })
+        )
+      );
 
     const dispatchEffect = Effect.gen(function* () {
       const preflight = yield* preflightE(assignment, jobs, security).pipe(
