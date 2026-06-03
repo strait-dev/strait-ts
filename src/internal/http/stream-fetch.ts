@@ -10,6 +10,7 @@
  * @module
  */
 import type { FetchLike } from "../../runtime";
+import { loadOtel } from "../otel";
 
 /** A parsed SSE `data:` payload (the server frames are JSON objects). */
 export type SseMessage = Record<string, unknown>;
@@ -23,6 +24,11 @@ export type StreamSseInput = {
   readonly fetchImpl: FetchLike;
   /** Aborts the in-flight stream when triggered. */
   readonly signal?: AbortSignal;
+  /**
+   * Inject W3C trace context into the stream request when `@opentelemetry/api`
+   * is installed and a span is active. Defaults to on; pass `false` to skip.
+   */
+  readonly tracePropagation?: boolean;
 };
 
 const DATA_PREFIX = "data:";
@@ -39,10 +45,23 @@ export async function* streamSse({
   headers,
   fetchImpl,
   signal,
+  tracePropagation,
 }: StreamSseInput): AsyncGenerator<SseMessage> {
+  const requestHeaders: Record<string, string> = {
+    ...headers,
+    Accept: "text/event-stream",
+  };
+  // Outbound W3C trace propagation (mirrors the REST client): link the run
+  // event stream to the caller's active span. No-op without OTel / a span.
+  if (tracePropagation !== false) {
+    const otel = await loadOtel();
+    if (otel) {
+      otel.propagation.inject(otel.context.active(), requestHeaders);
+    }
+  }
   const response = await fetchImpl(url, {
     method: "GET",
-    headers: { ...headers, Accept: "text/event-stream" },
+    headers: requestHeaders,
     signal,
   });
 

@@ -692,6 +692,7 @@ export const createClient = (
           headers: getAuthHeaders(),
           fetchImpl,
           signal,
+          tracePropagation: input.tracePropagation,
         }) as AsyncIterable<RunStreamEvent>;
       },
       (eventsInput) =>
