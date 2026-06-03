@@ -6,6 +6,7 @@ const entry = {
   "fsm/index": "src/fsm/index.ts",
   "ai/index": "src/ai/index.ts",
   "testing/index": "src/testing/index.ts",
+  "admin/index": "src/admin/index.ts",
   otel: "src/otel.ts",
   "serve/index": "src/serve/index.ts",
   "serve/vercel": "src/serve/vercel.ts",

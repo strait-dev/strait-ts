@@ -182,4 +182,18 @@ describe("serve routing by X-Job-ID", () => {
     expect(res.status).toBe(200);
     expect(JSON.parse(res.body).output).toEqual({ handled: "a" });
   });
+
+  test("routes by X-Job-ID via an explicit jobIds map (multi-process)", async () => {
+    // Jobs have no in-process jobId (registered elsewhere); the explicit map
+    // resolves the server id to a slug.
+    const handler = createServeHandler({
+      jobs: [makeJob("a"), makeJob("b")],
+      jobIds: { job_aaa: "a", job_bbb: "b" },
+      signingSecret: false,
+    });
+
+    const res = await handler(pushRequest({ "x-job-id": "job_bbb" }));
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.body).output).toEqual({ handled: "b" });
+  });
 });

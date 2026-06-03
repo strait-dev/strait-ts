@@ -129,7 +129,11 @@ export const computeWebhookSignatureWithTimestamp = (
   secret: string,
   options?: Pick<VerifyWebhookOptions, "algorithm" | "encoding">
 ): string =>
-  computeWebhookSignature(buildSignedPayload(timestamp, payload), secret, options);
+  computeWebhookSignature(
+    buildSignedPayload(timestamp, payload),
+    secret,
+    options
+  );
 
 /**
  * Verifies an HMAC signature computed over `${timestamp}.${body}`.
@@ -151,3 +155,137 @@ export const verifyWebhookSignatureWithTimestamp = (
     secret,
     options
   );
+
+const BARE_HEX = /^[0-9a-f]+$/i;
+
+/**
+ * Parses a Strait `X-Strait-Signature` header. Strait ships `v1=<hex>` for
+ * orchestration/push webhooks and `t=<ts>,d=<delivery>,v1=<hex>` for
+ * notification webhooks; older producers may ship bare hex. Returns the
+ * extracted hex signature (`null` when malformed) plus the delivery id when
+ * present (`d=` field).
+ */
+export const parseStraitSignatureHeader = (
+  header: string
+): {
+  readonly signature: string | null;
+  readonly deliveryId: string | null;
+} => {
+  if (!header.includes("=")) {
+    const trimmed = header.trim();
+    return {
+      signature: BARE_HEX.test(trimmed) ? trimmed : null,
+      deliveryId: null,
+    };
+  }
+  let signature: string | null = null;
+  let deliveryId: string | null = null;
+  for (const part of header.split(",")) {
+    const [key, ...rest] = part.split("=");
+    const value = rest.join("=").trim();
+    if (rest.length === 0) {
+      continue;
+    }
+    if (key?.trim() === "v1") {
+      signature = BARE_HEX.test(value) ? value : null;
+    } else if (key?.trim() === "d") {
+      deliveryId = value;
+    }
+  }
+  return { signature, deliveryId };
+};
+
+/**
+ * Builds the canonical notification signing payload
+ * `${timestamp}.${deliveryId}.${body}` (matches the server's
+ * `apps/strait/internal/crypto/hmac_signing.go` `SignWebhookRequest`). This
+ * is distinct from the 2-part orchestration/push format.
+ */
+const buildNotificationSignedPayload = (
+  timestamp: string,
+  deliveryId: string,
+  payload: string | Buffer
+): string => {
+  const bodyString =
+    typeof payload === "string" ? payload : payload.toString("utf-8");
+  return `${timestamp}.${deliveryId}.${bodyString}`;
+};
+
+/**
+ * Computes the HMAC signature for a notification webhook over
+ * `${timestamp}.${deliveryId}.${body}`. The matching verifier is
+ * {@link verifyNotificationWebhook}.
+ */
+export const computeNotificationWebhookSignature = (
+  timestamp: string,
+  deliveryId: string,
+  payload: string | Buffer,
+  secret: string,
+  options?: Pick<VerifyWebhookOptions, "algorithm" | "encoding">
+): string =>
+  computeWebhookSignature(
+    buildNotificationSignedPayload(timestamp, deliveryId, payload),
+    secret,
+    options
+  );
+
+/** Input for {@link verifyNotificationWebhook}. */
+export type VerifyNotificationWebhookInput = {
+  /** Raw request body (string or Buffer). */
+  readonly payload: string | Buffer;
+  /** Raw `X-Strait-Signature` header value (`t=<ts>,d=<id>,v1=<hex>`). */
+  readonly signatureHeader: string;
+  /** Raw `X-Strait-Timestamp` header value. */
+  readonly timestamp: string;
+  /** The webhook signing secret. */
+  readonly secret: string;
+  /**
+   * Delivery id (`X-Strait-Delivery-ID`). Optional — falls back to the `d=`
+   * field parsed from `signatureHeader` when omitted.
+   */
+  readonly deliveryId?: string;
+  readonly options?: VerifyWebhookOptions;
+};
+
+/**
+ * Verifies a Strait NOTIFICATION webhook (3-part signing). Notification
+ * deliveries sign `${timestamp}.${deliveryId}.${body}` and ship
+ * `X-Strait-Signature: t=<ts>,d=<id>,v1=<hex>`. This is distinct from the
+ * orchestration/push handler (`createServeHandler`), which uses the 2-part
+ * format and routes to jobs. Returns `false` on any malformed/missing input.
+ *
+ * @example
+ * ```ts
+ * import { verifyNotificationWebhook } from "@strait/ts/node";
+ *
+ * app.post("/webhooks/strait", (req, res) => {
+ *   const ok = verifyNotificationWebhook({
+ *     payload: req.rawBody,
+ *     signatureHeader: req.headers["x-strait-signature"],
+ *     timestamp: req.headers["x-strait-timestamp"],
+ *     deliveryId: req.headers["x-strait-delivery-id"],
+ *     secret: process.env.WEBHOOK_SECRET!,
+ *   });
+ *   if (!ok) return res.status(401).send("Invalid signature");
+ *   // ...
+ * });
+ * ```
+ */
+export const verifyNotificationWebhook = (
+  input: VerifyNotificationWebhookInput
+): boolean => {
+  const parsed = parseStraitSignatureHeader(input.signatureHeader);
+  if (!parsed.signature) {
+    return false;
+  }
+  const deliveryId = input.deliveryId ?? parsed.deliveryId;
+  if (!deliveryId) {
+    return false;
+  }
+  return verifyWebhookSignature(
+    buildNotificationSignedPayload(input.timestamp, deliveryId, input.payload),
+    parsed.signature,
+    input.secret,
+    input.options
+  );
+};

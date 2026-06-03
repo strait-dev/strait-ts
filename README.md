@@ -140,6 +140,15 @@ const { runId } = await summarize.trigger(client, { text: "…" });
 const result   = await summarize.triggerAndWait(client, { text: "…" });
 ```
 
+Stream a run's events in real time (SSE-first, with automatic polling
+backfill on reconnect and a final drain at terminal status):
+
+```ts
+for await (const event of client.subscribeToRun(runId)) {
+  console.log(`[${event.type}] ${event.message ?? ""}`);
+}
+```
+
 ---
 
 ## Configuration
@@ -151,6 +160,7 @@ const result   = await summarize.triggerAndWait(client, { text: "…" });
 | `authType` | `STRAIT_AUTH_TYPE` | `bearer` | `bearer` \| `apiKey`. |
 | `timeoutMs` | `STRAIT_TIMEOUT_MS` | `30000` | Request timeout. |
 | `fetch` | inline | `globalThis.fetch` | Custom `FetchLike` for tests, mocks, proxies. |
+| `tracePropagation` | inline | `true` | Inject W3C trace headers on outbound requests when `@opentelemetry/api` + an active span are present. Set `false` to disable. |
 
 Config sources, in precedence order:
 
@@ -206,7 +216,8 @@ domain has both Promise (`client.jobs.create(...)`) and Result
 | Import | When to use |
 | -- | -- |
 | `@strait/ts` | Root: `createClient`, `defineJob`, schema adapters, branded ID types. |
-| `@strait/ts/node` | Config file discovery, `createClientFromEnv`. |
+| `@strait/ts/node` | Config file discovery, `createClientFromEnv`, webhook verification (`verifyWebhookSignatureWithTimestamp`, `verifyNotificationWebhook`). |
+| `@strait/ts/admin` | Opt-in operator surface: `createAdminClient` (DLQ + transactional outbox). |
 | `@strait/ts/fsm` | XState v5 machines (`runMachine`, `workflowRunMachine`, `stepRunMachine`). |
 | `@strait/ts/ai` | AI SDK v6 middleware + tool generation. |
 | `@strait/ts/testing` | `createRecordingFetch`, `createReplayFetch`, `createMockClient`. |

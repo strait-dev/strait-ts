@@ -60,6 +60,18 @@ type RunStatusFetcher = (input: {
   readonly pathParams: { readonly runID: string };
 }) => Promise<{ readonly status?: string; readonly [key: string]: unknown }>;
 
+/**
+ * Opens a live event stream (SSE) for a run. Yields {@link RunStreamEvent}
+ * objects until the stream closes (terminal status, server connection cap,
+ * or transient error). Used by {@link subscribeToRunStreaming}.
+ */
+export type RunStreamOpener = (params: {
+  readonly runID: string;
+  readonly signal?: AbortSignal;
+  readonly eventTypes?: readonly string[];
+  readonly level?: string;
+}) => AsyncIterable<RunStreamEvent>;
+
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, ms);
@@ -152,5 +164,146 @@ export async function* subscribeToRun(
     }
 
     await sleep(delay);
+  }
+}
+
+/**
+ * SSE-first run subscription with polling backfill.
+ *
+ * Prefers the server's live SSE stream for low-latency delivery, and uses
+ * cursor-based polling to (a) backfill events written before the stream
+ * attached and (b) cover the gap whenever the stream drops — the server caps
+ * connections (~30 min) and does not support `Last-Event-ID` resume. Events
+ * are de-duplicated by `id` across both paths. Terminates on terminal status
+ * after a final drain.
+ *
+ * Stays API-compatible with {@link subscribeToRun}: yields the same
+ * {@link RunStreamEvent} objects in order and honours the same options
+ * (polling knobs apply to the backfill/reconnect cadence).
+ *
+ * @param openStream - Opens the live SSE stream (typically wired to the
+ *   client's `config.baseUrl` + `getAuthHeaders()` via the SSE primitive).
+ * @param listEvents - Fetches events for backfill (typically `client.runs.listEventsByRunId`).
+ * @param getRun - Fetches current run status (typically `client.runs.get`).
+ * @param runID - The run identifier to subscribe to.
+ * @param options - Subscription configuration.
+ */
+/** Mutable cursor shared between the polling backfill and the live stream. */
+type CursorState = { cursor: string | undefined };
+
+const buildEventQuery = (
+  state: CursorState,
+  options?: SubscribeToRunOptions
+): Readonly<Record<string, string | undefined>> => ({
+  cursor: state.cursor,
+  limit: "100",
+  ...(options?.eventTypes?.length
+    ? { type: options.eventTypes.join(",") }
+    : {}),
+  ...(options?.level ? { level: options.level } : {}),
+});
+
+/** Drains every currently-available event (cursor-paged), emitting unseen ones. */
+async function* drainCatchUp(
+  listEvents: EventListFetcher,
+  runID: string,
+  options: SubscribeToRunOptions | undefined,
+  state: CursorState,
+  seen: Set<string>
+): AsyncGenerator<RunStreamEvent> {
+  for (;;) {
+    const response = await listEvents({
+      pathParams: { runID },
+      query: buildEventQuery(state, options),
+    });
+    const events = response.data ?? response.items ?? [];
+    for (const event of events) {
+      if (!seen.has(event.id)) {
+        seen.add(event.id);
+        yield event;
+      }
+    }
+    const next =
+      response.next_cursor ?? response.nextCursor ?? events.at(-1)?.id;
+    if (events.length === 0 || !next || next === state.cursor) {
+      if (next) {
+        state.cursor = next;
+      }
+      return;
+    }
+    state.cursor = next;
+  }
+}
+
+const isRunTerminal = async (
+  getRun: RunStatusFetcher,
+  runID: string
+): Promise<boolean> => {
+  const run = await getRun({ pathParams: { runID } });
+  return Boolean(run.status && terminalRunStatuses.has(run.status));
+};
+
+/** Consumes one live SSE connection, emitting unseen events; swallows errors. */
+async function* consumeLiveStream(
+  openStream: RunStreamOpener,
+  runID: string,
+  options: SubscribeToRunOptions | undefined,
+  state: CursorState,
+  seen: Set<string>
+): AsyncGenerator<RunStreamEvent> {
+  try {
+    for await (const event of openStream({
+      runID,
+      signal: options?.signal,
+      eventTypes: options?.eventTypes,
+      level: options?.level,
+    })) {
+      const id = typeof event.id === "string" ? event.id : "";
+      if (id && seen.has(id)) {
+        continue;
+      }
+      if (id) {
+        seen.add(id);
+        state.cursor = id;
+      }
+      yield event;
+    }
+  } catch {
+    // Stream error (network/cap) — caller reconnects via the backfill.
+  }
+}
+
+export async function* subscribeToRunStreaming(
+  openStream: RunStreamOpener,
+  listEvents: EventListFetcher,
+  getRun: RunStatusFetcher,
+  runID: string,
+  options?: SubscribeToRunOptions
+): AsyncGenerator<RunStreamEvent> {
+  const seen = new Set<string>();
+  const state: CursorState = { cursor: undefined };
+  const reconnectDelay = options?.initialDelayMs ?? 500;
+
+  for (;;) {
+    if (options?.signal?.aborted) {
+      return;
+    }
+    // Backfill the gap before/between streams, then stop if already terminal.
+    yield* drainCatchUp(listEvents, runID, options, state, seen);
+    if (await isRunTerminal(getRun, runID)) {
+      yield* drainCatchUp(listEvents, runID, options, state, seen);
+      return;
+    }
+    // Live stream until it closes (terminal, the server's connection cap, or
+    // a transient drop). The next loop's backfill covers any gap.
+    yield* consumeLiveStream(openStream, runID, options, state, seen);
+    if (options?.signal?.aborted) {
+      return;
+    }
+    if (await isRunTerminal(getRun, runID)) {
+      yield* drainCatchUp(listEvents, runID, options, state, seen);
+      return;
+    }
+    await sleep(reconnectDelay);
   }
 }

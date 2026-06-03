@@ -49,6 +49,13 @@ export const StraitClientConfigSchema = Schema.Struct({
   debug: Schema.optional(Schema.Boolean),
   validateSchemas: Schema.optional(Schema.Boolean),
   deduplicateGets: Schema.optional(Schema.Boolean),
+  /**
+   * Inject W3C trace context (`traceparent`/`tracestate`/`baggage`) into
+   * outbound requests when `@opentelemetry/api` is installed and a span is
+   * active. Defaults to enabled; set `false` to disable. No-op when OTel is
+   * absent or no span is active.
+   */
+  tracePropagation: Schema.optional(Schema.Boolean),
   autoRetry: Schema.optional(
     Schema.Struct({
       enabled: Schema.optional(Schema.Boolean),

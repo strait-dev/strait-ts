@@ -9,7 +9,10 @@ import {
   ReplayWindowError,
   SignatureError,
 } from "../errors";
-import { verifyWebhookSignatureWithTimestamp } from "../node/webhooks";
+import {
+  parseStraitSignatureHeader,
+  verifyWebhookSignatureWithTimestamp,
+} from "../node/webhooks";
 import { runWithExtractedContext } from "./internal/trace";
 
 /** Header names the Strait server stamps on each push delivery. */
@@ -101,6 +104,13 @@ export type AnyServeJob = ServeJob<any, any>;
 export type ServeHandlerOptions = {
   /** Job definitions the handler can execute. */
   readonly jobs: readonly AnyServeJob[];
+  /**
+   * Optional explicit map of server job id -> registered job slug. Lets
+   * multi-job endpoints route by `X-Job-ID` even when the jobs were
+   * registered in a different process (so their ids are not known
+   * in-process), until the server ships `X-Job-Slug`.
+   */
+  readonly jobIds?: Readonly<Record<string, string>>;
   /**
    * HMAC signing secret for webhook verification. Required: pass the
    * secret string for production, or pass `false` to explicitly opt out
@@ -332,31 +342,13 @@ type SignatureCheck =
   | { readonly ok: false; readonly response: ServeResponse };
 
 /**
- * Extracts the raw HMAC hex from a Strait signature header.
+ * Verifies the HMAC signature + timestamp of an inbound push request.
  *
- * Strait ships the header as `v1=<hex>` for orchestration webhooks and as
- * `t=<ts>,d=<delivery>,v1=<hex>` for notification webhooks. Older versions
- * may ship the bare hex (lowercase hex characters only). Returns `null`
- * when the header matches neither shape — callers MUST treat that as a
- * malformed signature rather than letting raw header bytes flow into the
+ * The raw signature header is parsed via {@link parseStraitSignatureHeader}
+ * (handles `v1=<hex>`, `t=,d=,v1=`, and bare hex); a malformed header is
+ * treated as a signature failure rather than letting raw bytes reach the
  * HMAC compare.
  */
-const BARE_HEX_PATTERN = /^[0-9a-fA-F]+$/;
-const parseSignatureHeader = (header: string): string | null => {
-  if (!header.includes("=")) {
-    const trimmed = header.trim();
-    return BARE_HEX_PATTERN.test(trimmed) ? trimmed : null;
-  }
-  for (const part of header.split(",")) {
-    const [key, ...rest] = part.split("=");
-    if (key?.trim() === "v1" && rest.length > 0) {
-      const value = rest.join("=").trim();
-      return BARE_HEX_PATTERN.test(value) ? value : null;
-    }
-  }
-  return null;
-};
-
 const verifySignedRequest = (
   request: ServeRequest,
   options: Required<
@@ -424,7 +416,7 @@ const verifySignedRequest = (
     return { ok: false, response: jsonResponse(401, errorToJson(err)) };
   }
 
-  const parsedSignature = parseSignatureHeader(signature);
+  const parsedSignature = parseStraitSignatureHeader(signature).signature;
   if (parsedSignature === null) {
     const err = new SignatureError({
       message: `malformed ${options.signatureHeader} header`,
@@ -486,20 +478,22 @@ type JobLookupResult =
  *
  * Routing precedence:
  *   1. If the server supplies `X-Job-Slug`, look up by slug.
- *   2. Else, if it supplies `X-Job-ID` and the matching job was registered
- *      in this process (so its server id is known), route by id.
+ *   2. Else, if it supplies `X-Job-ID`, route by id — first via a job
+ *      registered in this process (so its server id is known), then via the
+ *      caller-supplied `jobIds` (id -> slug) map for multi-process deploys.
  *   3. Else fall back to the single-job-per-endpoint convention.
  *   4. If none match, refuse with 400/404.
  *
- * The slug header is the long-term contract. The id fallback unblocks
- * multi-job endpoints today for in-process deployments; multi-process
- * deployments still need the server to ship `X-Job-Slug`.
+ * The slug header is the long-term contract. The id fallbacks unblock
+ * multi-job endpoints today; multi-process deployments without a `jobIds`
+ * map still need the server to ship `X-Job-Slug`.
  */
 const lookupJob = (
   jobs: readonly AnyServeJob[],
   jobsBySlug: ReadonlyMap<string, AnyServeJob>,
   slugHeader: string | undefined,
-  jobIdHeader: string | undefined
+  jobIdHeader: string | undefined,
+  jobIds: Readonly<Record<string, string>> | undefined
 ): JobLookupResult => {
   if (slugHeader !== undefined) {
     const job = jobsBySlug.get(slugHeader);
@@ -517,6 +511,12 @@ const lookupJob = (
     const byId = jobs.find((j) => j.jobId === jobIdHeader);
     if (byId) {
       return { ok: true, job: byId };
+    }
+    const mappedSlug = jobIds?.[jobIdHeader];
+    const byMappedSlug =
+      mappedSlug === undefined ? undefined : jobsBySlug.get(mappedSlug);
+    if (byMappedSlug) {
+      return { ok: true, job: byMappedSlug };
     }
   }
 
@@ -675,7 +675,8 @@ export const createServeHandler = (
         options.jobs,
         jobsBySlug,
         meta.jobSlug,
-        meta.jobId
+        meta.jobId,
+        options.jobIds
       );
       if (!lookup.ok) {
         if (lookup.status === 404 && meta.jobSlug !== undefined) {

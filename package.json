@@ -22,6 +22,7 @@
     "lint": "bun run biome:lint",
     "typecheck": "tsgo --noEmit",
     "build": "tsup",
+    "pretest": "bun install",
     "test": "bun test",
     "bench": "bun run bench/worker-throughput.ts && bun run bench/sse-throughput.ts && bun run bench/dispatch-microbench.ts",
     "docs": "typedoc",
@@ -29,6 +30,7 @@
     "generate:proto": "cd proto && buf generate",
     "check:proto": "bun run ./scripts/check-proto-sync.ts",
     "validate:contracts": "bun run ./scripts/validate-contracts.ts",
+    "vendor:openapi": "bun run ./scripts/vendor-openapi.ts",
     "migrate:names": "bun run ./scripts/migrate-names.ts",
     "prepublishOnly": "bun run build",
     "run-all": "bun run biome:format && bun run biome:write && bun run biome:fix:unsafe && bun run biome:lint && bun run typecheck",
@@ -58,6 +60,12 @@
       "bun": "./src/ai/index.ts",
       "import": "./dist/ai/index.js",
       "require": "./dist/ai/index.cjs"
+    },
+    "./admin": {
+      "types": "./dist/admin/index.d.ts",
+      "bun": "./src/admin/index.ts",
+      "import": "./dist/admin/index.js",
+      "require": "./dist/admin/index.cjs"
     },
     "./testing": {
       "types": "./dist/testing/index.d.ts",

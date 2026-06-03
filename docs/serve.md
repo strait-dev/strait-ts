@@ -64,8 +64,37 @@ Routing precedence:
 3. Single registered job → dispatch to it.
 4. Otherwise → `400`.
 
-Multi-process deployments (jobs registered in a separate process from the one
-serving) still rely on the server sending `X-Job-Slug`.
+For multi-process deployments (jobs registered in a separate process from the
+one serving), pass an explicit `jobIds` map so `X-Job-ID` can still route:
+
+```ts
+createServeHandler({
+  jobs: [jobA, jobB],
+  jobIds: { job_aaa: "job-a-slug", job_bbb: "job-b-slug" },
+  signingSecret,
+});
+```
+
+## Notification webhooks
+
+The serve handler above is for the orchestration/push path (2-part HMAC,
+routes to jobs). Strait *notification* webhooks (subscription deliveries) use
+a distinct 3-part signing scheme — `HMAC-SHA256(secret,
+"${timestamp}.${deliveryId}.${body}")` with header
+`X-Strait-Signature: t=<ts>,d=<id>,v1=<hex>`. Verify them with
+`verifyNotificationWebhook` from `@strait/ts/node`:
+
+```ts
+import { verifyNotificationWebhook } from "@strait/ts/node";
+
+const ok = verifyNotificationWebhook({
+  payload: rawBody, // raw bytes — do NOT re-serialise
+  signatureHeader: req.headers["x-strait-signature"],
+  timestamp: req.headers["x-strait-timestamp"],
+  deliveryId: req.headers["x-strait-delivery-id"], // optional; falls back to d=
+  secret: process.env.WEBHOOK_SECRET,
+});
+```
 
 ## Adapters
 

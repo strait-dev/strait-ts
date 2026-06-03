@@ -206,4 +206,30 @@ describe("WorkersService — Promise surface", () => {
 
     expect(captured.headers.Authorization).toBe("Bearer secret");
   });
+
+  test("listAll auto-paginates across pages via the cursor", async () => {
+    const pages = [
+      json(200, { items: [{ id: "wkr_1" }], next_cursor: "c1" }),
+      json(200, { items: [{ id: "wkr_2" }] }),
+    ];
+    let call = 0;
+    const fetchImpl: FetchLike = () =>
+      Promise.resolve(pages[call++] ?? json(200, { items: [] }));
+
+    const client = createClient(
+      {
+        baseUrl: "https://api.test.io",
+        auth: { type: "bearer", token: "tok" },
+      },
+      { fetch: fetchImpl }
+    );
+
+    const ids: string[] = [];
+    for await (const worker of client.workers.listAll()) {
+      ids.push(worker.id);
+    }
+
+    expect(ids).toEqual(["wkr_1", "wkr_2"]);
+    expect(call).toBe(2);
+  });
 });

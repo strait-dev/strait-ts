@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parseDocument } from "yaml";
 
 import { type Method, resolveAllNames, sanitizeToken } from "./_naming";
+import { PRUNED_TAGS as PRUNED_TAG_SET } from "./pruned-tags";
 
 // Defaults to production. Override with STRAIT_OPENAPI_URL to regenerate from
 // a local/dev service (e.g. http://localhost:8080/reference/openapi.json) when
@@ -988,22 +989,12 @@ const openApiDocument = isJson
   : (parseDocument(source, { uniqueKeys: false }).toJS() as OpenApiDocument);
 // MANUAL_PRUNE (STR-509): the orchestration-only pivot drops the Regions and
 // CLI Auth domains and the managed-mode placement fields on jobs / workflow
-// steps. We also exclude the admin-only DLQ/Outbox surfaces from the public
-// customer SDK. The Strait OpenAPI spec still emits these surfaces today, so
-// we strip them locally on every regen and emit a console warning. Remove the
-// managed-mode entries once the upstream spec drops them server-side; the
-// admin entries stay pruned by design.
-const PRUNED_TAGS = new Set([
-  "Regions",
-  "CLI Auth",
-  "CLI",
-  "Admin DLQ",
-  "Admin Outbox",
-  // Workers has a curated, hand-written client surface (src/operations/workers.ts)
-  // bound onto the client as `client.workers`; keep it out of the generated
-  // set to avoid a duplicate high-level surface.
-  "Workers",
-]);
+// steps. We also exclude the admin-only DLQ/Outbox surfaces and the curated
+// Workers surface from the generated customer SDK. The Strait OpenAPI spec
+// still emits these surfaces today, so we strip them locally on every regen
+// and emit a console warning. The shared set is also used by the contract
+// validator so these intentional omissions are not flagged as drift.
+const PRUNED_TAGS = PRUNED_TAG_SET;
 const PRUNED_SCHEMA_FIELDS: Readonly<Record<string, readonly string[]>> = {
   CreateJobRequest: ["machine_preset", "region", "preferred_regions"],
   UpdateJobRequest: ["machine_preset", "region", "preferred_regions"],

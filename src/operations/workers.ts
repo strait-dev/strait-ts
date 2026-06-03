@@ -172,6 +172,8 @@ export const WorkersServiceEffect = {
 /** Promise surface (resolved at client-bind time, not exported standalone). */
 export type WorkersServicePromise = {
   readonly list: (input?: ListWorkersInput) => Promise<WorkersListResponse>;
+  /** Auto-paginating variant of {@link list}; yields every worker across pages. */
+  readonly listAll: (input?: ListWorkersInput) => AsyncGenerator<Worker>;
   readonly get: (input: WorkerIdInput) => Promise<Worker>;
   readonly disconnect: (
     input: WorkerIdInput

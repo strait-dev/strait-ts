@@ -9,29 +9,9 @@
  * handler directly — `@opentelemetry/api` is an optional peer dependency,
  * so the core serve path must never hard-require it.
  */
+
 import type { TraceContext } from "../../authoring/job";
-
-type OtelApi = typeof import("@opentelemetry/api");
-
-// Cached module handle: `undefined` = not yet attempted, `null` = absent.
-let otelApi: OtelApi | null | undefined;
-
-const loadOtel = async (): Promise<OtelApi | null> => {
-  if (otelApi !== undefined) {
-    return otelApi;
-  }
-  try {
-    otelApi = await import("@opentelemetry/api");
-  } catch {
-    otelApi = null;
-  }
-  return otelApi;
-};
-
-/** Test-only hook to reset the cached module handle. */
-export const _resetOtelCache = (): void => {
-  otelApi = undefined;
-};
+import { loadOtel } from "../../internal/otel";
 
 /**
  * Runs `fn` inside the trace context extracted from `trace`. Falls back to
