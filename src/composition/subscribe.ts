@@ -191,6 +191,22 @@ export async function* subscribeToRun(
 /** Mutable cursor shared between the polling backfill and the live stream. */
 type CursorState = { cursor: string | undefined };
 
+/**
+ * Upper bound on the de-dup set so a very long-lived run can't grow it without
+ * limit. Drops the oldest id on overflow (insertion order). Re-delivery of an
+ * id evicted long ago is astronomically unlikely given the cursor advances.
+ */
+const SEEN_CAP = 10_000;
+const rememberSeen = (seen: Set<string>, id: string): void => {
+  if (seen.size >= SEEN_CAP) {
+    const oldest = seen.values().next().value;
+    if (oldest !== undefined) {
+      seen.delete(oldest);
+    }
+  }
+  seen.add(id);
+};
+
 const buildEventQuery = (
   state: CursorState,
   options?: SubscribeToRunOptions
@@ -219,7 +235,7 @@ async function* drainCatchUp(
     const events = response.data ?? response.items ?? [];
     for (const event of events) {
       if (!seen.has(event.id)) {
-        seen.add(event.id);
+        rememberSeen(seen, event.id);
         yield event;
       }
     }
@@ -263,7 +279,7 @@ async function* consumeLiveStream(
         continue;
       }
       if (id) {
-        seen.add(id);
+        rememberSeen(seen, id);
         state.cursor = id;
       }
       yield event;

@@ -143,6 +143,49 @@ describe("streamSse", () => {
     expect(headers.Accept).toBe("text/event-stream");
     expect(headers.Authorization).toBe("Bearer t");
   });
+
+  test("joins multiple data: lines within one frame before parsing", async () => {
+    // Two data: lines join with \n -> valid JSON object.
+    const fetchImpl = fetchReturning(['data: {"a":1,\ndata: "b":2}\n\n']);
+    const got: unknown[] = [];
+    for await (const msg of streamSse({
+      url: "http://localhost/stream",
+      headers: {},
+      fetchImpl,
+    })) {
+      got.push(msg);
+    }
+    expect(got).toEqual([{ a: 1, b: 2 }]);
+  });
+
+  test("normalises CRLF frame delimiters", async () => {
+    const fetchImpl = fetchReturning(['data: {"id":"e1"}\r\n\r\n']);
+    const got: unknown[] = [];
+    for await (const msg of streamSse({
+      url: "http://localhost/stream",
+      headers: {},
+      fetchImpl,
+    })) {
+      got.push(msg);
+    }
+    expect(got).toEqual([{ id: "e1" }]);
+  });
+
+  test("skips a non-JSON data frame without throwing", async () => {
+    const fetchImpl = fetchReturning([
+      "data: not-json\n\n",
+      'data: {"id":"e2"}\n\n',
+    ]);
+    const got: unknown[] = [];
+    for await (const msg of streamSse({
+      url: "http://localhost/stream",
+      headers: {},
+      fetchImpl,
+    })) {
+      got.push(msg);
+    }
+    expect(got).toEqual([{ id: "e2" }]);
+  });
 });
 
 describe("subscribeToRunStreaming", () => {
@@ -241,5 +284,97 @@ describe("subscribeToRunStreaming", () => {
       got.push(event.id);
     }
     expect(got).toEqual([]);
+  });
+
+  test("de-dupes an event re-listed by backfill after the stream drops", async () => {
+    // stream#1 yields s1 then drops; reconnect backfill re-lists s1 (+ new s2);
+    // s1 must not be re-emitted.
+    const pages: Array<{ data: RunStreamEvent[] }> = [
+      { data: [] }, // initial backfill (caught up)
+      { data: [ev("s1"), ev("s2")] }, // reconnect backfill re-lists s1
+      { data: [] },
+      { data: [] }, // final drain
+    ];
+    let listCalls = 0;
+    const listEvents = () => Promise.resolve(pages[listCalls++] ?? { data: [] });
+    const statuses = ["running", "running", "completed"];
+    let runCalls = 0;
+    const getRun = () =>
+      Promise.resolve({ status: statuses[runCalls++] ?? "completed" });
+    let streamCalls = 0;
+    const openStream: RunStreamOpener = () => {
+      streamCalls += 1;
+      return streamCalls === 1
+        ? liveStream([ev("s1")], { throwAfter: true })
+        : liveStream([]);
+    };
+
+    const got: string[] = [];
+    for await (const e of subscribeToRunStreaming(
+      openStream,
+      listEvents,
+      getRun,
+      "run_1",
+      { initialDelayMs: 1 }
+    )) {
+      got.push(e.id);
+    }
+    expect(got).toEqual(["s1", "s2"]);
+  });
+
+  test("drains events written between the last frame and terminal status", async () => {
+    const pages: Array<{ data: RunStreamEvent[] }> = [
+      { data: [] }, // initial backfill
+      { data: [ev("s2")] }, // final drain after stream closes
+      { data: [] },
+    ];
+    let listCalls = 0;
+    const listEvents = () => Promise.resolve(pages[listCalls++] ?? { data: [] });
+    const statuses = ["running", "completed"];
+    let runCalls = 0;
+    const getRun = () =>
+      Promise.resolve({ status: statuses[runCalls++] ?? "completed" });
+    const openStream: RunStreamOpener = () => liveStream([ev("s1")]);
+
+    const got: string[] = [];
+    for await (const e of subscribeToRunStreaming(
+      openStream,
+      listEvents,
+      getRun,
+      "run_1"
+    )) {
+      got.push(e.id);
+    }
+    expect(got).toEqual(["s1", "s2"]);
+  });
+
+  test("falls back to polling when the SSE stream errors immediately", async () => {
+    const pages: Array<{ data: RunStreamEvent[] }> = [
+      { data: [ev("p1")] }, // initial backfill delivers via polling
+      { data: [] },
+      { data: [ev("p2")] }, // final drain
+      { data: [] },
+    ];
+    let listCalls = 0;
+    const listEvents = () => Promise.resolve(pages[listCalls++] ?? { data: [] });
+    const statuses = ["running", "completed"];
+    let runCalls = 0;
+    const getRun = () =>
+      Promise.resolve({ status: statuses[runCalls++] ?? "completed" });
+    // SSE never works — throws on open every time.
+    const openStream: RunStreamOpener = () =>
+      liveStream([], { throwAfter: true });
+
+    const got: string[] = [];
+    for await (const e of subscribeToRunStreaming(
+      openStream,
+      listEvents,
+      getRun,
+      "run_1",
+      { initialDelayMs: 1 }
+    )) {
+      got.push(e.id);
+    }
+    expect(got).toEqual(["p1", "p2"]);
   });
 });
