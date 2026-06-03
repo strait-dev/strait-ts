@@ -7,6 +7,18 @@ import { createWorker } from "../src/worker";
 import type { TaskAssignment, TaskResult } from "../src/worker/types";
 import { createFakeTransport } from "./worker-fake-transport";
 
+/** A promise plus its resolver, for awaiting an event instead of sleeping. */
+const deferred = <T>(): {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+} => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+};
+
 const stubResolved = () => Promise.resolve(undefined);
 
 const buildClient = (): StraitClientLike => ({
@@ -48,9 +60,7 @@ const makeJwtForRun = (runId: string): string => {
   return `${header}.${body}.sig`;
 };
 
-const makeAssignment = (
-  overrides: Partial<TaskAssignment>
-): TaskAssignment => {
+const makeAssignment = (overrides: Partial<TaskAssignment>): TaskAssignment => {
   const runId = overrides.runId ?? "run_t";
   return {
     runId,
@@ -62,6 +72,8 @@ const makeAssignment = (
     hmacSignature: "sig",
     hmacTimestamp: "0",
     metadata: {},
+    assignmentId: "asn_default",
+    attempt: 1,
     ...overrides,
   };
 };
@@ -84,6 +96,7 @@ describe("createWorker — Effect.timeoutFail enforcement", () => {
       },
     };
 
+    const resulted = deferred<TaskResult>();
     const worker = createWorker({
       workerId: "wkr_timeout",
       name: "timeout-worker",
@@ -94,10 +107,10 @@ describe("createWorker — Effect.timeoutFail enforcement", () => {
       clientFactory: () => buildClient(),
       heartbeatIntervalMs: null,
       onError: (error, ctx) => captured.push({ error, ctx }),
+      onTaskResult: (result) => resulted.resolve(result),
     });
 
     await worker.start();
-    await new Promise((r) => setTimeout(r, 5));
 
     fake.push({
       kind: "task_assignment",
@@ -108,12 +121,10 @@ describe("createWorker — Effect.timeoutFail enforcement", () => {
       }),
     });
 
-    // Wait past the configured 1-second budget plus dispatch overhead.
-    await new Promise((r) => setTimeout(r, 1300));
-
-    const wire = fake.sent.find((m) => m.kind === "task_result")
-      ?.value as TaskResult;
-    expect(wire).toBeDefined();
+    // Resolves exactly when the dispatcher sends the result after the 1s
+    // timeout fires — deterministic, no fixed-margin race. (Bun's per-test
+    // timeout is the safety net if it never fires.)
+    const wire = await resulted.promise;
     expect(wire.status).toBe("failed");
     expect(wire.errorMessage).toBe("task execution failed");
 
@@ -142,6 +153,7 @@ describe("createWorker — Effect.timeoutFail enforcement", () => {
       },
     };
 
+    const resulted = deferred<TaskResult>();
     const worker = createWorker({
       workerId: "wkr_no_deadline",
       name: "no-deadline-worker",
@@ -151,10 +163,10 @@ describe("createWorker — Effect.timeoutFail enforcement", () => {
       transportFactory: () => fake.transport,
       clientFactory: () => buildClient(),
       heartbeatIntervalMs: null,
+      onTaskResult: (result) => resulted.resolve(result),
     });
 
     await worker.start();
-    await new Promise((r) => setTimeout(r, 5));
 
     fake.push({
       kind: "task_assignment",
@@ -165,10 +177,7 @@ describe("createWorker — Effect.timeoutFail enforcement", () => {
       }),
     });
 
-    await new Promise((r) => setTimeout(r, 80));
-
-    const wire = fake.sent.find((m) => m.kind === "task_result")
-      ?.value as TaskResult;
+    const wire = await resulted.promise;
     expect(wire.status).toBe("success");
 
     await worker.stop();

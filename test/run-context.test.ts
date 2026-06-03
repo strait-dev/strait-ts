@@ -75,7 +75,10 @@ describe("createRunContext", () => {
     const { client } = createMockClient();
     // Override heartbeatRun to throw a 410-like error once.
     (client as any).heartbeatRun = () =>
-      Promise.reject({ status: 410, message: "run has reached a terminal state" });
+      Promise.reject({
+        status: 410,
+        message: "run has reached a terminal state",
+      });
     const ctx = createRunContext(client, "run_123");
     expect(ctx.signal.aborted).toBe(false);
     await expect(ctx.heartbeat()).rejects.toBeDefined();

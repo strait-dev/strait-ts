@@ -39,17 +39,21 @@ describe("parseSafeUrl", () => {
 
 describe("assertHttpsUrl", () => {
   test("does not throw for an https URL", () => {
-    expect(() => assertHttpsUrl("https://api.strait.dev", "baseUrl")).not.toThrow();
+    expect(() =>
+      assertHttpsUrl("https://api.strait.dev", "baseUrl")
+    ).not.toThrow();
   });
 
   test("does not throw for an http://localhost URL", () => {
-    expect(() => assertHttpsUrl("http://localhost:3000", "baseUrl")).not.toThrow();
+    expect(() =>
+      assertHttpsUrl("http://localhost:3000", "baseUrl")
+    ).not.toThrow();
   });
 
   test("throws and names the field for plain http://", () => {
-    expect(() => assertHttpsUrl("http://evil.example.com", "notifyUrl")).toThrow(
-      NOTIFY_URL_RE
-    );
+    expect(() =>
+      assertHttpsUrl("http://evil.example.com", "notifyUrl")
+    ).toThrow(NOTIFY_URL_RE);
   });
 
   test("throws for file:// URLs", () => {

@@ -67,7 +67,9 @@ export const assertHttpsUrl = (value: string, field: string): void => {
  */
 export const assertSafePath = (path: string): void => {
   if (path.length === 0 || path[0] !== "/") {
-    throw new Error(`HTTP path must start with '/' (got ${JSON.stringify(path)})`);
+    throw new Error(
+      `HTTP path must start with '/' (got ${JSON.stringify(path)})`
+    );
   }
   if (path[1] === "/") {
     throw new Error(

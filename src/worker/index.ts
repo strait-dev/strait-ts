@@ -6,8 +6,9 @@
  * (typically the Connect / gRPC adapter, but tests can substitute an
  * in-memory channel). See {@link createWorker} for the public entry point.
  */
-export { createWorker } from "./client";
+
 export type { WorkerHandle, WorkerOptions } from "./client";
+export { createWorker } from "./client";
 export type { AnyWorkerJob, TaskHandle, WorkerJob } from "./dispatch";
 export { createDispatcher } from "./dispatch";
 export { drainTasks } from "./drain";

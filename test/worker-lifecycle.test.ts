@@ -68,6 +68,8 @@ const makeAssignment = (overrides: Partial<TaskAssignment>): TaskAssignment => {
     hmacSignature: "sig",
     hmacTimestamp: "0",
     metadata: {},
+    assignmentId: "asn_default",
+    attempt: 1,
     ...overrides,
   };
 };
@@ -126,6 +128,9 @@ describe("createWorker — lifecycle", () => {
     expect(decodeOutput(result.outputJson)).toEqual({
       echoed: { hello: "world" },
     });
+    // The result echoes the server-assigned correlation fields.
+    expect(result.assignmentId).toBe("asn_default");
+    expect(result.attempt).toBe(1);
     expect(observedToken).toBe(makeJwtForRun("run_42"));
 
     await worker.stop();
@@ -205,7 +210,12 @@ describe("createWorker — lifecycle", () => {
 
     fake.push({
       kind: "task_assignment",
-      value: makeAssignment({ runId: "run_boom", jobSlug: "boom" }),
+      value: makeAssignment({
+        runId: "run_boom",
+        jobSlug: "boom",
+        assignmentId: "asn_boom",
+        attempt: 2,
+      }),
     });
 
     await new Promise((r) => setTimeout(r, 20));
@@ -216,6 +226,9 @@ describe("createWorker — lifecycle", () => {
     // Wire payload is sanitized; raw cause is surfaced via `onError`
     // (see test/worker-onerror.test.ts).
     expect(result.errorMessage).toBe("task execution failed");
+    // Correlation fields are echoed on the failure path too.
+    expect(result.assignmentId).toBe("asn_boom");
+    expect(result.attempt).toBe(2);
 
     await worker.stop();
   });

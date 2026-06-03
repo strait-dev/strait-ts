@@ -5,8 +5,14 @@ import { fileURLToPath } from "node:url";
 import { parseDocument } from "yaml";
 
 import { type Method, resolveAllNames, sanitizeToken } from "./_naming";
+import { PRUNED_TAGS as PRUNED_TAG_SET } from "./pruned-tags";
 
-const OPENAPI_SPEC_URL = "https://api.strait.dev/reference/openapi.json";
+// Defaults to production. Override with STRAIT_OPENAPI_URL to regenerate from
+// a local/dev service (e.g. http://localhost:8080/reference/openapi.json) when
+// production is unavailable or behind the dev branch.
+const OPENAPI_SPEC_URL =
+  process.env.STRAIT_OPENAPI_URL ??
+  "https://api.strait.dev/reference/openapi.json";
 
 type ParameterLocation = "cookie" | "header" | "path" | "query";
 
@@ -983,10 +989,12 @@ const openApiDocument = isJson
   : (parseDocument(source, { uniqueKeys: false }).toJS() as OpenApiDocument);
 // MANUAL_PRUNE (STR-509): the orchestration-only pivot drops the Regions and
 // CLI Auth domains and the managed-mode placement fields on jobs / workflow
-// steps. The Strait OpenAPI spec still emits these surfaces today, so we
-// strip them locally on every regen and emit a console warning. Remove this
-// block once the upstream spec drops the same surfaces server-side.
-const PRUNED_TAGS = new Set(["Regions", "CLI Auth", "CLI"]);
+// steps. We also exclude the admin-only DLQ/Outbox surfaces and the curated
+// Workers surface from the generated customer SDK. The Strait OpenAPI spec
+// still emits these surfaces today, so we strip them locally on every regen
+// and emit a console warning. The shared set is also used by the contract
+// validator so these intentional omissions are not flagged as drift.
+const PRUNED_TAGS = PRUNED_TAG_SET;
 const PRUNED_SCHEMA_FIELDS: Readonly<Record<string, readonly string[]>> = {
   CreateJobRequest: ["machine_preset", "region", "preferred_regions"],
   UpdateJobRequest: ["machine_preset", "region", "preferred_regions"],
@@ -1040,9 +1048,7 @@ const pruneSchemaFields = (
 const pruneComponentSchemas = (doc: OpenApiDocument): string[] => {
   const removed: string[] = [];
   const componentSchemas = (
-    doc.components as
-      | { readonly schemas?: Record<string, unknown> }
-      | undefined
+    doc.components as { readonly schemas?: Record<string, unknown> } | undefined
   )?.schemas;
   if (!componentSchemas) {
     return removed;

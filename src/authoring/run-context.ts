@@ -138,6 +138,16 @@ export type RunContextClient = {
 export type CreateRunContextOptions = {
   readonly attempt?: number;
   readonly signal?: AbortSignal;
+  /** Server-injected secrets for this run (from `X-Secret-*` headers). */
+  readonly secrets?: Readonly<Record<string, string>>;
+  /** Previous attempt's error message (from `X-Previous-Error`). */
+  readonly previousError?: string;
+  /** Last saved checkpoint state for resume (from `X-Last-Checkpoint`). */
+  readonly lastCheckpoint?: Record<string, unknown>;
+  /** ISO timestamp of the last checkpoint (from `X-Checkpoint-At`). */
+  readonly lastCheckpointAt?: string;
+  /** Inbound distributed-tracing context (from W3C/Sentry trace headers). */
+  readonly trace?: RunContext["trace"];
 };
 
 const fireAndForget = (promise: Promise<unknown>) => {
@@ -242,11 +252,22 @@ export const createRunContext = (
     runId,
     attempt,
     signal,
+    ...(options?.secrets ? { secrets: options.secrets } : {}),
+    ...(options?.previousError === undefined
+      ? {}
+      : { previousError: options.previousError }),
+    ...(options?.lastCheckpoint === undefined
+      ? {}
+      : { lastCheckpoint: options.lastCheckpoint }),
+    ...(options?.lastCheckpointAt === undefined
+      ? {}
+      : { lastCheckpointAt: options.lastCheckpointAt }),
+    ...(options?.trace ? { trace: options.trace } : {}),
 
     logger: {
       info: (message, data) => {
         fireAndForget(
-         sdkClient.logRun({
+          sdkClient.logRun({
             pathParams,
             body: { level: "info", message, data },
           })
@@ -254,7 +275,7 @@ export const createRunContext = (
       },
       warn: (message, data) => {
         fireAndForget(
-         sdkClient.logRun({
+          sdkClient.logRun({
             pathParams,
             body: { level: "warn", message, data },
           })
@@ -262,7 +283,7 @@ export const createRunContext = (
       },
       error: (message, data) => {
         fireAndForget(
-         sdkClient.logRun({
+          sdkClient.logRun({
             pathParams,
             body: { level: "error", message, data },
           })

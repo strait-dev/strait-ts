@@ -22,6 +22,7 @@ export const sdk = domains.sdk;
 export const analytics = domains.analytics;
 export const apiKeys = domains.apiKeys;
 export const audit = domains.audit;
+export const authentication = domains.authentication;
 export const batchOperations = domains.batchOperations;
 export const billing = domains.billing;
 export const canaryDeployments = domains.canaryDeployments;
@@ -29,15 +30,16 @@ export const deployments = domains.deployments;
 export const environments = domains.environments;
 export const events = domains.events;
 export const eventSources = domains.eventSources;
+// `export` is a reserved word; the Export domain is aliased as `dataExport`.
+// It remains reachable as `domains.export` for bracket access.
+export const dataExport = domains.export;
 export const jobGroups = domains.jobGroups;
 export const jobs = domains.jobs;
 export const logDrains = domains.logDrains;
 export const notifications = domains.notifications;
 export const organizations = domains.organizations;
-export const plans = domains.plans;
 export const projects = domains.projects;
 export const rbac = domains.rbac;
-export const referrals = domains.referrals;
 export const runs = domains.runs;
 export const secrets = domains.secrets;
 export const stats = domains.stats;

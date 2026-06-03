@@ -9,10 +9,7 @@ import {
   fromWireWorkerMessage,
   toWireWorkerMessage,
 } from "../src/worker/transport/codec";
-import type {
-  ServerMessage,
-  WorkerMessage,
-} from "../src/worker/types";
+import type { ServerMessage, WorkerMessage } from "../src/worker/types";
 
 const REGISTRATION: WorkerMessage = {
   kind: "registration",
@@ -31,6 +28,8 @@ const REGISTRATION: WorkerMessage = {
         runId: "run_a",
         status: "completed",
         outputJson: new Uint8Array([0x01, 0x02]),
+        assignmentId: "asn_a",
+        attempt: 3,
       },
       {
         runId: "run_b",
@@ -54,6 +53,8 @@ const TASK_RESULT: WorkerMessage = {
     status: "success",
     outputJson: new Uint8Array([0xff]),
     durationMs: 1234,
+    assignmentId: "asn_x",
+    attempt: 2,
   },
 };
 
@@ -64,6 +65,9 @@ const TASK_RESULT_FAILED: WorkerMessage = {
     status: "failed",
     errorMessage: "timeout",
     durationMs: 9999,
+    // assignment correlation must survive on the failure path too.
+    assignmentId: "asn_y",
+    attempt: 3,
   },
 };
 
@@ -105,6 +109,35 @@ describe("toWireWorkerMessage / fromWireWorkerMessage round-trip", () => {
       expect(back).toEqual(msg);
     });
   }
+
+  it("preserves assignmentId/attempt across the binary round-trip", () => {
+    // Registration in-flight snapshot.
+    const reg = fromWireWorkerMessage(
+      fromBinary(
+        WorkerMessageSchema,
+        toBinary(WorkerMessageSchema, toWireWorkerMessage(REGISTRATION))
+      )
+    );
+    if (reg?.kind !== "registration") {
+      throw new Error("expected registration");
+    }
+    const inFlight = reg.value.inFlightTasks[0];
+    expect(inFlight?.assignmentId).toBe("asn_a");
+    expect(inFlight?.attempt).toBe(3);
+
+    // Failed task result.
+    const failed = fromWireWorkerMessage(
+      fromBinary(
+        WorkerMessageSchema,
+        toBinary(WorkerMessageSchema, toWireWorkerMessage(TASK_RESULT_FAILED))
+      )
+    );
+    if (failed?.kind !== "task_result") {
+      throw new Error("expected task_result");
+    }
+    expect(failed.value.assignmentId).toBe("asn_y");
+    expect(failed.value.attempt).toBe(3);
+  });
 });
 
 describe("toWireWorkerMessage", () => {
@@ -216,6 +249,8 @@ describe("fromWireServerMessage", () => {
       hmacSignature: "sig",
       hmacTimestamp: "1715000000",
       metadata: { trace: "abc" },
+      assignmentId: "asn_1",
+      attempt: 2,
     },
   });
 
@@ -233,6 +268,8 @@ describe("fromWireServerMessage", () => {
           hmacSignature: "sig",
           hmacTimestamp: "1715000000",
           metadata: { trace: "abc" },
+          assignmentId: "asn_1",
+          attempt: 2,
         },
       },
     });

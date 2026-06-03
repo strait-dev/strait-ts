@@ -4,13 +4,11 @@ import {
   type Transport,
 } from "@connectrpc/connect";
 import { createGrpcTransport } from "@connectrpc/connect-node";
+import { loadOtel } from "../../internal/otel";
 import { assertHttpsUrl } from "../../internal/url/validate";
 import { WorkerService } from "../_generated/worker/v1/worker_pb";
 import type { ServerMessage, WorkerMessage, WorkerTransport } from "../types";
-import {
-  fromWireServerMessage,
-  toWireWorkerMessage,
-} from "./codec";
+import { fromWireServerMessage, toWireWorkerMessage } from "./codec";
 import { createAsyncPushQueue } from "./queue";
 
 /** Configuration accepted by {@link createConnectWorkerTransport}. */
@@ -26,6 +24,13 @@ export type ConnectWorkerTransportOptions = {
   readonly transport?: Transport;
   /** Extra Connect interceptors appended after the auth interceptor. */
   readonly interceptors?: readonly Interceptor[];
+  /**
+   * Inject W3C trace context into the outbound stream when
+   * `@opentelemetry/api` is installed and a span is active, so server spans
+   * link to the worker's trace. Defaults to on; pass `false` to skip. Fires
+   * at stream open (registration) — the per-connection trace.
+   */
+  readonly tracePropagation?: boolean;
 };
 
 const authInterceptor =
@@ -36,6 +41,23 @@ const authInterceptor =
     return next(req);
   };
 
+/**
+ * Connect interceptor that injects W3C trace context into outbound request
+ * headers when `@opentelemetry/api` is installed and a span is active.
+ * Exported for testing; not part of the `@strait/ts/worker/transport` surface.
+ */
+export const traceInterceptor: Interceptor = (next) => async (req) => {
+  const otel = await loadOtel();
+  if (otel) {
+    otel.propagation.inject(otel.context.active(), req.header, {
+      set: (carrier, key, value) => {
+        (carrier as Headers).set(key, value);
+      },
+    });
+  }
+  return next(req);
+};
+
 const buildTransport = (options: ConnectWorkerTransportOptions): Transport => {
   if (options.transport) {
     return options.transport;
@@ -45,6 +67,7 @@ const buildTransport = (options: ConnectWorkerTransportOptions): Transport => {
     baseUrl: options.baseUrl,
     interceptors: [
       authInterceptor(options.apiKey),
+      ...(options.tracePropagation === false ? [] : [traceInterceptor]),
       ...(options.interceptors ?? []),
     ],
   });

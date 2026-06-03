@@ -22,9 +22,7 @@ describe("effectSchema adapter", () => {
 
   test("rejects invalid input", () => {
     const adapter = effectSchema(schema);
-    return expect(
-      adapter.parse({ sku: 1, quantity: "two" })
-    ).rejects.toThrow();
+    return expect(adapter.parse({ sku: 1, quantity: "two" })).rejects.toThrow();
   });
 
   test("respects toJsonSchema override", () => {

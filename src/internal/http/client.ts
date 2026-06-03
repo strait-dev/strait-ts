@@ -12,6 +12,7 @@ import {
   TransportError,
 } from "../../errors";
 import { StraitRuntimeTag } from "../../runtime";
+import { loadOtel } from "../otel";
 import { assertSafePath } from "../url/validate";
 import type { HttpRequestOptions } from "./types";
 
@@ -309,12 +310,22 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
       encodedBody = options.body;
     }
 
-    const headers = {
+    const headers: Record<string, string> = {
       Authorization: getAuthorizationHeader(runtime.config.auth),
       "Content-Type": "application/json",
       ...runtime.config.defaultHeaders,
       ...options.headers,
     };
+
+    // Outbound W3C trace propagation: inject the active span context so the
+    // server can link its spans to the caller's trace. Opt-out via
+    // `tracePropagation: false`; no-op without OTel or an active span.
+    if (runtime.config.tracePropagation !== false) {
+      const otel = yield* Effect.promise(() => loadOtel());
+      if (otel) {
+        otel.propagation.inject(otel.context.active(), headers);
+      }
+    }
 
     yield* logDebugEvent(runtime.config.debug, {
       event: "request",

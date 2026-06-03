@@ -3,6 +3,22 @@ import { describe, expect, test } from "bun:test";
 import type { StraitClientLike } from "../src/authoring/create-run-context-from-client";
 import { createWorker } from "../src/worker";
 
+/** A promise plus its resolver, for awaiting an event instead of sleeping. */
+const deferred = <T>(): {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+} => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+};
+
+// Immediate sleep: the reconnect loop's backoff delay is irrelevant to these
+// tests, so collapse it to keep them deterministic regardless of machine load.
+const immediateSleep = (): Promise<void> => Promise.resolve();
+
 const stubResolved = () => Promise.resolve(undefined);
 
 const buildClient = (): StraitClientLike => ({
@@ -42,8 +58,8 @@ describe("worker reconnect — maxAttempts ceiling", () => {
       throw new Error("connect refused");
     };
 
-    let permanentFailureAttempts: number | undefined;
     let permanentFailureCalls = 0;
+    const failed = deferred<number>();
 
     const reconnectAttempts: number[] = [];
 
@@ -63,17 +79,17 @@ describe("worker reconnect — maxAttempts ceiling", () => {
         jitter: 0,
         maxAttempts: 3,
       },
-      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      sleep: immediateSleep,
       onReconnect: (attempt) => reconnectAttempts.push(attempt),
       onPermanentFailure: (attempts) => {
         permanentFailureCalls++;
-        permanentFailureAttempts = attempts;
+        failed.resolve(attempts);
       },
     });
 
     await worker.start();
-    // Allow the loop to spin through all retries.
-    await new Promise((r) => setTimeout(r, 50));
+    // Deterministic: resolves exactly when the loop gives up.
+    const permanentFailureAttempts = await failed.promise;
 
     // Factory attempted on first start + 3 reconnects = 4.
     expect(factoryCalls).toBe(4);
@@ -94,6 +110,8 @@ describe("worker reconnect — maxAttempts ceiling", () => {
     };
 
     let permanentFailureCalls = 0;
+    const TARGET_ATTEMPTS = 12;
+    const reachedTarget = deferred<void>();
 
     const worker = createWorker({
       workerId: "wkr_forever",
@@ -111,18 +129,25 @@ describe("worker reconnect — maxAttempts ceiling", () => {
         jitter: 0,
         // no maxAttempts
       },
-      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      sleep: immediateSleep,
+      onReconnect: (attempt) => {
+        // attempt is 0-indexed; stop once we've clearly kept retrying.
+        if (attempt + 1 >= TARGET_ATTEMPTS) {
+          reachedTarget.resolve();
+        }
+      },
       onPermanentFailure: () => {
         permanentFailureCalls++;
       },
     });
 
     await worker.start();
-    await new Promise((r) => setTimeout(r, 20));
+    // Deterministic: resolves once the loop has retried TARGET_ATTEMPTS times,
+    // proving it never gives up (no maxAttempts ceiling).
+    await reachedTarget.promise;
     await worker.stop();
 
     expect(permanentFailureCalls).toBe(0);
-    // Many attempts, never gave up.
     expect(factoryCalls).toBeGreaterThan(5);
   });
 });

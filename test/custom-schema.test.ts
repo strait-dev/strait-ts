@@ -44,12 +44,9 @@ describe("customSchema adapter", () => {
   });
 
   test("toJsonSchema is forwarded when provided", () => {
-    const adapter = customSchema<string>(
-      (input) => input as string,
-      {
-        toJsonSchema: () => ({ type: "string" }),
-      }
-    );
+    const adapter = customSchema<string>((input) => input as string, {
+      toJsonSchema: () => ({ type: "string" }),
+    });
     expect(adapter.toJsonSchema?.()).toEqual({ type: "string" });
   });
 

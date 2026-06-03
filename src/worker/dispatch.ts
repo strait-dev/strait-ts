@@ -96,6 +96,10 @@ export type AnyWorkerJob = WorkerJob<any, any>;
  */
 export type TaskHandle = {
   readonly runId: string;
+  /** Server-assigned assignment id, echoed back on reconnect snapshots. */
+  readonly assignmentId: string;
+  /** Server-assigned delivery attempt, echoed back on reconnect snapshots. */
+  readonly attempt: number;
   readonly controller: AbortController;
   readonly promise: Promise<void>;
 };
@@ -116,12 +120,17 @@ const buildResultMessage = (result: TaskResult): WorkerMessage => ({
 });
 
 type PreflightOk = {
-  readonly job: AnyWorkerJob & { readonly run: NonNullable<AnyWorkerJob["run"]> };
+  readonly job: AnyWorkerJob & {
+    readonly run: NonNullable<AnyWorkerJob["run"]>;
+  };
   readonly payload: unknown;
 };
 
 /** Tagged failure used while running the preflight Effect pipeline. */
-type PreflightFail = { readonly _tag: "PreflightFail"; readonly message: string };
+type PreflightFail = {
+  readonly _tag: "PreflightFail";
+  readonly message: string;
+};
 
 const preflightFail = (message: string): PreflightFail => ({
   _tag: "PreflightFail",
@@ -155,7 +164,9 @@ const verifyHmacE = (
       assignment.hmacSignature,
       secret
     );
-    return isValid ? Effect.void : Effect.fail(preflightFail("signature_invalid"));
+    return isValid
+      ? Effect.void
+      : Effect.fail(preflightFail("signature_invalid"));
   });
 
 const verifyRunTokenE = (
@@ -235,7 +246,8 @@ export const createDispatcher =
     transport: WorkerTransport,
     tracing?: WorkerTracingHooks,
     security?: DispatcherSecurityOptions,
-    onError?: (error: unknown, ctx: ErrorContext) => void
+    onError?: (error: unknown, ctx: ErrorContext) => void,
+    onTaskResult?: (result: TaskResult) => void
   ): ((assignment: TaskAssignment) => TaskHandle) =>
   (assignment: TaskAssignment): TaskHandle => {
     const controller = new AbortController();
@@ -251,7 +263,7 @@ export const createDispatcher =
           phase,
           runId: assignment.runId,
           jobSlug: assignment.jobSlug,
-          attempt: 1,
+          attempt: assignment.attempt || 1,
         });
       } catch {
         // onError must never break dispatch.
@@ -259,7 +271,17 @@ export const createDispatcher =
     };
 
     const sendResult = (result: TaskResult): Effect.Effect<void> =>
-      Effect.promise(() => transport.send(buildResultMessage(result)));
+      Effect.promise(() => transport.send(buildResultMessage(result))).pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            try {
+              onTaskResult?.(result);
+            } catch {
+              // onTaskResult must never break dispatch.
+            }
+          })
+        )
+      );
 
     const dispatchEffect = Effect.gen(function* () {
       const preflight = yield* preflightE(assignment, jobs, security).pipe(
@@ -273,6 +295,8 @@ export const createDispatcher =
           status: "failed",
           errorMessage: message,
           durationMs: Date.now() - startedAt,
+          assignmentId: assignment.assignmentId,
+          attempt: assignment.attempt,
         });
         return;
       }
@@ -280,7 +304,7 @@ export const createDispatcher =
       const { job, payload } = preflight.right;
       const scopedClient = clientFactory(assignment.runTokenJwt);
       const ctx = createRunContextFromClient(scopedClient, assignment.runId, {
-        attempt: 1,
+        attempt: assignment.attempt || 1,
         signal: controller.signal,
       });
 
@@ -327,6 +351,8 @@ export const createDispatcher =
           status: "failed",
           errorMessage: "task execution failed",
           durationMs: Date.now() - startedAt,
+          assignmentId: assignment.assignmentId,
+          attempt: assignment.attempt,
         });
         return;
       }
@@ -336,6 +362,8 @@ export const createDispatcher =
         status: "success",
         outputJson: encodeOutput(outcome.right),
         durationMs: Date.now() - startedAt,
+        assignmentId: assignment.assignmentId,
+        attempt: assignment.attempt,
       });
     });
 
@@ -353,5 +381,11 @@ export const createDispatcher =
       () => undefined
     );
 
-    return { runId: assignment.runId, controller, promise };
+    return {
+      runId: assignment.runId,
+      assignmentId: assignment.assignmentId,
+      attempt: assignment.attempt,
+      controller,
+      promise,
+    };
   };

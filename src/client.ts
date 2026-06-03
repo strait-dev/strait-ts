@@ -3,6 +3,12 @@ import {
   type CircuitBreaker,
   createCircuitBreaker,
 } from "./composition/circuit-breaker";
+import { paginate } from "./composition/paginate";
+import {
+  type RunStreamEvent,
+  type SubscribeToRunOptions,
+  subscribeToRunStreaming,
+} from "./composition/subscribe";
 import {
   getAuthorizationHeader,
   normalizeBaseUrl,
@@ -23,17 +29,18 @@ import {
   generatedOperations,
 } from "./internal/contracts/_generated/contracts";
 import { createDedupFetch } from "./internal/http/dedup";
+import { streamSse } from "./internal/http/stream-fetch";
 import type { OperationResponseBodyById } from "./internal/schema/_generated/schema";
 import {
-  type ListWorkerTasksInput,
   type ListWorkersInput,
+  type ListWorkerTasksInput,
   type Worker,
   type WorkerDisconnectResponse,
   type WorkerIdInput,
-  type WorkerTasksListResponse,
   type WorkersListResponse,
   WorkersServiceEffect,
   type WorkersServicePromise,
+  type WorkerTasksListResponse,
 } from "./operations";
 import { type FetchLike, provideRuntime } from "./runtime";
 
@@ -96,6 +103,19 @@ type BaseClient = {
    * every call so callers can safely mutate it.
    */
   readonly getAuthHeaders: () => Record<string, string>;
+  /**
+   * Subscribes to a run's event stream, SSE-first with polling backfill.
+   *
+   * Prefers the server's live SSE stream for low latency and falls back to
+   * cursor-based polling to backfill events written before the stream
+   * attached and to cover reconnects (the server caps connections and has no
+   * `Last-Event-ID` resume). Yields events in order, de-duplicated by id, and
+   * terminates when the run reaches a terminal status.
+   */
+  readonly subscribeToRun: (
+    runID: string,
+    options?: SubscribeToRunOptions
+  ) => AsyncGenerator<RunStreamEvent>;
 };
 
 type HighLevelApiSurface = HighLevelFunctionMap &
@@ -288,6 +308,16 @@ const bindWorkersPromise = (
         logger,
         circuitBreaker,
       })
+    ),
+  listAll: (workersInput) =>
+    paginate<Worker>((query) =>
+      runPromiseUnwrapped(
+        provideRuntime(
+          WorkersServiceEffect.list({ ...workersInput, ...query }),
+          input,
+          { fetch: fetchImpl, logger, circuitBreaker }
+        )
+      )
     ),
   get: (workersInput) =>
     runPromiseUnwrapped(
@@ -642,6 +672,44 @@ export const createClient = (
     return { Authorization: getAuthorizationHeader(input.auth) };
   };
 
+  const subscribeToRun = (
+    runID: string,
+    subscribeOptions?: SubscribeToRunOptions
+  ): AsyncGenerator<RunStreamEvent> =>
+    subscribeToRunStreaming(
+      ({ runID: id, signal, eventTypes, level }) => {
+        const url = new URL(
+          `${baseUrl}/v1/runs/${encodeURIComponent(id)}/stream`
+        );
+        if (eventTypes?.length) {
+          url.searchParams.set("type", eventTypes.join(","));
+        }
+        if (level) {
+          url.searchParams.set("level", level);
+        }
+        return streamSse({
+          url: url.toString(),
+          headers: getAuthHeaders(),
+          fetchImpl,
+          signal,
+          tracePropagation: input.tracePropagation,
+        }) as AsyncIterable<RunStreamEvent>;
+      },
+      (eventsInput) =>
+        promiseDomains.runs.listEventsByRunId(eventsInput) as Promise<{
+          readonly data?: readonly RunStreamEvent[];
+          readonly items?: readonly RunStreamEvent[];
+          readonly next_cursor?: string;
+          readonly nextCursor?: string;
+        }>,
+      (runInput) =>
+        promiseDomains.runs.get(runInput) as Promise<{
+          readonly status?: string;
+        }>,
+      runID,
+      subscribeOptions
+    );
+
   return {
     operations: effectOperations,
     operationsPromise: promiseOperations,
@@ -649,6 +717,7 @@ export const createClient = (
     domainsPromise: promiseDomains,
     workers: workersPromise,
     workersEffect,
+    subscribeToRun,
     run: <A>(
       effect: Effect.Effect<A, StraitSdkError | ValidationError, never>
     ) => runPromiseUnwrapped(effect),
@@ -773,6 +842,7 @@ export const createMockClient = (
   };
   const workersPromiseMock: WorkersServicePromise = {
     list: workersUnimplemented,
+    listAll: workersUnimplemented,
     get: workersUnimplemented,
     disconnect: workersUnimplemented,
     listTasks: workersUnimplemented,
@@ -783,6 +853,11 @@ export const createMockClient = (
     disconnect: workersUnimplemented,
     listTasks: workersUnimplemented,
   };
+  const subscribeUnimplemented = (): AsyncGenerator<RunStreamEvent> => {
+    throw new Error(
+      "createMockClient does not implement client.subscribeToRun — pass a custom mock or use createClient with a fetch stub"
+    );
+  };
 
   return {
     operations: operationsEffect,
@@ -791,6 +866,7 @@ export const createMockClient = (
     domainsPromise,
     workers: workersPromiseMock,
     workersEffect: workersEffectMock,
+    subscribeToRun: subscribeUnimplemented,
     run: <A>(
       effect: Effect.Effect<A, StraitSdkError | ValidationError, never>
     ) => runPromiseUnwrapped(effect),

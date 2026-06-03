@@ -108,11 +108,20 @@ Strait runs your code on your infrastructure. Two modes — pick per job, workfl
 - `@strait/ts/serve/cloudflare` — `toCloudflareHandler(handler)` for Workers `fetch(request, env, ctx)`
 - `@strait/ts/serve/lambda` — `toLambdaHandler(handler)` for AWS Lambda APIGatewayProxyEventV2
 - `@strait/ts/serve/netlify` — `toNetlifyHandler(handler)` for Netlify Functions
-- `@strait/ts/serve/express` — `toExpressMiddleware(handler)` for Express `(req, res, next)`
+- `@strait/ts/serve/express` — `toExpressHandler(handler)` for Express `(req, res, next)`
+- `@strait/ts/serve/hono` — `toHonoHandler(handler)` for Hono (Bun/Node/Workers/Deno)
+- `@strait/ts/serve/bun` — `toBunHandler(handler)` for raw `Bun.serve`
+- `@strait/ts/serve/sveltekit` — `toSvelteKitHandler(handler)` for SvelteKit `+server.ts`
+- `@strait/ts/serve/fastify` — `toFastifyHandler(handler)` for Fastify (raw body)
+
+## Admin (operator-only, import from `@strait/ts/admin`)
+
+- `createAdminClient(config)`: opt-in client for the dead-letter queue and transactional outbox. Returns `{ dlq: { list, purge, replay, unmask }, outbox: { list, get, purge, retry } }`. Excluded from the default client by design.
 
 ## Worker Package (gRPC mode, import from `@strait/ts/worker`)
 
-- `createWorker({ workerId, name, queues, slotsTotal, jobs, transportFactory, clientFactory, heartbeatIntervalMs?, backoff?, drainTimeoutMs? })`: Returns `{ start, drain, stop }`.
+- `createWorker({ workerId, name, queues, slotsTotal, jobs, transportFactory, clientFactory, heartbeatIntervalMs?, backoff?, drainTimeoutMs?, onError?, onTaskResult?, tracing? })`: Returns `{ start, drain, stop }`.
+  - `onTaskResult(result)` fires after each `TaskResult` is sent (success/failure) — for observability and deterministic test synchronisation.
   - Opens a long-lived bidi `WorkerService.StreamTasks` stream.
   - Sends `WorkerRegistration` on connect; reports `Heartbeat` every 10s.
   - Receives `TaskAssignment`/`CancelTask`; pushes `TaskResult`/`LogLine`.
@@ -200,10 +209,13 @@ Strait runs your code on your infrastructure. Two modes — pick per job, workfl
 - `verifyWebhookSignature(payload, signature, secret, options)`: Constant-time signature verification (body-only, kept for compatibility)
 - `computeWebhookSignatureWithTimestamp(timestamp, body, secret)`: HMAC-SHA256 over `${timestamp}.${body}` (the 0.3.0 scheme used by `serve`)
 - `verifyWebhookSignatureWithTimestamp(timestamp, body, signature, secret)`: Constant-time verification of the timestamped scheme
+- `verifyNotificationWebhook({ payload, signatureHeader, timestamp, deliveryId?, secret, options? })`: Verifies NOTIFICATION webhooks (3-part scheme `${timestamp}.${deliveryId}.${body}`, header `t=,d=,v1=`). Distinct from the orchestration/push path handled by `createServeHandler`.
+- `computeNotificationWebhookSignature(timestamp, deliveryId, body, secret, options?)` / `parseStraitSignatureHeader(header)`: helpers for the notification scheme.
 
 ## OpenTelemetry (import from `@strait/ts/otel`)
 
 - `createOtelConfig({ serviceName, traceEndpoint, metricsEndpoint })`: Configuration helper for OTLP setup
+- Outbound trace propagation: when `@opentelemetry/api` is installed and a span is active, the REST client, the SSE run-event stream, and the gRPC worker inject W3C `traceparent`/`tracestate`/`baggage`. Enabled by default; set `tracePropagation: false` in `createClient` config to disable.
 
 ## Run Context
 

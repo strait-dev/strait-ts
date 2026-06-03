@@ -15,6 +15,7 @@ import { type WorkerTracingHooks, withSpan } from "./tracing";
 import type {
   InFlightTask,
   TaskAssignment,
+  TaskResult,
   WorkerMessage,
   WorkerTransport,
 } from "./types";
@@ -114,6 +115,14 @@ export type WorkerOptions = {
    * carries a sanitized message.
    */
   readonly onError?: (error: unknown, ctx: ErrorContext) => void;
+
+  /**
+   * Invoked after the dispatcher sends a {@link TaskResult} back to the
+   * server (success or failure). Useful for observability — and lets tests
+   * await task completion deterministically instead of sleeping. Errors
+   * thrown here never affect dispatch.
+   */
+  readonly onTaskResult?: (result: TaskResult) => void;
 };
 
 /** Public handle returned by {@link createWorker}. */
@@ -277,6 +286,8 @@ export const createWorker = (options: WorkerOptions): WorkerHandle => {
     Array.from(tasks).map((t) => ({
       runId: t.runId,
       status: "in_progress" as const,
+      assignmentId: t.assignmentId,
+      attempt: t.attempt,
     }));
 
   const openStream = async (): Promise<void> => {
@@ -289,7 +300,8 @@ export const createWorker = (options: WorkerOptions): WorkerHandle => {
       transport,
       options.tracing,
       { taskSigningSecret: options.taskSigningSecret },
-      options.onError
+      options.onError,
+      options.onTaskResult
     );
 
     await transport.send(
@@ -329,10 +341,7 @@ export const createWorker = (options: WorkerOptions): WorkerHandle => {
       if (stopped) {
         break;
       }
-      if (
-        backoff.maxAttempts !== undefined &&
-        attempt >= backoff.maxAttempts
-      ) {
+      if (backoff.maxAttempts !== undefined && attempt >= backoff.maxAttempts) {
         stopped = true;
         options.onPermanentFailure?.(attempt);
         break;

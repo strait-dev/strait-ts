@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
-
-import { drainTasks } from "../src/worker/drain";
 import type { TaskHandle } from "../src/worker/dispatch";
+import { drainTasks } from "../src/worker/drain";
 
 const makeHandle = (
   runId: string,
@@ -19,7 +18,13 @@ const makeHandle = (
       reject(new Error("aborted"));
     });
   });
-  return { runId, controller, promise };
+  return {
+    runId,
+    assignmentId: `asn-${runId}`,
+    attempt: 1,
+    controller,
+    promise,
+  };
 };
 
 describe("drainTasks", () => {

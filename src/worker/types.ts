@@ -16,6 +16,10 @@ export type TaskAssignment = {
   readonly hmacSignature: string;
   readonly hmacTimestamp: string;
   readonly metadata: Readonly<Record<string, string>>;
+  /** Server-assigned id correlating this assignment across reconnects. */
+  readonly assignmentId: string;
+  /** Server-assigned delivery attempt (1-based, at-least-once delivery). */
+  readonly attempt: number;
 };
 
 /** A request from the server to cancel an in-flight task. */
@@ -41,6 +45,10 @@ export type InFlightTask = {
   readonly status: "in_progress" | "completed" | "failed" | "abandoned";
   readonly errorMessage?: string;
   readonly outputJson?: Uint8Array;
+  /** Echoes the server-assigned id so reconnect can be correlated. */
+  readonly assignmentId?: string;
+  /** Echoes the server-assigned delivery attempt. */
+  readonly attempt?: number;
 };
 
 /** First message sent by the worker on connect (and reconnect). */
@@ -71,6 +79,10 @@ export type TaskResult = {
   readonly outputJson?: Uint8Array;
   readonly errorMessage?: string;
   readonly durationMs: number;
+  /** Echoes the assignment id the server sent, for delivery correlation. */
+  readonly assignmentId?: string;
+  /** Echoes the delivery attempt the server sent. */
+  readonly attempt?: number;
 };
 
 /** A single log line streamed from the task to the server. */

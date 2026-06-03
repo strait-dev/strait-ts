@@ -7,13 +7,14 @@
  * {@link WorkerTransport} via the same `transportFactory` option on
  * {@link createWorker}.
  */
-export {
-  type ConnectWorkerTransportOptions,
-  createConnectWorkerTransport,
-} from "./connect";
+
 export {
   fromWireServerMessage,
   fromWireWorkerMessage,
   toWireWorkerMessage,
 } from "./codec";
+export {
+  type ConnectWorkerTransportOptions,
+  createConnectWorkerTransport,
+} from "./connect";
 export { type AsyncPushQueue, createAsyncPushQueue } from "./queue";
