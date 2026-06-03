@@ -76,6 +76,13 @@ bun test                         # SDK tests
 cd packages/react && bun test    # React tests
 ```
 
+Always run `bun install` after a `git pull` or branch switch — the lock file
+may have changed. (`bun test` does not run the `pretest` install hook; only
+`bun run test` does.)
+
+Opt-in live integration tests need the local Docker stack up (REST/SSE on
+`:8080`, gRPC on `:50051`): `STRAIT_TEST_INTEGRATION=1 bun test test/integration`.
+
 Frequent commands:
 
 | Goal | Command |

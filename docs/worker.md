@@ -113,6 +113,27 @@ Span names:
 `@opentelemetry/api` is an optional peer dep. The SDK only imports its
 types; with no tracer the helper returns `fn()` directly — zero overhead.
 
+## Lifecycle hooks
+
+`createWorker` accepts observability hooks that never affect dispatch:
+
+- `onError(error, ctx)` — raw cause of a preflight/execution failure (the wire
+  `TaskResult` only carries a sanitized message).
+- `onTaskResult(result)` — fires after each `TaskResult` is sent (success or
+  failure). Useful for metrics, and lets tests await completion deterministically
+  instead of sleeping.
+- `onReconnect(attempt, delayMs)` / `onPermanentFailure(attempts)` — reconnect
+  observability; with an injectable `sleep`, these make reconnect tests
+  deterministic.
+
+## Tracing
+
+Beyond the opt-in span hooks below, the worker transport injects W3C trace
+context (`traceparent`/`tracestate`/`baggage`) into the outbound gRPC stream at
+connect time when `@opentelemetry/api` is installed and a span is active, so the
+server can link its spans to the worker's trace. Disable with
+`createConnectWorkerTransport({ ..., tracePropagation: false })`.
+
 ## Delivery correlation
 
 Each `TaskAssignment` carries the server-assigned `assignmentId` and
