@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { context, propagation } from "@opentelemetry/api";
-
-import { streamSse } from "../src/internal/http/stream-fetch";
 import { createClient } from "../src/index";
+import { streamSse } from "../src/internal/http/stream-fetch";
 import type { FetchLike } from "../src/runtime";
 import { traceInterceptor } from "../src/worker/transport/connect";
 

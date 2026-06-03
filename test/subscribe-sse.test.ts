@@ -296,7 +296,8 @@ describe("subscribeToRunStreaming", () => {
       { data: [] }, // final drain
     ];
     let listCalls = 0;
-    const listEvents = () => Promise.resolve(pages[listCalls++] ?? { data: [] });
+    const listEvents = () =>
+      Promise.resolve(pages[listCalls++] ?? { data: [] });
     const statuses = ["running", "running", "completed"];
     let runCalls = 0;
     const getRun = () =>
@@ -329,7 +330,8 @@ describe("subscribeToRunStreaming", () => {
       { data: [] },
     ];
     let listCalls = 0;
-    const listEvents = () => Promise.resolve(pages[listCalls++] ?? { data: [] });
+    const listEvents = () =>
+      Promise.resolve(pages[listCalls++] ?? { data: [] });
     const statuses = ["running", "completed"];
     let runCalls = 0;
     const getRun = () =>
@@ -356,7 +358,8 @@ describe("subscribeToRunStreaming", () => {
       { data: [] },
     ];
     let listCalls = 0;
-    const listEvents = () => Promise.resolve(pages[listCalls++] ?? { data: [] });
+    const listEvents = () =>
+      Promise.resolve(pages[listCalls++] ?? { data: [] });
     const statuses = ["running", "completed"];
     let runCalls = 0;
     const getRun = () =>

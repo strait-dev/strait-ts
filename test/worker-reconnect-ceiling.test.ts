@@ -4,7 +4,10 @@ import type { StraitClientLike } from "../src/authoring/create-run-context-from-
 import { createWorker } from "../src/worker";
 
 /** A promise plus its resolver, for awaiting an event instead of sleeping. */
-const deferred = <T>(): { promise: Promise<T>; resolve: (value: T) => void } => {
+const deferred = <T>(): {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+} => {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((r) => {
     resolve = r;
