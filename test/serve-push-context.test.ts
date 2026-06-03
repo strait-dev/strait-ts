@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { RunContext } from "../src/authoring/job";
+import { computeWebhookSignatureWithTimestamp } from "../src/node/webhooks";
 import {
   createServeHandler,
   type ServeJob,
@@ -139,6 +140,100 @@ describe("serve push context headers", () => {
       sentryTrace: undefined,
       baggage: "userId=alice",
     });
+  });
+
+  test("surfaces ctx.trace from a traceparent-only delivery", async () => {
+    let captured: RunContext | undefined;
+    const job: ServeJob = {
+      slug: "s",
+      run: (_p, ctx) => {
+        captured = ctx;
+        return { ok: true };
+      },
+    };
+    const handler = createServeHandler({ jobs: [job], signingSecret: false });
+
+    await handler(
+      pushRequest({
+        "x-job-slug": "s",
+        traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+      })
+    );
+
+    expect(captured?.trace).toEqual({
+      traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+      tracestate: undefined,
+      sentryTrace: undefined,
+      baggage: undefined,
+    });
+  });
+
+  test("matches X-Secret-* case-insensitively, preserving the suffix verbatim", async () => {
+    let captured: RunContext | undefined;
+    const job: ServeJob = {
+      slug: "s",
+      run: (_p, ctx) => {
+        captured = ctx;
+        return { ok: true };
+      },
+    };
+    const handler = createServeHandler({ jobs: [job], signingSecret: false });
+
+    await handler(
+      pushRequest({ "x-job-slug": "s", "X-Secret-DB_PASSWORD": "hunter2" })
+    );
+
+    expect(captured?.secrets).toEqual({ DB_PASSWORD: "hunter2" });
+  });
+
+  test("treats a JSON-null X-Last-Checkpoint as no checkpoint", async () => {
+    let captured: RunContext | undefined;
+    const job: ServeJob = {
+      slug: "s",
+      run: (_p, ctx) => {
+        captured = ctx;
+        return { ok: true };
+      },
+    };
+    const handler = createServeHandler({ jobs: [job], signingSecret: false });
+
+    const res = await handler(
+      pushRequest({ "x-job-slug": "s", "x-last-checkpoint": "null" })
+    );
+
+    expect(res.status).toBe(200);
+    expect(captured?.lastCheckpoint).toBeUndefined();
+  });
+
+  test("accepts a correctly-signed request through a real signingSecret", async () => {
+    const secret = "whsec_serve";
+    const payload = { sku: "ABC" };
+    const body = JSON.stringify(payload);
+    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const signature = computeWebhookSignatureWithTimestamp(
+      timestamp,
+      body,
+      secret
+    );
+
+    const job: ServeJob = { slug: "s", run: () => ({ ok: true }) };
+    const handler = createServeHandler({ jobs: [job], signingSecret: secret });
+
+    const res = await handler({
+      method: "POST",
+      url: "/api/strait",
+      headers: {
+        "content-type": "application/json",
+        "x-run-id": "run_signed",
+        "x-job-slug": "s",
+        "x-strait-signature": `v1=${signature}`,
+        "x-strait-timestamp": timestamp,
+      },
+      body,
+    });
+
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.body).output).toEqual({ ok: true });
   });
 });
 

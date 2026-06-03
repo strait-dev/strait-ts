@@ -65,6 +65,9 @@ const TASK_RESULT_FAILED: WorkerMessage = {
     status: "failed",
     errorMessage: "timeout",
     durationMs: 9999,
+    // assignment correlation must survive on the failure path too.
+    assignmentId: "asn_y",
+    attempt: 3,
   },
 };
 
@@ -106,6 +109,35 @@ describe("toWireWorkerMessage / fromWireWorkerMessage round-trip", () => {
       expect(back).toEqual(msg);
     });
   }
+
+  it("preserves assignmentId/attempt across the binary round-trip", () => {
+    // Registration in-flight snapshot.
+    const reg = fromWireWorkerMessage(
+      fromBinary(
+        WorkerMessageSchema,
+        toBinary(WorkerMessageSchema, toWireWorkerMessage(REGISTRATION))
+      )
+    );
+    if (reg?.kind !== "registration") {
+      throw new Error("expected registration");
+    }
+    const inFlight = reg.value.inFlightTasks[0];
+    expect(inFlight?.assignmentId).toBe("asn_a");
+    expect(inFlight?.attempt).toBe(3);
+
+    // Failed task result.
+    const failed = fromWireWorkerMessage(
+      fromBinary(
+        WorkerMessageSchema,
+        toBinary(WorkerMessageSchema, toWireWorkerMessage(TASK_RESULT_FAILED))
+      )
+    );
+    if (failed?.kind !== "task_result") {
+      throw new Error("expected task_result");
+    }
+    expect(failed.value.assignmentId).toBe("asn_y");
+    expect(failed.value.attempt).toBe(3);
+  });
 });
 
 describe("toWireWorkerMessage", () => {

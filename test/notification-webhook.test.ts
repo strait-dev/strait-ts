@@ -121,4 +121,66 @@ describe("verifyNotificationWebhook", () => {
       })
     ).toBe(false);
   });
+
+  test("notification signatures are hex-only (server hex-encodes)", () => {
+    // The v1= field is parsed as hex; a base64 signature is rejected by the
+    // header parser, so the notification path is effectively hex-only. This
+    // matches the server (crypto/hmac: hex.EncodeToString).
+    const base64Sig = computeNotificationWebhookSignature(
+      TS,
+      DELIVERY,
+      body,
+      SECRET,
+      { encoding: "base64" }
+    );
+    expect(
+      verifyNotificationWebhook({
+        payload: body,
+        signatureHeader: `t=${TS},d=${DELIVERY},v1=${base64Sig}`,
+        timestamp: TS,
+        deliveryId: DELIVERY,
+        secret: SECRET,
+        options: { encoding: "base64" },
+      })
+    ).toBe(false);
+  });
+
+  test("verifies a Buffer payload identically to its string form", () => {
+    expect(
+      verifyNotificationWebhook({
+        payload: Buffer.from(body, "utf-8"),
+        signatureHeader: signedHeader(TS, DELIVERY, body),
+        timestamp: TS,
+        deliveryId: DELIVERY,
+        secret: SECRET,
+      })
+    ).toBe(true);
+  });
+
+  test("uses the explicit deliveryId with a bare v1= header (no d=)", () => {
+    const sig = computeNotificationWebhookSignature(TS, DELIVERY, body, SECRET);
+    expect(
+      verifyNotificationWebhook({
+        payload: body,
+        signatureHeader: `v1=${sig}`,
+        timestamp: TS,
+        deliveryId: DELIVERY,
+        secret: SECRET,
+      })
+    ).toBe(true);
+  });
+
+  test("returns false for an empty or garbage signature header", () => {
+    for (const signatureHeader of ["", "garbage", "v1="]) {
+      expect(
+        verifyNotificationWebhook({
+          payload: body,
+          signatureHeader,
+          timestamp: TS,
+          deliveryId: DELIVERY,
+          secret: SECRET,
+        })
+      ).toBe(false);
+    }
+  });
 });

@@ -72,6 +72,23 @@ describe("outbound trace propagation", () => {
 
     expect(cap.get()?.traceparent).toBeUndefined();
   });
+
+  test("no propagator / no active span → no traceparent header", async () => {
+    // No propagator installed: the default global propagator injects nothing.
+    const cap = captureFetch();
+    const client = createClient(
+      {
+        baseUrl: "https://api.test.io",
+        auth: { type: "bearer", token: "t" },
+        validateSchemas: false,
+      },
+      { fetch: cap.fetchImpl }
+    );
+
+    await client.health.list({});
+
+    expect(cap.get()?.traceparent).toBeUndefined();
+  });
 });
 
 describe("outbound trace propagation — SSE", () => {

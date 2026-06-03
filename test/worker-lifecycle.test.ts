@@ -210,7 +210,12 @@ describe("createWorker — lifecycle", () => {
 
     fake.push({
       kind: "task_assignment",
-      value: makeAssignment({ runId: "run_boom", jobSlug: "boom" }),
+      value: makeAssignment({
+        runId: "run_boom",
+        jobSlug: "boom",
+        assignmentId: "asn_boom",
+        attempt: 2,
+      }),
     });
 
     await new Promise((r) => setTimeout(r, 20));
@@ -221,6 +226,9 @@ describe("createWorker — lifecycle", () => {
     // Wire payload is sanitized; raw cause is surfaced via `onError`
     // (see test/worker-onerror.test.ts).
     expect(result.errorMessage).toBe("task execution failed");
+    // Correlation fields are echoed on the failure path too.
+    expect(result.assignmentId).toBe("asn_boom");
+    expect(result.attempt).toBe(2);
 
     await worker.stop();
   });
