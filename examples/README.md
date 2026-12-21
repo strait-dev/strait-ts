@@ -24,34 +24,21 @@ Run locally, Deploy, Trigger a run, Observe.
 
 ## Beyond `serve()`
 
-Snippets for capabilities that aren't tied to a framework adapter. The
-`serve-express` example also shows verifying **notification webhooks**
-with `verifyRequest` and the `jobIds` multi-job routing map.
+Snippets for capabilities that aren't tied to a host. The `serve-express` example also shows checking a
+**notification webhook** with `verifyRequest`.
 
-**Stream a run's events (SSE-first, polling backfill):**
+**Trigger a job and follow its run:**
 
 ```ts
 import { createClient } from "@strait/ts";
 
-const client = createClient({ apiKey: process.env.STRAIT_API_KEY! });
-const { runId } = await syncInventory.trigger(client, { sku: "ABC" });
+const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: process.env.STRAIT_API_KEY ?? "" });
+const run = await client.jobs.trigger({ path: { job_id: jobId }, body: { payload: { sku: "ABC" } } });
 
-for await (const event of client.subscribeToRun(runId)) {
-  console.log(`[${event.type}] ${event.message ?? ""}`);
+for await (const message of client.subscribe(run.id)) {
+  console.log(message.type, message.status);
 }
 ```
 
-**Outbound distributed tracing** — when `@opentelemetry/api` is installed and
-a span is active, the client injects `traceparent`/`tracestate`/`baggage`
-automatically (disable with `tracePropagation: false`). Inside a served job,
-`ctx.trace` carries the inbound context.
-
-**Admin (operator-only, opt-in subpath):**
-
-```ts
-import { createAdminClient } from "@strait/ts/admin";
-
-const admin = createAdminClient({ apiKey: process.env.STRAIT_ADMIN_KEY! });
-const dead = await admin.dlq.list({ masked: true });
-await admin.dlq.replay({ runId: dead.data?.[0]?.run_id });
-```
+**Outbound distributed tracing:** when `@opentelemetry/api` is installed and a span is active, the client sends
+`traceparent`, `tracestate` and `baggage`. Inside a served job, `ctx.trace` carries the inbound context.

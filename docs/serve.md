@@ -34,11 +34,9 @@ export const POST = strait;
 // Bun:
 Bun.serve({ routes: { "/api/strait": { POST: strait } } });
 
-// Deno:
-Deno.serve(strait);
+// Deno: Deno.serve(strait);
 
-// Hono, on any runtime:
-app.post("/api/strait", (c) => strait(c.req.raw));
+// Hono, on any runtime: app.post("/api/strait", (c) => strait(c.req.raw));
 ```
 
 Hosts with their own request shape get a small adapter:
@@ -78,7 +76,7 @@ safe to repeat.
 The secret is `options.secret`, or `STRAIT_SIGNING_SECRET` from the
 environment. Pass a list to rotate on your side:
 
-```ts
+```ts fragment
 serve({ jobs, secret: [process.env.STRAIT_SIGNING_SECRET_NEW!, process.env.STRAIT_SIGNING_SECRET_OLD!] });
 ```
 
@@ -168,6 +166,8 @@ worker.
 
 ```ts
 import { serve } from "@strait/ts/serve";
+import { sendEmail } from "./jobs";
+import { checkout } from "./workflows";
 
 export const POST = serve({
   jobs: [sendEmail],

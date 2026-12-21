@@ -9,6 +9,10 @@
   "files": [
     "dist",
     "schemas",
+    "docs/*.md",
+    "AGENTS.md",
+    "llms.txt",
+    "llms-full.txt",
     "LICENSE",
     "README.md"
   ],
@@ -21,7 +25,8 @@
     "lint": "bun run biome:lint",
     "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",
     "typecheck:packages": "bun run --filter '@strait/react' typecheck",
-    "build": "tsdown && bun run check:docs",
+    "build": "tsdown && bun run check:docs && bun run llms",
+    "llms": "bun scripts/llms.ts",
     "check:docs": "bun run ./scripts/check-docs.ts",
     "pretest": "bun install",
     "test": "bun test",

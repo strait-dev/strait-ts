@@ -1,6 +1,7 @@
 # CLAUDE.md
 
-Read and follow `AGENTS.md` — primary operating guide.
+Read and follow `CONTRIBUTING.md`: the operating guide for work on this repository. The root `AGENTS.md` is the
+guide for coding agents that use the published package; keep it right when the public API changes.
 
 ## Git rules (non-negotiable)
 

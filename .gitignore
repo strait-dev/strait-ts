@@ -6,3 +6,4 @@ docs/api
 packages/create-strait/.check-*
 package.json.prepack
 evals/agents/.out/
+llms-full.txt
