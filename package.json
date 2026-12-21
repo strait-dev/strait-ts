@@ -14,16 +14,20 @@
   ],
   "scripts": {
     "clean": "rm -rf node_modules dist",
-    "biome:lint": "biome lint src test scripts",
-    "biome:format": "biome format --write src test scripts",
-    "biome:write": "biome check --write src test scripts",
-    "biome:fix:unsafe": "biome check --fix --unsafe src test scripts",
+    "biome:lint": "biome lint src test scripts packages",
+    "biome:format": "biome format --write src test scripts packages",
+    "biome:write": "biome check --write src test scripts packages",
+    "biome:fix:unsafe": "biome check --fix --unsafe src test scripts packages",
     "lint": "bun run biome:lint",
     "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",
+    "typecheck:packages": "bun run --filter '@strait/react' typecheck",
     "build": "tsdown && bun run check:docs",
     "check:docs": "bun run ./scripts/check-docs.ts",
     "pretest": "bun install",
     "test": "bun test",
+    "test:packages": "bun run --filter '@strait/react' --filter 'create-strait' test",
+    "test:all": "bun test && bun run test:packages",
+    "check": "bun run lint && bun run typecheck && bun run typecheck:packages && bun run test:all",
     "bench": "bun run bench/worker-throughput.ts && bun run bench/sse-throughput.ts",
     "docs": "typedoc",
     "generate:contracts": "bun run ./scripts/generate-contracts.ts",
@@ -182,5 +186,8 @@
   },
   "engines": {
     "node": ">=22"
-  }
+  },
+  "workspaces": [
+    "packages/*"
+  ]
 }

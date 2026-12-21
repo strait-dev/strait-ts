@@ -81,11 +81,15 @@ For internals, see the topic deep-dives under [`docs/`](./docs/).
 ## Local setup
 
 ```bash
-bun install
+bun install                      # the root and the packages/* workspaces
 bun run run-all                  # format + lint + typecheck
 bun test                         # SDK tests
-cd packages/react && bun test    # React tests
+bun run test:packages            # @strait/react and create-strait tests
+bun run check                    # lint + typecheck (SDK and React) + all tests
 ```
+
+`packages/react` and `packages/create-strait` are Bun workspaces: they
+resolve `@strait/ts` to this repo, not to npm.
 
 Always run `bun install` after a `git pull` or branch switch — the lock file
 may have changed. (`bun test` does not run the `pretest` install hook; only
@@ -138,8 +142,7 @@ Frequent commands:
 
 ```bash
 bun run run-all                          # format + lint + typecheck
-bun test
-cd packages/react && bun test && cd -
+bun run check                            # lint + typecheck + all tests
 bun run build && node dist/index.js      # raw Node ESM resolution
 bun pack --dry-run                       # confirm tarball contents
 ```
@@ -181,7 +184,7 @@ A change is done when:
 
 1. The new behaviour has tests and they pass.
 2. `bun run run-all` is clean.
-3. `bun test` (root + `packages/react`) is clean.
+3. `bun run test:all` (root and `packages/*`) is clean.
 4. If the change is user-visible, a changeset is added (`bunx changeset`).
 5. If the change touches the public surface, the relevant doc under
    [`docs/`](./docs/) is updated.
