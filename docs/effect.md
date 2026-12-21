@@ -29,6 +29,10 @@ explain each diagnostic.
 Anti-pattern and Effect-native diagnostic is an error and fails the check; Style diagnostics are warnings. The settings are
 in `tsconfig.json` under `plugins`.
 
+Effect 4 marks some modules unstable. `allowedUnstableApis` in `tsconfig.json` names the ones we use (`effect/http`,
+`effect/crypto`, `effect/FileSystem`, `effect/Path`, `effect/process`, `@effect/platform-bun`); any other unstable API
+fails the check.
+
 Two places may step outside the rules, and both are named in `tsconfig.json`, not in comments: the Promise API adapter
 (it calls `Effect.runPromise` at the edge) and the host adapters in `src/serve/<host>.ts`.
 

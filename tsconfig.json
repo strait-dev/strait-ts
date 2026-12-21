@@ -194,18 +194,18 @@
           "unnecessaryTypeofType": "warning",
           "yieldInCallArgument": "warning"
         },
+        // Effect 4 marks these modules unstable; the plan picks them (sdk-design.md 6),
+        // and the exact effect pin and the tests guard them. Any other unstable API
+        // still fails the typecheck.
+        "allowedUnstableApis": [
+          "effect/FileSystem",
+          "effect/Path",
+          "effect/process",
+          "effect/crypto",
+          "effect/http",
+          "@effect/platform-bun"
+        ],
         "overrides": [
-          {
-            // Scripts run on @effect/platform-bun (docs/effect.md), whose FileSystem,
-            // Path, ChildProcess and BunRuntime are marked unstable in Effect 4. The
-            // exact effect pin guards them.
-            "include": ["scripts/**/*.ts"],
-            "options": {
-              "diagnosticSeverity": {
-                "unstableApiUsage": "off"
-              }
-            }
-          },
           {
             // Permanent exceptions (docs/effect.md): the host adapters receive the host's
             // request object and may use its Promise API. The Promise API edge joins this
