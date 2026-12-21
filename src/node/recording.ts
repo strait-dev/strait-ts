@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 
-import type { FetchLike } from "../runtime";
+import type { FetchLike } from "../client/promise";
 
 const SDK_VERSION = "0.1.2";
 

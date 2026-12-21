@@ -4,7 +4,6 @@ const entry = {
   index: "src/index.ts",
   "node/index": "src/node/index.ts",
   "ai/index": "src/ai/index.ts",
-  "admin/index": "src/admin/index.ts",
   otel: "src/otel.ts",
   "serve/index": "src/serve/index.ts",
   "serve/cloudflare": "src/serve/cloudflare.ts",

@@ -1,0 +1,431 @@
+/**
+ * The run API: what job code may do on its own run, under `/v2/sdk/runs/{run_id}/...` with the run token. `RunApi` is
+ * the port; this module has its HTTP adapter (the generated `sdk` domain) and its in-memory adapter. The worker lane
+ * adds a third, on the worker stream.
+ *
+ * @module
+ */
+import { Context, Effect, Layer, Option, Ref } from "effect";
+import { SecureRandom } from "effect/crypto";
+import { HttpClient } from "effect/http";
+import type { EffectDomains } from "../client/_generated/domains";
+import type {
+  JobMemory,
+  JobRun,
+  OpenedWait,
+  RunCheckpoint,
+  RunState,
+  SDKCheckpointRequest,
+  SDKContinueRequest,
+  SDKOutputRequest,
+  SDKProgressRequest,
+  SDKRunEvent,
+  SDKSpawnRequest,
+  SDKStreamChunkRequest,
+  SDKWaitForEventRequest,
+  SpawnedRun,
+} from "../client/_generated/types";
+import { clientFromSettings } from "../client/client";
+import { resolveSettings } from "../client/config";
+import type { StraitError } from "../client/errors";
+import { straitError } from "../client/errors";
+import type { RunId } from "../client/ids";
+
+/** The calls of the run API, on one run. Each fails with a {@link StraitError}. */
+export interface RunApiShape {
+  /** Saves a checkpoint. */
+  readonly checkpoint: (
+    body: SDKCheckpointRequest
+  ) => Effect.Effect<RunCheckpoint, StraitError>;
+  /** Sends a chunk of streamed output. */
+  readonly chunk: (
+    body: SDKStreamChunkRequest
+  ) => Effect.Effect<void, StraitError>;
+  /** Records the result of the run. */
+  readonly complete: (result: unknown) => Effect.Effect<void, StraitError>;
+  /** Ends this run and starts a new one of the same job with a new payload. */
+  readonly continue: (
+    body: SDKContinueRequest
+  ) => Effect.Effect<JobRun, StraitError>;
+  /** Deletes one key of the run data. */
+  readonly deleteData: (key: string) => Effect.Effect<void, StraitError>;
+  /** Deletes one key of the job memory. */
+  readonly deleteMemory: (key: string) => Effect.Effect<void, StraitError>;
+  /** Writes log and annotation events to the run's timeline, at most 500 a call. */
+  readonly events: (
+    events: readonly SDKRunEvent[]
+  ) => Effect.Effect<void, StraitError>;
+  /** Records the failure of the run. */
+  readonly fail: (error: string) => Effect.Effect<void, StraitError>;
+  /** Reads one key of the run data; none when it is not set. */
+  readonly getData: (
+    key: string
+  ) => Effect.Effect<Option.Option<RunState>, StraitError>;
+  /** Reads one key of the job memory; none when it is not set. */
+  readonly getMemory: (
+    key: string
+  ) => Effect.Effect<Option.Option<JobMemory>, StraitError>;
+  /** Renews the lease of the attempt. */
+  readonly heartbeat: Effect.Effect<void, StraitError>;
+  /** Every key of the run data. */
+  readonly listData: Effect.Effect<readonly RunState[], StraitError>;
+  /** Every key of the job memory. */
+  readonly listMemory: Effect.Effect<readonly JobMemory[], StraitError>;
+  /** Saves a named output. */
+  readonly output: (body: SDKOutputRequest) => Effect.Effect<void, StraitError>;
+  /** Reports progress. */
+  readonly progress: (
+    body: SDKProgressRequest
+  ) => Effect.Effect<void, StraitError>;
+  /** Adds to the cost of the run, in millionths of a US dollar. */
+  readonly reportCost: (
+    costMicrousd: number
+  ) => Effect.Effect<void, StraitError>;
+  /** The run these calls act on. */
+  readonly runId: RunId;
+  /** Sets one key of the run data. */
+  readonly setData: (
+    key: string,
+    value: unknown
+  ) => Effect.Effect<void, StraitError>;
+  /** Sets one key of the job memory, with an optional time to live. */
+  readonly setMemory: (
+    key: string,
+    value: unknown,
+    ttlSecs?: number
+  ) => Effect.Effect<void, StraitError>;
+  /** Triggers a child job. */
+  readonly spawn: (
+    body: SDKSpawnRequest
+  ) => Effect.Effect<SpawnedRun, StraitError>;
+  /** Opens a wait for an event. */
+  readonly waitForEvent: (
+    body: SDKWaitForEventRequest
+  ) => Effect.Effect<OpenedWait, StraitError>;
+}
+
+/**
+ * The run API of the current run, as an Effect service.
+ *
+ * @example
+ * ```ts
+ * import { Effect } from "effect";
+ * import { RunApi } from "@strait/ts/effect";
+ *
+ * const beat = Effect.gen(function* () {
+ *   const api = yield* RunApi;
+ *   yield* api.heartbeat;
+ * });
+ * ```
+ */
+export class RunApi extends Context.Service<RunApi, RunApiShape>()(
+  "@strait/ts/job/run-api/RunApi"
+) {}
+
+/** What the HTTP adapter of the run API needs. */
+export interface HttpRunApiOptions {
+  /** The base URL of the Strait API. */
+  readonly baseUrl: string;
+  /** The run. */
+  readonly runId: RunId;
+  /** The run token of the attempt, which the server sends with the call. */
+  readonly runToken: string;
+  /** Milliseconds a request may take. Default 30000. */
+  readonly timeoutMs?: number | undefined;
+}
+
+const orNone = <A>(
+  effect: Effect.Effect<A, StraitError>
+): Effect.Effect<Option.Option<A>, StraitError> =>
+  effect.pipe(
+    Effect.map(Option.some),
+    Effect.catchIf(
+      (error) => error.code === "not_found",
+      () => Effect.succeed(Option.none<A>())
+    )
+  );
+
+/** The run API on the generated `sdk` domain of the client. */
+export const runApiFromSdk = (
+  sdk: EffectDomains["sdk"],
+  runId: RunId
+): RunApiShape => {
+  const path = { run_id: runId };
+  return {
+    runId,
+    heartbeat: Effect.asVoid(sdk.heartbeat({ path })),
+    events: (events) =>
+      Effect.asVoid(sdk.createEvents({ path, body: { events } })),
+    progress: (body) => Effect.asVoid(sdk.reportProgress({ path, body })),
+    checkpoint: (body) => sdk.createCheckpoint({ path, body }),
+    output: (body) => Effect.asVoid(sdk.createOutput({ path, body })),
+    getData: (key) =>
+      orNone(sdk.getState({ path: { ...path, state_key: key } })),
+    setData: (key, value) =>
+      Effect.asVoid(sdk.setState({ path, body: { key, value } })),
+    deleteData: (key) =>
+      Effect.asVoid(sdk.deleteState({ path: { ...path, state_key: key } })),
+    listData: Effect.map(sdk.listState({ path }), (page) => page.data ?? []),
+    getMemory: (key) =>
+      orNone(sdk.getMemory({ path: { ...path, memory_key: key } })),
+    setMemory: (key, value, ttlSecs) =>
+      Effect.asVoid(
+        sdk.setMemory({
+          path: { ...path, memory_key: key },
+          body:
+            ttlSecs === undefined ? { value } : { value, ttl_secs: ttlSecs },
+        })
+      ),
+    deleteMemory: (key) =>
+      Effect.asVoid(sdk.deleteMemory({ path: { ...path, memory_key: key } })),
+    listMemory: Effect.map(sdk.listMemory({ path }), (page) => page.data ?? []),
+    spawn: (body) => sdk.spawn({ path, body }),
+    continue: (body) => sdk.continue({ path, body }),
+    waitForEvent: (body) => sdk.waitForEvent({ path, body }),
+    reportCost: (costMicrousd) =>
+      Effect.asVoid(
+        sdk.reportCost({ path, body: { cost_microusd: costMicrousd } })
+      ),
+    chunk: (body) => Effect.asVoid(sdk.createChunk({ path, body })),
+    complete: (result) =>
+      Effect.asVoid(sdk.complete({ path, body: { result } })),
+    fail: (error) => Effect.asVoid(sdk.fail({ path, body: { error } })),
+  };
+};
+
+/**
+ * Builds the HTTP run API of one attempt on the `HttpClient` of the context.
+ *
+ * @example
+ * ```ts
+ * const api = yield* makeHttpRunApi({ baseUrl, runToken, runId });
+ * ```
+ */
+export const makeHttpRunApi = Effect.fn("makeHttpRunApi")(function* (
+  options: HttpRunApiOptions
+) {
+  const settings = yield* resolveSettings({
+    baseUrl: options.baseUrl,
+    apiKey: options.runToken,
+    timeoutMs: options.timeoutMs,
+  });
+  const http = yield* HttpClient.HttpClient;
+  const random = yield* SecureRandom.SecureRandom;
+  const client = clientFromSettings(settings, http, random);
+  return runApiFromSdk(client.sdk, options.runId);
+});
+
+/**
+ * A layer of the HTTP run API of one attempt.
+ *
+ * @example
+ * ```ts
+ * import { FetchHttpClient } from "effect/http";
+ * import { Layer } from "effect";
+ * import { httpRunApiLayer } from "@strait/ts/effect";
+ *
+ * const live = httpRunApiLayer({ baseUrl, runToken, runId }).pipe(Layer.provide(FetchHttpClient.layer));
+ * ```
+ */
+export const httpRunApiLayer = (
+  options: HttpRunApiOptions
+): Layer.Layer<RunApi, StraitError, HttpClient.HttpClient> =>
+  Layer.effect(RunApi, makeHttpRunApi(options)).pipe(
+    Layer.provide(SecureRandom.layerWebCrypto)
+  );
+
+/** One call the in-memory run API received. */
+export interface RunApiCall {
+  /** What the call was given. */
+  readonly input: unknown;
+  /** The name of the call, such as `heartbeat` or `events`. */
+  readonly name: keyof Omit<RunApiShape, "runId">;
+}
+
+/** The in-memory run API and what it saw. */
+export interface MemoryRunApi {
+  /** The run API. */
+  readonly api: RunApiShape;
+  /** Every call so far, in order. */
+  readonly calls: Effect.Effect<readonly RunApiCall[]>;
+}
+
+/** Options of {@link makeMemoryRunApi}. */
+export interface MemoryRunApiOptions {
+  /** Makes a call fail: return an error to fail it, or nothing to let it through. */
+  readonly failWith?:
+    | ((call: RunApiCall) => StraitError | undefined)
+    | undefined;
+  /** The run. Default `run_test`. */
+  readonly runId?: RunId | undefined;
+}
+
+const EPOCH = "1970-01-01T00:00:00.000Z";
+const now = () => EPOCH;
+
+/**
+ * An in-memory run API: it keeps run data and job memory in maps and records every call. For tests.
+ *
+ * @example
+ * ```ts
+ * const { api, calls } = yield* makeMemoryRunApi();
+ * yield* api.heartbeat;
+ * const seen = yield* calls; // [{ name: "heartbeat", input: undefined }]
+ * ```
+ */
+export const makeMemoryRunApi = Effect.fn("makeMemoryRunApi")(function* (
+  options: MemoryRunApiOptions = {}
+) {
+  const runId = options.runId ?? ("run_test" as RunId);
+  const calls = yield* Ref.make<readonly RunApiCall[]>([]);
+  const data = yield* Ref.make<ReadonlyMap<string, unknown>>(new Map());
+  const memory = yield* Ref.make<ReadonlyMap<string, unknown>>(new Map());
+  const checkpoints = yield* Ref.make(0);
+
+  const record = <A>(
+    name: RunApiCall["name"],
+    input: unknown,
+    effect: Effect.Effect<A, StraitError>
+  ): Effect.Effect<A, StraitError> =>
+    Effect.gen(function* () {
+      const call: RunApiCall = { name, input };
+      yield* Ref.update(calls, (all) => [...all, call]);
+      const error = options.failWith?.(call);
+      if (error !== undefined) {
+        return yield* error;
+      }
+      return yield* effect;
+    });
+
+  const set = (
+    ref: Ref.Ref<ReadonlyMap<string, unknown>>,
+    key: string,
+    value: unknown
+  ) => Ref.update(ref, (map) => new Map([...map, [key, value]]));
+  const remove = (ref: Ref.Ref<ReadonlyMap<string, unknown>>, key: string) =>
+    Ref.update(ref, (map) => new Map([...map].filter(([k]) => k !== key)));
+  const state = (key: string, value: unknown): RunState => ({
+    run_id: runId,
+    state_key: key,
+    updated_at: now(),
+    value,
+  });
+  const memo = (key: string, value: unknown): JobMemory =>
+    ({
+      id: `mem_${key}`,
+      job_id: "job_test",
+      project_id: "proj_test",
+      memory_key: key,
+      created_at: now(),
+      updated_at: now(),
+      size_bytes: 0,
+      value,
+    }) as JobMemory;
+
+  const api: RunApiShape = {
+    runId,
+    heartbeat: record("heartbeat", undefined, Effect.void),
+    events: (events) => record("events", events, Effect.void),
+    progress: (body) => record("progress", body, Effect.void),
+    checkpoint: (body) =>
+      record(
+        "checkpoint",
+        body,
+        Ref.updateAndGet(checkpoints, (n) => n + 1).pipe(
+          Effect.map(
+            (sequence): RunCheckpoint => ({
+              id: `chk_${sequence}`,
+              run_id: runId,
+              sequence,
+              source: body.source ?? "sdk",
+              state: body.state,
+              created_at: now(),
+            })
+          )
+        )
+      ),
+    output: (body) => record("output", body, Effect.void),
+    getData: (key) =>
+      record(
+        "getData",
+        key,
+        Ref.get(data).pipe(
+          Effect.map((map) =>
+            map.has(key) ? Option.some(state(key, map.get(key))) : Option.none()
+          )
+        )
+      ),
+    setData: (key, value) =>
+      record("setData", { key, value }, set(data, key, value)),
+    deleteData: (key) => record("deleteData", key, remove(data, key)),
+    listData: record(
+      "listData",
+      undefined,
+      Ref.get(data).pipe(
+        Effect.map((map) => [...map].map(([k, v]) => state(k, v)))
+      )
+    ),
+    getMemory: (key) =>
+      record(
+        "getMemory",
+        key,
+        Ref.get(memory).pipe(
+          Effect.map((map) =>
+            map.has(key) ? Option.some(memo(key, map.get(key))) : Option.none()
+          )
+        )
+      ),
+    setMemory: (key, value, ttlSecs) =>
+      record("setMemory", { key, value, ttlSecs }, set(memory, key, value)),
+    deleteMemory: (key) => record("deleteMemory", key, remove(memory, key)),
+    listMemory: record(
+      "listMemory",
+      undefined,
+      Ref.get(memory).pipe(
+        Effect.map((map) => [...map].map(([k, v]) => memo(k, v)))
+      )
+    ),
+    spawn: (body) =>
+      record(
+        "spawn",
+        body,
+        Effect.succeed({
+          id: `run_child_${body.job_slug}` as RunId,
+          job_id: "job_child",
+          parent_run_id: runId,
+          project_id: "proj_test",
+          status: "queued",
+          triggered_by: "sdk",
+        } as SpawnedRun)
+      ),
+    continue: (body) =>
+      record(
+        "continue",
+        body,
+        Effect.fail(
+          straitError(
+            "not_supported_for_kind",
+            "The in-memory run API does not start new runs on continue"
+          )
+        )
+      ),
+    waitForEvent: (body) =>
+      record(
+        "waitForEvent",
+        body,
+        Effect.succeed({
+          event_key: body.event_key,
+          expires_at: now(),
+          status: "waiting",
+          trigger_id: `trg_${body.event_key}`,
+        })
+      ),
+    reportCost: (costMicrousd) =>
+      record("reportCost", costMicrousd, Effect.void),
+    chunk: (body) => record("chunk", body, Effect.void),
+    complete: (result) => record("complete", result, Effect.void),
+    fail: (error) => record("fail", error, Effect.void),
+  };
+  const made: MemoryRunApi = { api, calls: Ref.get(calls) };
+  return made;
+});

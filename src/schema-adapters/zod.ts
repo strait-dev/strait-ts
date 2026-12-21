@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from "effect/StandardSchema";
 
-import type { JsonSchemaLike, SchemaAdapter } from "../authoring/types";
+import type { JsonSchemaLike, SchemaAdapter } from "../job/schema";
 import { isStandardSchema, standardSchema } from "./standard";
 
 /**

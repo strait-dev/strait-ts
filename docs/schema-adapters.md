@@ -41,16 +41,16 @@ take one of your own.
 
 ## Auto-detection
 
-Any Standard Schema v1 object is wrapped for you: pass it to
-`defineJob({ schema })` directly.
+Any Standard Schema v1 object and any Effect Schema is taken as is: pass it to
+`defineJob({ input })` directly.
 
 ```ts
 import { z } from "zod";
 
-defineJob({
-  schema: z.object({ topic: z.string() }), // auto-detected
-  run: (payload) => { /* payload.topic: string */ },
-});
+defineJob(
+  { slug: "summarize", input: z.object({ topic: z.string() }) }, // auto-detected
+  (input) => { /* input.topic: string */ }
+);
 ```
 
 ## Typed tools
@@ -60,8 +60,12 @@ and output; see [`docs/worker.md`](./worker.md#typed-tools).
 
 ## How it's resolved
 
-`resolveSchema()` in `src/authoring/utils.ts`:
+`decodeWith()` in `src/job/schema.ts` checks the input of each run:
 
-1. If the value has `kind` + `parse`, it is a `SchemaAdapter`.
-2. Else if it has `~standard` with `version: 1`, it is wrapped with `standardSchema()`.
-3. Else it throws, naming the adapters it accepts.
+1. An Effect Schema is decoded with `Schema.decodeUnknownEffect`.
+2. A value with `~standard` is a Standard Schema v1, checked with
+   `~standard.validate`.
+3. A value with `kind` and `parse` is a `SchemaAdapter`.
+
+A value that does not match fails the run with `strait.invalid_input` and the
+issues of the schema, and the run is not retried.

@@ -355,31 +355,41 @@
             }
           },
           {
+            // Permanent exceptions (docs/effect.md): the Promise API edge. It runs Effects at the
+            // edge and hands customers Promises, AsyncIterables and AbortSignals. The AI SDK
+            // middleware is an edge too: the AI SDK calls it with Promises.
+            "include": [
+              "src/client/promise.ts",
+              "src/job/promise.ts",
+              "src/job/define.ts",
+              "src/ai/provider.ts"
+            ],
+            "options": {
+              "diagnosticSeverity": {
+                "asyncFunction": "off",
+                "newPromise": "off",
+                "strictEffectProvide": "off",
+                "abortControllerInEffect": "off",
+                "preferEffectArray": "off",
+                "preferEffectRecord": "off",
+                "preferEffectString": "off",
+                "strictBooleanExpressions": "off"
+              }
+            }
+          },
+          {
+            // Generated from contracts/openapi.json; the generator writes one schema per line of the spec.
+            "include": ["src/client/_generated/**/*.ts"],
+            "options": {
+              "diagnosticSeverity": {
+                "missedPipeableOpportunity": "off"
+              }
+            }
+          },
+          {
             // LEGACY: v1 code that a later PR rewrites. Correctness rules still apply.
             // Never add an entry; each PR removes its own entries.
             "include": [
-              // PR 2 (REST client on v2) rewrites the client, its errors, config and runtime
-              "src/client.ts",
-              "src/config.ts",
-              "src/errors.ts",
-              "src/ids.ts",
-              "src/runtime.ts",
-              "src/status.ts",
-              "src/internal/**/*.ts",
-              "src/domains/**/*.ts",
-              "src/high-level/**/*.ts",
-              "src/operations/**/*.ts",
-              "src/admin/**/*.ts",
-              "src/composition/**/*.ts",
-              "src/authoring/**/*.ts",
-              "src/ai/**/*.ts",
-              "scripts/generate-contracts.ts",
-              "scripts/migrate-names.ts",
-              "scripts/pruned-tags.ts",
-              "scripts/_naming.ts",
-              "scripts/validate-contracts.ts",
-              "scripts/validate-contracts.shared.ts",
-              "scripts/vendor-openapi.ts",
               // PR 7 (registration) rewrites the strait.json config loader
               "src/node/config.ts",
               // PR 9 (workflow core) moves telemetry to the Telemetry port
@@ -409,7 +419,6 @@
               "test/generated-naming.test.ts",
               "test/http-circuit-breaker.test.ts",
               "test/http-retry-transport.test.ts",
-              "test/http-trace-propagation.test.ts",
               "test/ids.test.ts",
               "test/integration/grpc.integration.test.ts",
               "test/integration/sse.integration.test.ts",
@@ -436,7 +445,6 @@
               "test/tree-shaking.test.ts",
               "test/trigger-and-wait.test.ts",
               "test/trigger-options.test.ts",
-              "test/url-validate.test.ts",
               "test/valibot-schema.test.ts",
               "test/wiring-integration.test.ts",
               "test/with-strait.test.ts",

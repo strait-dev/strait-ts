@@ -1,75 +1,57 @@
 # Generated contracts
 
-The SDK derives most of its type system from the live Strait OpenAPI
-spec at <https://api.strait.dev/reference/openapi.json>. Generation is
-deterministic — running `bun run generate:contracts` against the same
-spec twice produces byte-identical output.
+The REST client of `@strait/ts` is generated from the pinned server contract,
+`contracts/openapi.json`. Generation is deterministic: the same spec gives
+byte-identical files.
 
 ## Pipeline
 
 ```
-api.strait.dev/reference/openapi.json
-        │
-        ▼
+contracts/openapi.json
+        |
+        v
 scripts/generate-contracts.ts
-        │
-        ├─ parse spec → ParsedOperation[]
-        ├─ prune managed-mode artifacts (see below)
-        ├─ name resolution (scripts/_naming.ts)
-        │
-        ├─► src/internal/contracts/_generated/contracts.ts
-        ├─► src/internal/schema/_generated/schema.ts
-        └─► src/internal/types/_generated/operations.ts
+        |
+        +-> src/client/_generated/types.ts
+        +-> src/client/_generated/schemas.ts
+        +-> src/client/_generated/operations.ts
+        +-> src/client/_generated/domains.ts
 ```
 
-| Generated file | Drives |
+| Generated file | Holds |
 | -- | -- |
-| `contracts.ts` | Operation metadata: `id`, `tag`, `method`, `path`, `functionName`, `domainName`, `pathParamNames`. |
-| `schema.ts` | Effect `Schema.Struct` per operation request / response body. |
-| `operations.ts` | TypeScript types for path / query / header params, plus the operation-id keyed maps. |
+| `types.ts` | A plain TypeScript type for every component schema, and `Operations`, the input and output of every operation. It imports nothing from Effect, so the Promise API can name these types. They are exported as the `Api` namespace. |
+| `schemas.ts` | An Effect Schema for every component, typed by `types.ts`. |
+| `operations.ts` | The operation table: method, path, domain, method name, and the schemas of each part. |
+| `domains.ts` | `PromiseDomains` and `EffectDomains`, one method per operation, with its summary as TSDoc. |
 
-Everything else (domains, the high-level API, branded ID maps, the
-Promise variants) is derived at compile time via mapped types over those
-three files.
+Names come from the spec. A domain is the first tag in camel case
+(`Job Groups` is `jobGroups`). A method is the `operationId` with the
+domain's noun taken out (`list-run-events` in Runs is `runs.listEvents`).
+Path, query and body fields that hold a public id get the branded id type of
+`src/client/ids.ts`. Tags that are not part of the SDK are listed, with the
+reason, in `PRUNED_TAGS` in the script.
 
 ## Regeneration workflow
 
 ```bash
-bun run generate:contracts        # fetch and write
-bun run typecheck                 # confirm no type breaks
-bun test                          # confirm no behavioral breaks
-bun run validate:contracts        # optional: wire-shape sanity
+bun run generate:contracts           # write src/client/_generated
+bun run generate:contracts --check   # fail when the committed files differ
+bun run typecheck
+bun test
 ```
 
-If anything fails, the generator script is the source of truth — fix
-its rendering, not the generated file. Generated files live in
-`_generated/` and are rewritten on every regen.
-
-## Strict mode
-
-By default the generator logs a warning if it finds managed-mode
-artifacts (a transitional state — Strait pivoted to orchestration-only,
-the upstream spec still emits a few legacy fields). Set
-`STRICT_OPENAPI=1` to fail the script when it has anything to prune;
-CI uses this so that the prune block stays in sync with the upstream
-spec. Once upstream ships the cleaned spec, the prune block becomes
-dead code and CI catches its removal.
-
-```bash
-STRICT_OPENAPI=1 bun run generate:contracts
-```
+Fix the generator, never a generated file. CI runs the `--check` form, and
+`test/generated.test.ts` does the same check, so the files never drift from
+the contract.
 
 ## When the spec changes
 
-1. Bump the dep / pin (if relevant).
-2. Run `bun run generate:contracts`.
-3. Inspect the diff against `_generated/`. If it's noisy across many
-   operations (e.g. a global rename), regenerate the schemas in a
-   dedicated commit so reviews stay readable.
-4. Update consumers: any function rename (`functionName`) or domain
-   move (`domainName`) needs a release note.
-5. Add a test in `test/` for new operations that materially change the
-   surface (status code mapping, new error class, etc.).
+1. Move the pin with `bun run sync:contracts --update <sha>` (see below).
+2. Run `bun run generate:contracts` and read the diff of `_generated/`.
+3. A renamed method or moved domain is a breaking change: add a changeset.
+4. Add a test in `test/` for an operation that changes the behavior of the
+   client (a new error code, a new retry rule).
 
 ## Pinned server contracts
 

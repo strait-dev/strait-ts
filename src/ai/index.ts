@@ -1,3 +1,3 @@
 export { createStraitProvider, type StraitMiddleware } from "./provider";
-export type { StraitProviderOptions } from "./types";
+export type { StraitProviderOptions, TokenUsage } from "./types";
 export { withStrait } from "./with-strait";

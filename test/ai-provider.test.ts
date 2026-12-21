@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createStraitProvider } from "../src/ai/provider";
-import { createTestContext } from "../src/authoring/test-client";
+import { recordingContext } from "./support/recording-context";
 
 const mockUsage = (input: number, output: number) => ({
   inputTokens: {
@@ -25,9 +25,12 @@ const emptyGenResult = {
 };
 
 describe("createStraitProvider", () => {
-  test("wrapGenerate reports usage after doGenerate", async () => {
-    const { ctx, record } = createTestContext("run_ai");
-    const provider = createStraitProvider(ctx, { providerName: "openai" });
+  test("wrapGenerate logs usage and reports its cost after doGenerate", async () => {
+    const { ctx, record } = recordingContext("run_ai");
+    const provider = createStraitProvider(ctx, {
+      providerName: "openai",
+      costMicrousd: (usage) => usage.inputTokens * 2 + usage.outputTokens * 4,
+    });
 
     const mockResult = {
       content: [],
@@ -44,15 +47,20 @@ describe("createStraitProvider", () => {
     });
 
     expect(result).toBe(mockResult as unknown as typeof result);
-    expect(record.usageReports).toHaveLength(1);
-    expect(record.usageReports[0]?.provider).toBe("openai");
-    expect(record.usageReports[0]?.promptTokens).toBe(100);
-    expect(record.usageReports[0]?.completionTokens).toBe(50);
-    expect(record.usageReports[0]?.totalTokens).toBe(150);
+    const seen = await record();
+    expect(seen.events).toEqual([
+      {
+        type: "log",
+        level: "info",
+        message: "model usage",
+        data: { provider: "openai", inputTokens: 100, outputTokens: 50 },
+      },
+    ]);
+    expect(seen.named("reportCost")).toEqual([400]);
   });
 
   test("wrapGenerate logs tool calls from content", async () => {
-    const { ctx, record } = createTestContext("run_ai");
+    const { ctx, record } = recordingContext("run_ai");
     const provider = createStraitProvider(ctx, { providerName: "anthropic" });
 
     await provider.wrapGenerate?.({
@@ -80,14 +88,19 @@ describe("createStraitProvider", () => {
       model: {} as never,
     });
 
-    expect(record.toolCalls).toHaveLength(2);
-    expect(record.toolCalls[0]?.toolName).toBe("search");
-    expect(record.toolCalls[0]?.input).toEqual({ query: "test" });
-    expect(record.toolCalls[1]?.toolName).toBe("calculate");
+    const tools = (await record()).events.filter((event) =>
+      event.message?.startsWith("tool call")
+    );
+    expect(tools).toHaveLength(2);
+    expect(tools[0]?.data).toEqual({
+      toolName: "search",
+      input: { query: "test" },
+    });
+    expect(tools[1]?.message).toBe("tool call calculate");
   });
 
   test("wrapGenerate skips usage when reportUsage is false", async () => {
-    const { ctx, record } = createTestContext("run_ai");
+    const { ctx, record } = recordingContext("run_ai");
     const provider = createStraitProvider(ctx, { reportUsage: false });
 
     await provider.wrapGenerate?.({
@@ -109,12 +122,18 @@ describe("createStraitProvider", () => {
       model: {} as never,
     });
 
-    expect(record.usageReports).toHaveLength(0);
-    expect(record.toolCalls).toHaveLength(1);
+    const seen = await record();
+    expect(
+      seen.events.filter((event) => event.message === "model usage")
+    ).toHaveLength(0);
+    expect(
+      seen.events.filter((event) => event.message === "tool call test")
+    ).toHaveLength(1);
+    expect(seen.named("reportCost")).toHaveLength(0);
   });
 
   test("wrapGenerate skips tool call logging when logToolCalls is false", async () => {
-    const { ctx, record } = createTestContext("run_ai");
+    const { ctx, record } = recordingContext("run_ai");
     const provider = createStraitProvider(ctx, { logToolCalls: false });
 
     await provider.wrapGenerate?.({
@@ -136,12 +155,17 @@ describe("createStraitProvider", () => {
       model: {} as never,
     });
 
-    expect(record.usageReports).toHaveLength(1);
-    expect(record.toolCalls).toHaveLength(0);
+    const seen = await record();
+    expect(
+      seen.events.filter((event) => event.message === "model usage")
+    ).toHaveLength(1);
+    expect(
+      seen.events.filter((event) => event.message === "tool call test")
+    ).toHaveLength(0);
   });
 
-  test("wrapStream forwards text chunks to ctx.streamChunk", async () => {
-    const { ctx, record } = createTestContext("run_ai");
+  test("wrapStream forwards text chunks to ctx.chunk", async () => {
+    const { ctx, record } = recordingContext("run_ai");
     const provider = createStraitProvider(ctx, { providerName: "openai" });
 
     const chunks = [
@@ -187,13 +211,16 @@ describe("createStraitProvider", () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
 
     expect(readChunks).toHaveLength(3);
-    expect(record.streamChunks.length).toBeGreaterThanOrEqual(2);
-    expect(record.streamChunks[0]?.chunk).toBe("Hello");
-    expect(record.streamChunks[1]?.chunk).toBe(" world");
+    const sent = (await record()).named("chunk");
+    expect(sent).toEqual([
+      { chunk: "Hello" },
+      { chunk: " world" },
+      { chunk: "", done: true },
+    ]);
   });
 
   test("wrapStream skips streaming when streamToStrait is false", async () => {
-    const { ctx, record } = createTestContext("run_ai");
+    const { ctx, record } = recordingContext("run_ai");
     const provider = createStraitProvider(ctx, { streamToStrait: false });
 
     const mockStream = new ReadableStream({
@@ -226,6 +253,6 @@ describe("createStraitProvider", () => {
     }
 
     await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(record.streamChunks).toHaveLength(0);
+    expect((await record()).named("chunk")).toHaveLength(0);
   });
 });

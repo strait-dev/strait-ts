@@ -1,21 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import { withStrait } from "../src/ai/with-strait";
-import type { RunContext } from "../src/authoring/job";
+import { RunId } from "../src/client/ids";
+import type { RunContext } from "../src/job/promise";
+import { detachedRunContext } from "../src/job/promise";
 
-const mockRunContext: RunContext = {
-  runId: "run_test",
+const mockRunContext: RunContext = detachedRunContext({
+  runId: RunId("run_test"),
   attempt: 1,
-  signal: new AbortController().signal,
-  logger: {
-    info: () => undefined,
-    warn: () => undefined,
-    error: () => undefined,
-  },
-  checkpoint: () => Promise.resolve(),
-  reportProgress: () => Promise.resolve(),
-  heartbeat: () => Promise.resolve(),
-};
+});
 
 const mockModel = {
   specificationVersion: "v3" as const,

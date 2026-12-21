@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from "effect/StandardSchema";
 
-import type { SchemaAdapter } from "../authoring/types";
+import type { SchemaAdapter } from "../job/schema";
 import { standardSchema } from "./standard";
 
 /**

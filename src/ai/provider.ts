@@ -1,5 +1,6 @@
 import type { LanguageModelMiddleware } from "ai";
-import type { RunContext } from "../authoring/job";
+import { Option, Schema } from "effect";
+import type { RunContext } from "../job/promise";
 import type { StraitProviderOptions } from "./types";
 
 /** AI SDK v6 language model middleware, extended to avoid tsgo portability issues. */
@@ -22,29 +23,31 @@ type V3ContentItem = {
 
 const handleUsageReport = async (
   usage: V3Usage,
-  providerName: string,
+  options: StraitProviderOptions | undefined,
   ctx: RunContext
 ) => {
-  const promptTokens = usage.inputTokens?.total ?? 0;
-  const completionTokens = usage.outputTokens?.total ?? 0;
-  await ctx.reportUsage?.({
-    provider: providerName,
-    model: providerName,
-    promptTokens,
-    completionTokens,
-    totalTokens: promptTokens + completionTokens,
+  const tokens = {
+    inputTokens: usage.inputTokens?.total ?? 0,
+    outputTokens: usage.outputTokens?.total ?? 0,
+  };
+  ctx.log.info("model usage", {
+    provider: options?.providerName ?? "unknown",
+    ...tokens,
   });
-};
-
-const parseToolInput = (raw: string): Record<string, unknown> | undefined => {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    // Best effort: ignore.
+  const cost = options?.costMicrousd?.(tokens);
+  if (cost !== undefined && cost > 0) {
+    await ctx.reportCost(cost);
   }
 };
 
-const handleToolCallLogging = async (
+const parseJson = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Unknown)
+);
+
+const parseToolInput = (raw: string): unknown =>
+  Option.getOrUndefined(parseJson(raw));
+
+const handleToolCallLogging = (
   content: readonly V3ContentItem[],
   ctx: RunContext
 ) => {
@@ -52,8 +55,7 @@ const handleToolCallLogging = async (
     if (item.type === "tool-call" && item.toolName) {
       const parsed =
         typeof item.input === "string" ? parseToolInput(item.input) : undefined;
-      // biome-ignore lint/performance/noAwaitInLoops: sequential by design
-      await ctx.logToolCall?.({
+      ctx.log.info(`tool call ${item.toolName}`, {
         toolName: item.toolName,
         input: parsed,
       });
@@ -68,7 +70,6 @@ export const createStraitProvider = (
   const reportUsage = options?.reportUsage ?? true;
   const logToolCalls = options?.logToolCalls ?? true;
   const streamToStrait = options?.streamToStrait ?? true;
-  const providerName = options?.providerName ?? "unknown";
 
   return {
     specificationVersion: "v3",
@@ -76,12 +77,12 @@ export const createStraitProvider = (
     wrapGenerate: async ({ doGenerate }) => {
       const result = await doGenerate();
 
-      if (reportUsage && result.usage && ctx.reportUsage) {
-        await handleUsageReport(result.usage, providerName, ctx);
+      if (reportUsage && result.usage) {
+        await handleUsageReport(result.usage, options, ctx);
       }
 
-      if (logToolCalls && result.content && ctx.logToolCall) {
-        await handleToolCallLogging(result.content, ctx);
+      if (logToolCalls && result.content) {
+        handleToolCallLogging(result.content, ctx);
       }
 
       return result;
@@ -90,11 +91,11 @@ export const createStraitProvider = (
     wrapStream: async ({ doStream }) => {
       const result = await doStream();
 
-      if (!(streamToStrait && ctx.streamChunk)) {
+      if (!streamToStrait) {
         return result;
       }
 
-      const streamChunkFn = ctx.streamChunk;
+      const streamChunkFn = ctx.chunk;
       const originalStream = result.stream;
 
       const transformedStream = originalStream.pipeThrough(

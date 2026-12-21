@@ -45,19 +45,19 @@ describe("tree-shaking", () => {
     const srcRoot = join(import.meta.dir, "..", "src");
 
     const minimalSize = await bundleAndMeasure(
-      `import { createClient } from "${srcRoot}/client";\nconsole.log(createClient);`,
+      `import { createClient } from "${srcRoot}/client/promise";\nconsole.log(createClient);`,
       "minimal"
     );
 
     const fullSize = await bundleAndMeasure(
-      `import { createClient } from "${srcRoot}/index";\nimport { createAdminClient } from "${srcRoot}/admin/index";\nimport { createStraitProvider } from "${srcRoot}/ai/index";\nconsole.log(createClient, createAdminClient, createStraitProvider);`,
+      `import { createClient, defineJob, definePipeline } from "${srcRoot}/index";\nimport { createStraitProvider } from "${srcRoot}/ai/index";\nconsole.log(createClient, defineJob, definePipeline, createStraitProvider);`,
       "full"
     );
 
     // The full import should be meaningfully larger than the minimal one
     expect(fullSize).toBeGreaterThan(minimalSize);
 
-    // The minimal bundle should not contain admin or AI module code
+    // The minimal bundle should not contain the job runtime, pipelines or AI module code
     // (we can't check content directly with minification, but size difference suffices)
     expect(fullSize - minimalSize).toBeGreaterThan(100);
   });
