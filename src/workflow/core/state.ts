@@ -15,6 +15,7 @@ import type { StepId } from "../protocol/key";
 import { groupPath, idString, stepKey, utf8Bytes } from "../protocol/key";
 import { Limits, PROTOCOL_VERSION } from "../protocol/limits";
 import type { Call, Outcome, Row, ValueRef } from "../protocol/wire";
+import type { StepCode } from "./branch";
 import type { Control } from "./control";
 import { aborted, ended, halt, suspend } from "./control";
 
@@ -52,6 +53,13 @@ export const rowId = (row: {
 
 const isFinal = (row: Row): boolean =>
   row.state === "completed" || row.state === "failed";
+
+/** A cleanup that the code registered: the key of its defer row, its order, and its code. @internal */
+export interface Deferral {
+  readonly code: StepCode;
+  readonly id: StepId;
+  readonly order: number;
+}
 
 /** A JSON value kept inline, or a reference to it in object storage. @internal */
 export type Stored =
@@ -91,6 +99,8 @@ export class CallState {
   readonly endSignal: Deferred.Deferred<void> = Deferred.makeUnsafe<void>();
   private readonly onEnd: Array<() => void> = [];
   readonly fibers = new Set<Fiber.Fiber<unknown, unknown>>();
+  /** The cleanups the code registered, in the order it met them. */
+  readonly defers: Deferral[] = [];
 
   seen: number;
 
@@ -252,8 +262,11 @@ export class CallState {
       }
       const waiting = this.gateWaiters;
       this.gateWaiters = [];
+      // Every waiter works before any wakes: a woken fiber may run at once, up to its next wait.
       for (const sleeper of waiting) {
         this.setWorking(sleeper.branch);
+      }
+      for (const sleeper of waiting) {
         this.wake(sleeper, { _tag: "Open" });
       }
       if (this.working > 0) {
@@ -426,12 +439,14 @@ export class CallState {
       return;
     }
     const key = idString(rowId(stored));
-    for (const sleeper of [...this.sleepers]) {
-      if (sleeper.id === key) {
-        this.setWorking(sleeper.branch);
-        this.unblock(key);
-        this.wake(sleeper, { _tag: "Row", row: stored });
-      }
+    const woken = [...this.sleepers].filter((sleeper) => sleeper.id === key);
+    // Every sleeper works before any wakes: a woken fiber may run at once, up to its next wait.
+    for (const sleeper of woken) {
+      this.setWorking(sleeper.branch);
+      this.unblock(key);
+    }
+    for (const sleeper of woken) {
+      this.wake(sleeper, { _tag: "Row", row: stored });
     }
   }
 
@@ -503,6 +518,24 @@ export class CallState {
       Effect.onInterrupt(() => Effect.sync(() => this.sleepers.delete(sleeper)))
     );
   };
+
+  /**
+   * Ends the walk of a cleanup call over the journal of the ended run: forgets that journal, so the journal of the
+   * cleanup run can be read, and opens new work. The values read stay.
+   */
+  endCleanupWalk(): void {
+    this.rows.clear();
+    this.retryAt.clear();
+    this.met.clear();
+    this.blocked.clear();
+    this.sleepers.clear();
+    this.gateWaiters = [];
+    this.cleanupRun = false;
+    this.decided = true;
+    this.quiet = false;
+    this.working = 0;
+    this.journalSize = 0;
+  }
 
   // The end of the call.
 

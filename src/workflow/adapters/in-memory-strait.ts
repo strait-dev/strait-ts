@@ -89,6 +89,30 @@ export class InMemoryStrait {
     return this.order.map((key) => ({ ...(this.rows.get(key) as MutableRow) }));
   }
 
+  /**
+   * Resolves the open wait of that name, as Strait does when its time comes, its event is sent or its child ends:
+   * it becomes `completed`, or what `fields` say. Returns whether a wait was open.
+   */
+  resolveWait(
+    name: string,
+    fields: Partial<Wire.Row> = {},
+    branch?: string
+  ): boolean {
+    for (const row of this.rows.values()) {
+      if (
+        row.name === name &&
+        row.state === "waiting" &&
+        (branch === undefined || (row.branch ?? "") === branch)
+      ) {
+        row.state = "completed";
+        Object.assign(row, fields);
+        this.seen += 1;
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** The `RunLink` and `ValueStore` of this Strait. */
   get layer(): Layer.Layer<RunLink | ValueStore, never, Digest.Digest> {
     const strait = this;

@@ -39,6 +39,7 @@ const SURFACE: Record<
       "createPipelineRequest",
       "createRunContextFromClient",
       "customSchema",
+      "defineError",
       "defineJob",
       "definePipeline",
       "defineWorkflow",

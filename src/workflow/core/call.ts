@@ -1,11 +1,21 @@
-import { Clock, Deferred, Effect, Fiber, Result } from "effect";
+import {
+  Clock,
+  DateTime,
+  Deferred,
+  Effect,
+  Fiber,
+  Option,
+  Result,
+} from "effect";
 import { clientError, isWorkflowFailure } from "../errors";
 import { Telemetry } from "../ports/telemetry";
 import { ErrorType } from "../protocol/errors";
 import { PROTOCOL_VERSION } from "../protocol/limits";
 import type { Call, Outcome } from "../protocol/wire";
 import type { CodeFailure, CoreServices, Ending } from "./branch";
-import { Branch, errorBodyOf, jsonOf, runCode } from "./branch";
+import { Branch, errorBodyOf, jsonOf, runCode, runStep } from "./branch";
+import type { Control } from "./control";
+import { isControl } from "./control";
 import { Saver } from "./saver";
 import { CallState, stopped } from "./state";
 
@@ -56,11 +66,13 @@ const runCall = (
 ): Effect.Effect<Outcome, never, CoreServices> =>
   Effect.gen(function* () {
     const { call } = state;
-    const loaded = yield* state
-      .loadJournal(call.journal, call.next, undefined)
-      .pipe(Effect.result);
-    if (Result.isFailure(loaded)) {
-      return stopped("the journal of the run could not be read");
+    if (call.cleanup === undefined) {
+      const loaded = yield* state
+        .loadJournal(call.journal, call.next, undefined)
+        .pipe(Effect.result);
+      if (Result.isFailure(loaded)) {
+        return stopped("the journal of the run could not be read");
+      }
     }
     let input: unknown = call.input;
     if (call.input_ref !== undefined) {
@@ -78,18 +90,74 @@ const runCall = (
       }
       input = read.success;
     }
-    const root = new Branch(state, saver, "", []);
-    state.setWorking(root);
-    const now = yield* Clock.currentTimeMillis;
-    const timer = yield* Effect.forkDetach(
-      Effect.sleep(Math.max(state.timeoutEnd - now, 0)).pipe(
-        Effect.andThen(
-          Effect.sync(() =>
-            state.endWith(stopped("the call reached its timeout"))
-          )
-        )
+    const timer = yield* Effect.forkDetach(endTimer(state));
+    const outcome = yield* (
+      call.cleanup === undefined
+        ? runRoot(state, saver, code, input)
+        : runCleanup(state, saver, code, input)
+    ).pipe(
+      Effect.onInterrupt(() =>
+        Effect.sync(() => {
+          state.endWith(stopped("the call was canceled"));
+          for (const fiber of state.fibers) {
+            fiber.interruptUnsafe();
+          }
+          timer.interruptUnsafe();
+        })
       )
     );
+    yield* Fiber.interrupt(timer);
+    return outcome;
+  });
+
+/** When the call must stop: at its timeout, or at the deadline of the run when that comes first. */
+const endTimer = (state: CallState): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const deadline = Option.getOrUndefined(
+      Option.map(
+        DateTime.make(state.call.deadline ?? ""),
+        DateTime.toEpochMillis
+      )
+    );
+    const byDeadline =
+      state.call.deadline !== undefined &&
+      deadline !== undefined &&
+      deadline < state.timeoutEnd;
+    const end =
+      byDeadline && deadline !== undefined ? deadline : state.timeoutEnd;
+    yield* Effect.sleep(Math.max(end - now, 0));
+    state.endWith(
+      stopped(
+        byDeadline
+          ? "the run reached its deadline"
+          : "the call reached its timeout"
+      )
+    );
+  });
+
+/** Runs the function of the workflow on the root branch, and turns its end into the outcome. */
+const runRoot = (
+  state: CallState,
+  saver: Saver,
+  code: WorkflowCode,
+  input: unknown
+): Effect.Effect<Outcome, never, CoreServices> =>
+  Effect.gen(function* () {
+    const ending = yield* walk(state, saver, code, input);
+    return yield* outcomeOf(state, ending);
+  });
+
+/** Runs the function on a new root branch until it ends or the call ends, then waits for every branch. */
+const walk = (
+  state: CallState,
+  saver: Saver,
+  code: WorkflowCode,
+  input: unknown
+): Effect.Effect<Ending | undefined, never, CoreServices> =>
+  Effect.gen(function* () {
+    const root = new Branch(state, saver, "", []);
+    state.setWorking(root);
     const rootFiber = yield* state.fork(runCode(root, code(input, root)));
     const ending = yield* Effect.raceFirst(
       Fiber.join(rootFiber),
@@ -99,9 +167,103 @@ const runCall = (
     );
     state.setIdle(root);
     yield* finishFibers(state);
-    yield* Fiber.interrupt(timer);
-    return yield* outcomeOf(state, ending);
+    return ending;
   });
+
+/**
+ * A cleanup call. It walks the function over the journal of the ended run, which runs nothing and stops at the first
+ * step without a row: so it finds the cleanups. Then it runs them from the highest order down, each saved as a step
+ * of type `cleanup` with the key of its defer row. A cleanup that fails does not stop the next one.
+ */
+const runCleanup = (
+  state: CallState,
+  saver: Saver,
+  code: WorkflowCode,
+  input: unknown
+): Effect.Effect<Outcome, never, CoreServices> =>
+  Effect.gen(function* () {
+    const parent = state.call.cleanup;
+    if (parent === undefined) {
+      return stopped("the call is not a cleanup call");
+    }
+    state.cleanupRun = true;
+    const loaded = yield* state
+      .loadJournal(parent.journal, parent.next, "parent")
+      .pipe(Effect.result);
+    if (Result.isFailure(loaded)) {
+      return stopped("the journal of the ended run could not be read");
+    }
+    yield* walk(state, saver, code, input);
+    if (state.end !== undefined) {
+      return state.end;
+    }
+    const defers = [...state.defers].sort((a, b) => b.order - a.order);
+    state.endCleanupWalk();
+    const own = yield* state
+      .loadJournal(state.call.journal, state.call.next, undefined)
+      .pipe(Effect.result);
+    if (Result.isFailure(own)) {
+      return stopped("the journal of the cleanup run could not be read");
+    }
+    const root = new Branch(state, saver, "", []);
+    state.setWorking(root);
+    const runAll = Effect.gen(function* () {
+      let failures = 0;
+      for (const deferral of defers) {
+        const ran = yield* runStep(
+          root,
+          deferral.id,
+          "cleanup",
+          deferral.code,
+          {}
+        ).pipe(Effect.result);
+        if (Result.isFailure(ran)) {
+          if (isControl(ran.failure)) {
+            return { failures, control: ran.failure };
+          }
+          failures += 1;
+        } else if (ran.success.state === "failed") {
+          failures += 1;
+        }
+      }
+      return { failures, control: undefined as Control | undefined };
+    });
+    const ranFiber = yield* state.fork(runAll);
+    const ran = yield* Effect.raceFirst(
+      Fiber.join(ranFiber),
+      Deferred.await(state.endSignal).pipe(Effect.as(undefined))
+    );
+    state.setIdle(root);
+    yield* finishFibers(state);
+    const met = state.met.size;
+    const end = endOf(state);
+    if (end !== undefined) {
+      return { ...end, met };
+    }
+    if (ran === undefined || state.halted || state.pause) {
+      return yield* state.pausedOutcome(met);
+    }
+    if (ran.control !== undefined) {
+      return yield* state.pausedOutcome(met);
+    }
+    if (ran.failures > 0) {
+      const error = yield* errorBodyOf(
+        clientError(
+          ErrorType.cleanupFailed,
+          `${ran.failures} cleanups failed: each used up its tries. The errors are on their cleanup steps.`
+        )
+      );
+      return failed(met, error);
+    }
+    return {
+      protocol: PROTOCOL_VERSION,
+      outcome: "completed",
+      met,
+    } satisfies Outcome;
+  });
+
+/** The outcome of the call so far, read again after the call may have ended. */
+const endOf = (state: CallState): Outcome | undefined => state.end;
 
 /**
  * Waits for every fiber of the call, so that no save is in flight when the call answers. After the end of the call
@@ -154,12 +316,14 @@ const outcomeOf = (
         ErrorType.protocolError,
         `the client stopped the function for the reason ${kind}`
       );
-      return failed(met, yield* errorBodyOf(error));
+      const body = yield* errorBodyOf(error);
+      return failed(met, body);
     }
     if (ending._tag === "Error") {
       const { error } = ending;
       const step = isWorkflowFailure(error) ? error.step : undefined;
-      return failed(met, yield* errorBodyOf(error), step);
+      const body = yield* errorBodyOf(error);
+      return failed(met, body, step);
     }
     const output = yield* jsonOf(
       "The output of the workflow",
