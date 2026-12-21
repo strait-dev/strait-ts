@@ -22,9 +22,11 @@ alongside the change.
 
 Maintainers only. Publishing cannot be undone: get the owner's yes first.
 
-1. On a branch, consume the changesets: `bunx @changesets/cli version`. It bumps `package.json` and
-   `packages/*/package.json` (`@strait/ts` and `@strait/react` are linked and move together), writes each
-   `CHANGELOG.md`, and deletes the consumed changesets. Merge that as `chore(release): <version>`.
+1. On a branch, consume the changesets by hand. The Changesets CLI cannot version the root package of a Bun
+   workspace, so set `version` in `package.json` (and in `packages/*/package.json` for each package whose
+   changesets name it; `@strait/ts` and `@strait/react` move together), add a section for the version to each
+   `CHANGELOG.md` from the changesets' text, delete the consumed changesets, and add the release's row to
+   `compatibility.json` (`bun run check:compat --write`). Merge that as `chore(release): <version>`.
 2. From a clean `main`, build and check: `bun install --frozen-lockfile && bun run check && bun run build`, then
    `STRAIT_TEST_BUILD=1 bun test test/pack.test.ts test/build-output.test.ts`.
 3. Publish each package that changed, the SDK first:
