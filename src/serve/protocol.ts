@@ -87,7 +87,7 @@ export const DeclaredErrorTypeId: unique symbol = Symbol.for(
  *
  * @example
  * ```ts
- * import { DeclaredErrorTypeId, type DeclaredError } from "@strait/ts";
+ * import { DeclaredErrorTypeId, type DeclaredError } from "@strait/ts/serve";
  *
  * const declined: DeclaredError = { type: "card_declined", message: "The card was declined", retry: false };
  * throw Object.assign(new Error(declined.message), { [DeclaredErrorTypeId]: declined });

@@ -36,12 +36,14 @@ export type StraitProviderProps = {
  * import { createClient } from "@strait/ts";
  * import { StraitProvider } from "@strait/react";
  *
- * // In a browser, point baseUrl at a route of your app that adds the API key.
- * const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: "strait_..." });
+ * // Never put a Strait API key in browser code. `baseUrl` is a route of your app that checks the user's session and
+ * // forwards the request to Strait with the API key, which stays on your server. The browser sends only its session.
+ * declare const sessionToken: string;
+ * const client = createClient({ baseUrl: "https://app.example.com/api/strait", apiKey: sessionToken });
  *
  * function App() {
  *   return (
- *     <StraitProvider client={client} streams={{ baseUrl: "https://api.strait.dev" }}>
+ *     <StraitProvider client={client} streams={{ baseUrl: "https://app.example.com/api/strait" }}>
  *       <Dashboard />
  *     </StraitProvider>
  *   );
