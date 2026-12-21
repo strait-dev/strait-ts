@@ -12,7 +12,7 @@ afterEach(() => {
   if (originalEventSource) {
     globalThis.EventSource = originalEventSource;
   } else {
-    delete (globalThis as Record<string, unknown>).EventSource;
+    Reflect.deleteProperty(globalThis, "EventSource");
   }
 });
 
@@ -20,7 +20,7 @@ describe("useSSE", () => {
   test("routes to fetch transport when transport: 'fetch'", async () => {
     let fetchCalled = 0;
     globalThis.fetch = ((_url: string) => {
-      fetchCalled++;
+      fetchCalled += 1;
       return Promise.resolve(
         new Response(makeSseStream([{ status: "ok" }]), { status: 200 })
       );
@@ -50,7 +50,7 @@ describe("useSSE", () => {
       onmessage: ((event: MessageEvent) => void) | null = null;
       onerror: (() => void) | null = null;
       constructor(url: string) {
-        constructed++;
+        constructed += 1;
         lastUrl = url;
         this.url = url;
         queueMicrotask(() => {
@@ -63,7 +63,10 @@ describe("useSSE", () => {
           );
         });
       }
-      addEventListener() {}
+      readonly listened: string[] = [];
+      addEventListener(type: string) {
+        this.listened.push(type);
+      }
       close() {
         this.readyState = FakeES.CLOSED;
       }
@@ -84,7 +87,7 @@ describe("useSSE", () => {
   test("does not connect when url is null", () => {
     let fetched = 0;
     globalThis.fetch = ((..._args: unknown[]) => {
-      fetched++;
+      fetched += 1;
       return Promise.resolve(new Response("", { status: 200 }));
     }) as typeof fetch;
 

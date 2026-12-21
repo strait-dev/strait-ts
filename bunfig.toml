@@ -1,2 +1,7 @@
+[install]
+# The workspaces keep the hoisted node_modules the SDK had before them: the runtime
+# bundles and the build tools resolve from one flat tree.
+linker = "hoisted"
+
 [test]
 root = "./test"

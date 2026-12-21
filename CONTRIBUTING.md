@@ -19,7 +19,7 @@ contributor workflow specifics.
 bun install
 bun run run-all          # format + lint + typecheck
 bun test                 # SDK tests
-cd packages/react && bun test
+bun run test:packages    # @strait/react and create-strait tests
 ```
 
 ## Development workflow
@@ -85,9 +85,8 @@ bun run generate:proto    # cd proto && buf generate
 
 - Keep PRs focused on a single change.
 - Include tests for new functionality.
-- Ensure `bun run run-all`, `bun test`, and (if you touched
-  `packages/react`) `cd packages/react && bun test` all pass before
-  requesting review.
+- Ensure `bun run run-all` and `bun run check` pass before requesting
+  review.
 - Conventional commit messages (`feat(scope): …`, `fix(scope): …`).
 - Don't add `Co-Authored-By` lines or AI attribution.
 

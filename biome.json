@@ -9,9 +9,10 @@
   "files": {
     "ignoreUnknown": true,
     "includes": [
-      "**/*.{ts,js,json}",
-      "!node_modules",
-      "!dist",
+      "**/*.{ts,tsx,js,json}",
+      "!**/node_modules",
+      "!**/dist",
+      "!packages/create-strait/.check-*",
       "!**/_generated",
       "!contracts"
     ]
@@ -45,6 +46,12 @@
       "includes": ["**/_generated/**"],
       "linter": {
         "enabled": false
+      }
+    },
+    {
+      "includes": ["packages/create-strait/templates/serve-bun/**"],
+      "javascript": {
+        "globals": ["Bun"]
       }
     },
     {

@@ -36,6 +36,45 @@ export type UseFetchSSEResult<T> = {
 };
 
 const BACKOFF_MULTIPLIER = 2;
+const DATA_PREFIX = "data: ";
+
+/** The data lines of one SSE event, joined; empty when the event has none. */
+const eventData = (event: string): string => {
+  let data = "";
+  for (const line of event.split("\n")) {
+    if (line.startsWith(DATA_PREFIX)) {
+      data += line.slice(DATA_PREFIX.length);
+    }
+  }
+  return data;
+};
+
+/**
+ * Reads the stream to its end, or until the signal aborts, and hands the
+ * data of each complete event to `onData`.
+ */
+const readEvents = async (
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  signal: AbortSignal,
+  onData: (data: string) => void
+): Promise<void> => {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let chunk = await reader.read();
+  while (!(chunk.done || signal.aborted)) {
+    buffer += decoder.decode(chunk.value, { stream: true });
+    const events = buffer.split("\n\n");
+    buffer = events.pop() ?? "";
+    for (const event of events) {
+      const data = eventData(event);
+      if (data) {
+        onData(data);
+      }
+    }
+    // biome-ignore lint/performance/noAwaitInLoops: a stream gives its chunks one after another
+    chunk = await reader.read();
+  }
+};
 
 /**
  * Internal hook that uses `fetch()` + `ReadableStream` for SSE.
@@ -76,7 +115,7 @@ export const useFetchSSE = <T = unknown>(
 
   const maxRetries = options?.maxRetries ?? 10;
   const initialRetryDelay = options?.initialRetryDelay ?? 1000;
-  const maxRetryDelay = options?.maxRetryDelay ?? 30000;
+  const maxRetryDelay = options?.maxRetryDelay ?? 30_000;
 
   const calculateRetryDelay = useCallback(
     (attempt: number): number => {
@@ -160,48 +199,16 @@ export const useFetchSSE = <T = unknown>(
       setConnectionState("connected");
       setError(null);
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      for (;;) {
-        const { done, value } = await reader.read();
-
-        if (done || controller.signal.aborted) {
-          break;
+      await readEvents(response.body.getReader(), controller.signal, (raw) => {
+        try {
+          const parsed = JSON.parse(raw) as T;
+          commitData(parsed);
+          onMessageRef.current?.(parsed);
+        } catch {
+          commitData(raw as T);
+          onMessageRef.current?.(raw);
         }
-
-        buffer += decoder.decode(value, { stream: true });
-
-        const events = buffer.split("\n\n");
-        buffer = events.pop() ?? "";
-
-        for (const event of events) {
-          if (!event.trim()) {
-            continue;
-          }
-
-          const lines = event.split("\n");
-          let eventData = "";
-
-          for (const line of lines) {
-            if (line.startsWith("data: ")) {
-              eventData += line.slice(6);
-            }
-          }
-
-          if (eventData) {
-            try {
-              const parsed = JSON.parse(eventData) as T;
-              commitData(parsed);
-              onMessageRef.current?.(parsed);
-            } catch {
-              commitData(eventData as T);
-              onMessageRef.current?.(eventData);
-            }
-          }
-        }
-      }
+      });
     } catch (err) {
       if ((err as Error).name === "AbortError") {
         return;
@@ -212,7 +219,7 @@ export const useFetchSSE = <T = unknown>(
 
       if (retryCountRef.current < maxRetries) {
         const delay = calculateRetryDelay(retryCountRef.current);
-        retryCountRef.current++;
+        retryCountRef.current += 1;
         setRetryCount(retryCountRef.current);
         setConnectionState("reconnecting");
 

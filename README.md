@@ -264,7 +264,7 @@ For a fuller breakdown see [`docs/architecture.md`](./docs/architecture.md).
 bun install
 bun run run-all          # format + lint + typecheck
 bun test                 # SDK tests (500+)
-cd packages/react && bun test
+bun run test:packages    # @strait/react and create-strait tests
 bun run build            # tsdown -> dist/ (ESM only)
 bun run docs             # TypeDoc -> docs/api/
 bun run bench            # worker and SSE benchmarks

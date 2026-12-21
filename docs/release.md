@@ -72,13 +72,10 @@ control artefacts are excluded.
 `prepublishOnly` runs `bun run build` automatically. Before tagging:
 
 ```bash
-bun run typecheck
-bun run lint
-bun test
+bun run check               # lint + typecheck (SDK and React) + all tests
 bun run build
 node dist/index.js          # raw Node ESM resolution
 bun pack --dry-run          # confirm tarball contents
-cd packages/react && bun test
 ```
 
 Manual smokes at minimum once per release:

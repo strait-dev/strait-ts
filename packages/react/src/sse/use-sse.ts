@@ -76,7 +76,7 @@ export type UseSSEOptions = {
 
 const DEFAULT_MAX_RETRIES = 10;
 const DEFAULT_INITIAL_RETRY_DELAY = 1000;
-const DEFAULT_MAX_RETRY_DELAY = 30000;
+const DEFAULT_MAX_RETRY_DELAY = 30_000;
 const BACKOFF_MULTIPLIER = 2;
 
 /**
@@ -231,7 +231,7 @@ export const useSSE = <T = unknown>(
 
         if (retryCountRef.current < maxRetries) {
           const delay = calculateRetryDelay(retryCountRef.current);
-          retryCountRef.current++;
+          retryCountRef.current += 1;
           setRetryCount(retryCountRef.current);
 
           retryTimeoutRef.current = setTimeout(() => {

@@ -73,12 +73,15 @@ const parseArgs = (argv: readonly string[]): Args => {
   return { projectName: positional[0], template };
 };
 
+const NON_SLUG_CHARS = /[^a-z0-9-]+/gu;
+const EDGE_DASHES = /^-+|-+$/gu;
+
 const slugify = (input: string): string =>
   input
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(NON_SLUG_CHARS, "-")
+    .replace(EDGE_DASHES, "")
     .slice(0, 80);
 
 const validateProjectName = (input: string | undefined): string | undefined => {
@@ -86,10 +89,9 @@ const validateProjectName = (input: string | undefined): string | undefined => {
   if (trimmed.length === 0) {
     return "Project name is required.";
   }
-  if (slugify(trimmed).length === 0) {
-    return "Project name must contain alphanumerics.";
-  }
-  return;
+  return slugify(trimmed).length === 0
+    ? "Project name must contain alphanumerics."
+    : undefined;
 };
 
 const copyTemplate = (templateDir: string, target: string): void => {
@@ -162,7 +164,13 @@ const main = async (): Promise<void> => {
   const args = parseArgs(process.argv.slice(2));
 
   let projectNameInput = args.projectName;
-  if (!projectNameInput) {
+  if (projectNameInput) {
+    const err = validateProjectName(projectNameInput);
+    if (err) {
+      cancel(err);
+      process.exit(1);
+    }
+  } else {
     const answer = await text({
       message: "Project name",
       placeholder: "my-strait-app",
@@ -173,12 +181,6 @@ const main = async (): Promise<void> => {
       process.exit(0);
     }
     projectNameInput = answer;
-  } else {
-    const err = validateProjectName(projectNameInput);
-    if (err) {
-      cancel(err);
-      process.exit(1);
-    }
   }
 
   let template: TemplateName | undefined = args.template;
@@ -230,7 +232,7 @@ const isCliEntry = (): boolean => {
   if (typeof meta.main === "boolean") {
     return meta.main;
   }
-  const argv1 = process.argv[1];
+  const [, argv1] = process.argv;
   if (!argv1) {
     return false;
   }

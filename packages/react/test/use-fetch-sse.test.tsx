@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 import { useFetchSSE } from "../src/sse/use-fetch-sse";
@@ -38,7 +38,7 @@ describe("useFetchSSE", () => {
   test("does not fetch when url is null", () => {
     let fetched = 0;
     globalThis.fetch = ((..._args: unknown[]) => {
-      fetched++;
+      fetched += 1;
       return Promise.resolve(new Response("", { status: 200 }));
     }) as typeof fetch;
 
@@ -49,7 +49,7 @@ describe("useFetchSSE", () => {
   test("emits error state and retries on HTTP failure", async () => {
     let attempts = 0;
     globalThis.fetch = ((_url: string) => {
-      attempts++;
+      attempts += 1;
       return Promise.resolve(new Response("nope", { status: 500 }));
     }) as typeof fetch;
 
@@ -108,7 +108,7 @@ describe("useFetchSSE", () => {
   test("reconnect() resets retry counter and re-attempts", async () => {
     let attempts = 0;
     globalThis.fetch = ((_url: string) => {
-      attempts++;
+      attempts += 1;
       return Promise.resolve(
         new Response(makeSseStream([{ tick: attempts }]), { status: 200 })
       );
