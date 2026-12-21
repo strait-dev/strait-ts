@@ -1,70 +1,47 @@
 import { describe, expect, test } from "bun:test";
 
-import type { StraitClientLike } from "../../src/authoring/create-run-context-from-client";
-import { createWorker } from "../../src/worker";
-import { createConnectWorkerTransport } from "../../src/worker/transport";
+import { createWorker, WorkerError } from "../../src/worker";
 
 /**
- * Live gRPC worker integration against the local Docker Strait service
- * (:50051, h2c). Opt-in: set STRAIT_TEST_INTEGRATION=1.
+ * Live gRPC worker against a v2 Strait server (the gate, sdk.md section 4). Opt-in:
  *
- *   STRAIT_TEST_INTEGRATION=1 bun test test/integration/grpc.integration.test.ts
+ *   STRAIT_TEST_INTEGRATION=1 STRAIT_WORKER_ADDR=localhost:50051 STRAIT_API_KEY=<key> \
+ *     bun test test/integration/grpc.integration.test.ts
  *
- * Confirms the worker opens the WorkerService.StreamTasks bidi stream over
- * h2c (TCP + HTTP/2 + gRPC framing) and the server rejects an invalid key —
- * the SDK observes the stream error and exhausts its reconnect ceiling.
+ * With a key that has the workers:connect scope, the worker registers on protocol 1.0. With a bad key
+ * it stops with auth_failed instead of reconnecting forever.
  */
-const GRPC_URL = process.env.STRAIT_GRPC_URL ?? "http://localhost:50051";
-const API_KEY = process.env.STRAIT_API_KEY ?? "sk_test_smoke";
-const run =
-  process.env.STRAIT_TEST_INTEGRATION === "1" ? describe : describe.skip;
+const ADDRESS = process.env.STRAIT_WORKER_ADDR ?? "localhost:50051";
+const API_KEY = process.env.STRAIT_API_KEY;
+const live = process.env.STRAIT_TEST_INTEGRATION === "1";
 
-const noopClient = (): StraitClientLike =>
-  ({ domainsPromise: { sdk: {} } }) as unknown as StraitClientLike;
+describe.skipIf(!live)("SDK-066: live gRPC worker against a v2 server", () => {
+  test.skipIf(API_KEY === undefined)(
+    "SDK-066: registers on protocol 1.0 and drains",
+    async () => {
+      const worker = createWorker({
+        address: ADDRESS,
+        apiKey: API_KEY,
+        jobs: [{ slug: "sdk-smoke", run: () => ({ ok: true }) }],
+      });
+      await worker.start();
+      await worker.drain();
+      await worker.closed;
+    },
+    20_000
+  );
 
-run("live gRPC worker against local Docker", () => {
-  test("connects over h2c and surfaces the server's auth rejection", async () => {
-    let reconnects = 0;
-    let resolveDone!: () => void;
-    const done = new Promise<void>((r) => {
-      resolveDone = r;
-    });
-
+  test("SDK-070: a bad key stops the worker with auth_failed", async () => {
     const worker = createWorker({
-      workerId: "wkr_smoke",
-      name: "smoke-worker",
-      queues: ["default"],
-      slotsTotal: 1,
-      jobs: [{ slug: "noop", run: () => undefined }],
-      transportFactory: () =>
-        createConnectWorkerTransport({ baseUrl: GRPC_URL, apiKey: API_KEY }),
-      clientFactory: noopClient,
-      heartbeatIntervalMs: null,
-      backoff: {
-        initialDelayMs: 5,
-        maxDelayMs: 5,
-        multiplier: 1,
-        jitter: 0,
-        maxAttempts: 2,
-      },
-      sleep: () => Promise.resolve(),
-      onReconnect: () => {
-        reconnects += 1;
-      },
-      onPermanentFailure: () => resolveDone(),
+      address: ADDRESS,
+      apiKey: "sk_test_not_a_key",
+      jobs: [],
     });
-
-    await worker.start();
-    await Promise.race([
-      done,
-      new Promise((_r, reject) =>
-        setTimeout(() => reject(new Error("gRPC smoke timed out")), 10_000)
-      ),
-    ]);
-    await worker.stop();
-
-    // The stream errored (auth reject) and the loop retried to its ceiling —
-    // proving the h2c handshake + gRPC framing round-tripped to the server.
-    expect(reconnects).toBeGreaterThan(0);
-  });
+    const error = await worker.start().then(
+      () => undefined,
+      (e: unknown) => e
+    );
+    expect(error).toBeInstanceOf(WorkerError);
+    expect((error as WorkerError).code).toBe("auth_failed");
+  }, 20_000);
 });

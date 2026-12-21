@@ -1,9 +1,9 @@
 # Codegen for the worker proto pinned in contracts/proto (bun run generate:proto).
-# The SDK ships hand-written wire types in src/worker/types.ts, so codegen is
-# not required to consume the worker package.
+# The plugin is the local protoc-gen-es from devDependencies, so the output does not
+# depend on the network and matches the pinned @bufbuild/protobuf.
 version: v2
 plugins:
-  - remote: buf.build/bufbuild/es
+  - local: ../node_modules/.bin/protoc-gen-es
     out: ../src/worker/_generated
     opt:
       - target=ts

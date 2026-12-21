@@ -23,7 +23,7 @@
     "build": "tsdown",
     "pretest": "bun install",
     "test": "bun test",
-    "bench": "bun run bench/worker-throughput.ts && bun run bench/sse-throughput.ts && bun run bench/dispatch-microbench.ts",
+    "bench": "bun run bench/worker-throughput.ts && bun run bench/sse-throughput.ts",
     "docs": "typedoc",
     "generate:contracts": "bun run ./scripts/generate-contracts.ts",
     "generate:proto": "cd proto && buf generate",
@@ -101,11 +101,6 @@
       "types": "./dist/worker/index.d.ts",
       "bun": "./src/worker/index.ts",
       "import": "./dist/worker/index.js"
-    },
-    "./worker/transport": {
-      "types": "./dist/worker/transport/index.d.ts",
-      "bun": "./src/worker/transport/index.ts",
-      "import": "./dist/worker/transport/index.js"
     }
   },
   "peerDependencies": {
@@ -156,6 +151,7 @@
     "@ai-sdk/provider": "^4.0.43",
     "@biomejs/biome": "2.6.11",
     "@bufbuild/protobuf": "^2.17.0",
+    "@bufbuild/protoc-gen-es": "2.17.0",
     "@connectrpc/connect": "^2.4.2",
     "@connectrpc/connect-node": "^2.4.2",
     "@effect/platform-bun": "4.2.1",

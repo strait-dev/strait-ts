@@ -1,39 +1,20 @@
 /**
- * `@strait/ts/worker` — long-lived bidi-streaming worker against the
- * Strait `WorkerService.StreamTasks` RPC.
+ * `@strait/ts/worker`: a long-running worker that holds a gRPC stream to Strait and runs the calls
+ * of its jobs, on worker protocol 1.0.
  *
- * The package is transport-agnostic: callers wire a {@link WorkerTransport}
- * (typically the Connect / gRPC adapter, but tests can substitute an
- * in-memory channel). See {@link createWorker} for the public entry point.
+ * @module
  */
 
-export type { WorkerHandle, WorkerOptions } from "./client";
-export { createWorker } from "./client";
-export type { AnyWorkerJob, TaskHandle, WorkerJob } from "./dispatch";
-export { createDispatcher } from "./dispatch";
-export { drainTasks } from "./drain";
 export {
-  type BackoffConfig,
-  computeBackoffMs,
-  DEFAULT_BACKOFF,
-} from "./reconnect";
-export type {
-  Span,
-  SpanAttributes,
-  Tracer,
-  WorkerTracingHooks,
-} from "./tracing";
-export { withSpan } from "./tracing";
-export type {
-  Acknowledged,
-  CancelTask,
-  Heartbeat,
-  InFlightTask,
-  LogLine,
-  ServerMessage,
-  TaskAssignment,
-  TaskResult,
-  WorkerMessage,
-  WorkerRegistration,
-  WorkerTransport,
-} from "./types";
+  DeclaredErrorTypeId,
+  type WorkerJob,
+  type WorkerRunContext,
+} from "./call";
+export {
+  createWorker,
+  type WorkerHandle,
+  type WorkerOptions,
+} from "./create";
+export { WorkerError } from "./errors";
+export { PROTOCOL_VERSION } from "./protocol";
+export type { ReconnectConfig, WorkerNotice } from "./worker";

@@ -14,8 +14,7 @@
     "src/serve/next-pages.ts",
     "src/serve/sveltekit.ts",
     "src/serve/fastify.ts",
-    "src/worker/index.ts",
-    "src/worker/transport/index.ts"
+    "src/worker/index.ts"
   ],
   "out": "docs/api",
   "tsconfig": "tsconfig.build.json",

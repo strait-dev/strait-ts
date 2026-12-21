@@ -2,22 +2,23 @@
 
 ## Description
 
-`worker()` execution mode — a long-lived `createWorker` process holding
-a gRPC bidi-stream to the Strait control plane, dispatching tasks
-through `@strait/ts/worker`. Packaged as a Docker image and deployed as
+Worker execution mode: a long-lived `createWorker` process holding one gRPC
+stream to the Strait worker gateway and running calls through
+`@strait/ts/worker`. Packaged as a Docker image and deployed as
 a Kubernetes Deployment.
 
 ## Prerequisites
 
 - Docker + a container registry (`ghcr.io`, ECR, Artifact Registry, …)
 - `kubectl` configured against your target cluster
-- `STRAIT_API_KEY` available as a Kubernetes secret
+- `STRAIT_API_KEY` available as a Kubernetes secret, and the gateway address in
+  `STRAIT_WORKER_ADDR`
 
 ## Run locally
 
 ```bash
 bun install @strait/ts
-STRAIT_API_KEY=... bun run index.ts
+STRAIT_API_KEY=... STRAIT_WORKER_ADDR=localhost:9090 bun run index.ts
 ```
 
 ## Deploy
@@ -29,9 +30,9 @@ kubectl create secret generic strait --from-literal=api-key=$STRAIT_API_KEY
 kubectl apply -f deployment.yaml
 ```
 
-The worker registers itself, sends heartbeats, and reconnects with
-backoff on disconnect. Send `SIGTERM` (the default for `kubectl delete`)
-to trigger a graceful drain.
+The worker registers itself, sends heartbeats, and reconnects with backoff when
+the stream drops. `SIGTERM` (sent by `kubectl delete` and rollouts) starts a
+drain: no new calls, running calls finish, then the process exits.
 
 ## Trigger a run
 
@@ -49,4 +50,4 @@ kubectl logs deployment/billing-worker -f
 ```
 
 The Strait dashboard shows the worker registration, slot usage, and per
-run duration + result.
+run duration and result.

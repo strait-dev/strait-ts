@@ -14,7 +14,6 @@ const entry = {
   "serve/sveltekit": "src/serve/sveltekit.ts",
   "serve/fastify": "src/serve/fastify.ts",
   "worker/index": "src/worker/index.ts",
-  "worker/transport/index": "src/worker/transport/index.ts",
 };
 
 export default defineConfig({

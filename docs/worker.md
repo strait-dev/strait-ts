@@ -1,164 +1,132 @@
-# Worker package
+# Worker
 
-`@strait/ts/worker` provides a long-lived bidi-streaming gRPC client
-against `WorkerService.StreamTasks`. It is the counterpart to the serve
-handler: instead of receiving HTTPS push deliveries, the worker keeps
-an outbound stream open and pulls task assignments off it.
+`@strait/ts/worker` runs jobs from a long-lived process. The worker opens one
+gRPC stream to the Strait worker gateway (`WorkerService.StreamTasks`), says
+which jobs and queues it serves, and gets calls pushed to it. It is the
+counterpart of the serve handler: no public URL, no inbound HTTP.
 
-## Lifecycle
+The worker speaks worker protocol 1.0, pinned in
+`contracts/proto/worker/v1/worker.proto`. Its behavior is checked against the
+server's golden files in `contracts/testdata/protocol/1.0`.
 
-```
-createWorker(options)
-   │
-   ├── start()
-   │     │
-   │     ▼
-   │   transportFactory() ──► WorkerTransport
-   │     │
-   │     ▼
-   │   send(registration)  ──► server registers worker
-   │     │
-   │     ▼
-   │   for await (msg of receive()):
-   │     │   ├── task_assignment → dispatch() → run handler → send(task_result)
-   │     │   ├── cancel_task     → controller.abort()
-   │     │   └── ack             → no-op
-   │     │
-   │   on stream end → backoff → reconnect (loops)
-   │
-   ├── drain(timeoutMs) ──► await in-flight tasks, then close transport
-   └── stop()           ──► immediate close
-```
-
-## Wiring
+## Start a worker
 
 ```ts
 import { createWorker } from "@strait/ts/worker";
-import { createConnectWorkerTransport } from "@strait/ts/worker/transport";
-import { createClient } from "@strait/ts";
+
+import { charge } from "./jobs/charge";
 
 const worker = createWorker({
-  workerId: "wkr_1",
-  name: "billing-worker",
+  jobs: [charge],
   queues: ["billing"],
-  slotsTotal: 4,
-  jobs: [chargeJob, refundJob],
-
-  transportFactory: () =>
-    createConnectWorkerTransport({
-      baseUrl: "https://api.strait.dev",
-      apiKey: process.env.STRAIT_API_KEY!,
-    }),
-
-  // Per-run JWT-scoped client used by RunContext (heartbeat, checkpoint, …).
-  clientFactory: (jwt) => createClient({ apiKey: jwt }),
+  slots: 4,
 });
 
 await worker.start();
-process.on("SIGTERM", async () => {
-  await worker.drain();
-  await worker.stop();
-});
+process.on("SIGTERM", () => void worker.drain());
+await worker.closed;
 ```
 
-## Reconnect
+`start()` resolves once the gateway sends `connected`. `closed` resolves when the
+worker stops cleanly and rejects with a `WorkerError` when it stops on an error.
 
-`computeBackoffMs(attempt, config)` produces exponential backoff with
-jitter. Defaults: 250ms → 30s. Override via `backoff: { ... }` on
-`createWorker`. Tests inject `sleep` and `onReconnect` to observe each
-attempt deterministically.
+| Option | Default | What it is |
+| --- | --- | --- |
+| `apiKey` | `STRAIT_API_KEY` | The worker key. |
+| `address` | `STRAIT_WORKER_ADDR` | The worker gateway, `host:port` or a URL. A bare host gets `https`; plain `http` is allowed only for local hosts. |
+| `apiUrl` | `STRAIT_API_URL`, then `STRAIT_BASE_URL`, then `https://api.strait.dev` | The REST API, for large values and the run context. |
+| `signingSecret` | `STRAIT_SIGNING_SECRET` | The endpoint signing secret, or a list while one rotates. Unset accepts unsigned calls. |
+| `workerId` | `<hostname>-<random>` | Stable id of this process, at most 128 bytes. |
+| `queues` | `["default"]` | The queues this worker takes calls from. |
+| `slots` | `8` | Calls run at once, 1 to 1024. |
+| `heartbeatIntervalMs` | `10000` | How often the worker reports its free slots. |
+| `drainTimeoutMs` | `30000` | How long `drain()` waits for running calls. |
+| `reconnect` | 250 ms to 30 s, jitter 0.25, no limit | Reconnect backoff. |
+| `onNotice` | none | Told when the gateway asks for an upgrade or refuses a message. |
+
+A missing key, a missing address, bad `slots`, two jobs with one slug or a long
+worker id fail `start()` with `worker_config_invalid`.
+
+## The stream
+
+1. The worker sends its registration: protocol version `1.0`, SDK language and
+   version, worker id, queues, slots, job slugs, and the calls it still holds
+   from an earlier stream.
+2. The gateway answers `connected` with the run token lifetime and the server's
+   protocol range. Nothing else is sent before `connected`.
+3. The worker sends its credits (`slots`), its tool catalog, and then a
+   heartbeat every `heartbeatIntervalMs`.
+4. Each `task_assignment` is acknowledged at once, its signature is checked,
+   and the job runs in a free slot. The result carries the run id, the
+   assignment id, the attempt and the claim generation.
+5. Before the connection token expires (`refresh_after_ms`) the worker asks for
+   a new one, and retries every 10 s until it gets one.
+
+The gateway ignores credits and the tool catalog today; the worker sends them so
+it is ready when the gateway reads them.
+
+## Errors from the gateway
+
+A gateway error carries a code. The worker acts on it:
+
+| Code | What the worker does |
+| --- | --- |
+| `AUTH_FAILED`, `CREDENTIAL_ENDED` | Stops with a `WorkerError`; check the key. |
+| `VERSION_INVALID`, `UPGRADE_REQUIRED`, `SERVER_OLDER` | Stops with a `WorkerError` that names the versions the server accepts. |
+| `WORKER_ID_IN_USE` | Stops; give each process its own `workerId`. |
+| `QUOTA_EXCEEDED` | Stops, unless the gateway sends `retry_after_ms`: then it waits and reconnects. |
+| `INVALID_MESSAGE`, `OUTPUT_TOO_LARGE` | Does not send the message again; the stream stays open. |
+| `STALE_ASSIGNMENT` | Drops the call; another worker owns it now. |
+| `STREAM_STALLED`, `UNAVAILABLE`, `DRAINING`, `DISCONNECTED`, any other | Reconnects with backoff. |
+
+Each `WorkerError` has a stable `code` and a message that says the fix.
+
+## Results
+
+- A return value is the output. Up to 1 MiB goes inline. Larger output is
+  uploaded with `POST /v2/sdk/runs/{run_id}/values` and sent as a reference;
+  above 10 MiB the call fails with `strait.value_too_large`.
+- A payload sent by reference is read with `GET /v2/sdk/runs/{run_id}/values/{id}`
+  and checked against its size and SHA-256.
+- A thrown error fails the call with `failure_reason: JOB_ERROR` and is retried
+  by the job's policy. An input the job's schema refuses fails with
+  `NON_RETRYABLE`. Error text is cut at 8192 bytes.
+- An error that carries `DeclaredErrorTypeId` is sent as a declared error with
+  its type, retry choice and data.
+- The call gets an `AbortSignal` that fires at the deadline, at the job timeout
+  and when the gateway cancels the call. A canceled call sends no result.
+
+## Drops and reconnects
+
+When the stream drops, running calls keep running. The next registration
+reports them as running with their claim generation, and results not yet
+delivered go again. The failure count resets once a stream registers.
 
 ## Drain
 
-`drain(timeoutMs)` flips the loop's `stopped` flag, waits for in-flight
-tasks (capped at `drainTimeoutMs`, default 30s), then closes the
-transport. Pending assignments still sitting in the inbound queue are
-dropped — the server re-dispatches them after the next heartbeat.
+`drain()` tells the gateway to stop sending calls, waits for running calls up to
+`drainTimeoutMs`, waits for `drain_confirmed` and closes the stream. When the
+gateway drains the worker, the worker finishes its calls and reconnects.
 
-## Heartbeats
+## Effect API
 
-While the stream is open, the worker sends a heartbeat every
-`heartbeatIntervalMs` (default 10s) carrying `slotsAvailable` and the
-current Unix time. Set `heartbeatIntervalMs: null` to disable (mostly
-useful in tests).
+`src/worker/effect.ts` holds the same worker as Effect values, for the
+`@strait/ts/effect` entry to export: `makeWorker`,
+the `GatewayLink` service (the stream, one Connect call wrapped as an Effect
+`Stream`), the `WorkerValues` service (large values) and the `WorkflowCalls`
+service, which serves workflow calls. Until workflows are wired in, a workflow
+call is refused with a typed error and `onNotice` hears of it.
 
-## OpenTelemetry hooks (opt-in)
+## Tests
 
-Pass `tracing: { tracer, attributes }` on `createWorker` to emit spans
-for the stream lifecycle, every dispatched task, and every reconnect
-attempt:
-
-```ts
-import { trace } from "@opentelemetry/api";
-
-createWorker({
-  /* … */
-  tracing: {
-    tracer: trace.getTracer("my-service"),
-    attributes: { "service.name": "billing-worker" },
-  },
-});
-```
-
-Span names:
-
-- `strait.worker.stream` — one per `runOnce` iteration; attributes
-  `worker.id`, `worker.name`.
-- `strait.worker.task` — one per task; attributes `worker.run_id`,
-  `worker.job_slug`, `worker.queue`. Sets status `error` and records
-  the exception on throw.
-- `strait.worker.reconnect` — one per reconnect attempt; attributes
-  `worker.reconnect.attempt`, `worker.reconnect.delay_ms`.
-
-`@opentelemetry/api` is an optional peer dep. The SDK only imports its
-types; with no tracer the helper returns `fn()` directly — zero overhead.
-
-## Lifecycle hooks
-
-`createWorker` accepts observability hooks that never affect dispatch:
-
-- `onError(error, ctx)` — raw cause of a preflight/execution failure (the wire
-  `TaskResult` only carries a sanitized message).
-- `onTaskResult(result)` — fires after each `TaskResult` is sent (success or
-  failure). Useful for metrics, and lets tests await completion deterministically
-  instead of sleeping.
-- `onReconnect(attempt, delayMs)` / `onPermanentFailure(attempts)` — reconnect
-  observability; with an injectable `sleep`, these make reconnect tests
-  deterministic.
-
-## Tracing
-
-Beyond the opt-in span hooks below, the worker transport injects W3C trace
-context (`traceparent`/`tracestate`/`baggage`) into the outbound gRPC stream at
-connect time when `@opentelemetry/api` is installed and a span is active, so the
-server can link its spans to the worker's trace. Disable with
-`createConnectWorkerTransport({ ..., tracePropagation: false })`.
-
-## Delivery correlation
-
-Each `TaskAssignment` carries the server-assigned `assignmentId` and
-`attempt`. The worker echoes both back on the `TaskResult` and on the
-in-flight snapshot sent in the registration message on reconnect, so the
-server can correlate at-least-once deliveries and reconcile in-flight work
-after a stream drop. `ctx.attempt` inside a `run` handler reflects the
-assignment's `attempt` (falling back to `1` for older servers that omit it).
+`test/worker/fake-gateway.ts` is a scripted gateway on Connect's in-memory
+transport. It replays the golden messages from
+`contracts/testdata/protocol/1.0`, and `test/worker/transport.test.ts` drives
+the worker through it. `bench/worker-throughput.ts` measures calls per second
+through the same fake.
 
 ## Keeping the proto in sync
 
-The worker proto is pinned with the other server contracts in
-`contracts/proto/worker/v1/worker.proto`; see
+The stubs in `src/worker/_generated` come from `contracts/proto` through
+`bun run generate:proto` (buf with protoc-gen-es 2). See
 [`docs/contracts.md`](./contracts.md#pinned-server-contracts).
-`bun run generate:proto` generates the stubs from it.
-
-## Transport
-
-`createConnectWorkerTransport` (in `@strait/ts/worker/transport`) wraps
-`@bufbuild/protobuf` + `@connectrpc/connect-node` against the generated
-`WorkerService` schema. Tests inject the in-memory
-`createRouterTransport` from `@connectrpc/connect` to drive end-to-end
-flows without sockets — see `test/worker-connect-transport.test.ts`.
-
-## Bench
-
-`bench/worker-throughput.ts` measures dispatcher overhead with a sink
-transport. Useful for regression detection — see `bench/README.md`.
