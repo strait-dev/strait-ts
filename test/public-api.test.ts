@@ -140,19 +140,12 @@ const SURFACE: Record<
   "@strait/ts/node": {
     path: "../src/node/index.ts",
     exports: [
-      "computeNotificationWebhookSignature",
-      "computeWebhookSignature",
-      "computeWebhookSignatureWithTimestamp",
       "createClientFromConfigFile",
       "createClientFromEnv",
       "createRecordingFetch",
       "createReplayFetch",
       "findStraitConfigFile",
       "loadStraitConfig",
-      "parseStraitSignatureHeader",
-      "verifyNotificationWebhook",
-      "verifyWebhookSignature",
-      "verifyWebhookSignatureWithTimestamp",
     ],
   },
   "@strait/ts/serve": {

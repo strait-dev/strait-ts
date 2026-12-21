@@ -18,6 +18,7 @@ import {
 } from "effect";
 
 import type { RunContext } from "../authoring/job";
+import { declaredErrorOf as serveDeclaredErrorOf } from "../serve/protocol";
 import type {
   TaskAssignment,
   TaskResultSchema,
@@ -32,12 +33,10 @@ import { WorkerValues } from "./values";
 export type TaskResultInit = MessageInitShape<typeof TaskResultSchema>;
 
 /**
- * The key under which a thrown error carries its declared form. The workflow module's `defineError`
- * sets it, so a job that throws a declared error sends it typed, with its retry choice.
+ * The key under which a thrown error carries its declared form: the one `serve()` reads, so a job
+ * declares an error the same way on a worker and over HTTP.
  */
-export const DeclaredErrorTypeId: unique symbol = Symbol.for(
-  "@strait/ts/DeclaredError"
-);
+export { DeclaredErrorTypeId } from "../serve/protocol";
 
 const DeclaredErrorInfo = Schema.Struct({
   type: Schema.String,
@@ -50,15 +49,23 @@ const DeclaredErrorInfo = Schema.Struct({
 /** The declared form of an error: its type, message, retry choice and data. */
 export type DeclaredErrorInfo = typeof DeclaredErrorInfo.Type;
 
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
 const decodeDeclared = Schema.decodeUnknownOption(DeclaredErrorInfo);
 
-/** Reads the declared form of a thrown value, if it has one. */
+/** Reads the declared form of a thrown value, if it has one; a declared error without a message takes the thrown one's. */
 export const declaredErrorOf = (
   error: unknown
-): Option.Option<DeclaredErrorInfo> =>
-  typeof error === "object" && error !== null && DeclaredErrorTypeId in error
-    ? decodeDeclared((error as Record<symbol, unknown>)[DeclaredErrorTypeId])
-    : Option.none();
+): Option.Option<DeclaredErrorInfo> => {
+  const declared = serveDeclaredErrorOf(error);
+  return declared === undefined
+    ? Option.none()
+    : decodeDeclared({
+        ...declared,
+        message: declared.message ?? messageOf(error),
+      });
+};
 
 /** What a job handler gets besides its input: the run API and the call. */
 export type WorkerRunContext = RunContext & {
@@ -131,9 +138,6 @@ export const failedValue = (error: ValueError): CallFailed =>
     message: error.message,
     retry: error.type !== "strait.value_too_large",
   });
-
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 const failedThrown = (error: unknown): CallFailed =>
   Option.match(declaredErrorOf(error), {
@@ -274,9 +278,9 @@ const callJob = Effect.fn("callJob")(function* (
     deps.secrets,
     Math.floor(startedMs / 1000)
   ).pipe(
-    Effect.mapError((refused) =>
+    Effect.mapError((refusal) =>
       failed(
-        `The signature of the call was refused (${refused.reason}). Fix: set signingSecret to the endpoint signing secret of the job, and keep the clock of the worker in time`,
+        `The signature of the call was refused (${refusal.code}). ${refusal.message} On a worker the secret is the signingSecret option or STRAIT_SIGNING_SECRET`,
         true
       )
     )

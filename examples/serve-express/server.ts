@@ -1,5 +1,5 @@
 import express from "express";
-import { verifyNotificationWebhook } from "@strait/ts/node";
+import { SignatureRefusal, verifyRequest } from "@strait/ts/serve";
 import { toExpressHandler } from "@strait/ts/serve/express";
 
 import { syncInventory } from "../_shared/sync-inventory";
@@ -15,23 +15,31 @@ const app = express();
 // sent. With several jobs on one endpoint, add ?strait_job=<slug> to the endpoint URL.
 app.post("/api/strait", toExpressHandler({ jobs: [syncInventory] }));
 
-// Notification webhooks (subscription deliveries) use a distinct 3-part
-// signing scheme from the push handler above — verify them explicitly. Mount
-// with a raw-body parser so the bytes match what was signed.
+// Notification webhooks are signed like job calls, without a run id. Mount with a raw-body
+// parser so the bytes match what was signed.
 app.post(
   "/webhooks/strait",
   express.raw({ type: "application/json" }),
-  (req, res) => {
-    const ok = verifyNotificationWebhook({
-      payload: req.body as Buffer,
-      signatureHeader: String(req.headers["x-strait-signature"] ?? ""),
-      timestamp: String(req.headers["x-strait-timestamp"] ?? ""),
-      deliveryId: String(req.headers["x-strait-delivery-id"] ?? ""),
-      secret: STRAIT_SIGNING_SECRET,
-    });
-    if (!ok) {
-      res.status(401).send("invalid signature");
-      return;
+  async (req, res) => {
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(req.headers)) {
+      if (typeof value === "string") headers.set(name, value);
+    }
+    try {
+      await verifyRequest(
+        new Request("http://localhost/webhooks/strait", {
+          method: "POST",
+          headers,
+          body: req.body as Buffer,
+        }),
+        STRAIT_SIGNING_SECRET
+      );
+    } catch (error) {
+      if (error instanceof SignatureRefusal) {
+        res.status(401).send(error.code);
+        return;
+      }
+      throw error;
     }
     // Process the notification event (req.body is the raw JSON payload)...
     res.status(200).send("ok");

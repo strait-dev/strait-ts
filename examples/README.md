@@ -26,7 +26,7 @@ Run locally, Deploy, Trigger a run, Observe.
 
 Snippets for capabilities that aren't tied to a framework adapter. The
 `serve-express` example also shows verifying **notification webhooks**
-(`verifyNotificationWebhook`) and the `jobIds` multi-job routing map.
+with `verifyRequest` and the `jobIds` multi-job routing map.
 
 **Stream a run's events (SSE-first, polling backfill):**
 

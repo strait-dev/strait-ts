@@ -172,14 +172,9 @@ Strait runs your code on your infrastructure. Two modes, picked per job:
 - `createMockClient({ handlers })`: Mock client with call recording and typed handlers
 - `createTestContext(runId)`: Mock RunContext for testing job handlers
 
-## Webhook Verification (import from `@strait/ts/node`)
+## Webhook Verification (import from `@strait/ts/serve`)
 
-- `computeWebhookSignature(payload, secret, options)`: Compute HMAC-SHA256 signature over the body
-- `verifyWebhookSignature(payload, signature, secret, options)`: Constant-time signature verification (body-only, kept for compatibility)
-- `computeWebhookSignatureWithTimestamp(timestamp, body, secret)`: HMAC-SHA256 over `${timestamp}.${body}` (the 0.3.0 scheme used by `serve`)
-- `verifyWebhookSignatureWithTimestamp(timestamp, body, signature, secret)`: Constant-time verification of the timestamped scheme
-- `verifyNotificationWebhook({ payload, signatureHeader, timestamp, deliveryId?, secret, options? })`: Verifies NOTIFICATION webhooks (3-part scheme `${timestamp}.${deliveryId}.${body}`, header `t=,d=,v1=`). Distinct from the job calls handled by `serve()`.
-- `computeNotificationWebhookSignature(timestamp, deliveryId, body, secret, options?)` / `parseStraitSignatureHeader(header)`: helpers for the notification scheme.
+- `verifyRequest(request, secret | secrets)`: verifies a webhook or a job call Strait signed (`X-Strait-Signature: v1=` over `timestamp.body`, or `timestamp.run_id.body` with `X-Run-Id`). Resolves to `{ runId, timestamp }` or rejects with a `SignatureRefusal` (stable `code`, message with the fix).
 
 ## OpenTelemetry (import from `@strait/ts/otel`)
 

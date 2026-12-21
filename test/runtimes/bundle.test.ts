@@ -72,7 +72,7 @@ describe("SDK-045: the core bundle contains no node: import", () => {
 
   test("SDK-045: the scan catches a Node module when one is there", async () => {
     // The browser target would swap in a polyfill and hide it, so the control builds for Node.
-    const { metafile } = await bundle("src/node/webhooks.ts", {
+    const { metafile } = await bundle("src/node/config.ts", {
       target: "node",
     });
     expect(nodeImportsOf(metafile).length).toBeGreaterThan(0);

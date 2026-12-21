@@ -154,20 +154,23 @@ workflow step call, not a job call. It goes through a separate path in
 
 ## Notification webhooks
 
-Strait notification webhooks (subscription deliveries) are not job calls
-and use their own signing scheme. Verify them with
-`verifyNotificationWebhook` from `@strait/ts/node`:
+Strait signs a notification webhook like a job call, without the run id:
+`X-Strait-Signature` is `v1=` and the hex of HMAC-SHA256 over the timestamp and
+the body, joined by a dot. Verify it with `verifyRequest` and the webhook's
+signing secret:
 
 ```ts
-import { verifyNotificationWebhook } from "@strait/ts/node";
+import { SignatureRefusal, verifyRequest } from "@strait/ts/serve";
 
-const ok = verifyNotificationWebhook({
-  payload: rawBody, // the raw bytes, not a parsed and serialized object
-  signatureHeader: req.headers["x-strait-signature"],
-  timestamp: req.headers["x-strait-timestamp"],
-  deliveryId: req.headers["x-strait-delivery-id"],
-  secret: process.env.WEBHOOK_SECRET,
-});
+export async function POST(request: Request) {
+  try {
+    await verifyRequest(request.clone(), process.env.WEBHOOK_SECRET ?? "");
+  } catch (error) {
+    if (error instanceof SignatureRefusal) return new Response(error.code, { status: 401 });
+    throw error;
+  }
+  return Response.json(await request.json());
+}
 ```
 
 ## See also

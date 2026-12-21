@@ -178,7 +178,7 @@ domain has both Promise (`client.jobs.create(...)`) and Result
 | Import | When to use |
 | -- | -- |
 | `@strait/ts` | Root: `createClient`, `defineJob`, schema adapters, branded ID types. |
-| `@strait/ts/node` | Config file discovery, `createClientFromEnv`, webhook verification (`verifyWebhookSignatureWithTimestamp`, `verifyNotificationWebhook`), `createRecordingFetch`, `createReplayFetch`. |
+| `@strait/ts/node` | Config file discovery, `createClientFromEnv`, `createRecordingFetch`, `createReplayFetch`. Webhooks are verified with `verifyRequest` from `@strait/ts/serve`. |
 | `@strait/ts/admin` | Opt-in operator surface: `createAdminClient` (dead-letter queue). |
 | `@strait/ts/ai` | AI SDK middleware (`withStrait`, `createStraitProvider`). |
 | `@strait/ts/otel` | OpenTelemetry trace exporter helpers. |
