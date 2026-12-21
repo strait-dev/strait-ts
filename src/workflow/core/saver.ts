@@ -23,12 +23,46 @@ export type SaveAction =
 const LooseAnswer = Schema.Struct({
   error: Schema.Struct({
     code: Schema.optionalKey(Schema.String),
+    message: Schema.optionalKey(Schema.String),
+    field: Schema.optionalKey(Schema.String),
+    details: Schema.optionalKey(Schema.Array(Schema.String)),
     retry_after_ms: Schema.optionalKey(Schema.Number),
     minimum_version: Schema.optionalKey(Schema.String),
     maximum_version: Schema.optionalKey(Schema.String),
   }),
+  request_id: Schema.optionalKey(Schema.String),
 });
 const readAnswer = Schema.decodeUnknownOption(LooseAnswer);
+
+/** The most code points of {@link refusalDetail}, inside the limit of a message. */
+const DETAIL_CHARACTERS = 800;
+
+/**
+ * What Strait said about a refusal, to follow its code: its message, the field it names, its details and the request
+ * id, as far as the answer has them, in parentheses. Empty when it has none; at most 800 code points inside, so the
+ * message of the outcome stays within its limit.
+ *
+ * @internal
+ */
+export const refusalDetail = (answer: unknown): string => {
+  const read = Option.getOrUndefined(readAnswer(answer));
+  const error = read?.error;
+  const parts = [
+    error?.message,
+    error?.field === undefined ? undefined : `field ${error.field}`,
+    ...(error?.details ?? []),
+    read?.request_id === undefined ? undefined : `request ${read.request_id}`,
+  ].filter((part): part is string => part !== undefined && part !== "");
+  if (parts.length === 0) {
+    return "";
+  }
+  const text = [...parts.join("; ")];
+  const kept =
+    text.length > DETAIL_CHARACTERS
+      ? `${text.slice(0, DETAIL_CHARACTERS - 3).join("")}...`
+      : text.join("");
+  return ` (${kept})`;
+};
 
 /**
  * Says what the client does with an answer to a save: done, send the same bytes again, upload the values again once,
@@ -44,7 +78,8 @@ export const saveActionOf = (status: number, answer: unknown): SaveAction => {
   const code = error?.code ?? "";
   const retryAfterMs = error?.retry_after_ms ?? 0;
   const end = (outcome: Wire.Outcome): SaveAction => ({ _tag: "End", outcome });
-  const stop = end(stopped(`Strait refused the save: ${code}`));
+  const detail = refusalDetail(answer);
+  const stop = end(stopped(`Strait refused the save: ${code}${detail}`));
   const range =
     error?.maximum_version === undefined
       ? ""
@@ -67,7 +102,10 @@ export const saveActionOf = (status: number, answer: unknown): SaveAction => {
     case "bad_request":
     case "too_large":
       return end(
-        failedWith(ErrorType.protocolError, `Strait refused the save: ${code}`)
+        failedWith(
+          ErrorType.protocolError,
+          `Strait refused the save: ${code}${detail}`
+        )
       );
     case "authentication_required":
     case "forbidden":
@@ -106,7 +144,7 @@ export const saveActionOf = (status: number, answer: unknown): SaveAction => {
   return end(
     failedWith(
       ErrorType.protocolError,
-      `Strait refused the save with status ${status}`
+      `Strait refused the save with status ${status}${detail}`
     )
   );
 };

@@ -6,7 +6,7 @@ import errorsFile from "../../contracts/protocol/workflow/v1/errors.json";
 import limitsFile from "../../contracts/protocol/workflow/v1/limits.json";
 import messagesFile from "../../contracts/protocol/workflow/v1/testdata/vectors/messages.json";
 import keysFile from "../../contracts/protocol/workflow/v1/testdata/vectors/step-keys.json";
-import { saveActionOf } from "../../src/workflow/core/saver";
+import { refusalDetail, saveActionOf } from "../../src/workflow/core/saver";
 import { ErrorType } from "../../src/workflow/protocol/errors";
 import {
   branchPath,
@@ -193,6 +193,37 @@ describe("limits.json and errors.json", () => {
         describeAction(saveActionOf(Number(status), answer("not_a_code")))
       ).toBe(client);
     }
+  });
+
+  test("a refused save says what Strait said: its message, the field and the request", () => {
+    const action = saveActionOf(400, {
+      error: {
+        code: "bad_request",
+        message: "has exactly one of ms, until, event and invoke",
+        field: "steps[0].wait",
+      },
+      request_id: "req_7",
+    });
+    expect(action._tag === "End" ? action.outcome.error?.message : "").toBe(
+      "Strait refused the save: bad_request (has exactly one of ms, until, event and invoke; field steps[0].wait; request req_7)"
+    );
+    const stop = saveActionOf(403, {
+      error: { code: "forbidden", message: "the run is not yours" },
+    });
+    expect(stop._tag === "End" ? stop.outcome.message : "").toBe(
+      "Strait refused the save: forbidden (the run is not yours)"
+    );
+    expect(refusalDetail({ error: { code: "bad_request" } })).toBe("");
+    expect(refusalDetail("not an answer")).toBe("");
+  });
+
+  test("the detail of a refusal stays within the limit of a message", () => {
+    const detail = refusalDetail({
+      error: { code: "bad_request", message: "x".repeat(5000) },
+    });
+    // " (", at most 800 code points, ")".
+    expect([...detail].length).toBeLessThanOrEqual(803);
+    expect(detail.endsWith("...)")).toBe(true);
   });
 
   test("the error types of the client are those of errors.json", () => {
