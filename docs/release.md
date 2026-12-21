@@ -36,6 +36,7 @@ Maintainers only. Publishing cannot be undone: get the owner's yes first.
    (cd packages/create-strait && npm publish --access public)   # create-strait
    ```
    `prepack` drops the `bun` export conditions, which point at `src/`, and `postpack` puts them back.
+   `prepublishOnly` builds each package (`@strait/react` with its own `tsdown.config.ts`), so `dist/` is fresh.
 4. Tag the release commit `v<version>` and push the tag. `release.yml` runs on a `v*` tag and publishes the root
    package only; skip it when step 3 already published.
 5. Verify and smoke-test in a fresh project:

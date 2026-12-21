@@ -83,7 +83,7 @@
     },
     "packages/react": {
       "name": "@strait/react",
-      "version": "0.1.0",
+      "version": "0.7.0",
       "devDependencies": {
         "@happy-dom/global-registrator": "^20.9.0",
         "@strait/ts": "workspace:*",
@@ -95,6 +95,7 @@
         "@types/react-dom": "^19.2.3",
         "react": "^19.2.7",
         "react-dom": "^19.2.7",
+        "tsdown": "^0.23.11",
         "typescript": "^6.0.3",
       },
       "peerDependencies": {
