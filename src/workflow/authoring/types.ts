@@ -523,7 +523,8 @@ export interface Step {
   };
   /**
    * Waits for the first of several waits, which Strait decides, and returns its label and result. A wait for an
-   * event that timed out gives `null`; a sleep gives `undefined`.
+   * event that timed out gives `null`; a sleep gives `undefined`. When two waits are met at once, over `serve()` the
+   * one written first wins; on a worker, the one whose label sorts first. Do not rely on either.
    */
   readonly select: <const W extends Readonly<Record<string, SelectWait>>>(
     name: string,

@@ -61,6 +61,10 @@ call, so it must do the same thing each time: read the clock, random numbers and
 | `step.patched(id)`                                               | Whether this run takes the new way of a code change. It never changes for a run.                                                                     |
 | `step.defer(name, cleanup)`                                      | Registers a cleanup that runs after the run ended, the last registered first.                                                                        |
 
+`step.select` and two waits met at once: over `serve()` the wait written first wins; on a worker Strait gets the waits
+as a map with no order and takes the label that sorts first. Do not rely on either: when the winner matters, check the
+values after the select, or wait for one thing at a time.
+
 A name has 1 to 255 characters and no control characters. Two steps with one name in one branch get the counters 0, 1,
 and so on. A patch id is a name too: `step.patched("ship")` and `step.run("ship")` in one branch would get one step key,
 so the second of them is refused with `strait.invalid_step`. Give a patch an id that no step of its branch uses, such as

@@ -293,7 +293,10 @@ export interface EffectStep {
       options?: RunOptions
     ): Effect.Effect<Jsonified<A>, UndeclaredError | DeclaredOf<E>, R>;
   };
-  /** Waits for the first of several waits and gives its label and value. */
+  /**
+   * Waits for the first of several waits and gives its label and value. When two waits are met at once, over `serve()`
+   * the one written first wins; on a worker, the one whose label sorts first. Do not rely on either.
+   */
   readonly select: <const W extends Readonly<Record<string, SelectWait>>>(
     name: string,
     waits: W
