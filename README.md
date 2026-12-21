@@ -9,8 +9,12 @@
 [![Types](https://img.shields.io/badge/types-built--in-blue.svg)](https://www.typescriptlang.org)
 
 > Type-safe SDK for the [Strait](https://strait.dev) job orchestration
-> platform. Define jobs, workflows, DAGs, and AI agents in TypeScript;
-> run them via HTTPS push or a long-lived gRPC worker.
+> platform, version 2. Define jobs, durable workflows and pipelines in
+> TypeScript; run them behind HTTPS with `serve()` or on a long-lived worker.
+>
+> Using it from a coding agent? Point the agent at [`AGENTS.md`](./AGENTS.md).
+> 0.7.0 and later need a Strait v2 server; moving from an earlier version, read
+> [`docs/migrate-0.7.md`](./docs/migrate-0.7.md).
 
 [Website](https://strait.dev) · [Docs](https://docs.strait.dev) · [API reference](https://docs.strait.dev/api) · [npm](https://www.npmjs.com/package/@strait/ts) · [Platform](https://github.com/strait-dev/strait)
 
@@ -74,7 +78,8 @@ const charge = defineJob(
   }
 );
 
-// Reads STRAIT_API_KEY and STRAIT_WORKER_ADDR.
+// Reads STRAIT_API_KEY and STRAIT_WORKER_ADDR. The worker also needs
+// bun add @bufbuild/protobuf @connectrpc/connect @connectrpc/connect-node
 const worker = createWorker({ jobs: [charge], queues: ["billing"], slots: 4 });
 
 await worker.start();
@@ -89,6 +94,23 @@ a typed `WorkerError`. See [`docs/worker.md`](./docs/worker.md).
 
 </details>
 
+### Durable workflows
+
+```ts
+import { defineWorkflow } from "@strait/ts";
+
+export const onboard = defineWorkflow({ name: "onboard" }, async (input: { userId: string }, step) => {
+  const account = await step.run("create-account", () => ({ id: `acc_${input.userId}` }));
+  await step.sleep("wait-a-day", "1d");
+  const verified = await step.waitForEvent("verified", { event: "user.verified", timeout: "3d" });
+  return { account: account.id, verified: verified !== null };
+});
+```
+
+Serve it with `serve({ workflows: [onboard] })` or a worker, and test it offline with `testWorkflow` from
+`@strait/ts/testing`. Code outside a step runs again on every call, so side effects go inside `step.run`. See
+[`docs/workflows.md`](./docs/workflows.md) and [`docs/testing.md`](./docs/testing.md).
+
 ### 3. Trigger a run
 
 ```bash
@@ -101,12 +123,13 @@ curl -X POST https://api.strait.dev/v2/jobs/$JOB_ID/trigger \
 Or programmatically:
 
 ```ts
-import { createClient } from "@strait/ts";
+import { createClient, JobId } from "@strait/ts";
 
 const client = createClient({
   baseUrl: "https://api.strait.dev",
   apiKey: process.env.STRAIT_API_KEY ?? "",
 });
+const jobId = JobId("job_01HX8BQNP4");
 const body = { payload: { text: "long article text" } };
 const run = await client.jobs.trigger({ path: { job_id: jobId }, body });
 const ended = await client.triggerAndWait({ path: { job_id: jobId }, body });
@@ -115,9 +138,12 @@ const ended = await client.triggerAndWait({ path: { job_id: jobId }, body });
 A call to an operation that takes an `Idempotency-Key` gets one when you give
 none, and keeps it on every retry, so a retry never runs a job twice. Stream a run until it ends:
 
-```ts
-for await (const message of client.subscribe(run.id)) {
-  console.log(message.type, message.status);
+```ts fragment
+// A debounced or batched trigger starts no run yet, so `run.id` can be missing.
+if (run.id !== undefined) {
+  for await (const message of client.subscribe(run.id)) {
+    console.log(message.type, message.status);
+  }
 }
 ```
 
@@ -270,8 +296,8 @@ bun run docs             # TypeDoc -> docs/api/
 bun run bench            # worker and SSE benchmarks
 ```
 
-Contributing: see [`CONTRIBUTING.md`](./CONTRIBUTING.md). Operating
-guide: [`AGENTS.md`](./AGENTS.md).
+Contributing: see [`CONTRIBUTING.md`](./CONTRIBUTING.md). Using the SDK from a coding agent:
+[`AGENTS.md`](./AGENTS.md).
 
 ---
 
@@ -279,13 +305,14 @@ guide: [`AGENTS.md`](./AGENTS.md).
 
 | Symptom | Likely cause | Fix |
 | -- | -- | -- |
-| `ERR_MODULE_NOT_FOUND` running raw Node ESM | Pre-0.4.0 `dist/` used extensionless imports. | Upgrade to `@strait/ts >= 0.4.0` (ESM only, Node 22 or newer). |
 | Serve handler 401 `strait.bad_signature` | Wrong `STRAIT_SIGNING_SECRET`. | Copy the endpoint's signing secret again. |
 | Serve handler 500 `strait.raw_body_missing` | A body parser ran before the adapter. | Mount the Strait route before `express.json()`, or set `bodyParser: false`. |
 | Serve handler 401 `strait.stale_signature` | The clock is more than 300 seconds off. | Sync the host clock. |
-| Worker reconnects in tight loop | `transportFactory` throws. | Inspect `onReconnect` events; verify `apiKey` + `baseUrl`. |
-| `Schema adapter required` | Passed a plain object as `schema`. | Wrap with `zodSchema(...)` or `customSchema(...)`, or pass a Standard Schema or an Effect Schema. |
 | A job's `ctx.data` or checkpoints fail with `strait.missing_run_token` | A proxy or host in front of `serve()` dropped `X-Run-Token`. | Forward every `X-*` and `Strait-*` header to `serve()` unchanged. |
+| `Cannot find module '@bufbuild/protobuf'` when starting a worker | The worker's gRPC packages are optional peers. | `bun add @bufbuild/protobuf @connectrpc/connect @connectrpc/connect-node`. |
+| Worker stops with `WorkerError` `upgrade_required` or `auth_failed` | The gateway refused the protocol version or the API key. | Upgrade `@strait/ts`; check `STRAIT_API_KEY` has the `workers:connect` scope. |
+| `serve()` throws `strait.missing_secret` at start | No `STRAIT_SIGNING_SECRET` outside `NODE_ENV=development`. | Set it to the endpoint signing secret shown in Strait, or pass `serve({ secret })`. |
+| A workflow run ends `dead_letter` with `code_changed` | The code changed the steps a run already saved. | Wrap the change in `step.patched(id)`, or deploy it as a new code version. See [docs/workflows.md](./docs/workflows.md). |
 | Generated types stale | OpenAPI changed; `_generated/` is out of date. | `bun run generate:contracts` then `bun run typecheck`. |
 
 ---

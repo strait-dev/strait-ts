@@ -2,6 +2,20 @@
 
 > Official TypeScript SDK for the Strait orchestration platform. Strait is orchestration-only: customer code runs on customer infrastructure via either an HTTPS push handler (`serve()`) or a long-lived gRPC worker (`createWorker()`). A Promise API generated from the pinned v2 OpenAPI contract, jobs and pipelines, and branded IDs.
 
+## Docs
+
+- [AGENTS.md](./AGENTS.md): How to do the common tasks right the first time. Read it first.
+- [docs/authoring.md](./docs/authoring.md): Define jobs: slug, input schema, handler, the run context, declared errors.
+- [docs/serve.md](./docs/serve.md): Serve jobs and workflows over HTTPS on every host, and verify signed requests.
+- [docs/worker.md](./docs/worker.md): Run jobs and workflows from a long-lived worker over a gRPC stream.
+- [docs/workflows.md](./docs/workflows.md): Durable workflows: steps, sleeps, events, child runs, parallel branches.
+- [docs/testing.md](./docs/testing.md): Test jobs and workflows offline with testJob and testWorkflow.
+- [docs/schema-adapters.md](./docs/schema-adapters.md): Pass an Effect Schema or any Standard Schema (Zod, Valibot, ArkType).
+- [docs/effect.md](./docs/effect.md): The Effect API of @strait/ts/effect, next to the Promise API.
+- [docs/compatibility.md](./docs/compatibility.md): Which server and protocol versions this release speaks, and code versions.
+- [docs/migrate-0.7.md](./docs/migrate-0.7.md): Move a project from an earlier version (Strait v1) to 0.7 (Strait v2).
+- [llms-full.txt](./llms-full.txt): this file, AGENTS.md and every guide above in one file.
+
 ## Installation
 
 - `npm install @strait/ts` or `bun add @strait/ts`
@@ -36,6 +50,8 @@ Strait runs your code on your infrastructure. Two modes:
 ## Authoring
 
 - `defineJob({ slug, input, output?, name?, description? }, async (input, ctx) => result)`: a job. `input` is a Standard Schema, an Effect Schema or a `SchemaAdapter`; an input that does not match fails the run with `strait.invalid_input`, not retried. The job is a `ServeJob` for `serve({ jobs })` and `createWorker({ jobs })`. Retries, timeouts and queues are server settings of the job.
+- `defineWorkflow({ name, errors? }, async (input, step) => result)`: a durable workflow. Steps: `step.run`, `step.sleep`, `step.sleepUntil`, `step.waitForEvent` (`null` on timeout), `step.invoke` (a job or workflow), `step.all` / `step.race` / `step.select` (each branch gets its own `step`), `step.patched`, `step.defer`. Code outside a step runs again on every call: put side effects in `step.run`. Two steps at once on one branch throw `strait.invalid_step`. See `docs/workflows.md`.
+- `defineError(type, { data?, retry? })`: a declared error class. Throw it from a job or a step; `retry: false` stops retries; a child's declared error is thrown again by `step.invoke` in the parent.
 - `definePipeline({ slug, name?, steps: { ref: { job, dependsOn? } } })`: steps ordered by dependency; unknown dependencies and cycles throw `strait.invalid_input`.
 - `registerPipeline(client, pipeline, jobIds)`: creates it with `POST /v2/pipelines`; `jobIds` maps job slugs to ids. `createPipelineRequest(pipeline, jobIds)` gives the body.
 
@@ -120,6 +136,8 @@ Strait runs your code on your infrastructure. Two modes:
 
 ## Testing Utilities
 
+- `testWorkflow(workflow, { input })` (import from `@strait/ts/testing`): runs a workflow offline on the production engine. `drive()`, `advance("1d")`, `sendEvent(event, payload)`, `resolveInvoke(step, { output } | { error })`, `crash()`, `replaceCode(workflow)`, `journal()`, `outcome()`. The clock moves only with `advance()`.
+- `testJob(job, input)` (import from `@strait/ts/testing`): runs a job offline; `{ status: "completed", output }` or a failed result.
 - `createRecordingFetch(baseFetch)` (import from `@strait/ts/node`): Record HTTP interactions for replay testing
 - `createReplayFetch(recording, { strict })` (import from `@strait/ts/node`): Replay recorded interactions deterministically
 - `createClient({ ..., fetch })`: pass any `FetchLike` to answer requests in tests

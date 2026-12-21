@@ -13,6 +13,9 @@
  * `$lib/jobs`), a module of sample jobs, and may import any package the SDK installs for development, such as
  * `@ai-sdk/openai`. With `--json` it prints every export and its examples instead.
  *
+ * The guides a coding agent reads are checked the same way: every ` ```ts ` block of `AGENTS.md`, `README.md` and
+ * `docs/*.md` compiles. A block that is only a fragment is fenced ` ```ts fragment ` and is not compiled.
+ *
  * @module
  */
 import { BunRuntime, BunServices } from "@effect/platform-bun";
@@ -108,9 +111,11 @@ const JS_EXTENSION = /\.js$/u;
 const TYPE_PREFIX = /^type\s+/u;
 const AS = /\s+as\s+/u;
 const DOLLAR = /\$/gu;
-const OWN_JOBS = /from "(?:(?:\.\.?\/)+|\$lib\/)jobs"/gu;
+const OWN_JOBS = /from "(?:(?:\.\.?\/)+|\$lib\/|@\/)(?:src\/)?jobs"/gu;
+const OWN_WORKFLOWS =
+  /from "(?:(?:\.\.?\/)+|\$lib\/|@\/)(?:src\/)?workflows"/gu;
 const COMPILER_ERROR =
-  /(?<file>example-\d+\.ts|jobs\.ts|prelude\.d\.ts)\((?<at>\d+,\d+)\): (?<message>.*)/u;
+  /(?<file>example-\d+\.ts|jobs\.ts|workflows\.ts|prelude\.d\.ts)\((?<at>\d+,\d+)\): (?<message>.*)/u;
 
 const unresolved = (message: string) =>
   CheckDocsError.make({ code: "docs.unresolved", message });
@@ -385,8 +390,73 @@ export const sendEmail = defineJob(
   { slug: "send-email", input: Schema.Struct({ to: Schema.String }) },
   async (input) => ({ sent: input.to }),
 );
+export const sendWelcomeEmail = defineJob(
+  { slug: "send-welcome-email", input: Schema.Struct({ userId: Schema.String, email: Schema.String }) },
+  async (input) => ({ sent: true, email: input.email }),
+);
+export const transcodeVideo = defineJob(
+  { slug: "transcode-video", input: Schema.Struct({ videoId: Schema.String }) },
+  async (input) => ({ videoId: input.videoId, done: true }),
+);
+export const summarize = defineJob(
+  { slug: "summarize", input: Schema.Struct({ text: Schema.String }) },
+  async (input) => ({ summary: input.text.slice(0, 80) }),
+);
 export const jobs = [chargeOrder, reserveStock, shipOrder, sendEmail];
 `;
+
+/** The sample workflows a guide may import from `./workflows` (or `../src/workflows`). */
+const WORKFLOWS = `import { defineWorkflow } from "@strait/ts";
+
+export const onboardUser = defineWorkflow({ name: "onboard-user" }, async (input: { userId: string }, step) => {
+  const { accountId } = await step.run("create-account", () => ({ accountId: \`acc_\${input.userId}\` }));
+  await step.sleep("wait-a-day", "1d");
+  const verified = await step.waitForEvent("verified", { event: "user.verified", timeout: "3d" });
+  if (verified === null) {
+    await step.run("send-reminder", () => ({ sent: input.userId }));
+    return { status: "reminded", accountId };
+  }
+  return { status: "verified", accountId };
+});
+export const checkout = defineWorkflow({ name: "checkout" }, async (input: { orderId: string }, step) =>
+  step.run("charge", () => ({ charged: input.orderId })),
+);
+`;
+
+const MARKDOWN_BLOCK = /^```(?:ts|typescript)\n(?<code>[\s\S]*?)^```/gmu;
+
+/**
+ * The ` ```ts ` blocks of the guides an agent reads, as items to compile. ` ```ts fragment ` blocks are left out.
+ *
+ * @example
+ * ```ts
+ * const items = Effect.runPromise(markdownExamples(root).pipe(Effect.provide(BunServices.layer)));
+ * ```
+ */
+export const markdownExamples = Effect.fn("markdownExamples")(function* (
+  root: string
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const docs = (yield* fs.readDirectory(path.join(root, "docs")))
+    .filter((name) => name.endsWith(".md"))
+    .map((name) => `docs/${name}`);
+  const items: DocItem[] = [];
+  for (const file of ["AGENTS.md", "README.md", ...docs.sort()]) {
+    const text = yield* fs.readFileString(path.join(root, file));
+    for (const match of text.matchAll(MARKDOWN_BLOCK)) {
+      const line = text.slice(0, match.index).split("\n").length;
+      items.push({
+        entry: "(guide)",
+        name: `${file}:${line}`,
+        file,
+        doc: undefined,
+        examples: [match.groups?.code ?? ""],
+      });
+    }
+  }
+  return items;
+});
 
 /** One error of a compiled example. */
 interface ExampleError {
@@ -432,7 +502,9 @@ export const compileExamples = Effect.fn("compileExamples")(function* (
       byFile.set(file, item);
       yield* fs.writeFileString(
         path.join(dir, file),
-        code.replace(OWN_JOBS, 'from "./jobs"')
+        code
+          .replace(OWN_JOBS, 'from "./jobs"')
+          .replace(OWN_WORKFLOWS, 'from "./workflows"')
       );
     }
   }
@@ -458,6 +530,7 @@ export const compileExamples = Effect.fn("compileExamples")(function* (
   yield* fs.writeFileString(path.join(dir, "tsconfig.json"), tsconfig);
   yield* fs.writeFileString(path.join(dir, "prelude.d.ts"), PRELUDE);
   yield* fs.writeFileString(path.join(dir, "jobs.ts"), JOBS);
+  yield* fs.writeFileString(path.join(dir, "workflows.ts"), WORKFLOWS);
   const output = yield* spawner
     .string(
       ChildProcess.make(
@@ -530,7 +603,8 @@ const main = Effect.gen(function* () {
       message: `${missing.length} public exports lack TSDoc or an example. Add a TSDoc comment with an @example to each:\n${missing.join("\n")}`,
     });
   }
-  const errors = yield* compileExamples(root, items);
+  const guides = yield* markdownExamples(root);
+  const errors = yield* compileExamples(root, [...items, ...guides]);
   if (errors.length > 0) {
     return yield* CheckDocsError.make({
       code: "docs.example_error",
@@ -543,7 +617,7 @@ const main = Effect.gen(function* () {
     });
   }
   yield* Console.log(
-    `Every one of ${items.length} public exports has TSDoc and an example, and every example compiles.`
+    `Every one of ${items.length} public exports has TSDoc and an example, and every example compiles, with the ${guides.length} code blocks of the guides.`
   );
 });
 

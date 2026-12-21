@@ -14,10 +14,10 @@ server's golden files in `contracts/testdata/protocol/1.0`.
 ```ts
 import { createWorker } from "@strait/ts/worker";
 
-import { charge } from "./jobs/charge";
+import { chargeOrder } from "./jobs";
 
 const worker = createWorker({
-  jobs: [charge],
+  jobs: [chargeOrder],
   queues: ["billing"],
   slots: 4,
 });
@@ -128,7 +128,8 @@ const refundOrder = defineTool(
     hiddenFields: ["/card/number"],
     timeoutMs: 30_000,
   },
-  async ({ order_id }, ctx) => refunds.create(order_id, { idempotencyKey: ctx.idempotencyKey })
+  // Your refund call; pass the idempotency key so a retried call refunds once.
+  async ({ order_id }, ctx) => ({ refund_id: `re_${order_id}_${ctx.idempotencyKey}` })
 );
 
 createWorker({ tools: [refundOrder] });

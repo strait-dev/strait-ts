@@ -58,7 +58,7 @@ export const sendEmail = defineJob(
 The handler's `ctx` talks to `/v2/sdk/runs/{run_id}/...` with the run token the
 server sent with the call.
 
-```ts
+```ts fragment
 ctx.runId, ctx.attempt, ctx.signal       // the attempt
 ctx.secrets, ctx.previousError           // from the server
 ctx.lastCheckpoint, ctx.lastCheckpointAt // resume after a retry
@@ -84,7 +84,11 @@ When the server answers `claim_lost` or `run_ended`, the attempt is over:
 ## Pipelines
 
 ```ts
-import { definePipeline, registerPipeline } from "@strait/ts";
+import { definePipeline, type JobId, registerPipeline } from "@strait/ts";
+import { chargeOrder as fetchOrders, shipOrder as buildReport } from "./jobs";
+
+declare const fetchId: JobId;
+declare const reportId: JobId;
 
 const nightly = definePipeline({
   slug: "nightly",

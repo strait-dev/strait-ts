@@ -40,10 +40,11 @@ Set `endpointUrl` on your job to `https://<your-domain>/api/strait`.
 ## Trigger a run
 
 ```bash
-curl -X POST https://api.strait.dev/v1/jobs/sync-inventory/trigger \
+# $JOB_ID is the job's id (job_...), from the dashboard or `client.jobs.list()`.
+curl -X POST "https://api.strait.dev/v2/jobs/$JOB_ID/trigger" \
   -H "Authorization: Bearer $STRAIT_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"sku":"abc-123"}'
+  -d '{"payload":{"sku":"abc-123"}}'
 ```
 
 ## Observe

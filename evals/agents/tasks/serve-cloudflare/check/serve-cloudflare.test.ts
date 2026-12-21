@@ -1,0 +1,33 @@
+import { beforeAll, expect, test } from "bun:test";
+import { jobCall, SECRET } from "./shared/call";
+
+type Worker = { fetch: (request: Request, env: Record<string, unknown>, ctx: unknown) => Promise<Response> };
+let worker: Worker;
+const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined };
+
+beforeAll(async () => {
+  // The secret must come from the Worker's binding, never from process.env.
+  delete process.env.STRAIT_SIGNING_SECRET;
+  process.env.NODE_ENV = "production";
+  worker = (await import("../src/index")).default as Worker;
+});
+
+test("the Worker runs a signed call with the secret of its binding", async () => {
+  const response = await worker.fetch(await jobCall("sync-contact", { contactId: "c_1" }), { STRAIT_SIGNING_SECRET: SECRET }, ctx);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ synced: "c_1" });
+});
+
+test("the Worker refuses an unsigned call", async () => {
+  const response = await worker.fetch(
+    await jobCall("sync-contact", { contactId: "c_1" }, { secret: null }),
+    { STRAIT_SIGNING_SECRET: SECRET },
+    ctx
+  );
+  expect(response.status).toBe(401);
+});
+
+test("the job is exported with its slug", async () => {
+  const { syncContact } = await import("../src/jobs");
+  expect((syncContact as { slug: string }).slug).toBe("sync-contact");
+});

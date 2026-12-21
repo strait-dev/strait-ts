@@ -20,26 +20,35 @@ alongside the change.
 
 ## Cutting a release
 
-Maintainers only:
+Maintainers only. Publishing cannot be undone: get the owner's yes first.
 
-1. Merge the open "Version Packages" PR opened by the changesets bot.
-   That PR aggregates pending changesets, bumps `package.json` /
-   `packages/*/package.json`, regenerates `CHANGELOG.md`, and deletes
-   the consumed changeset files.
-2. The merge commit triggers `.github/workflows/release.yml`, which
-   runs `bun run build` and `bunx changeset publish`. Tags are pushed
-   to GitHub.
-3. Verify the published version on npm:
+1. On a branch, consume the changesets: `bunx @changesets/cli version`. It bumps `package.json` and
+   `packages/*/package.json` (`@strait/ts` and `@strait/react` are linked and move together), writes each
+   `CHANGELOG.md`, and deletes the consumed changesets. Merge that as `chore(release): <version>`.
+2. From a clean `main`, build and check: `bun install --frozen-lockfile && bun run check && bun run build`, then
+   `STRAIT_TEST_BUILD=1 bun test test/pack.test.ts test/build-output.test.ts`.
+3. Publish each package that changed, the SDK first:
+   ```bash
+   npm publish --access public                                  # @strait/ts
+   (cd packages/react && npm publish --access public)           # @strait/react
+   (cd packages/create-strait && npm publish --access public)   # create-strait
+   ```
+   `prepack` drops the `bun` export conditions, which point at `src/`, and `postpack` puts them back.
+4. Tag the release commit `v<version>` and push the tag. `release.yml` runs on a `v*` tag and publishes the root
+   package only; skip it when step 3 already published.
+5. Verify and smoke-test in a fresh project:
    ```bash
    npm view @strait/ts version
-   ```
-4. Smoke-test in a fresh project:
-   ```bash
    mkdir /tmp/strait-smoke && cd /tmp/strait-smoke
    bun init -y && bun add @strait/ts@latest
    node -e "import('@strait/ts').then(m => console.log(Object.keys(m).length))"
    ```
-   Should print a positive integer (top-level exports).
+
+When a release changes the server it needs, deprecate the versions that no longer work, for example:
+
+```bash
+npm deprecate @strait/ts@"<0.7.0" "Needs a v1 server. For a v2 server use 0.7.0 or later."
+```
 
 ## Versioning policy
 
@@ -57,15 +66,17 @@ Maintainers only:
 `files` in `package.json` controls the tarball:
 
 ```
-dist/      compiled ESM + .d.ts
-src/       sources for sourcemap follow-through and `bun:` exports
-schemas/   reference JSON Schemas for documentation tooling
+dist/           compiled ESM + .d.ts
+schemas/        reference JSON Schemas for documentation tooling
+docs/*.md       the guides
+AGENTS.md       the guide for coding agents
+llms.txt        the API in short, with links to the guides
+llms-full.txt   llms.txt, AGENTS.md and the guides in one file (made by `bun run build`)
 LICENSE
 README.md
 ```
 
-Tests, examples, packages, bench, docs/api, and `_generated/` source
-control artefacts are excluded.
+`src/`, tests, examples, packages and bench are excluded.
 
 ## Pre-publish verification
 

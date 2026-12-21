@@ -20,7 +20,7 @@ type SchemaAdapter<T> = {
 
 ## Built-in adapters
 
-```ts
+```ts fragment
 import { customSchema, standardSchema, valibotSchema, zodSchema } from "@strait/ts";
 import { effectSchema } from "@strait/ts/effect";
 
@@ -46,11 +46,12 @@ Any Standard Schema v1 object and any Effect Schema is taken as is: pass it to
 `defineJob({ input })` directly.
 
 ```ts
+import { defineJob } from "@strait/ts";
 import { z } from "zod";
 
 defineJob(
   { slug: "summarize", input: z.object({ topic: z.string() }) }, // auto-detected
-  (input) => { /* input.topic: string */ }
+  async (input) => ({ topic: input.topic }) // input.topic: string
 );
 ```
 

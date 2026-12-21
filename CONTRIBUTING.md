@@ -1,10 +1,204 @@
 # Contributing to @strait/ts
 
-Thanks for taking the time to contribute. Read [`AGENTS.md`](./AGENTS.md)
-first — it is the primary operating guide. This file fills in the
-contributor workflow specifics.
+Operating guide for contributors, people and coding agents, working on this repository. (The `AGENTS.md` at the
+root is for coding agents that use the published package.)
 
-## Prerequisites
+**Read this document before making any change.** When instructions
+conflict, use this priority order:
+
+1. Direct user request
+2. Repository conventions in this file
+3. Existing code patterns
+4. Personal preference
+
+---
+
+## What this project is
+
+- **Project**: Strait TypeScript SDK
+- **Package**: `@strait/ts`
+- **Language**: TypeScript (strict mode)
+- **Runtime**: Bun (package manager, test runner, scripts); consumers run Node 22 or later, Bun, Deno, Cloudflare Workers, Vercel Edge
+- **Effect**: 4.2.1, pinned exactly; scripts use `@effect/platform-bun`
+- **Compiler**: TypeScript 7.1 through `@effect/tsgo` (`effect-tsgo tsc`), with the Effect language service
+- **Linter**: Biome + ultracite
+- **Build**: tsdown, ESM only, to `dist/`
+
+The SDK has four pillars:
+
+1. **Generated typed client** for the Strait REST API (273+ operations across 31 domains).
+2. **Authoring DSL**: `defineJob`.
+3. **Serve handler**: HTTPS push receiver with HMAC verification + framework adapters.
+4. **Worker package**: long-lived gRPC bidi-stream worker.
+
+Two public APIs share one core: `@strait/ts` gives Promises and names no Effect type; `@strait/ts/effect`
+gives the same names as Effects.
+
+Read first:
+
+- [`GLOSSARY.md`](./GLOSSARY.md): the words of the SDK. Use them in code, docs and commits.
+- [`docs/effect.md`](./docs/effect.md): how we write Effect, and what `bun run typecheck` enforces.
+- [`docs/adr/`](./docs/adr/): decisions and why.
+
+For internals, see the topic deep-dives under [`docs/`](./docs/).
+
+---
+
+## Ecosystem
+
+| Component | Language | Repository |
+|-----------|----------|------------|
+| **Platform** (server) | Go | [strait-dev/strait](https://github.com/strait-dev/strait) |
+| **CLI** | Go | [strait-dev/cli](https://github.com/strait-dev/cli) |
+| **MCP server** | TypeScript | [strait-dev/mcp](https://github.com/strait-dev/mcp) |
+| **TypeScript SDK** (this) | TypeScript | [strait-dev/strait-ts](https://github.com/strait-dev/strait-ts) |
+| **Python SDK** | Python | [strait-dev/strait-python](https://github.com/strait-dev/strait-python) |
+| **Go SDK** | Go | [strait-dev/strait-go](https://github.com/strait-dev/strait-go) |
+| **Ruby SDK** | Ruby | [strait-dev/strait-ruby](https://github.com/strait-dev/strait-ruby) |
+| **Rust SDK** | Rust | [strait-dev/strait-rust](https://github.com/strait-dev/strait-rust) |
+| **Docs** | MDX | [strait-dev/docs](https://github.com/strait-dev/docs) |
+
+- Website: <https://strait.dev>
+- Docs: <https://docs.strait.dev>
+- API reference: <https://api.strait.dev/reference/openapi.json>
+
+---
+
+## Topic deep-dives
+
+| Doc | When to read |
+| -- | -- |
+| [`docs/architecture.md`](./docs/architecture.md) | Layering, request lifecycle, dual API surfaces, error/tracing model. |
+| [`docs/effect.md`](./docs/effect.md) | How we write Effect; the typecheck rules and the legacy list. |
+| [`docs/authoring.md`](./docs/authoring.md) | `defineJob`, `RunContext`, execution modes. |
+| [`docs/schema-adapters.md`](./docs/schema-adapters.md) | Bringing your own validator (Zod, Effect Schema, Standard Schema, custom). |
+| [`docs/serve.md`](./docs/serve.md) | HTTPS push handler, HMAC verification, framework adapters. |
+| [`docs/worker.md`](./docs/worker.md) | gRPC worker, dispatch, reconnect, OTel hooks. |
+| [`docs/workflows.md`](./docs/workflows.md) | Code-first workflows: steps, declared errors, the Effect API, serve and worker. |
+| [`docs/testing.md`](./docs/testing.md) | `@strait/ts/testing`: the test engine for workflows and jobs, and the HTTP recorder. |
+| [`docs/contracts.md`](./docs/contracts.md) | Pinned server contracts in `contracts/`, OpenAPI codegen pipeline, regen workflow. |
+| [`docs/release.md`](./docs/release.md) | Release process, changesets, versioning policy. |
+
+---
+
+## Local setup
+
+```bash
+bun install                      # the root and the packages/* workspaces
+bun run run-all                  # format + lint + typecheck
+bun test                         # SDK tests
+bun run test:packages            # @strait/react and create-strait tests
+bun run check                    # lint + typecheck (SDK and React) + all tests
+```
+
+`packages/react` and `packages/create-strait` are Bun workspaces: they
+resolve `@strait/ts` to this repo, not to npm.
+
+Always run `bun install` after a `git pull` or branch switch: the lock file
+may have changed. (`bun test` does not run the `pretest` install hook; only
+`bun run test` does.)
+
+Opt-in live integration tests need the local Docker stack up (REST/SSE on
+`:8080`, gRPC on `:50051`): `STRAIT_TEST_INTEGRATION=1 bun test test/integration`.
+
+Frequent commands:
+
+| Goal | Command |
+| -- | -- |
+| Build | `bun run build` (tsdown, ESM only, to `dist/`, then `check:docs`) |
+| Doc coverage | `bun run check:docs`: every public export has TSDoc and an `@example`, and every example compiles with tsgo |
+| Typecheck | `bun run typecheck` (`effect-tsgo tsc`; Effect diagnostics fail it) |
+| Lint | `bun run lint` (biome) |
+| Test | `bun test` |
+| Regen contracts | `bun run generate:contracts` |
+| Regen proto stubs | `bun run generate:proto` (from `contracts/proto`) |
+| Check pinned server contracts | `bun run check:contracts` |
+| Check the compatibility table | `bun run check:compat` (`--write` writes `docs/compatibility.md`) |
+| Move the contracts pin | `bun run sync:contracts --update <sha>` |
+| Bench | `bun run bench` |
+| API docs | `bun run docs` (TypeDoc → `docs/api/`) |
+
+---
+
+## Engineering rules (non-negotiable)
+
+- **No emojis** in code, comments, logs, docs, or commits.
+- **Never edit `_generated/` files by hand**: change the generator.
+- **Conventional commits**: `type(scope): summary` (feat / fix / chore / docs / refactor / test / build).
+- **No `Co-Authored-By` lines, no AI attribution** in commits or PRs.
+- **PR descriptions** describe what was actually worked on: substantive,
+  not boilerplate.
+- **Effect** everywhere it can be, as [`docs/effect.md`](./docs/effect.md) says. Two public
+  APIs: `@strait/ts` (Promise, no Effect type in any public type) and `@strait/ts/effect`
+  (the same names, returning Effects). Promises exist only in the Promise API adapter and
+  the host adapters of `serve`.
+- **The legacy list** in `tsconfig.json` names v1 files that later PRs rewrite, each with the
+  PR that removes it. Never add an entry: new code passes every Effect diagnostic.
+- **Schema adapters** bridge external validators to the SDK's internal
+  `SchemaAdapter` interface; see [`docs/schema-adapters.md`](./docs/schema-adapters.md).
+- **`src/domains/index.ts`** must re-export every domain from the
+  generated contracts.
+
+---
+
+## Validation before merge
+
+```bash
+bun run run-all                          # format + lint + typecheck
+bun run check                            # lint + typecheck + all tests
+bun run build && node dist/index.js      # raw Node ESM resolution
+bun pack --dry-run                       # confirm tarball contents
+```
+
+For changes touching contracts:
+
+```bash
+bun run generate:contracts && git diff src/internal
+STRICT_OPENAPI=1 bun run generate:contracts   # CI-style strict prune
+```
+
+---
+
+## DOs and DON'Ts
+
+### DO
+- Write tests alongside any new behaviour.
+- Prefer editing existing files over creating new ones.
+- Use `Effect.withSpan` for any new operation that hits the wire.
+- Add a `defineJob`-level example to `examples/` when adding a
+  user-visible feature.
+- File a follow-up issue rather than expanding the scope of a PR.
+
+### DON'T
+- Don't add features, refactors, or abstractions beyond what the task
+  requires.
+- Don't introduce backwards-compatibility hacks (renamed `_unused`,
+  `// removed` comments, dead re-exports). If something is unused,
+  delete it.
+- Don't write multi-paragraph docstrings or planning files.
+- Don't bypass safety checks (`--no-verify`, `--no-gpg-sign`): fix the
+  underlying issue.
+
+---
+
+## Definition of done
+
+A change is done when:
+
+1. The new behaviour has tests and they pass.
+2. `bun run run-all` is clean.
+3. `bun run test:all` (root and `packages/*`) is clean.
+4. If the change is user-visible, a changeset is added (`bunx changeset`).
+5. If the change touches the public surface, the relevant doc under
+   [`docs/`](./docs/) is updated.
+
+That's it. Ship it.
+
+---
+
+## Contributor workflow
+
+### Prerequisites
 
 | Tool | Version | Notes |
 | -- | -- | -- |
@@ -13,7 +207,7 @@ contributor workflow specifics.
 | [buf](https://buf.build/docs/installation) | 1.50+ | Required only when editing proto stubs. |
 | Node | 22+ | Consumers run on Node; we smoke-test ESM resolution against it. |
 
-## Getting started
+### Getting started
 
 ```bash
 bun install
@@ -22,7 +216,7 @@ bun test                 # SDK tests
 bun run test:packages    # @strait/react and create-strait tests
 ```
 
-## Development workflow
+### Development workflow
 
 1. Make your changes in `src/`.
 2. Add or update tests in `test/`.
@@ -35,7 +229,7 @@ bun run test:packages    # @strait/react and create-strait tests
    ```
    See [`docs/release.md`](./docs/release.md) for the version-bump policy.
 
-## Regenerating contracts
+### Regenerating contracts
 
 When the Strait OpenAPI spec changes:
 
@@ -62,7 +256,7 @@ to do), see [`docs/contracts.md`](./docs/contracts.md):
 STRICT_OPENAPI=1 bun run generate:contracts
 ```
 
-## Regenerating proto stubs
+### Regenerating proto stubs
 
 The worker package depends on protobuf stubs in
 `src/worker/_generated/`, generated from the proto pinned in `contracts/`
@@ -73,15 +267,15 @@ bun run check:contracts   # verifies contracts/ against contracts/pin.json
 bun run generate:proto    # cd proto && buf generate
 ```
 
-## Code style
+### Code style
 
 - Biome + ultracite handle formatting and linting (`bun run lint`).
-- Never edit files in `_generated/` directories — change the generator.
+- Never edit files in `_generated/` directories: change the generator.
 - Two public APIs: `@strait/ts` (Promise) and `@strait/ts/effect` (Effect). Write Effect as [`docs/effect.md`](./docs/effect.md) says.
 - Prefer `readonly` on every type field.
 - No emojis in code, comments, logs, docs, or commits.
 
-## Pull requests
+### Pull requests
 
 - Keep PRs focused on a single change.
 - Include tests for new functionality.
@@ -90,8 +284,7 @@ bun run generate:proto    # cd proto && buf generate
 - Conventional commit messages (`feat(scope): …`, `fix(scope): …`).
 - Don't add `Co-Authored-By` lines or AI attribution.
 
-## Release process
+### Release process
 
-See [`docs/release.md`](./docs/release.md). Maintainers cut releases
-from the changesets bot's "Version Packages" PR — contributors only
-need to remember to add a changeset.
+See [`docs/release.md`](./docs/release.md). Maintainers cut releases;
+contributors only need to remember to add a changeset.

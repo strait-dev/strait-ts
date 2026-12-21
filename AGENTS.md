@@ -1,194 +1,260 @@
-# AGENTS.md
+# @strait/ts for coding agents
 
-Operating guide for contributors and AI agents working on this repository.
+You are using `@strait/ts`, the TypeScript SDK of [Strait](https://strait.dev), in someone's project. This file tells
+you how to do the common tasks right the first time. Working on the SDK's own repository instead? Read
+[`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
-**Read this document before making any change.** When instructions
-conflict, use this priority order:
+- It needs a **Strait v2 server**. Versions below 0.7.0 speak v1 and are deprecated.
+- ESM only, Node 22 or later, Bun, Deno, Cloudflare Workers, Vercel Edge, Netlify.
+- Every public export has TSDoc with an example: hover it, or read `dist/**/*.d.ts`.
+- The guides are in `docs/` next to this file; `llms-full.txt` holds all of them in one file.
 
-1. Direct user request
-2. Repository conventions in this file
-3. Existing code patterns
-4. Personal preference
+## Words
 
----
+| Word | Meaning |
+|---|---|
+| Job | A function Strait runs once per attempt: `defineJob`. Retries are Strait's. |
+| Workflow | A durable function made of steps: `defineWorkflow`. Strait calls it again after each wait; saved steps return their saved value without running. |
+| Step | One saved unit of a workflow: `step.run`, `step.sleep`, `step.waitForEvent`, ... |
+| Endpoint | Your HTTPS route that `serve()` answers. Strait signs each call with the endpoint signing secret. |
+| Worker | A long-lived process that takes runs over a gRPC stream: `createWorker`. No public URL needed. |
+| Declared error | An error type you define with `defineError`; Strait records its type and data and knows whether to retry. |
 
-## What this project is
+## Imports
 
-- **Project**: Strait TypeScript SDK
-- **Package**: `@strait/ts`
-- **Language**: TypeScript (strict mode)
-- **Runtime**: Bun (package manager, test runner, scripts); consumers run Node 22 or later, Bun, Deno, Cloudflare Workers, Vercel Edge
-- **Effect**: 4.2.1, pinned exactly; scripts use `@effect/platform-bun`
-- **Compiler**: TypeScript 7.1 through `@effect/tsgo` (`effect-tsgo tsc`), with the Effect language service
-- **Linter**: Biome + ultracite
-- **Build**: tsdown, ESM only, to `dist/`
+| Import | What |
+|---|---|
+| `@strait/ts` | `defineJob`, `defineWorkflow`, `defineError`, `serve`, `createClient`, `register`, schemas. Promises only. |
+| `@strait/ts/serve/cloudflare`, `/lambda`, `/express`, `/fastify`, `/sveltekit`, `/next-pages` | Host adapters. Next.js App Router, Bun, Deno, Hono, Netlify and Vercel Edge need none. |
+| `@strait/ts/worker` | `createWorker`. Also install `@bufbuild/protobuf @connectrpc/connect @connectrpc/connect-node`. |
+| `@strait/ts/testing` | `testWorkflow`, `testJob`: offline, no server, no key. |
+| `@strait/ts/effect` | The same names returning Effects, for Effect code. |
+| `@strait/ts/ai` | Cost tracking for the Vercel AI SDK. |
 
-The SDK has four pillars:
+Schemas: pass an Effect Schema (`Schema.Struct(...)`) or any Standard Schema (Zod, Valibot, ArkType) directly.
 
-1. **Generated typed client** for the Strait REST API (273+ operations across 31 domains).
-2. **Authoring DSL**: `defineJob`.
-3. **Serve handler** — HTTPS push receiver with HMAC verification + framework adapters.
-4. **Worker package** — long-lived gRPC bidi-stream worker.
+## A job
 
-Two public APIs share one core: `@strait/ts` gives Promises and names no Effect type; `@strait/ts/effect`
-gives the same names as Effects.
+```ts
+// src/jobs.ts
+import { defineError, defineJob } from "@strait/ts";
+import { Schema } from "effect";
 
-Read first:
+export const InvalidEmail = defineError("invalid_email", { retry: false });
 
-- [`GLOSSARY.md`](./GLOSSARY.md): the words of the SDK. Use them in code, docs and commits.
-- [`docs/effect.md`](./docs/effect.md): how we write Effect, and what `bun run typecheck` enforces.
-- [`docs/adr/`](./docs/adr/): decisions and why.
-
-For internals, see the topic deep-dives under [`docs/`](./docs/).
-
----
-
-## Ecosystem
-
-| Component | Language | Repository |
-|-----------|----------|------------|
-| **Platform** (server) | Go | [strait-dev/strait](https://github.com/strait-dev/strait) |
-| **CLI** | Go | [strait-dev/cli](https://github.com/strait-dev/cli) |
-| **MCP server** | TypeScript | [strait-dev/mcp](https://github.com/strait-dev/mcp) |
-| **TypeScript SDK** (this) | TypeScript | [strait-dev/strait-ts](https://github.com/strait-dev/strait-ts) |
-| **Python SDK** | Python | [strait-dev/strait-python](https://github.com/strait-dev/strait-python) |
-| **Go SDK** | Go | [strait-dev/strait-go](https://github.com/strait-dev/strait-go) |
-| **Ruby SDK** | Ruby | [strait-dev/strait-ruby](https://github.com/strait-dev/strait-ruby) |
-| **Rust SDK** | Rust | [strait-dev/strait-rust](https://github.com/strait-dev/strait-rust) |
-| **Docs** | MDX | [strait-dev/docs](https://github.com/strait-dev/docs) |
-
-- Website: <https://strait.dev>
-- Docs: <https://docs.strait.dev>
-- API reference: <https://api.strait.dev/reference/openapi.json>
-
----
-
-## Topic deep-dives
-
-| Doc | When to read |
-| -- | -- |
-| [`docs/architecture.md`](./docs/architecture.md) | Layering, request lifecycle, dual API surfaces, error/tracing model. |
-| [`docs/effect.md`](./docs/effect.md) | How we write Effect; the typecheck rules and the legacy list. |
-| [`docs/authoring.md`](./docs/authoring.md) | `defineJob`, `RunContext`, execution modes. |
-| [`docs/schema-adapters.md`](./docs/schema-adapters.md) | Bringing your own validator (Zod, Effect Schema, Standard Schema, custom). |
-| [`docs/serve.md`](./docs/serve.md) | HTTPS push handler, HMAC verification, framework adapters. |
-| [`docs/worker.md`](./docs/worker.md) | gRPC worker, dispatch, reconnect, OTel hooks. |
-| [`docs/workflows.md`](./docs/workflows.md) | Code-first workflows: steps, declared errors, the Effect API, serve and worker. |
-| [`docs/testing.md`](./docs/testing.md) | `@strait/ts/testing`: the test engine for workflows and jobs, and the HTTP recorder. |
-| [`docs/contracts.md`](./docs/contracts.md) | Pinned server contracts in `contracts/`, OpenAPI codegen pipeline, regen workflow. |
-| [`docs/release.md`](./docs/release.md) | Release process, changesets, versioning policy. |
-
----
-
-## Local setup
-
-```bash
-bun install                      # the root and the packages/* workspaces
-bun run run-all                  # format + lint + typecheck
-bun test                         # SDK tests
-bun run test:packages            # @strait/react and create-strait tests
-bun run check                    # lint + typecheck (SDK and React) + all tests
+export const sendWelcomeEmail = defineJob(
+  { slug: "send-welcome-email", input: Schema.Struct({ userId: Schema.String, email: Schema.String }) },
+  async (input, ctx) => {
+    if (!input.email.includes("@")) throw new InvalidEmail();
+    await ctx.checkpoint({ step: "validated" });
+    return { sent: true, email: input.email };
+  }
+);
 ```
 
-`packages/react` and `packages/create-strait` are Bun workspaces: they
-resolve `@strait/ts` to this repo, not to npm.
+- The input is checked before the handler runs; a bad input never reaches it.
+- Return JSON. `undefined` is saved as no output.
+- A thrown `defineError` class is a declared error: `retry: false` stops retries. Any other throw is retried by the
+  job's policy in Strait.
+- `ctx` is the run: `ctx.log`, `ctx.progress`, `ctx.heartbeat()`, `ctx.checkpoint()`, `ctx.lastCheckpoint` (on a
+  retry), `ctx.data` (run data), `ctx.memory` (job memory), `ctx.spawn`, `ctx.secrets`, `ctx.signal` (aborted at the
+  deadline, or when Strait ended the run: pass it to `fetch`).
 
-Always run `bun install` after a `git pull` or branch switch — the lock file
-may have changed. (`bun test` does not run the `pretest` install hook; only
-`bun run test` does.)
+## Serve jobs and workflows over HTTPS
 
-Opt-in live integration tests need the local Docker stack up (REST/SSE on
-`:8080`, gRPC on `:50051`): `STRAIT_TEST_INTEGRATION=1 bun test test/integration`.
+`serve({ jobs, workflows })` returns one `(request: Request) => Promise<Response>`. It reads `STRAIT_SIGNING_SECRET`
+and refuses to start without it, except with `NODE_ENV=development`. Strait routes by `?strait_job=<slug>`.
 
-Frequent commands:
+```ts
+// Next.js App Router: app/api/strait/route.ts
+import { serve } from "@strait/ts";
+import { sendWelcomeEmail } from "../../../src/jobs";
 
-| Goal | Command |
-| -- | -- |
-| Build | `bun run build` (tsdown, ESM only, to `dist/`, then `check:docs`) |
-| Doc coverage | `bun run check:docs`: every public export has TSDoc and an `@example`, and every example compiles with tsgo |
-| Typecheck | `bun run typecheck` (`effect-tsgo tsc`; Effect diagnostics fail it) |
-| Lint | `bun run lint` (biome) |
-| Test | `bun test` |
-| Regen contracts | `bun run generate:contracts` |
-| Regen proto stubs | `bun run generate:proto` (from `contracts/proto`) |
-| Check pinned server contracts | `bun run check:contracts` |
-| Check the compatibility table | `bun run check:compat` (`--write` writes `docs/compatibility.md`) |
-| Move the contracts pin | `bun run sync:contracts --update <sha>` |
-| Bench | `bun run bench` |
-| API docs | `bun run docs` (TypeDoc → `docs/api/`) |
-
----
-
-## Engineering rules (non-negotiable)
-
-- **No emojis** in code, comments, logs, docs, or commits.
-- **Never edit `_generated/` files by hand** — change the generator.
-- **Conventional commits**: `type(scope): summary` (feat / fix / chore / docs / refactor / test / build).
-- **No `Co-Authored-By` lines, no AI attribution** in commits or PRs.
-- **PR descriptions** describe what was actually worked on — substantive,
-  not boilerplate.
-- **Effect** everywhere it can be, as [`docs/effect.md`](./docs/effect.md) says. Two public
-  APIs: `@strait/ts` (Promise, no Effect type in any public type) and `@strait/ts/effect`
-  (the same names, returning Effects). Promises exist only in the Promise API adapter and
-  the host adapters of `serve`.
-- **The legacy list** in `tsconfig.json` names v1 files that later PRs rewrite, each with the
-  PR that removes it. Never add an entry: new code passes every Effect diagnostic.
-- **Schema adapters** bridge external validators to the SDK's internal
-  `SchemaAdapter` interface — see [`docs/schema-adapters.md`](./docs/schema-adapters.md).
-- **`src/domains/index.ts`** must re-export every domain from the
-  generated contracts.
-
----
-
-## Validation before merge
-
-```bash
-bun run run-all                          # format + lint + typecheck
-bun run check                            # lint + typecheck + all tests
-bun run build && node dist/index.js      # raw Node ESM resolution
-bun pack --dry-run                       # confirm tarball contents
+export const POST = serve({ jobs: [sendWelcomeEmail] });
 ```
 
-For changes touching contracts:
+```ts
+// Bun: src/server.ts
+import { serve } from "@strait/ts";
+import { sendWelcomeEmail } from "./jobs";
 
-```bash
-bun run generate:contracts && git diff src/internal
-STRICT_OPENAPI=1 bun run generate:contracts   # CI-style strict prune
+export default { fetch: serve({ jobs: [sendWelcomeEmail] }) };
 ```
 
----
+```ts
+// Cloudflare Worker: the secret is a binding, not process.env
+import { toCloudflareHandler } from "@strait/ts/serve/cloudflare";
+import { sendWelcomeEmail } from "./jobs";
 
-## DOs and DON'Ts
+type Env = { readonly STRAIT_SIGNING_SECRET: string };
+export default toCloudflareHandler((env: Env) => ({ jobs: [sendWelcomeEmail], secret: env.STRAIT_SIGNING_SECRET }));
+```
 
-### DO
-- Write tests alongside any new behaviour.
-- Prefer editing existing files over creating new ones.
-- Use `Effect.withSpan` for any new operation that hits the wire.
-- Add a `defineJob`-level example to `examples/` when adding a
-  user-visible feature.
-- File a follow-up issue rather than expanding the scope of a PR.
+Express: mount the route before `express.json()`; the signature covers the raw bytes. See `docs/serve.md` for every
+host. Never parse and re-serialize the body before `serve()`, and forward every `X-*` and `Strait-*` header.
 
-### DON'T
-- Don't add features, refactors, or abstractions beyond what the task
-  requires.
-- Don't introduce backwards-compatibility hacks (renamed `_unused`,
-  `// removed` comments, dead re-exports). If something is unused,
-  delete it.
-- Don't write multi-paragraph docstrings or planning files.
-- Don't bypass safety checks (`--no-verify`, `--no-gpg-sign`) — fix the
-  underlying issue.
+## A worker
 
----
+```ts
+// src/main.ts
+import { createWorker } from "@strait/ts/worker";
+import { transcodeVideo } from "./jobs";
 
-## Definition of done
+// Reads STRAIT_API_KEY (scope workers:connect) and STRAIT_WORKER_ADDR.
+export const makeWorker = () => createWorker({ queues: ["media"], slots: 4, jobs: [transcodeVideo] });
 
-A change is done when:
+if (import.meta.main) {
+  const worker = makeWorker();
+  process.on("SIGTERM", () => void worker.drain().then(() => process.exit(0)));
+  await worker.start();
+}
+```
 
-1. The new behaviour has tests and they pass.
-2. `bun run run-all` is clean.
-3. `bun run test:all` (root and `packages/*`) is clean.
-4. If the change is user-visible, a changeset is added (`bunx changeset`).
-5. If the change touches the public surface, the relevant doc under
-   [`docs/`](./docs/) is updated.
+`drain()` finishes the calls in hand and takes no new ones. A bad key or a refused protocol version stops the worker
+with a `WorkerError`; everything else reconnects. Set `STRAIT_CODE_VERSION` on workers (see code versions below).
 
-That's it. Ship it.
+## A workflow
+
+```ts
+import { defineError, defineWorkflow } from "@strait/ts";
+import { Schema } from "effect";
+
+export const CardDeclined = defineError("card_declined", {
+  data: Schema.Struct({ last4: Schema.String }),
+  retry: false,
+});
+
+export const onboardUser = defineWorkflow(
+  { name: "onboard-user", errors: [CardDeclined] },
+  async (input: { userId: string }, step) => {
+    const { accountId } = await step.run("create-account", () => ({ accountId: `acc_${input.userId}` }));
+    await step.sleep("wait-a-day", "1d");
+    const verified = await step.waitForEvent("verified", { event: "user.verified", timeout: "3d" });
+    if (verified === null) {
+      await step.run("send-reminder", () => ({ sent: input.userId }));
+      return { status: "reminded", accountId };
+    }
+    return { status: "verified", accountId };
+  }
+);
+```
+
+The rules that matter:
+
+1. **Code outside a step runs again on every call.** Strait calls the function again after each sleep, event and
+   child run. Put every side effect (writes, emails, payments) and everything that changes between calls (the clock,
+   random numbers, network reads) inside `step.run`. The value a step returns is saved and given back on later calls.
+2. **Same steps, same order.** For the same input and the same saved steps, the function must call the same step
+   names in the same order. A run whose saved steps no longer fit the code ends `dead_letter` with `code_changed`. To
+   change a running workflow, use `if (await step.patched("new-way")) { ... } else { ... }`.
+3. **Parallel work goes through `step.all`, `step.race` or `step.select`.** Each branch gets its own `step`:
+
+   ```ts
+   const { charge } = await step.all("charge-and-reserve", {
+     charge: (s) => s.invoke("charge", chargeCard, { orderId }),
+     stock: (s) => s.invoke("reserve", reserveStock, { orderId }),
+   });
+   ```
+
+   `Promise.all([step.run(...), step.run(...)])` throws `strait.invalid_step`, and so does using the outer `step`
+   inside a branch.
+4. **Declared errors cross runs.** A child that throws `CardDeclined` makes `step.invoke` in the parent throw
+   `CardDeclined`; catch it with `instanceof`. In Effect code, `Effect.catchTag("card_declined", ...)`.
+5. **Values are JSON.** A step's value is what JSON makes of it: a `Date` comes back as a string unless you pass
+   `options.schema`.
+6. `waitForEvent` gives `null` on timeout. Its `filter` is `{ eq: [["path", "value"]], ne: [...], has: ["path"] }`.
+7. Names: 1 to 255 characters. A workflow's `name` is its slug in Strait, like a job's `slug`.
+
+Every step: `docs/workflows.md`.
+
+## Test without a server
+
+```ts
+import { expect, test } from "bun:test";
+import { testJob, testWorkflow } from "@strait/ts/testing";
+import { onboardUser } from "../src/workflows";
+import { sendWelcomeEmail } from "../src/jobs";
+
+test("a user who never verifies gets a reminder", async () => {
+  const run = testWorkflow(onboardUser, { input: { userId: "u_1" } });
+  expect((await run.drive()).status).toBe("waiting");
+  await run.advance("1d");
+  expect(await run.advance("3d")).toMatchObject({ status: "completed", output: { status: "reminded" } });
+  expect(run.journal().map((row) => row.name)).toContain("send-reminder");
+});
+
+test("an event ends the wait", async () => {
+  const run = testWorkflow(onboardUser, { input: { userId: "u_1" } });
+  await run.drive();
+  await run.advance("1d");
+  expect(await run.sendEvent("user.verified", { userId: "u_1" })).toMatchObject({ status: "completed" });
+});
+
+test("a job", async () => {
+  expect(await testJob(sendWelcomeEmail, { userId: "u_1", email: "a@b.co" })).toMatchObject({ status: "completed" });
+});
+```
+
+The clock moves only with `advance()`, so a 3-day wait takes no real time. A child run of `step.invoke` waits until
+the test calls `run.resolveInvoke(stepName, { output })` or `{ error: { type, message, data, retry } }`. A failing
+expectation prints the whole outcome, including what the run waits for.
+
+## Call the API
+
+```ts
+import { createClient, JobId } from "@strait/ts";
+
+const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: process.env.STRAIT_API_KEY ?? "" });
+const jobId = JobId("job_01HX8BQNP4");
+
+// Trigger and wait for the end.
+const ended = await client.triggerAndWait({ path: { job_id: jobId }, body: { payload: { userId: "u_1" } } });
+console.log(ended.status);
+
+// Or trigger and follow it. A debounced or batched trigger starts no run yet, so `id` can be missing.
+const triggered = await client.jobs.trigger({ path: { job_id: jobId }, body: { payload: { userId: "u_2" } } });
+if (triggered.id !== undefined) {
+  for await (const message of client.subscribe(triggered.id)) console.log(message.type, message.status);
+}
+```
+
+Every REST operation is a method: `client.<domain>.<method>({ path, query, body })`. Lists return
+`{ data, has_more, next_cursor }`; `client.paginate` walks them. Errors are one `StraitError` with `code`, `message`,
+`field`, `requestId`, `status`. The client retries 429 and 503 and adds an idempotency key to operations that take
+one, so a retry never runs a job twice. Never put an API key in browser code.
+
+## Register and code versions
+
+- `register()` (or `bun run register` in a `create-strait` project) syncs jobs and workflows to Strait after a deploy;
+  the same code a second time changes nothing. The CLI's `strait deploy` does the same through a signed describe call
+  that `serve()` answers.
+- The code version comes from the running code: the `codeVersion` option or `STRAIT_CODE_VERSION`, else the host's
+  git commit (Vercel, Cloudflare Pages, Render, Railway, Netlify, GitHub Actions), else a hash of the definitions.
+  Runs are pinned to the version they started on.
+
+## Environment
+
+| Variable | Used by |
+|---|---|
+| `STRAIT_SIGNING_SECRET` | `serve()`: the endpoint signing secret. Required outside `NODE_ENV=development`. |
+| `STRAIT_API_KEY` | the client, `register()`, the worker (scope `workers:connect`) |
+| `STRAIT_API_URL` | the client and the run API; default `https://api.strait.dev` |
+| `STRAIT_WORKER_ADDR` | the worker gateway |
+| `STRAIT_CODE_VERSION` | the code version, above the host's commit |
+| `STRAIT_TEST=1` | set by `strait test`; `@strait/ts/testing` runs offline |
+
+Never print or commit `STRAIT_API_KEY` or `STRAIT_SIGNING_SECRET`.
+
+## When something fails
+
+| You see | Do |
+|---|---|
+| `strait.missing_secret` at start | Set `STRAIT_SIGNING_SECRET`, or `serve({ secret })`. |
+| 401 `strait.bad_signature` | The secret is not the endpoint's; or a body parser changed the body. |
+| 500 `strait.raw_body_missing` | Mount Strait's route before the JSON body parser. |
+| `strait.missing_run_token` | A proxy dropped `X-Run-Token`: forward headers unchanged. |
+| `strait.invalid_step` | Two steps at once on one branch, the outer `step` in a branch, or a bad name or duration. |
+| `code_changed` | Use `step.patched()` for the change, or deploy it as a new code version. |
+| `Cannot find module '@bufbuild/protobuf'` | Install the worker's peers (see Imports). |
+
+Each error code has a page at `https://docs.strait.dev/errors/<code>`. Moving from an earlier version? Read `docs/migrate-0.7.md`.

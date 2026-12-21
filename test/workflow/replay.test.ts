@@ -740,3 +740,33 @@ describe("the saver", () => {
     expect(replay.output).toEqual({ label: "eu", value: 7 });
   });
 });
+
+describe("side effects outside steps (SDK-107)", () => {
+  test("SDK-107: a side effect outside a step runs again on every call, one inside a step runs once", async () => {
+    const { testWorkflow } = await import("../../src/testing/index");
+    let outside = 0;
+    let inside = 0;
+    const flow = defineWorkflow(
+      { name: "hazard" },
+      async (_input: unknown, step) => {
+        outside += 1;
+        await step.run("charge", () => {
+          inside += 1;
+          return { charged: true };
+        });
+        await step.sleep("wait", "1h");
+        await step.sleep("wait-more", "1h");
+        return { done: true };
+      }
+    );
+    const run = testWorkflow(flow, {});
+    await run.drive();
+    await run.advance("1h");
+    const outcome = await run.advance("1h");
+    expect(outcome.status).toBe("completed");
+    // Three calls: the first, and one after each sleep. The plain code ran in each; the step ran once.
+    expect(outcome.calls).toBe(3);
+    expect(outside).toBe(3);
+    expect(inside).toBe(1);
+  });
+});
