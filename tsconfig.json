@@ -214,7 +214,9 @@
             // Node edge of FileSystem: the SDK depends on no Effect platform package.
             "include": [
               "src/node/node-fs.ts",
+              "src/workflow/authoring/declared.ts",
               "src/workflow/authoring/promise.ts",
+              "src/workflow/authoring/workflow-error.ts",
               "src/serve/cloudflare.ts",
               "src/serve/express.ts",
               "src/serve/fastify.ts",

@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { SdkErrorType, WorkflowFailure } from "../errors";
 import { docsLink } from "../protocol/errors";
 import type { StandardResult, StandardSchema } from "./types";
@@ -34,4 +34,25 @@ export const checkResult = (
       });
     }
     return result.value;
+  });
+
+/**
+ * Checks a value against a schema: the output of the schema, or the messages of its issues.
+ *
+ * @internal
+ */
+export const validate = (
+  schema: StandardSchema<unknown, unknown>,
+  value: unknown
+): Effect.Effect<Result.Result<unknown, string>> =>
+  Effect.gen(function* () {
+    const checked = schema["~standard"].validate(value);
+    const result =
+      checked instanceof Promise
+        ? yield* Effect.promise(() => checked)
+        : checked;
+    if ("issues" in result && result.issues !== undefined) {
+      return Result.fail(issuesOf(result));
+    }
+    return Result.succeed(result.value);
   });

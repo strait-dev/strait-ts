@@ -4,6 +4,7 @@
  *
  * @module
  */
+import type { AnyDeclaredError } from "./declared";
 
 /**
  * A length of time: milliseconds as a number, or a number with a unit: `ms`, `s`, `m`, `h` or `d`.
@@ -225,6 +226,217 @@ export interface RaceResult<B extends Branches> {
 }
 
 /**
+ * What `step.all` returns: the value of each branch, as a list for a list of branches and as an object for an object.
+ *
+ * @example
+ * ```ts
+ * import type { AllResult } from "@strait/ts";
+ *
+ * type Checks = AllResult<{ fraud: () => number; tax: () => Promise<number> }>; // { fraud: number; tax: number }
+ * ```
+ */
+export type AllResult<B extends Branches> = {
+  -readonly [K in keyof B]: BranchValue<B[K]>;
+};
+
+/**
+ * The options of `step.all`.
+ *
+ * @example
+ * ```ts
+ * import type { AllOptions } from "@strait/ts";
+ *
+ * const options: AllOptions = { failFast: true, concurrency: 5 };
+ * ```
+ */
+export interface AllOptions {
+  /**
+   * At most this many branches hold a place at once, from the first in item order; a branch that waits keeps its
+   * place. A whole number of at least 1. Left out, every branch starts at once.
+   */
+  readonly concurrency?: number;
+  /**
+   * The first branch that fails decides the all: its error is saved as the row of the all and is the error of
+   * `step.all`, and the other branches are stopped. Left out, `step.all` waits for every branch and then throws the
+   * error of the first branch, in item order, that failed.
+   */
+  readonly failFast?: boolean;
+}
+
+/**
+ * A filter on the payload of an event: every condition must hold. A path is dot separated into nested objects. A
+ * number compares by value, everything else by its text.
+ *
+ * @example
+ * ```ts
+ * import type { EventFilter } from "@strait/ts";
+ *
+ * const paid: EventFilter = { eq: [["status", "paid"]], has: ["receipt.id"] };
+ * ```
+ */
+export interface EventFilter {
+  readonly eq?: ReadonlyArray<
+    readonly [path: string, value: string | number | boolean | null]
+  >;
+  readonly has?: readonly string[];
+  readonly ne?: ReadonlyArray<
+    readonly [path: string, value: string | number | boolean | null]
+  >;
+}
+
+/**
+ * A wait for an event: its key, a filter on its payload, and how long to wait at most. With `schema`, the payload is
+ * checked against it and the step returns what the schema gives.
+ *
+ * @example
+ * ```ts
+ * import type { EventWait } from "@strait/ts";
+ *
+ * const shipped: EventWait = { event: "order.shipped:ord_123", timeout: "7d" };
+ * ```
+ */
+export interface EventWait<Payload = unknown> {
+  /** The event key, 1 to 512 characters: the event must be sent with this key. */
+  readonly event: string;
+  /** The conditions the payload must meet. */
+  readonly filter?: EventFilter;
+  /** The schema of the payload. */
+  readonly schema?: StandardSchema<unknown, Payload>;
+  /** How long to wait at most, 1 ms to 30 days. Then the step gives `null`. Left out, the run waits as long as it lives. */
+  readonly timeout?: Duration;
+}
+
+/**
+ * A job as `step.invoke` takes it: anything with a slug and a run function, such as the jobs `serve()` takes. The
+ * types of its input and output come from its run function.
+ *
+ * @example
+ * ```ts
+ * import type { JobTarget } from "@strait/ts";
+ *
+ * const sendEmail: JobTarget<{ to: string }, { sent: boolean }> = { slug: "send-email", run: async () => ({ sent: true }) };
+ * ```
+ */
+export interface JobTarget<Input, Output> {
+  readonly run: (
+    input: Input,
+    ...rest: never[]
+  ) => Output | PromiseLike<Output>;
+  readonly slug: string;
+}
+
+/**
+ * What `step.invoke` starts: a workflow of `defineWorkflow`, or a job.
+ *
+ * @example
+ * ```ts
+ * import type { InvokeTarget } from "@strait/ts";
+ *
+ * const target: InvokeTarget = { slug: "send-email", run: async () => ({ sent: true }) };
+ * ```
+ */
+export type InvokeTarget =
+  | WorkflowDefinition<never, unknown, readonly AnyDeclaredError[]>
+  | JobTarget<never, unknown>;
+
+/**
+ * The input type of an invoke target.
+ *
+ * @example
+ * ```ts
+ * import type { InputOf, JobTarget } from "@strait/ts";
+ *
+ * type In = InputOf<JobTarget<{ to: string }, boolean>>; // { to: string }
+ * ```
+ */
+export type InputOf<T> = T extends {
+  readonly handler: (input: infer I, step: Step) => unknown;
+}
+  ? I
+  : T extends { readonly run: (input: infer I, ...rest: never[]) => unknown }
+    ? I
+    : never;
+
+/**
+ * The output type of an invoke target, as the run of the child ends with it.
+ *
+ * @example
+ * ```ts
+ * import type { JobTarget, OutputOf } from "@strait/ts";
+ *
+ * type Out = OutputOf<JobTarget<{ to: string }, { sent: boolean }>>; // { sent: boolean }
+ * ```
+ */
+export type OutputOf<T> = T extends {
+  readonly handler: (input: never, step: Step) => infer R;
+}
+  ? Awaited<R>
+  : T extends { readonly run: (input: never, ...rest: never[]) => infer R }
+    ? Awaited<R>
+    : never;
+
+/**
+ * The options of `step.invoke`.
+ *
+ * @example
+ * ```ts
+ * import type { InvokeOptions } from "@strait/ts";
+ *
+ * const options: InvokeOptions = { timeout: "1h", version: "v12" };
+ * ```
+ */
+export interface InvokeOptions {
+  /** How long to wait for the child at most, 1 ms to 30 days. Then the step fails. */
+  readonly timeout?: Duration;
+  /** The code version of the child to run. Left out, the current one. */
+  readonly version?: string;
+}
+
+/**
+ * One wait of `step.select`: a sleep, a time, an event, or a child run.
+ *
+ * @example
+ * ```ts
+ * import type { SelectWait } from "@strait/ts";
+ *
+ * const waits: Record<string, SelectWait> = { approved: { event: "approved:ord_1" }, timeout: { sleep: "1d" } };
+ * ```
+ */
+export type SelectWait =
+  | { readonly sleep: Duration }
+  | { readonly until: Date | string }
+  | EventWait<unknown>
+  | ({
+      readonly invoke: InvokeTarget;
+      readonly input: unknown;
+    } & InvokeOptions);
+
+type WaitValue<W> = W extends { readonly invoke: infer T }
+  ? Jsonified<OutputOf<T>>
+  : W extends { readonly event: string }
+    ? W extends { readonly schema: StandardSchema<unknown, infer P> }
+      ? P | null
+      : unknown
+    : undefined;
+
+/**
+ * What `step.select` returns: the label of the wait that resolved first, and its result.
+ *
+ * @example
+ * ```ts
+ * import type { SelectResult } from "@strait/ts";
+ *
+ * type Picked = SelectResult<{ approved: { event: string }; timeout: { sleep: "1d" } }>;
+ * ```
+ */
+export type SelectResult<W> = {
+  [K in keyof W & string]: {
+    readonly label: K;
+    readonly value: WaitValue<W[K]>;
+  };
+}[keyof W & string];
+
+/**
  * The steps of a workflow. Each method takes the name of the step first; the name and how many times the branch used
  * it before make the step key, so a loop may use one name. Steps of one branch run one after the other: `await` each
  * one, or use a group for work at the same time.
@@ -241,6 +453,39 @@ export interface RaceResult<B extends Branches> {
  * ```
  */
 export interface Step {
+  /**
+   * Runs the branches at the same time, each with a `step` of its own, and returns the value of each. See
+   * {@link AllOptions} for what happens when a branch fails. To go on when a branch fails, catch its error in the
+   * branch.
+   */
+  readonly all: <const B extends Branches>(
+    name: string,
+    branches: B,
+    options?: AllOptions
+  ) => Promise<AllResult<B>>;
+  /**
+   * Registers a cleanup of the run. When the run has ended, whatever its end, Strait runs the cleanups in a cleanup
+   * call, the last registered first; each is a step with its own key and tries. The cleanup gets no `step`.
+   */
+  readonly defer: (
+    name: string,
+    cleanup: (info: StepInfo) => unknown
+  ) => Promise<void>;
+  /**
+   * Starts a child run of a workflow or a job with the input, and waits for its end: it returns the output of the
+   * child, or throws its error. A declared error of a child workflow arrives as its class, with `childRunId`.
+   */
+  readonly invoke: <const T extends InvokeTarget>(
+    name: string,
+    target: T,
+    input: InputOf<T>,
+    options?: InvokeOptions
+  ) => Promise<Jsonified<OutputOf<T>>>;
+  /**
+   * Whether this run takes the new way of a change to the code named `id`. A run that began before the change keeps
+   * the old way; the answer never changes for a run. Remove the old way once no run that began before is left.
+   */
+  readonly patched: (id: string) => Promise<boolean>;
   /**
    * Runs the branches at the same time. The first branch that ends decides, with its value or its error; that end is
    * saved before the code sees it, and the other branches are stopped.
@@ -268,8 +513,31 @@ export interface Step {
       }
     ): Promise<Output>;
   };
+  /**
+   * Waits for the first of several waits, which Strait decides, and returns its label and result. A wait for an
+   * event that timed out gives `null`; a sleep gives `undefined`.
+   */
+  readonly select: <const W extends Readonly<Record<string, SelectWait>>>(
+    name: string,
+    waits: W
+  ) => Promise<SelectResult<W>>;
   /** Waits for a length of time, from 0 to 30 days. The run sleeps in Strait: nothing runs meanwhile. */
   readonly sleep: (name: string, duration: Duration) => Promise<void>;
+  /** Waits until a time, which may have passed. A string is a time of RFC 3339. */
+  readonly sleepUntil: (name: string, time: Date | string) => Promise<void>;
+  /**
+   * Waits for an event with the key and returns its payload, or `null` after the timeout. An event sent before the
+   * wait opened counts: the run does not sleep.
+   */
+  readonly waitForEvent: {
+    <Payload>(
+      name: string,
+      wait: EventWait<Payload> & {
+        readonly schema: StandardSchema<unknown, Payload>;
+      }
+    ): Promise<Payload | null>;
+    (name: string, wait: EventWait): Promise<unknown>;
+  };
 }
 
 /**
@@ -277,18 +545,27 @@ export interface Step {
  *
  * @example
  * ```ts
- * import type { WorkflowOptions } from "@strait/ts";
+ * import { defineError, type WorkflowOptions } from "@strait/ts";
  *
- * const options: WorkflowOptions = { name: "charge" };
+ * const CardDeclined = defineError("card_declined", { retry: false });
+ * const options: WorkflowOptions = { name: "charge", errors: [CardDeclined] };
  * ```
  */
-export interface WorkflowOptions {
+export interface WorkflowOptions<
+  Errors extends readonly AnyDeclaredError[] = readonly AnyDeclaredError[],
+> {
+  /**
+   * The errors the workflow declares. A step or a child run that failed with one of these types throws it as its
+   * class, with its data checked by its schema, and a parent that invokes this workflow gets them the same way.
+   */
+  readonly errors?: Errors;
   /** The name of the workflow: its slug in Strait. 1 to 255 characters, no control characters. */
   readonly name: string;
 }
 
 /**
- * A workflow: its name and its function. `serve()` and `createWorker()` run it; `@strait/ts/testing` drives it.
+ * A workflow: its name, its declared errors and its function. `serve()` and `createWorker()` run it;
+ * `@strait/ts/testing` drives it.
  *
  * @example
  * ```ts
@@ -300,7 +577,13 @@ export interface WorkflowOptions {
  * );
  * ```
  */
-export interface WorkflowDefinition<Input, Output> {
+export interface WorkflowDefinition<
+  Input,
+  Output,
+  Errors extends readonly AnyDeclaredError[] = readonly [],
+> {
+  /** The errors the workflow declares. */
+  readonly errors: Errors;
   /** The function of the workflow. */
   readonly handler: (input: Input, step: Step) => Output | PromiseLike<Output>;
   /** The name of the workflow. */

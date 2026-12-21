@@ -4,8 +4,9 @@ import type {
   RaceResult,
   StandardSchema,
   WorkflowDefinition,
+  WorkflowError,
 } from "../../src/workflow/index";
-import { defineWorkflow } from "../../src/workflow/index";
+import { defineError, defineWorkflow } from "../../src/workflow/index";
 
 const positive: StandardSchema<unknown, number> = {
   "~standard": {
@@ -87,5 +88,131 @@ describe("workflow types", () => {
       defineWorkflow({}, () => 1)
     ).toThrow("is not valid");
     expect(flow.name).toBe("misuse");
+  });
+
+  test("the steps that wait, group and mark carry their types", () => {
+    const tracking: StandardSchema<unknown, { tracking: string }> = {
+      "~standard": {
+        version: 1,
+        vendor: "test",
+        validate: (value) => ({ value: value as { tracking: string } }),
+      },
+    };
+    const sendEmail = {
+      slug: "send-email",
+      run: (input: { to: string }) => ({ sent: input.to.length > 0 }),
+    };
+    const child = defineWorkflow({ name: "child" }, (input: { n: number }) => ({
+      at: new Date(),
+      n: input.n,
+    }));
+    const flow = defineWorkflow({ name: "waits" }, async (_input, step) => {
+      const shipped = await step.waitForEvent("shipped", {
+        event: "order.shipped",
+        schema: tracking,
+      });
+      expectTypeOf(shipped).toEqualTypeOf<{ tracking: string } | null>();
+      const any = await step.waitForEvent("any", { event: "any" });
+      expectTypeOf(any).toEqualTypeOf<unknown>();
+      const email = await step.invoke("email", sendEmail, { to: "a" });
+      expectTypeOf(email).toEqualTypeOf<{ sent: boolean }>();
+      const doubled = await step.invoke("child", child, { n: 1 });
+      expectTypeOf(doubled).toEqualTypeOf<{ at: string; n: number }>();
+      const both = await step.all("both", {
+        a: (branch) => branch.run("a", () => 1),
+        b: (branch) => branch.run("b", () => new Date()),
+      });
+      expectTypeOf(both).toEqualTypeOf<{ a: number; b: string }>();
+      const listed = await step.all("listed", [
+        (branch) => branch.run("a", () => 1),
+        (branch) => branch.run("b", () => "two"),
+      ]);
+      expectTypeOf(listed[0]).toEqualTypeOf<number>();
+      expectTypeOf(listed[1]).toEqualTypeOf<string>();
+      const picked = await step.select("pick", {
+        shipped: { event: "order.shipped", schema: tracking },
+        late: { sleep: "1d" },
+      });
+      if (picked.label === "shipped") {
+        expectTypeOf(picked.value).toEqualTypeOf<{
+          tracking: string;
+        } | null>();
+      } else {
+        expectTypeOf(picked.value).toEqualTypeOf<undefined>();
+      }
+      expectTypeOf(await step.patched("new-tax")).toEqualTypeOf<boolean>();
+      expectTypeOf(
+        await step.defer("undo", () => undefined)
+      ).toEqualTypeOf<void>();
+      return 1;
+    });
+    expect(flow.name).toBe("waits");
+  });
+
+  test("a declared error has its type as its tag and typed data", () => {
+    const declineData: StandardSchema<unknown, { code: string }> = {
+      "~standard": {
+        version: 1,
+        vendor: "test",
+        validate: (value) => ({ value: value as { code: string } }),
+      },
+    };
+    const CardDeclined = defineError("card_declined", { data: declineData });
+    const Timeout = defineError("timeout");
+    const declined = new CardDeclined({ code: "fraud" });
+    expectTypeOf(declined._tag).toEqualTypeOf<"card_declined">();
+    expectTypeOf(declined.type).toEqualTypeOf<"card_declined">();
+    expectTypeOf(declined.data).toEqualTypeOf<{ code: string }>();
+    expectTypeOf(declined).toMatchTypeOf<WorkflowError>();
+    expectTypeOf(new Timeout().data).toEqualTypeOf<undefined>();
+    const flow = defineWorkflow(
+      { name: "charge", errors: [CardDeclined, Timeout] },
+      (_input: unknown) => 1
+    );
+    expectTypeOf(flow.errors).toEqualTypeOf<
+      readonly [typeof CardDeclined, typeof Timeout]
+    >();
+  });
+
+  test("misuse of the waits, groups and declared errors does not compile", () => {
+    const sendEmail = {
+      slug: "send-email",
+      run: (input: { to: string }) => input.to,
+    };
+    const child = defineWorkflow(
+      { name: "child" },
+      (input: { n: number }) => input.n
+    );
+    const CardDeclined = defineError("card_declined", {
+      data: positive,
+    });
+    const flow = defineWorkflow({ name: "misuse" }, async (_input, step) => {
+      // @ts-expect-error the input of a job is its type
+      await step.invoke("email", sendEmail, { to: 1 });
+      // @ts-expect-error the input of a child workflow is its type
+      await step.invoke("child", child, { m: 1 });
+      // @ts-expect-error a target is a workflow or a job with a slug
+      await step.invoke("nothing", { run: () => 1 }, {});
+      // @ts-expect-error a wait for an event needs its key
+      await step.waitForEvent("shipped", { timeout: "1h" });
+      // @ts-expect-error a branch of an all is a function of its step
+      await step.all("all", { a: 1 });
+      // @ts-expect-error a wait of a select is a sleep, a time, an event or an invoke
+      await step.select("pick", { never: { forever: true } });
+      // @ts-expect-error a time is a Date or a string
+      await step.sleepUntil("until", 1);
+      // @ts-expect-error a cleanup is a function
+      await step.defer("undo", "later");
+      return 1;
+    });
+    // @ts-expect-error the data of a declared error with a schema is required
+    const missing = new CardDeclined();
+    // @ts-expect-error the data of a declared error is the type of its schema
+    const wrong = new CardDeclined("fraud");
+    expect([flow.name, missing.type, wrong.type]).toEqual([
+      "misuse",
+      "card_declined",
+      "card_declined",
+    ]);
   });
 });

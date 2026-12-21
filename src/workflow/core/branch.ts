@@ -15,7 +15,6 @@ import type {
   StepErrorBody,
   StepWrite,
   ValueRef,
-  WaitBody,
 } from "../protocol/wire";
 import type { Thrown } from "../thrown";
 import { isThrown } from "../thrown";
@@ -388,39 +387,6 @@ const runOnce = (
         ? { retry: options.retry }
         : {};
     return { ...base, ...fields, ...retry } satisfies StepWrite;
-  });
-
-/**
- * A wait: it opens, or the journal has it, and the branch blocks until it resolves. The final row is returned; a
- * failed wait is the error of the step.
- *
- * @internal
- */
-export const waitStep = (
-  branch: Branch,
-  id: StepId,
-  type: string,
-  wait: Effect.Effect<WaitBody, WorkflowFailure, CoreServices>
-): Effect.Effect<Row, Control | WorkflowFailure, CoreServices> =>
-  Effect.gen(function* () {
-    const { state } = branch;
-    let row = yield* state.lookup(id, type);
-    if (row === undefined) {
-      yield* newWork(branch);
-      const body = yield* wait;
-      row = yield* branch.saver.save({
-        ...(id.branch === "" ? {} : { branch: id.branch }),
-        name: id.name,
-        ...(id.counter === 0 ? {} : { counter: id.counter }),
-        type,
-        state: "waiting",
-        wait: body,
-      });
-    }
-    if (!isFinal(row)) {
-      row = yield* state.waitRow(branch, id);
-    }
-    return row;
   });
 
 /** The result of a final row as the code sees it: its value, or its error with the step key. @internal */

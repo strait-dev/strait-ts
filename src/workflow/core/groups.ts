@@ -1,12 +1,13 @@
 import { Deferred, Effect, Result } from "effect";
 import type { WorkflowFailure } from "../errors";
-import { invalidStep } from "../errors";
+import { clientError, invalidStep } from "../errors";
+import { ErrorType } from "../protocol/errors";
 import type { Json } from "../protocol/json";
 import type { StepId } from "../protocol/key";
 import { escapePath, groupPath, validBranch, validName } from "../protocol/key";
 import { Limits } from "../protocol/limits";
 import type { Row, StepWrite } from "../protocol/wire";
-import type { CodeFailure, CoreServices, Ending } from "./branch";
+import type { BranchSlot, CodeFailure, CoreServices, Ending } from "./branch";
 import {
   Branch,
   completedFields,
@@ -45,11 +46,31 @@ export type GroupEnd =
   | { readonly _tag: "DecideFailed"; readonly error: Control | WorkflowFailure }
   | { readonly _tag: "Settled"; readonly results: readonly Settled[] };
 
-/** The kind of a group, and whether its first failure decides it. @internal */
+/**
+ * The kind of a group, whether its first failure decides it, and how many of its branches may hold a place at once
+ * (0: no limit). A branch that waits keeps its place.
+ *
+ * @internal
+ */
 export interface GroupOptions {
   readonly failFast: boolean;
   readonly kind: "race" | "all";
+  readonly limit: number;
 }
+
+/** The check of the concurrency of an all: a whole number of at least 1. @internal */
+export const checkConcurrency = (
+  concurrency: number | undefined
+): WorkflowFailure | undefined => {
+  if (
+    concurrency !== undefined &&
+    !(Number.isSafeInteger(concurrency) && concurrency >= 1)
+  ) {
+    return invalidStep(
+      `The concurrency of a group is ${concurrency}: it is a whole number of at least 1. Leave it out to start every branch at once.`
+    );
+  }
+};
 
 const rank = (control: Control): number =>
   ({ aborted: 1, suspend: 2, halt: 3, ended: 4 })[control.kind];
@@ -146,6 +167,12 @@ class GroupRun {
   private readonly children: Branch[];
   private readonly results: Settled[];
   private readonly ended: boolean[];
+  private readonly limit: number;
+  private placeWaiters: Array<{
+    readonly index: number;
+    readonly branch: Branch;
+    readonly granted: Deferred.Deferred<void>;
+  }> = [];
   private readonly done = Deferred.makeUnsafe<void>();
   private remaining: number;
   private resumed: boolean;
@@ -164,16 +191,21 @@ class GroupRun {
     this.id = id;
     this.branches = branches;
     this.options = options;
+    this.limit =
+      options.limit > 0 && options.limit < branches.length ? options.limit : 0;
     const prefix = groupPath(id);
-    this.children = branches.map(
-      (branch) =>
-        new Branch(
-          parent.state,
-          parent.saver,
-          prefix + escapePath(branch.label),
-          parent.slots
-        )
-    );
+    this.children = branches.map((branch, index) => {
+      const slots: BranchSlot[] = [...parent.slots];
+      if (this.limit > 0) {
+        slots.push({ take: (child) => this.takePlace(index, child) });
+      }
+      return new Branch(
+        parent.state,
+        parent.saver,
+        prefix + escapePath(branch.label),
+        slots
+      );
+    });
     this.results = branches.map((branch) => ({
       label: branch.label,
       ending: { _tag: "Control", control: aborted },
@@ -289,12 +321,62 @@ class GroupRun {
     }
   }
 
+  /** Whether fewer than the limit of branches before this one have not ended. */
+  private hasPlace(index: number): boolean {
+    let ahead = 0;
+    for (const done of this.ended.slice(0, index)) {
+      if (!done) {
+        ahead += 1;
+      }
+    }
+    return ahead < this.limit;
+  }
+
+  /** Gets the place of the branch before its new work: the places go to the first branches that have not ended. */
+  private takePlace(
+    index: number,
+    branch: Branch
+  ): Effect.Effect<void, Control> {
+    if (this.hasPlace(index)) {
+      return Effect.void;
+    }
+    const granted = Deferred.makeUnsafe<void>();
+    this.placeWaiters.push({ index, branch, granted });
+    return this.parent.state.waitPlace(branch, granted);
+  }
+
+  /** Wakes the branches that have a place now. They work from here, so the count of working branches never passes 0. */
+  private grant(): void {
+    const { state } = this.parent;
+    if (state.quiet) {
+      return;
+    }
+    const waiting: typeof this.placeWaiters = [];
+    const granted: typeof this.placeWaiters = [];
+    for (const waiter of this.placeWaiters) {
+      if (this.hasPlace(waiter.index)) {
+        state.setWorking(waiter.branch);
+        granted.push(waiter);
+      } else {
+        waiting.push(waiter);
+      }
+    }
+    this.placeWaiters = waiting;
+    // Every granted branch works before any wakes: a woken fiber may run at once, up to its next wait.
+    for (const waiter of granted) {
+      Deferred.doneUnsafe(waiter.granted, Effect.void);
+    }
+  }
+
   /** Hands the work back to the parent when the group is decided or done. */
   private branchEnd(index: number, child: Branch): void {
     if (this.ended[index]) {
       return;
     }
     this.ended[index] = true;
+    if (this.limit > 0) {
+      this.grant();
+    }
     this.remaining -= 1;
     const { state } = this.parent;
     if (!this.resumed && (this.decider === index || this.remaining === 0)) {
@@ -329,4 +411,34 @@ export const raceResult = (
     const key = yield* keyOf(id);
     const value = yield* parent.state.rowResult(row, key);
     return { label: row.decided_by ?? "", value };
+  });
+
+/**
+ * How each branch of an all ended, in item order. A row decides the all only with fail fast: then its error is the
+ * error of the all, with the key of the all.
+ *
+ * @internal
+ */
+export const allResult = (
+  parent: Branch,
+  id: StepId,
+  end: GroupEnd
+): Effect.Effect<readonly Settled[], Control | WorkflowFailure, CoreServices> =>
+  Effect.gen(function* () {
+    if (end._tag === "DecideFailed") {
+      return yield* end.error;
+    }
+    if (end._tag === "Settled") {
+      const control = strongestControl(end.results);
+      if (control !== undefined) {
+        return yield* control;
+      }
+      return end.results;
+    }
+    const key = yield* keyOf(id);
+    yield* parent.state.rowResult(end.row, key);
+    return yield* clientError(
+      ErrorType.protocolError,
+      `The row of the all "${id.name}" is ${end.row.state}: an all is saved only when a branch failed.`
+    );
   });
