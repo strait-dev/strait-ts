@@ -209,10 +209,12 @@
         "overrides": [
           {
             // Permanent exceptions (docs/effect.md): the host adapters receive the host's
-            // request object and may use its Promise API. src/node/node-fs.ts is the Node edge
-            // of FileSystem: the SDK depends on no Effect platform package.
+            // request object and may use its Promise API, and the Promise API of workflows
+            // is where customer Promises meet the Effect core. src/node/node-fs.ts is the
+            // Node edge of FileSystem: the SDK depends on no Effect platform package.
             "include": [
               "src/node/node-fs.ts",
+              "src/workflow/authoring/promise.ts",
               "src/serve/cloudflare.ts",
               "src/serve/express.ts",
               "src/serve/fastify.ts",
