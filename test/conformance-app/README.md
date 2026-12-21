@@ -40,7 +40,7 @@ bun run register   # bun main.ts register
 `200 {"ok":true,"mode":"serve","codeVersion":"v1"}` once it is ready. In worker mode the HTTP server starts only after
 the gateway answered `connected`, so `/healthz` is the readiness check in both modes.
 
-`register` (serve mode) registers the four jobs with `syncJobs` at `STRAIT_CONFORMANCE_URL?strait_job=<slug>` and the
+`register` (serve mode) registers the five jobs with `syncJobs` at `STRAIT_CONFORMANCE_URL?strait_job=<slug>` and the
 four workflows with `POST /v2/workflows/register`, at `STRAIT_CONFORMANCE_URL`, with the code version
 `STRAIT_CODE_VERSION` and the signing secret `STRAIT_SIGNING_SECRET`. Run it once per code version: `v1` and `v2` have
 the same slugs and other definitions. It prints the result as JSON. In worker mode it registers nothing and exits 0:
@@ -68,7 +68,7 @@ the worker sends its jobs, workflows and code version when it connects.
 
 ## Jobs
 
-The same four jobs run over `serve()` (each at `POST /api/strait?strait_job=<slug>`) and over the worker. A call over
+The same five jobs run over `serve()` (each at `POST /api/strait?strait_job=<slug>`) and over the worker. A call over
 `serve()` must carry `X-Run-Token` for its run context calls, or they fail with `strait.missing_run_token`.
 
 | Slug                  | Input                                | Output                                                                      | Notes                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -77,6 +77,7 @@ The same four jobs run over `serve()` (each at `POST /api/strait?strait_job=<slu
 | `conformance-decline` | `{"reason": string}`                 | none                                                                        | Always throws the declared error below.                                                                                                                                                                                                                                                                                                                                                                                 |
 | `conformance-context` | `{"key": string, "value": any JSON}` | `{"attempt": n, "previousCheckpoint": checkpoint or null, "stored": value}` | Uses the run context, in this order: `ctx.heartbeat()` (`POST /v2/sdk/runs/{run_id}/heartbeat`), `ctx.checkpoint({"attempt": n, "key": key})` (`POST .../checkpoints`), `ctx.data.set(key, value)` (`POST .../state`), `ctx.data.get(key)` (`GET .../state/{key}`). `previousCheckpoint` is the checkpoint Strait sent with the attempt (`X-Last-Checkpoint`), so attempt 2 of a run sees `{"attempt": 1, "key": key}`. |
 | `conformance-slow`    | `{"ms": number}`                     | `{"slept": ms}`                                                             | Waits `ms` milliseconds. With a deadline shorter than `ms`, it stops at the deadline and the attempt ends `strait.deadline_exceeded`, which Strait retries.                                                                                                                                                                                                                                                             |
+| `conformance-flaky`   | `{}`                                 | `{"attempt": 2}`                                                            | Fails on attempt 1 with a plain error, which Strait retries (over `serve()`: `500` `strait.job_failed`); returns `{"attempt": n}` on attempt n >= 2. It keeps no state, so every run behaves the same.                                                                                                                                                                                                                  |
 
 The declared error of `conformance-decline`:
 
