@@ -1,41 +1,24 @@
-import { createClient } from "@strait/ts";
 import { createWorker } from "@strait/ts/worker";
-import type { WorkerTransport } from "@strait/ts/worker";
 
 import { syncInventory } from "../_shared/sync-inventory";
 
-// Replace with your real gRPC transport (e.g. via @connectrpc/connect-node).
-declare function openWorkerStream(opts: {
-  baseUrl: string;
-  apiKey: string;
-}): Promise<WorkerTransport>;
-
+// Reads STRAIT_API_KEY and STRAIT_WORKER_ADDR from the environment.
 const worker = createWorker({
-  workerId: process.env.HOSTNAME ?? "wkr-local",
+  workerId: process.env.HOSTNAME,
   name: "billing-worker",
   queues: ["default"],
-  slotsTotal: 8,
+  slots: 8,
   jobs: [syncInventory],
-  transportFactory: () =>
-    openWorkerStream({
-      baseUrl: "https://api.strait.dev",
-      apiKey: process.env.STRAIT_API_KEY ?? "",
-    }),
-  clientFactory: (jwt) =>
-    createClient({
-      baseUrl: "https://api.strait.dev",
-      auth: { type: "runToken", token: jwt },
-    }),
+  onNotice: (notice) => console.warn(notice.message),
 });
 
+process.on("SIGTERM", () => void worker.drain());
+process.on("SIGINT", () => void worker.drain());
+
 await worker.start();
-
-const shutdown = async (): Promise<void> => {
-  console.log("draining…");
-  await worker.drain();
-  await worker.stop();
-  process.exit(0);
-};
-
-process.on("SIGTERM", shutdown);
-process.on("SIGINT", shutdown);
+try {
+  await worker.closed;
+} catch (error) {
+  console.error(error);
+  process.exit(1);
+}

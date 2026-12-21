@@ -96,6 +96,5 @@ Worker-side spans are opt-in; see [`docs/worker.md`](./worker.md).
 @strait/ts/serve/{cloudflare,lambda,express,next-pages,
                   fastify,sveltekit}
                            Adapters for hosts without Web Request
-@strait/ts/worker          createWorker + dispatch + reconnect
-@strait/ts/worker/transport  Connect/gRPC transport adapter
+@strait/ts/worker          createWorker on worker protocol 1.0
 ```

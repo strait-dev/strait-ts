@@ -55,52 +55,35 @@ the Next.js Pages Router have small adapters. See [`docs/serve.md`](./docs/serve
 </details>
 
 <details>
-<summary><strong>Worker mode</strong> — long-lived gRPC bidi-stream</summary>
+<summary><strong>Worker mode</strong>: a long-lived gRPC stream</summary>
 
 ```ts
-import { createClient, defineJob, zodSchema } from "@strait/ts";
+import { defineJob } from "@strait/ts";
 import { createWorker } from "@strait/ts/worker";
-import { createConnectWorkerTransport } from "@strait/ts/worker/transport";
+import { z } from "zod";
 
 const charge = defineJob({
   name: "Charge",
   slug: "charge",
-  projectId: "proj_123",
-  executionMode: "worker",
-  schema: zodSchema({
-    parse: (input) => input as { customerId: string; amountCents: number },
-    toJSON: () => ({ type: "object" }),
-  }),
+  schema: z.object({ customerId: z.string(), amountCents: z.number() }),
   run: async (payload, ctx) => {
     await ctx.heartbeat();
-    return { chargeId: "ch_…" };
+    return { chargeId: "ch_..." };
   },
 });
 
-const worker = createWorker({
-  workerId: "wkr_1",
-  name: "billing",
-  queues: ["billing"],
-  slotsTotal: 4,
-  jobs: [charge],
-  transportFactory: () =>
-    createConnectWorkerTransport({
-      baseUrl: "https://api.strait.dev",
-      apiKey: process.env.STRAIT_API_KEY!,
-    }),
-  clientFactory: (jwt) => createClient({ apiKey: jwt }),
-});
+// Reads STRAIT_API_KEY and STRAIT_WORKER_ADDR.
+const worker = createWorker({ jobs: [charge], queues: ["billing"], slots: 4 });
 
 await worker.start();
-process.on("SIGTERM", async () => {
-  await worker.drain();
-  await worker.stop();
-});
+process.on("SIGTERM", () => void worker.drain());
+await worker.closed;
 ```
 
-The worker registers itself, sends heartbeats, dispatches assignments
-through a per-run JWT-scoped client, and reconnects with backoff on
-disconnect. See [`docs/worker.md`](./docs/worker.md).
+The worker speaks worker protocol 1.0: it registers, sends heartbeats and
+credits, refreshes its token, uploads large output by reference and reconnects
+with backoff. A bad key or a protocol version the gateway refuses stops it with
+a typed `WorkerError`. See [`docs/worker.md`](./docs/worker.md).
 
 </details>
 
@@ -201,8 +184,7 @@ domain has both Promise (`client.jobs.create(...)`) and Result
 | `@strait/ts/otel` | OpenTelemetry trace exporter helpers. |
 | `@strait/ts/serve` | `serve()`, a Web handler for job calls, and `verifyRequest`. |
 | `@strait/ts/serve/{cloudflare,lambda,express,next-pages,fastify,sveltekit}` | Adapters for hosts without Web `Request`. |
-| `@strait/ts/worker` | `createWorker` + dispatch + reconnect. |
-| `@strait/ts/worker/transport` | `createConnectWorkerTransport`. |
+| `@strait/ts/worker` | `createWorker`: the long-lived gRPC worker on protocol 1.0. |
 
 ---
 
@@ -253,7 +235,7 @@ bun test                 # SDK tests (500+)
 cd packages/react && bun test
 bun run build            # tsdown -> dist/ (ESM only)
 bun run docs             # TypeDoc -> docs/api/
-bun run bench            # worker dispatch micro-benchmark
+bun run bench            # worker and SSE benchmarks
 ```
 
 Contributing: see [`CONTRIBUTING.md`](./CONTRIBUTING.md). Operating

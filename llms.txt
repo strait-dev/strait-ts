@@ -106,21 +106,14 @@ Strait runs your code on your infrastructure. Two modes, picked per job:
 
 ## Worker Package (gRPC mode, import from `@strait/ts/worker`)
 
-- `createWorker({ workerId, name, queues, slotsTotal, jobs, transportFactory, clientFactory, heartbeatIntervalMs?, backoff?, drainTimeoutMs?, onError?, onTaskResult?, tracing? })`: Returns `{ start, drain, stop }`.
-  - `onTaskResult(result)` fires after each `TaskResult` is sent (success/failure) — for observability and deterministic test synchronisation.
-  - Opens a long-lived bidi `WorkerService.StreamTasks` stream.
-  - Sends `WorkerRegistration` on connect; reports `Heartbeat` every 10s.
-  - Receives `TaskAssignment`/`CancelTask`; pushes `TaskResult`/`LogLine`.
-  - Reconnects with exponential backoff (capped at 30s, jittered) on stream end.
-  - `drain(timeoutMs?)` stops accepting new assignments and awaits in-flight tasks (default 30s).
-- `WorkerJob<TPayload, TOutput>` mirrors `ServeJob` for the worker dispatcher; `AnyWorkerJob` for heterogeneous arrays.
-- Each task receives a per-run `RunContext` built from `assignment.run_token_jwt`, so `ctx.checkpoint`/`heartbeat`/etc. authorise as the run.
-
-### Worker transport (import from `@strait/ts/worker/transport`)
-
-- `createConnectWorkerTransport({ baseUrl, apiKey, transport?, interceptors? })`: gRPC bidi adapter built on `@connectrpc/connect-node`. Pass a custom `transport` (e.g. `createRouterTransport`) for in-process tests.
-- `toWireWorkerMessage` / `fromWireServerMessage` / `fromWireWorkerMessage`: pure codec functions mapping SDK types to `@bufbuild/protobuf` wire messages.
-- `createAsyncPushQueue<T>()`: single-producer/single-consumer queue used internally to bridge push-based `send()` to Connect's pull-based `AsyncIterable` input.
+- `createWorker({ jobs, apiKey?, address?, apiUrl?, signingSecret?, workerId?, name?, queues?, slots?, heartbeatIntervalMs?, drainTimeoutMs?, reconnect?, onNotice? })`: returns `{ start, drain, stop, closed }`. Speaks worker protocol 1.0 (`PROTOCOL_VERSION`).
+  - Reads `STRAIT_API_KEY`, `STRAIT_WORKER_ADDR`, `STRAIT_API_URL` and `STRAIT_SIGNING_SECRET` when the options are not given.
+  - `start()` resolves on `connected`; `closed` rejects with a `WorkerError` (stable `code`) when a bad key, an old protocol version or a quota stops the worker.
+  - Sends credits, the tool catalog, heartbeats and token refreshes; acknowledges each assignment and echoes its claim generation.
+  - Output over 1 MiB is uploaded and sent by reference; payload references are read and checked by SHA-256.
+  - A schema failure is `NON_RETRYABLE`; a thrown error is `JOB_ERROR`; an error carrying `DeclaredErrorTypeId` is a declared error.
+  - Reconnects with backoff (250 ms to 30 s, jittered) and reports running calls on the next registration.
+  - `drain()` stops new calls, waits for running ones up to `drainTimeoutMs` and waits for `drain_confirmed`.
 
 ## Composition Helpers
 

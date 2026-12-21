@@ -383,8 +383,6 @@
               // PR 6 (worker on v2) moves the worker to the WebCrypto verifier of src/verify and deletes
               // this v1 node:crypto verifier with it; serve() no longer uses it
               "src/node/webhooks.ts",
-              // PR 6 (worker on v2) rewrites the worker
-              "src/worker/**/*.ts",
               // PR 7 (registration) rewrites the strait.json config loader
               "src/node/config.ts",
               // PR 9 (workflow core) moves telemetry to the Telemetry port
@@ -452,19 +450,6 @@
               "test/webhooks.test.ts",
               "test/wiring-integration.test.ts",
               "test/with-strait.test.ts",
-              "test/worker-codec.test.ts",
-              "test/worker-connect-transport.test.ts",
-              "test/worker-drain.test.ts",
-              "test/worker-effect-timeout.test.ts",
-              "test/worker-fake-transport.ts",
-              "test/worker-hmac.test.ts",
-              "test/worker-job-types.test.ts",
-              "test/worker-lifecycle.test.ts",
-              "test/worker-onerror.test.ts",
-              "test/worker-reconnect-ceiling.test.ts",
-              "test/worker-reconnect.test.ts",
-              "test/worker-tracing.test.ts",
-              "test/worker-transport-queue.test.ts",
               "test/zod-schema.test.ts"
             ],
             "options": {

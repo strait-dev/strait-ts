@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { context, propagation } from "@opentelemetry/api";
+import { propagation } from "@opentelemetry/api";
 import { createClient } from "../src/index";
 import { streamSse } from "../src/internal/http/stream-fetch";
 import type { FetchLike } from "../src/runtime";
-import { traceInterceptor } from "../src/worker/transport/connect";
 
 /** Captures the headers of the first outbound request. */
 const captureFetch = () => {
@@ -131,37 +130,5 @@ describe("outbound trace propagation — SSE", () => {
       // drain
     }
     expect(cap.get()?.traceparent).toBeUndefined();
-  });
-});
-
-describe("outbound trace propagation — gRPC worker interceptor", () => {
-  test("traceInterceptor injects trace context into request headers", async () => {
-    installProbePropagator();
-    const req = { header: new Headers() };
-    let nextCalled = false;
-    const next = (r: { header: Headers }) => {
-      nextCalled = true;
-      return Promise.resolve({ header: r.header });
-    };
-
-    await (traceInterceptor(next as never) as (r: unknown) => Promise<unknown>)(
-      req
-    );
-
-    expect(nextCalled).toBe(true);
-    expect(req.header.get("traceparent")).toBe("00-probe-trace-span-01");
-  });
-
-  test("no active propagator → no trace header (no-op)", async () => {
-    // No propagator installed; default global propagator injects nothing.
-    const req = { header: new Headers() };
-    const next = (r: { header: Headers }) =>
-      Promise.resolve({ header: r.header });
-    await (traceInterceptor(next as never) as (r: unknown) => Promise<unknown>)(
-      req
-    );
-    expect(req.header.get("traceparent")).toBeNull();
-    // sanity: context API is importable in this env
-    expect(context.active()).toBeDefined();
   });
 });

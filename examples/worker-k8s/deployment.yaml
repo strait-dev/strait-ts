@@ -20,6 +20,8 @@ spec:
                 secretKeyRef:
                   name: strait
                   key: api-key
+            - name: STRAIT_WORKER_ADDR
+              value: "gateway.example.com:443" # your worker gateway
           resources:
             requests: { cpu: 100m, memory: 128Mi }
             limits: { cpu: 500m, memory: 512Mi }

@@ -9,10 +9,9 @@ exclude any network or React rendering cost so the numbers reflect
 ## Run
 
 ```bash
-bun run bench                              # all three benches, default sizes
+bun run bench                              # both benches, default sizes
 bun run bench/worker-throughput.ts 50000 16
 bun run bench/sse-throughput.ts 20000 512
-bun run bench/dispatch-microbench.ts 200000 4096
 ```
 
 Each script writes its raw output to `bench/.results/<name>-<ts>.json`
@@ -24,11 +23,10 @@ on the author's machine — diff future runs against it.
 
 ### `worker-throughput.ts`
 
-Drives N synthetic `TaskAssignment`s through `createDispatcher` against
-a sink `WorkerTransport`. Each task runs an `echo` job that doubles a
-number — the work itself is trivial, so the bench reports the
-dispatcher's per-task overhead (decode → schema validate → run →
-encode → send).
+Drives N `TaskAssignment`s through a worker connected to the scripted fake
+gateway of the tests (`test/worker/fake-gateway.ts`) over Connect's in-memory
+transport. Each call runs an `echo` job, so the bench reports the worker's
+per-call overhead (decode, run, encode, send) and prints calls per second.
 
 ### `sse-throughput.ts`
 
@@ -40,16 +38,6 @@ per-event cost of `TextDecoder.decode(stream: true)` → split on
 overhead on the React side now that the O(n²) chunk accumulation in
 `use-llm-stream.ts` has been replaced with a ref + version counter
 (Phase 1C).
-
-### `dispatch-microbench.ts`
-
-Times the two synchronous hot paths in `createDispatcher`:
-
-- `decodePayload`: `TextDecoder.decode → JSON.parse`
-- `encodeOutput`: `JSON.stringify → TextEncoder.encode`
-
-Reports ns/op + ops/s for both. Establishes a baseline that future
-allocation- or codec-related changes can be compared against.
 
 ## Output fields
 
@@ -76,5 +64,5 @@ not match an M-series Mac, and a thermally throttled run is noisy.
 Re-baseline if you change machines.
 
 For richer scenarios (real gRPC, multi-worker, server back-pressure),
-use the integration tests under `test/worker-*.test.ts` as the
+use the worker tests under `test/worker/` as the
 starting point. The benches are deliberately narrow.

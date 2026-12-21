@@ -1,0 +1,363 @@
+/**
+ * One job call on a worker: check the signature, read the payload (inline or by reference), check it
+ * against the job's schema, run the handler within the call's deadline, and turn what happened into
+ * the `task_result` of protocol 1.0. It never fails: every failure is a result.
+ *
+ * @module
+ */
+import type { MessageInitShape } from "@bufbuild/protobuf";
+import { timestampDate } from "@bufbuild/protobuf/wkt";
+import {
+  Clock,
+  Duration,
+  Effect,
+  Option,
+  Redacted,
+  Result,
+  Schema,
+} from "effect";
+
+import type { RunContext } from "../authoring/job";
+import type {
+  TaskAssignment,
+  TaskResultSchema,
+} from "./_generated/worker/v1/worker_pb";
+import { FailureReason } from "./_generated/worker/v1/worker_pb";
+import { Limits, truncateText } from "./protocol";
+import { verifyAssignment } from "./signature";
+import type { ValueError } from "./values";
+import { WorkerValues } from "./values";
+
+/** A `task_result` before it is a message. */
+export type TaskResultInit = MessageInitShape<typeof TaskResultSchema>;
+
+/**
+ * The key under which a thrown error carries its declared form. The workflow module's `defineError`
+ * sets it, so a job that throws a declared error sends it typed, with its retry choice.
+ */
+export const DeclaredErrorTypeId: unique symbol = Symbol.for(
+  "@strait/ts/DeclaredError"
+);
+
+const DeclaredErrorInfo = Schema.Struct({
+  type: Schema.String,
+  message: Schema.String,
+  retry: Schema.optional(Schema.Boolean),
+  retryAfterMs: Schema.optional(Schema.Finite),
+  data: Schema.optional(Schema.Json),
+});
+
+/** The declared form of an error: its type, message, retry choice and data. */
+export type DeclaredErrorInfo = typeof DeclaredErrorInfo.Type;
+
+const decodeDeclared = Schema.decodeUnknownOption(DeclaredErrorInfo);
+
+/** Reads the declared form of a thrown value, if it has one. */
+export const declaredErrorOf = (
+  error: unknown
+): Option.Option<DeclaredErrorInfo> =>
+  typeof error === "object" && error !== null && DeclaredErrorTypeId in error
+    ? decodeDeclared((error as Record<symbol, unknown>)[DeclaredErrorTypeId])
+    : Option.none();
+
+/** What a job handler gets besides its input: the run API and the call. */
+export type WorkerRunContext = RunContext & {
+  /** The same on every attempt of the run, so the handler can dedupe its effects. */
+  readonly idempotencyKey: string;
+  /** The call; a later attempt of the run has another one. */
+  readonly assignmentId: string;
+  /** When the attempt ends, if the gateway said. */
+  readonly deadline: Date | undefined;
+};
+
+/**
+ * A job a worker runs. Any job of `defineJob` is one; `schema` checks the input before `run`.
+ *
+ * @example
+ * ```ts
+ * import type { WorkerJob } from "@strait/ts/worker"
+ *
+ * const sendReceipt: WorkerJob = {
+ *   slug: "send-receipt",
+ *   run: async (input: { orderId: string }, ctx) => ({ sent: input.orderId, key: ctx.idempotencyKey }),
+ * }
+ * ```
+ */
+export interface WorkerJob {
+  // `never` takes a handler of any input type: the schema decides what reaches it.
+  readonly run?: ((input: never, ctx: WorkerRunContext) => unknown) | undefined;
+  readonly schema?:
+    | { readonly parse: (input: unknown) => Promise<unknown> }
+    | undefined;
+  readonly slug: string;
+}
+
+/** What a job call needs from the worker. */
+export interface JobCallDeps {
+  readonly jobs: ReadonlyMap<string, WorkerJob>;
+  /** Builds the run API of a call; the run API module owns `RunContext`. */
+  readonly runContext: (
+    assignment: TaskAssignment,
+    signal: AbortSignal
+  ) => RunContext;
+  readonly secrets: readonly Redacted.Redacted<string>[];
+}
+
+/** Why a call failed, before it is a `task_result`. */
+export class CallFailed extends Schema.TaggedError<
+  CallFailed,
+  { readonly brand: unique symbol }
+>()("CallFailed", {
+  message: Schema.String,
+  /** False when another attempt cannot help. */
+  retry: Schema.Boolean,
+  declared: Schema.optional(DeclaredErrorInfo),
+}) {}
+
+const failed = (message: string, retry: boolean): CallFailed =>
+  CallFailed.make({ message, retry });
+
+const failedDeclared = (info: DeclaredErrorInfo): CallFailed =>
+  CallFailed.make({
+    message: info.message,
+    retry: info.retry ?? true,
+    declared: info,
+  });
+
+/** A value error as a declared error of the workflow protocol's types. */
+export const failedValue = (error: ValueError): CallFailed =>
+  failedDeclared({
+    type: error.type,
+    message: error.message,
+    retry: error.type !== "strait.value_too_large",
+  });
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+const failedThrown = (error: unknown): CallFailed =>
+  Option.match(declaredErrorOf(error), {
+    onSome: failedDeclared,
+    onNone: () => failed(messageOf(error), true),
+  });
+
+const ENCODER = new TextEncoder();
+const DECODER = new TextDecoder();
+const JsonText = Schema.fromJsonString(Schema.Json);
+const decodeJson = Schema.decodeUnknownEffect(JsonText);
+const encodeJson = Schema.encodeUnknownEffect(JsonText);
+
+/** The fields of a failed `task_result`. */
+export const failureFields = Effect.fn("failureFields")(function* (
+  failure: CallFailed
+) {
+  const message = truncateText(failure.message, Limits.errorMessageBytes);
+  const fields: Pick<
+    TaskResultInit,
+    "errorMessage" | "failureReason" | "declaredError"
+  > = {
+    errorMessage: message,
+    failureReason: failure.retry
+      ? FailureReason.JOB_ERROR
+      : FailureReason.NON_RETRYABLE,
+  };
+  const { declared } = failure;
+  if (declared === undefined) {
+    return fields;
+  }
+  const data =
+    declared.data === undefined
+      ? undefined
+      : yield* encodeJson(declared.data).pipe(Effect.option);
+  return {
+    ...fields,
+    declaredError: {
+      type: declared.type,
+      message,
+      retry: failure.retry,
+      retryAfterMs: BigInt(Math.max(0, Math.round(declared.retryAfterMs ?? 0))),
+      ...(data === undefined || Option.isNone(data)
+        ? {}
+        : { dataJson: ENCODER.encode(data.value) }),
+    },
+  };
+});
+
+/** The time a call may take, from its deadline and its timeout; none when neither is set. */
+export const callBudgetMs = (
+  assignment: TaskAssignment,
+  nowMs: number
+): number | undefined => {
+  const candidates: number[] = [];
+  if (assignment.deadline) {
+    candidates.push(timestampDate(assignment.deadline).getTime() - nowMs);
+  }
+  if (assignment.timeoutMs > 0n) {
+    candidates.push(Number(assignment.timeoutMs));
+  } else if (assignment.timeoutSecs > 0) {
+    candidates.push(assignment.timeoutSecs * 1000);
+  }
+  return candidates.length === 0
+    ? undefined
+    : Math.max(0, Math.min(...candidates));
+};
+
+/** The run of a call, for the values it reads and writes. */
+const runAccess = (assignment: TaskAssignment) => ({
+  runId: assignment.runId,
+  runToken: Redacted.make(assignment.runTokenJwt),
+});
+
+/** Reads the input of a call: the inline JSON, or the value its reference points to. */
+const readInput = Effect.fn("readInput")(function* (
+  assignment: TaskAssignment
+) {
+  const ref = assignment.payloadRef;
+  const bytes =
+    ref === undefined
+      ? assignment.payloadJson
+      : yield* WorkerValues.use((values) =>
+          values.read(runAccess(assignment), ref)
+        ).pipe(Effect.mapError(failedValue));
+  if (bytes.length === 0) {
+    return null;
+  }
+  return yield* decodeJson(DECODER.decode(bytes)).pipe(
+    Effect.mapError(() =>
+      failed(
+        "The payload of the call is not JSON. Fix: trigger the run with a JSON payload",
+        false
+      )
+    )
+  );
+});
+
+/** Encodes an output: inline up to 1 MiB, uploaded by reference above it, refused above 10 MiB. */
+const writeOutput = Effect.fn("writeOutput")(function* (
+  assignment: TaskAssignment,
+  output: unknown
+) {
+  const text = yield* encodeJson(output === undefined ? null : output).pipe(
+    Effect.mapError(() =>
+      failedDeclared({
+        type: "strait.not_json",
+        message:
+          "The output of the job is not JSON. Fix: return plain objects, arrays, strings, finite numbers, booleans or null",
+        retry: false,
+      })
+    )
+  );
+  const bytes = ENCODER.encode(text);
+  if (bytes.length <= Limits.inlineOutputBytes) {
+    return { outputJson: bytes };
+  }
+  if (bytes.length > Limits.valueBytes) {
+    return yield* failedDeclared({
+      type: "strait.value_too_large",
+      message: `The output is ${bytes.length} bytes, over the limit of ${Limits.valueBytes} bytes. Fix: return a smaller output`,
+      retry: false,
+    });
+  }
+  const outputRef = yield* WorkerValues.use((values) =>
+    values.write(runAccess(assignment), bytes)
+  ).pipe(Effect.mapError(failedValue));
+  return { outputRef };
+});
+
+const callJob = Effect.fn("callJob")(function* (
+  assignment: TaskAssignment,
+  deps: JobCallDeps,
+  startedMs: number
+) {
+  yield* verifyAssignment(
+    assignment,
+    deps.secrets,
+    Math.floor(startedMs / 1000)
+  ).pipe(
+    Effect.mapError((refused) =>
+      failed(
+        `The signature of the call was refused (${refused.reason}). Fix: set signingSecret to the endpoint signing secret of the job, and keep the clock of the worker in time`,
+        true
+      )
+    )
+  );
+  const job = deps.jobs.get(assignment.jobSlug);
+  if (job?.run === undefined) {
+    return yield* failed(
+      `This worker has no handler for the job "${assignment.jobSlug}". Fix: pass the job to createWorker({ jobs })`,
+      true
+    );
+  }
+  const run = job.run as (input: unknown, ctx: WorkerRunContext) => unknown;
+  const { schema } = job;
+  const raw = yield* readInput(assignment);
+  const input =
+    schema === undefined
+      ? raw
+      : yield* Effect.tryPromise({
+          try: () => schema.parse(raw),
+          catch: (error) =>
+            failed(
+              `The input does not match the schema of the job "${assignment.jobSlug}": ${messageOf(error)}. Fix: trigger the run with an input that matches the schema`,
+              false
+            ),
+        });
+  const handler = Effect.tryPromise({
+    try: (signal) =>
+      Promise.resolve(
+        run(input, {
+          ...deps.runContext(assignment, signal),
+          idempotencyKey: assignment.idempotencyKey,
+          assignmentId: assignment.assignmentId,
+          deadline: assignment.deadline
+            ? timestampDate(assignment.deadline)
+            : undefined,
+        })
+      ),
+    catch: failedThrown,
+  });
+  const budget = callBudgetMs(assignment, startedMs);
+  const output = yield* budget === undefined
+    ? handler
+    : handler.pipe(
+        Effect.timeoutOrElse({
+          duration: Duration.millis(budget),
+          orElse: () =>
+            Effect.fail(
+              failed(
+                `The call passed its deadline after ${budget} ms, and its signal was aborted. Fix: make the job faster, or raise its timeout`,
+                true
+              )
+            ),
+        })
+      );
+  return yield* writeOutput(assignment, output);
+});
+
+/**
+ * Runs one job call and gives its `task_result`. Interrupting it, as a cancel does, aborts the
+ * handler's signal and gives no result.
+ */
+export const runJobCall = Effect.fn("runJobCall")(function* (
+  assignment: TaskAssignment,
+  deps: JobCallDeps
+) {
+  const startedMs = yield* Clock.currentTimeMillis;
+  const outcome = yield* Effect.result(callJob(assignment, deps, startedMs));
+  const endedMs = yield* Clock.currentTimeMillis;
+  const base: TaskResultInit = {
+    runId: assignment.runId,
+    assignmentId: assignment.assignmentId,
+    attempt: assignment.attempt,
+    claimGeneration: assignment.claimGeneration,
+    durationMs: BigInt(Math.max(0, endedMs - startedMs)),
+  };
+  const result: TaskResultInit = Result.isSuccess(outcome)
+    ? { ...base, status: "success", ...outcome.success }
+    : {
+        ...base,
+        status: "failed",
+        ...(yield* failureFields(outcome.failure)),
+      };
+  return result;
+});

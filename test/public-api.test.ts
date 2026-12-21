@@ -193,22 +193,10 @@ const SURFACE: Record<
   "@strait/ts/worker": {
     path: "../src/worker/index.ts",
     exports: [
-      "DEFAULT_BACKOFF",
-      "computeBackoffMs",
-      "createDispatcher",
+      "DeclaredErrorTypeId",
+      "PROTOCOL_VERSION",
+      "WorkerError",
       "createWorker",
-      "drainTasks",
-      "withSpan",
-    ],
-  },
-  "@strait/ts/worker/transport": {
-    path: "../src/worker/transport/index.ts",
-    exports: [
-      "createAsyncPushQueue",
-      "createConnectWorkerTransport",
-      "fromWireServerMessage",
-      "fromWireWorkerMessage",
-      "toWireWorkerMessage",
     ],
   },
   "@strait/ts/admin": {

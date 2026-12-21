@@ -101,5 +101,5 @@ update the SDK to match.
 ## Proto stubs
 
 `src/worker/_generated/` holds the protobuf stubs. `bun run generate:proto`
-(`cd proto && buf generate`) regenerates them from
-`contracts/proto/worker/v1/worker.proto`.
+(`cd proto && buf generate`, with the local protoc-gen-es 2) regenerates them
+from `contracts/proto/worker/v1/worker.proto`.

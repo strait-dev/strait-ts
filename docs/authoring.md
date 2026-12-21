@@ -69,7 +69,7 @@ ctx.signal                       // AbortSignal
 ```
 
 The HTTP variant uses the regular SDK client; the worker variant uses a
-per-run JWT-scoped client passed through `clientFactory`.
+client scoped to the run by the run token that comes with each call.
 
 ## See also
 
