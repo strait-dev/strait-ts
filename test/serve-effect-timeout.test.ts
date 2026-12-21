@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import type { ErrorContext } from "../src/errors";
 import { computeWebhookSignatureWithTimestamp } from "../src/node/webhooks";
-import { createServeHandler, type ServeRequest } from "../src/serve";
+import type { ServeRequest } from "../src/serve";
+import { createServeHandler } from "../src/serve";
 
 const SECRET = "serve-timeout-secret";
 
@@ -26,7 +27,8 @@ const signed = (body: string, runId: string): ServeRequest => {
 
 describe("createServeHandler — executionTimeoutMs (Effect.timeoutFail)", () => {
   test("slow job past executionTimeoutMs returns 504 and fires onError", async () => {
-    const captured: Array<{ error: unknown; ctx?: ErrorContext }> = [];
+    const captured: Array<{ error: unknown; ctx?: ErrorContext | undefined }> =
+      [];
 
     const handler = createServeHandler({
       jobs: [
@@ -49,11 +51,13 @@ describe("createServeHandler — executionTimeoutMs (Effect.timeoutFail)", () =>
     expect(body.error).toBe("Job execution timed out");
 
     expect(captured.length).toBe(1);
-    expect(captured[0].error).toBeInstanceOf(Error);
-    expect((captured[0].error as Error).message).toContain("100ms");
-    expect(captured[0].ctx?.phase).toBe("execution");
-    expect(captured[0].ctx?.runId).toBe("run_t1");
-    expect(captured[0].ctx?.jobSlug).toBe("slow");
+    expect(captured[0]?.error).toBeInstanceOf(Error);
+    expect((captured[0]?.error as Error | undefined)?.message).toContain(
+      "100ms"
+    );
+    expect(captured[0]?.ctx?.phase).toBe("execution");
+    expect(captured[0]?.ctx?.runId).toBe("run_t1");
+    expect(captured[0]?.ctx?.jobSlug).toBe("slow");
   });
 
   test("job completing within the budget still succeeds", async () => {

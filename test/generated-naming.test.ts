@@ -2,17 +2,17 @@ import { describe, expect, test } from "bun:test";
 
 import { generatedOperations } from "../src/internal/contracts/_generated/contracts";
 
-const pathParamPattern = /\{([^}]+)\}/g;
-const verbSuffixPattern = /(Get|Post|Put|Delete|Patch)$/;
-const opIdSuffixPattern = /(GetV1|PostV1|PutV1|DeleteV1|PatchV1)[A-Z]/;
+const pathParamPattern = /\{(?<name>[^}]+)\}/gu;
+const verbSuffixPattern = /(?:Get|Post|Put|Delete|Patch)$/u;
+const opIdSuffixPattern = /(?:GetV1|PostV1|PutV1|DeleteV1|PatchV1)[A-Z]/u;
 const baseActionPattern =
-  /^(get|list|create|update|delete|upsert|post|put|patch)/;
-const startsWithCapitalizedNoun = /^[A-Z][a-z]/;
+  /^(?:get|list|create|update|delete|upsert|post|put|patch)/u;
+const startsWithCapitalizedNoun = /^[A-Z][a-z]/u;
 
 const pathParamNamesFromTemplate = (path: string): string[] => {
   const names: string[] = [];
   for (const match of path.matchAll(pathParamPattern)) {
-    names.push(match[1]);
+    names.push(match.groups?.name ?? "");
   }
 
   return names;

@@ -15,7 +15,7 @@ export type NamingOperation = {
 export type NamingDraft = {
   readonly action: string;
   readonly objectName: string;
-  readonly parentSegment?: string;
+  readonly parentSegment?: string | undefined;
   readonly operation: NamingOperation;
 };
 
@@ -27,11 +27,11 @@ const methodOrder: Record<Method, number> = {
   PUT: 4,
 };
 
-const nonAlphaNumericPattern = /[^a-zA-Z0-9]+/g;
-const whitespacePattern = /\s+/;
-const camelCaseBoundaryPattern = /([a-z0-9])([A-Z])/g;
-const acronymBoundaryPattern = /([A-Z]+)([A-Z][a-z])/g;
-const versionSegmentPattern = /^v\d+$/i;
+const nonAlphaNumericPattern = /[^a-zA-Z0-9]+/gu;
+const whitespacePattern = /\s+/u;
+const camelCaseBoundaryPattern = /(?<before>[a-z0-9])(?<after>[A-Z])/gu;
+const acronymBoundaryPattern = /(?<before>[A-Z]+)(?<after>[A-Z][a-z])/gu;
+const versionSegmentPattern = /^v\d+$/iu;
 
 const nonCollectionSegmentNames = new Set([
   "analytics",
@@ -63,8 +63,8 @@ const splitIdentifierWords = (value: string): readonly string[] =>
   value
     .replaceAll("{", "")
     .replaceAll("}", "")
-    .replace(camelCaseBoundaryPattern, "$1 $2")
-    .replace(acronymBoundaryPattern, "$1 $2")
+    .replace(camelCaseBoundaryPattern, "$<before> $<after>")
+    .replace(acronymBoundaryPattern, "$<before> $<after>")
     .replaceAll(nonAlphaNumericPattern, " ")
     .trim()
     .split(whitespacePattern)
@@ -103,7 +103,7 @@ export const singularizeToken = (value: string): string => {
   }
 
   const lastIndex = words.length - 1;
-  const last = words[lastIndex];
+  const last = words[lastIndex] ?? "";
   if (last.endsWith("ies") && last.length > 3) {
     words[lastIndex] = `${last.slice(0, -3)}y`;
   } else if (last.endsWith("ses") && last.length > 3) {
@@ -313,8 +313,6 @@ const pickFirstAvailableName = (
       return sanitized;
     }
   }
-
-  return;
 };
 
 const pickFallbackName = (
@@ -322,7 +320,7 @@ const pickFallbackName = (
   usedNames: ReadonlySet<string>
 ): string => {
   let counter = 2;
-  for (;;) {
+  while (true) {
     const fallback = `${baseName}${counter}`;
     if (!usedNames.has(fallback)) {
       return fallback;

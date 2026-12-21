@@ -1,11 +1,9 @@
-import { defineConfig } from "tsup";
+import { defineConfig } from "tsdown";
 
 const entry = {
   index: "src/index.ts",
   "node/index": "src/node/index.ts",
-  "fsm/index": "src/fsm/index.ts",
   "ai/index": "src/ai/index.ts",
-  "testing/index": "src/testing/index.ts",
   "admin/index": "src/admin/index.ts",
   otel: "src/otel.ts",
   "serve/index": "src/serve/index.ts",
@@ -24,35 +22,16 @@ const entry = {
 
 export default defineConfig({
   entry,
-  format: ["esm", "cjs"],
+  format: "esm",
   outDir: "dist",
-  target: "node20",
+  target: "node22",
   platform: "neutral",
-  splitting: false,
   sourcemap: false,
   clean: true,
   dts: true,
-  treeshake: false,
-  shims: false,
-  skipNodeModulesBundle: true,
-  external: [
-    "ai",
-    "@ai-sdk/provider",
-    "@bufbuild/protobuf",
-    "@connectrpc/connect",
-    "@connectrpc/connect-node",
-    "@effect/opentelemetry",
-    "@effect/platform",
-    "@effect/platform-node",
-    "@opentelemetry/api",
-    "@opentelemetry/sdk-trace-node",
-    "@opentelemetry/exporter-trace-otlp-http",
-    "@standard-schema/spec",
-    "effect",
-    "xstate",
-    "yaml",
-    "hono",
-    "fastify",
-    "@sveltejs/kit",
-  ],
+  fixedExtension: false,
+  tsconfig: "tsconfig.build.json",
+  // Keep every package and node: built-in external; the package ships no
+  // copies of its dependencies.
+  deps: { neverBundle: true },
 });

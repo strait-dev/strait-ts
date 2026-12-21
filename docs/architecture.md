@@ -60,7 +60,7 @@ See [`docs/contracts.md`](./contracts.md) for the regen workflow.
 | `client.createJobResult(...)` | `Promise<SdkResult<A>>` | `.ok`, `.error`, `.match()` |
 
 All four surfaces share the same Effect pipeline; the Promise/Result
-variants use `Effect.either` + `Effect.runPromise` to preserve typed
+variants use `Effect.result` + `Effect.runPromise` to preserve typed
 errors through `instanceof`.
 
 ## Errors
@@ -71,7 +71,7 @@ errors through `instanceof`.
 TransportError      DecodeError            ValidationError
 UnauthorizedError   NotFoundError          ConflictError
 RateLimitedError    ApiError               TimeoutError
-DagValidationError  CostBudgetExceededError
+CostBudgetExceededError
 ```
 
 `mapHttpError(status)` uses `Match.value` for exhaustive coverage.
@@ -85,20 +85,12 @@ Two span levels are emitted via `Effect.withSpan`:
 
 Worker-side spans are opt-in; see [`docs/worker.md`](./worker.md).
 
-## FSM machines
-
-Three XState v5 machines mirror server-side transitions:
-`runMachine`, `workflowRunMachine`, `stepRunMachine`. Helpers:
-`canTransitionRun(from, event)`, `isTerminalRunStatus(status)`.
-
 ## Subpath layout
 
 ```
 @strait/ts                 Root: createClient, defineJob, status types, schema adapters
-@strait/ts/node            Config discovery + createClientFromEnv
-@strait/ts/fsm             XState machines
-@strait/ts/ai              AI SDK v6 middleware + tools
-@strait/ts/testing         createRecordingFetch / createReplayFetch / createMockClient
+@strait/ts/node            Config discovery, createClientFromEnv, createRecordingFetch / createReplayFetch
+@strait/ts/ai              AI SDK middleware (withStrait, createStraitProvider)
 @strait/ts/otel            OpenTelemetry helpers
 @strait/ts/serve           HTTPS push handler core (createServeHandler)
 @strait/ts/serve/{vercel,cloudflare,lambda,netlify,express,

@@ -129,11 +129,11 @@ describe("createWorker — Effect.timeoutFail enforcement", () => {
     expect(wire.errorMessage).toBe("task execution failed");
 
     expect(captured.length).toBe(1);
-    const err = captured[0].error;
+    const err = captured[0]?.error;
     expect(err).toBeInstanceOf(TaskRunError);
     expect((err as TaskRunError).timedOut).toBe(true);
-    expect(captured[0].ctx.phase).toBe("execution");
-    expect(captured[0].ctx.runId).toBe("run_t");
+    expect(captured[0]?.ctx.phase).toBe("execution");
+    expect(captured[0]?.ctx.runId).toBe("run_t");
 
     // The dispatcher should have aborted the controller it handed to the job
     // so user code tied to `ctx.signal` can unwind.

@@ -80,8 +80,8 @@ describe("createTestContext", () => {
     });
 
     expect(record.usageReports).toHaveLength(1);
-    expect(record.usageReports[0].provider).toBe("openai");
-    expect(record.usageReports[0].model).toBe("gpt-4o");
+    expect(record.usageReports[0]?.provider).toBe("openai");
+    expect(record.usageReports[0]?.model).toBe("gpt-4o");
   });
 
   test("logToolCall records tool calls", async () => {
@@ -95,7 +95,7 @@ describe("createTestContext", () => {
     });
 
     expect(record.toolCalls).toHaveLength(1);
-    expect(record.toolCalls[0].toolName).toBe("search");
+    expect(record.toolCalls[0]?.toolName).toBe("search");
   });
 
   test("saveOutput records outputs", async () => {
@@ -118,7 +118,7 @@ describe("createTestContext", () => {
 
     expect(result.id).toBe("spawn_1");
     expect(record.spawns).toHaveLength(1);
-    expect(record.spawns[0].jobSlug).toBe("child-job");
+    expect(record.spawns[0]?.jobSlug).toBe("child-job");
   });
 
   test("complete and fail update record", async () => {

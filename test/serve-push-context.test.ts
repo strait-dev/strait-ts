@@ -2,11 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import type { RunContext } from "../src/authoring/job";
 import { computeWebhookSignatureWithTimestamp } from "../src/node/webhooks";
-import {
-  createServeHandler,
-  type ServeJob,
-  type ServeRequest,
-} from "../src/serve";
+import type { ServeJob, ServeRequest } from "../src/serve";
+import { createServeHandler } from "../src/serve";
 
 /**
  * Builds an unsigned POST request with arbitrary extra headers, modelling

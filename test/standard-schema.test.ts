@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { StandardSchemaV1 } from "@standard-schema/spec";
+import type { StandardSchemaV1 } from "effect/StandardSchema";
 import { resolveSchema } from "../src/authoring/utils";
 import { defineJob, standardSchema } from "../src/index";
 import {
@@ -188,7 +188,8 @@ describe("defineJob with Standard Schema directly", () => {
       {
         createJob: () => Promise.resolve({ id: "job_1" }),
         triggerJob: (input) => {
-          capturedPayload = (input.body as Record<string, unknown>)?.payload;
+          capturedPayload = (input.body as Record<string, unknown> | undefined)
+            ?.payload;
           return Promise.resolve({ id: "run_1", status: "queued" });
         },
       },
@@ -270,7 +271,8 @@ describe("defineJob with Standard Schema directly", () => {
       {
         createJob: () => Promise.resolve({ id: "job_1" }),
         triggerJob: (input) => {
-          capturedPayload = (input.body as Record<string, unknown>)?.payload;
+          capturedPayload = (input.body as Record<string, unknown> | undefined)
+            ?.payload;
           return Promise.resolve({ id: "run_1", status: "queued" });
         },
       },

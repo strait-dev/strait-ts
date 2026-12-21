@@ -57,7 +57,7 @@ Maintainers only:
 `files` in `package.json` controls the tarball:
 
 ```
-dist/      compiled ESM + CJS + .d.ts
+dist/      compiled ESM + .d.ts
 src/       sources for sourcemap follow-through and `bun:` exports
 schemas/   reference JSON Schemas for documentation tooling
 LICENSE

@@ -2,10 +2,10 @@ import { describe, expect, it } from "bun:test";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { ProtoEntry } from "../scripts/check-proto-sync";
 import {
   checkEntry,
   findUpstreamArg,
-  type ProtoEntry,
   sha256,
   stripPreamble,
 } from "../scripts/check-proto-sync";

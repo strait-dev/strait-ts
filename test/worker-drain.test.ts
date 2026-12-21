@@ -50,7 +50,9 @@ describe("drainTasks", () => {
   test("aborts tasks that exceed the timeout", async () => {
     let abortCount = 0;
     const tasks = new Set<TaskHandle>([
+      // biome-ignore lint/style/noIncrementDecrement: counter in an expression
       makeHandle("slow-a", 1000, { onAbort: () => abortCount++ }),
+      // biome-ignore lint/style/noIncrementDecrement: counter in an expression
       makeHandle("slow-b", 1000, { onAbort: () => abortCount++ }),
     ]);
 

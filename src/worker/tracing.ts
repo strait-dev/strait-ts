@@ -27,21 +27,26 @@ export type SpanAttributes = Readonly<
 
 /** Subset of OpenTelemetry's `Span` interface used by the worker. */
 export type Span = {
-  setAttribute(key: string, value: string | number | boolean): unknown;
-  setAttributes?(attributes: SpanAttributes): unknown;
-  setStatus?(status: { code: number; message?: string }): unknown;
-  recordException?(exception: unknown): unknown;
-  end(): unknown;
+  setAttribute: (key: string, value: string | number | boolean) => unknown;
+  setAttributes?: (attributes: SpanAttributes) => unknown;
+  setStatus?: (status: {
+    code: number;
+    message?: string | undefined;
+  }) => unknown;
+  recordException?: (exception: unknown) => unknown;
+  end: () => unknown;
 };
 
 /** Subset of OpenTelemetry's `Tracer` interface used by the worker. */
 export type Tracer = {
-  startActiveSpan<T>(name: string, fn: (span: Span) => T): T;
-  startActiveSpan<T>(
-    name: string,
-    options: { attributes?: SpanAttributes },
-    fn: (span: Span) => T
-  ): T;
+  startActiveSpan: {
+    <T>(name: string, fn: (span: Span) => T): T;
+    <T>(
+      name: string,
+      options: { attributes?: SpanAttributes | undefined },
+      fn: (span: Span) => T
+    ): T;
+  };
 };
 
 /** Worker tracing hook bundle, attached to {@link WorkerOptions.tracing}. */
@@ -50,12 +55,12 @@ export type WorkerTracingHooks = {
    * Tracer instance used to start spans. When omitted, all worker
    * tracing helpers no-op.
    */
-  readonly tracer?: Tracer;
+  readonly tracer?: Tracer | undefined;
   /**
    * Attributes added to every span produced by the worker (e.g.
    * `worker.id`, `service.name`).
    */
-  readonly attributes?: SpanAttributes;
+  readonly attributes?: SpanAttributes | undefined;
 };
 
 const STATUS_OK = 1;
@@ -90,8 +95,8 @@ export const withSpan = <T>(
         // The span only needs the class name and a short message.
         const safe = {
           name:
-            (error as { constructor?: { name?: string } })?.constructor?.name ??
-            "Error",
+            (error as { constructor?: { name?: string | undefined } } | null)
+              ?.constructor?.name ?? "Error",
           message: error instanceof Error ? error.message : String(error),
         };
         span.recordException?.(safe);

@@ -1,15 +1,15 @@
 type PaginatedQuery = {
-  readonly cursor?: string;
-  readonly limit?: number;
+  readonly cursor?: string | undefined;
+  readonly limit?: number | undefined;
 };
 
 type PaginatedResponse<TItem> = {
-  readonly data?: readonly TItem[];
-  readonly items?: readonly TItem[];
-  readonly next_cursor?: string;
-  readonly nextCursor?: string;
-  readonly has_more?: boolean;
-  readonly hasMore?: boolean;
+  readonly data?: readonly TItem[] | undefined;
+  readonly items?: readonly TItem[] | undefined;
+  readonly next_cursor?: string | undefined;
+  readonly nextCursor?: string | undefined;
+  readonly has_more?: boolean | undefined;
+  readonly hasMore?: boolean | undefined;
 };
 
 /**
@@ -35,11 +35,12 @@ type PaginatedResponse<TItem> = {
  */
 export async function* paginate<TItem>(
   listFn: (query: PaginatedQuery) => Promise<PaginatedResponse<TItem>>,
-  options?: { readonly limit?: number }
+  options?: { readonly limit?: number | undefined }
 ): AsyncGenerator<TItem> {
   let cursor: string | undefined;
 
-  for (;;) {
+  while (true) {
+    // biome-ignore lint/performance/noAwaitInLoops: sequential by design
     const response = await listFn({
       cursor,
       ...(options?.limit === undefined ? {} : { limit: options.limit }),

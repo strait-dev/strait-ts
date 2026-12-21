@@ -1,10 +1,11 @@
-import { type WaitForRunOptions, waitForRun } from "./wait";
+import type { WaitForRunOptions } from "./wait";
+import { waitForRun } from "./wait";
 
 type TriggerFn<TInput, TRun extends { readonly id: string }> = (
   input: TInput
 ) => Promise<TRun>;
 
-type GetRunFn<TRun extends { readonly status?: string }> = (input: {
+type GetRunFn<TRun extends { readonly status?: string | undefined }> = (input: {
   readonly pathParams: { readonly runID: string };
 }) => Promise<TRun>;
 
@@ -33,7 +34,7 @@ type GetRunFn<TRun extends { readonly status?: string }> = (input: {
  */
 export const triggerAndWait = async <
   TInput,
-  TRun extends { readonly id: string; readonly status?: string },
+  TRun extends { readonly id: string; readonly status?: string | undefined },
 >(
   triggerFn: TriggerFn<TInput, TRun>,
   getRun: GetRunFn<TRun>,

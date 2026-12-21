@@ -1,8 +1,5 @@
-import {
-  createServeHandler,
-  type ServeHandlerOptions,
-  type ServeRequest,
-} from "./index";
+import type { ServeHandlerOptions, ServeRequest } from "./index";
+import { createServeHandler } from "./index";
 import {
   BodyTooLargeError,
   bodyTooLargeResponse,
@@ -13,11 +10,11 @@ import {
 /** Minimal Express-style request shape consumed by the adapter. */
 export type ExpressRequest = {
   readonly method: string;
-  readonly originalUrl?: string;
-  readonly url?: string;
+  readonly originalUrl?: string | undefined;
+  readonly url?: string | undefined;
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
-  readonly rawBody?: string | Buffer;
-  readonly body?: unknown;
+  readonly rawBody?: string | Buffer | undefined;
+  readonly body?: unknown | undefined;
 };
 
 /** Minimal Express-style response shape consumed by the adapter. */

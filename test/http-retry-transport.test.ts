@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { createClient } from "../src/client";
 import type { FetchLike } from "../src/runtime";
 
-const TRANSPORT_ERROR_RE = /transport/i;
+const TRANSPORT_ERROR_RE = /transport/iu;
 
 const networkError = (): never => {
   throw new TypeError("fetch failed");
@@ -13,7 +13,7 @@ describe("HTTP transport-error retry", () => {
   test("retries GET on transport error and succeeds", async () => {
     let callCount = 0;
     const fetchImpl: FetchLike = () => {
-      callCount++;
+      callCount += 1;
       if (callCount < 3) {
         return Promise.reject(new TypeError("fetch failed"));
       }
@@ -41,7 +41,7 @@ describe("HTTP transport-error retry", () => {
   test("opt-out via transport.enabled=false", async () => {
     let callCount = 0;
     const fetchImpl: FetchLike = () => {
-      callCount++;
+      callCount += 1;
       return Promise.reject(new TypeError("fetch failed"));
     };
 
@@ -64,7 +64,7 @@ describe("HTTP transport-error retry", () => {
     // Plain POST: stops after first failure (at-most-once).
     let callCount = 0;
     const fetchImpl: FetchLike = (_input, init) => {
-      callCount++;
+      callCount += 1;
       // sanity: this is a POST
       expect(init?.method).toBe("POST");
       return Promise.reject(networkError());
@@ -93,7 +93,7 @@ describe("HTTP transport-error retry", () => {
   test("transport error surfaces with its tag after attempts exhausted", async () => {
     let callCount = 0;
     const fetchImpl: FetchLike = () => {
-      callCount++;
+      callCount += 1;
       return Promise.reject(new TypeError("fetch failed"));
     };
 
@@ -117,7 +117,7 @@ describe("HTTP transport-error retry", () => {
   test("non-transport errors are not retried", async () => {
     let callCount = 0;
     const fetchImpl: FetchLike = () => {
-      callCount++;
+      callCount += 1;
       return Promise.resolve(
         new Response(JSON.stringify({ error: "nope" }), { status: 404 })
       );

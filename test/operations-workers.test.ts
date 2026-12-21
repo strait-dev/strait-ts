@@ -214,6 +214,7 @@ describe("WorkersService — Promise surface", () => {
     ];
     let call = 0;
     const fetchImpl: FetchLike = () =>
+      // biome-ignore lint/style/noIncrementDecrement: counter in an expression
       Promise.resolve(pages[call++] ?? json(200, { items: [] }));
 
     const client = createClient(

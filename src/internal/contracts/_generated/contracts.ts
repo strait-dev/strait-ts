@@ -6,7 +6,7 @@ export type GeneratedOperation = {
   readonly tag: string;
   readonly method: "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
   readonly path: string;
-  readonly summary?: string;
+  readonly summary?: string | undefined;
   readonly functionName: string;
   readonly domainName: string;
   readonly domainMethodName: string;

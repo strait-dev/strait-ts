@@ -9,19 +9,19 @@ export type VerifyWebhookOptions = {
    *
    * @default "sha256"
    */
-  readonly algorithm?: "sha256";
+  readonly algorithm?: "sha256" | undefined;
   /**
    * Name of the HTTP header carrying the signature.
    *
    * @default "X-Strait-Signature"
    */
-  readonly headerName?: string;
+  readonly headerName?: string | undefined;
   /**
    * Encoding of the signature string.
    *
    * @default "hex"
    */
-  readonly encoding?: "hex" | "base64";
+  readonly encoding?: "hex" | "base64" | undefined;
 };
 
 /**
@@ -156,7 +156,7 @@ export const verifyWebhookSignatureWithTimestamp = (
     options
   );
 
-const BARE_HEX = /^[0-9a-f]+$/i;
+const BARE_HEX = /^[0-9a-f]+$/iu;
 
 /**
  * Parses a Strait `X-Strait-Signature` header. Strait ships `v1=<hex>` for
@@ -243,8 +243,8 @@ export type VerifyNotificationWebhookInput = {
    * Delivery id (`X-Strait-Delivery-ID`). Optional — falls back to the `d=`
    * field parsed from `signatureHeader` when omitted.
    */
-  readonly deliveryId?: string;
-  readonly options?: VerifyWebhookOptions;
+  readonly deliveryId?: string | undefined;
+  readonly options?: VerifyWebhookOptions | undefined;
 };
 
 /**

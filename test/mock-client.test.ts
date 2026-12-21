@@ -23,8 +23,8 @@ describe("createMockClient", () => {
           id: "evt_1",
           created_at: "2026-01-01T00:00:00Z",
           message:
-            (input.body as { message?: string } | undefined)?.message ??
-            "missing",
+            (input.body as { message?: string | undefined } | undefined)
+              ?.message ?? "missing",
           run_id: input.pathParams.runID,
           type: "log",
         }),
@@ -71,7 +71,12 @@ describe("createMockClient", () => {
       },
     });
 
-    await expect(client.run(client.operations.getHealth({}))).resolves.toEqual({
+    const { getHealth } = client.operations;
+    // biome-ignore lint/suspicious/noUnnecessaryConditions: noUncheckedIndexedAccess makes this lookup optional
+    if (!getHealth) {
+      throw new Error("getHealth is missing");
+    }
+    await expect(client.run(getHealth({}))).resolves.toEqual({
       status: "ok",
     });
   });

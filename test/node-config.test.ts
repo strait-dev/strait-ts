@@ -63,7 +63,7 @@ describe("node config helpers", () => {
 
   test("loadStraitConfig loads strait.json and maps sdk fields", async () => {
     const directory = await createTempDir();
-    const env = process.env;
+    const { env } = process;
     process.env = { ...env, STRAIT_API_KEY: "key_from_env" };
 
     try {
@@ -96,7 +96,7 @@ describe("node config helpers", () => {
 
   test("loadStraitConfig applies env overrides on top of strait.json", async () => {
     const directory = await createTempDir();
-    const env = process.env;
+    const { env } = process;
     process.env = {
       ...env,
       STRAIT_BASE_URL: "https://env.example.com",
@@ -138,7 +138,7 @@ describe("node config helpers", () => {
 
   test("createClientFromConfigFile boots client using strait.json", async () => {
     const directory = await createTempDir();
-    const env = process.env;
+    const { env } = process;
     process.env = { ...env, STRAIT_API_KEY: "rt_123" };
 
     try {
@@ -188,7 +188,8 @@ describe("node config helpers", () => {
       expect(response).toEqual(mockRunEvent);
       expect(capturedUrl).toBe("https://strait.dev/sdk/v1/runs/run-1/log");
       expect(
-        (capturedRequest?.headers as Record<string, string>).Authorization
+        (capturedRequest?.headers as Record<string, string> | undefined)
+          ?.Authorization
       ).toBe("Bearer rt_123");
     } finally {
       process.env = env;

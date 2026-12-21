@@ -11,7 +11,7 @@ export type BackoffConfig = {
    * to bound recovery from a long control-plane outage and surface a
    * permanent-failure signal to the caller.
    */
-  readonly maxAttempts?: number;
+  readonly maxAttempts?: number | undefined;
 };
 
 /** Default exponential-backoff curve: 1s, 2s, 4s, 8s, ..., capped at 30s. */

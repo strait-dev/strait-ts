@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { createAdminClient } from "../src/admin";
 import type { FetchLike } from "../src/runtime";
 
-type Captured = { method?: string; url?: string };
+type Captured = { method?: string | undefined; url?: string | undefined };
 
 const captureFetch = (body: unknown) => {
   const captured: Captured = {};
@@ -66,28 +66,5 @@ describe("createAdminClient — DLQ", () => {
 
     await admin.dlq.unmask({ runId: "run_1" });
     expect(captured.url).toContain("/v1/admin/dlq/run_1/unmask");
-  });
-});
-
-describe("createAdminClient — outbox", () => {
-  test("list + get + retry hit the outbox paths", async () => {
-    const { fetchImpl, captured } = captureFetch({
-      ok: true,
-      outbox_id: "ob_1",
-      retry_outbox_id: "ob_2",
-    });
-    const admin = createAdminClient(config, { fetch: fetchImpl });
-
-    await admin.outbox.list({ limit: 5 });
-    expect(captured.method).toBe("GET");
-    expect(captured.url).toContain("/v1/admin/outbox");
-
-    await admin.outbox.get({ outboxId: "ob_1" });
-    expect(captured.url).toContain("/v1/admin/outbox/ob_1");
-
-    const retry = await admin.outbox.retry({ outboxId: "ob_1" });
-    expect(captured.method).toBe("POST");
-    expect(captured.url).toContain("/v1/admin/outbox/ob_1/retry");
-    expect(retry.retry_outbox_id).toBe("ob_2");
   });
 });

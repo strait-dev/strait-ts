@@ -1,19 +1,21 @@
 import { create } from "@bufbuild/protobuf";
+import type {
+  Acknowledged as WireAcknowledged,
+  CancelTask as WireCancelTask,
+  Heartbeat as WireHeartbeat,
+  LogLine as WireLogLine,
+  ServerMessage as WireServerMessage,
+  TaskAssignment as WireTaskAssignment,
+  TaskResult as WireTaskResult,
+  WorkerMessage as WireWorkerMessage,
+  WorkerRegistration as WireWorkerRegistration,
+} from "../_generated/worker/v1/worker_pb";
 import {
   AcknowledgedSchema,
   HeartbeatSchema,
   InFlightTaskSchema,
   LogLineSchema,
   TaskResultSchema,
-  type Acknowledged as WireAcknowledged,
-  type CancelTask as WireCancelTask,
-  type Heartbeat as WireHeartbeat,
-  type LogLine as WireLogLine,
-  type ServerMessage as WireServerMessage,
-  type TaskAssignment as WireTaskAssignment,
-  type TaskResult as WireTaskResult,
-  type WorkerMessage as WireWorkerMessage,
-  type WorkerRegistration as WireWorkerRegistration,
   WorkerMessageSchema,
   WorkerRegistrationSchema,
 } from "../_generated/worker/v1/worker_pb";
@@ -36,7 +38,6 @@ const inFlightStatusFromWire = (
   if (status === "completed" || status === "failed" || status === "abandoned") {
     return status;
   }
-  return;
 };
 
 const taskStatusFromWire = (
@@ -197,7 +198,7 @@ const fromWireAcknowledged = (wire: WireAcknowledged): Acknowledged => ({
 export const fromWireServerMessage = (
   wire: WireServerMessage
 ): ServerMessage | undefined => {
-  const payload = wire.payload;
+  const { payload } = wire;
   switch (payload.case) {
     case "taskAssignment":
       return {
@@ -230,7 +231,7 @@ export const fromWireServerMessage = (
 export const fromWireWorkerMessage = (
   wire: WireWorkerMessage
 ): WorkerMessage | undefined => {
-  const payload = wire.payload;
+  const { payload } = wire;
   switch (payload.case) {
     case "registration": {
       const v = payload.value;

@@ -1,4 +1,4 @@
-import { Duration, Effect, Either } from "effect";
+import { Duration, Effect, Result } from "effect";
 
 import type { StraitClientLike } from "../authoring/create-run-context-from-client";
 import { createRunContextFromClient } from "../authoring/create-run-context-from-client";
@@ -7,7 +7,8 @@ import type { SchemaAdapter } from "../authoring/types";
 import type { ErrorContext } from "../errors";
 import { TaskRunError } from "../errors";
 import { verifyWebhookSignatureWithTimestamp } from "../node/webhooks";
-import { type WorkerTracingHooks, withSpan } from "./tracing";
+import type { WorkerTracingHooks } from "./tracing";
+import { withSpan } from "./tracing";
 import type {
   TaskAssignment,
   TaskResult,
@@ -22,7 +23,8 @@ const TEXT_DECODER = new TextDecoder();
 const TEXT_ENCODER = new TextEncoder();
 
 /** Same JWT-shape regex used by the serve handler. */
-const RUN_TOKEN_PATTERN = /^[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]*$/;
+const RUN_TOKEN_PATTERN =
+  /^[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]*$/u;
 
 /** Lower bound on `tsSeconds` (~Sep 2001) to catch obvious garbage. */
 const MIN_REASONABLE_TS_SECONDS = 1_000_000_000;
@@ -34,7 +36,7 @@ export type DispatcherSecurityOptions = {
    * verifications are reported back as `signature_invalid` and never
    * reach the user's `run` handler.
    */
-  readonly taskSigningSecret?: string;
+  readonly taskSigningSecret?: string | undefined;
 };
 
 /**
@@ -60,7 +62,7 @@ const extractRunIdClaim = (jwt: string): string | undefined => {
     const raw = claims.run_id;
     return typeof raw === "string" ? raw : undefined;
   } catch {
-    return;
+    // Best effort: ignore.
   }
 };
 
@@ -79,7 +81,7 @@ export type WorkerJob<TPayload = unknown, TOutput = unknown> = {
     payload: TPayload,
     ctx: RunContext
   ) => Promise<TOutput> | TOutput;
-  readonly schema?: SchemaAdapter<TPayload>;
+  readonly schema?: SchemaAdapter<TPayload> | undefined;
 };
 
 /**
@@ -285,10 +287,10 @@ export const createDispatcher =
 
     const dispatchEffect = Effect.gen(function* () {
       const preflight = yield* preflightE(assignment, jobs, security).pipe(
-        Effect.either
+        Effect.result
       );
-      if (Either.isLeft(preflight)) {
-        const message = preflight.left.message;
+      if (Result.isFailure(preflight)) {
+        const { message } = preflight.failure;
         yield* Effect.sync(() => reportError(new Error(message), "preflight"));
         yield* sendResult({
           runId: assignment.runId,
@@ -301,7 +303,7 @@ export const createDispatcher =
         return;
       }
 
-      const { job, payload } = preflight.right;
+      const { job, payload } = preflight.success;
       const scopedClient = clientFactory(assignment.runTokenJwt);
       const ctx = createRunContextFromClient(scopedClient, assignment.runId, {
         attempt: assignment.attempt || 1,
@@ -317,26 +319,28 @@ export const createDispatcher =
           }),
       });
 
-      // `Effect.timeoutFail` enforces the server-supplied deadline.
+      // `Effect.timeoutOrElse` enforces the server-supplied deadline.
       // `timeoutSecs <= 0` means "no timeout" — match prior behavior.
       const runWithTimeout =
         assignment.timeoutSecs > 0
           ? runE.pipe(
-              Effect.timeoutFail({
+              Effect.timeoutOrElse({
                 duration: Duration.seconds(assignment.timeoutSecs),
-                onTimeout: () =>
-                  new TaskRunError({
-                    message: "task execution timed out",
-                    timedOut: true,
-                  }),
+                orElse: () =>
+                  Effect.fail(
+                    new TaskRunError({
+                      message: "task execution timed out",
+                      timedOut: true,
+                    })
+                  ),
               })
             )
           : runE;
 
-      const outcome = yield* runWithTimeout.pipe(Effect.either);
+      const outcome = yield* runWithTimeout.pipe(Effect.result);
 
-      if (Either.isLeft(outcome)) {
-        const err = outcome.left;
+      if (Result.isFailure(outcome)) {
+        const err = outcome.failure;
         // On timeout, signal the user-supplied AbortController so any
         // in-flight work tied to `ctx.signal` can unwind.
         if (err.timedOut) {
@@ -360,7 +364,7 @@ export const createDispatcher =
       yield* sendResult({
         runId: assignment.runId,
         status: "success",
-        outputJson: encodeOutput(outcome.right),
+        outputJson: encodeOutput(outcome.success),
         durationMs: Date.now() - startedAt,
         assignmentId: assignment.assignmentId,
         attempt: assignment.attempt,

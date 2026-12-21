@@ -6,7 +6,7 @@ import {
   parseSafeUrl,
 } from "../src/internal/url/validate";
 
-const NOTIFY_URL_RE = /notifyUrl/;
+const NOTIFY_URL_RE = /notifyUrl/u;
 
 describe("parseSafeUrl", () => {
   test.each([

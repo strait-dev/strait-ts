@@ -32,11 +32,11 @@ export class BodyTooLargeError extends Error {
 
 const getContentLength = (
   headers:
-    | { get(name: string): string | null }
+    | { get: (name: string) => string | null }
     | Readonly<Record<string, string | string[] | undefined>>
 ): number | undefined => {
-  if (typeof (headers as { get?: unknown }).get === "function") {
-    const raw = (headers as { get(name: string): string | null }).get(
+  if (typeof (headers as { get?: unknown | undefined }).get === "function") {
+    const raw = (headers as { get: (name: string) => string | null }).get(
       "content-length"
     );
     if (raw === null) {
@@ -81,6 +81,7 @@ export const readRequestBodyWithLimit = async (
   const chunks: Uint8Array[] = [];
   let total = 0;
   while (true) {
+    // biome-ignore lint/performance/noAwaitInLoops: sequential by design
     const { done, value } = await reader.read();
     if (done) {
       break;

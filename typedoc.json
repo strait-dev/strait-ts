@@ -4,9 +4,8 @@
   "entryPoints": [
     "src/index.ts",
     "src/node/index.ts",
-    "src/fsm/index.ts",
     "src/ai/index.ts",
-    "src/testing/index.ts",
+    "src/admin/index.ts",
     "src/otel.ts",
     "src/serve/index.ts",
     "src/serve/vercel.ts",

@@ -4,8 +4,7 @@
  * `ok: true` carries `output`, while `ok: false` carries `error`.
  */
 export type SdkResult<TOutput, TError = unknown> =
-  | SdkSuccess<TOutput, TError>
-  | SdkFailure<TOutput, TError>;
+  SdkSuccess<TOutput, TError> | SdkFailure<TOutput, TError>;
 
 /** Successful variant of {@link SdkResult}. */
 type SdkSuccess<TOutput, TError> = {

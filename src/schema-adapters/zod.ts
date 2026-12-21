@@ -5,7 +5,7 @@ import type { JsonSchemaLike, SchemaAdapter } from "../authoring/types";
  */
 export type ZodSchemaLike<TInput> = {
   readonly parse: (input: unknown) => TInput;
-  readonly toJSON?: () => unknown;
+  readonly toJSON?: (() => unknown) | undefined;
 };
 
 const toJsonSchema = (

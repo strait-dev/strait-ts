@@ -17,17 +17,27 @@ conflict, use this priority order:
 - **Project**: Strait TypeScript SDK
 - **Package**: `@strait/ts`
 - **Language**: TypeScript (strict mode)
-- **Runtime**: Bun (test runner, scripts) / Node.js (consumers)
-- **Compiler**: tsgo (`@typescript/native-preview`)
+- **Runtime**: Bun (package manager, test runner, scripts); consumers run Node 22 or later, Bun, Deno, Cloudflare Workers, Vercel Edge
+- **Effect**: 4.2.1, pinned exactly; scripts use `@effect/platform-bun`
+- **Compiler**: TypeScript 7.1 through `@effect/tsgo` (`effect-tsgo tsc`), with the Effect language service
 - **Linter**: Biome + ultracite
-- **Build**: tsup (dual ESM + CJS) → `dist/`
+- **Build**: tsdown, ESM only, to `dist/`
 
 The SDK has four pillars:
 
 1. **Generated typed client** for the Strait REST API (273+ operations across 31 domains).
-2. **Authoring DSL** — `defineJob`, `defineWorkflow`, `defineDag`, `defineAgent`.
+2. **Authoring DSL**: `defineJob`.
 3. **Serve handler** — HTTPS push receiver with HMAC verification + framework adapters.
 4. **Worker package** — long-lived gRPC bidi-stream worker.
+
+Two public APIs share one core: `@strait/ts` gives Promises and names no Effect type; `@strait/ts/effect`
+gives the same names as Effects.
+
+Read first:
+
+- [`GLOSSARY.md`](./GLOSSARY.md): the words of the SDK. Use them in code, docs and commits.
+- [`docs/effect.md`](./docs/effect.md): how we write Effect, and what `bun run typecheck` enforces.
+- [`docs/adr/`](./docs/adr/): decisions and why.
 
 For internals, see the topic deep-dives under [`docs/`](./docs/).
 
@@ -58,7 +68,8 @@ For internals, see the topic deep-dives under [`docs/`](./docs/).
 | Doc | When to read |
 | -- | -- |
 | [`docs/architecture.md`](./docs/architecture.md) | Layering, request lifecycle, dual API surfaces, error/tracing model. |
-| [`docs/authoring.md`](./docs/authoring.md) | `defineJob` / `defineWorkflow` / `defineAgent`, `RunContext`, execution modes. |
+| [`docs/effect.md`](./docs/effect.md) | How we write Effect; the typecheck rules and the legacy list. |
+| [`docs/authoring.md`](./docs/authoring.md) | `defineJob`, `RunContext`, execution modes. |
 | [`docs/schema-adapters.md`](./docs/schema-adapters.md) | Bringing your own validator (Zod, Effect Schema, Standard Schema, custom). |
 | [`docs/serve.md`](./docs/serve.md) | HTTPS push handler, HMAC verification, framework adapters. |
 | [`docs/worker.md`](./docs/worker.md) | gRPC worker, dispatch, reconnect, OTel hooks. |
@@ -87,8 +98,8 @@ Frequent commands:
 
 | Goal | Command |
 | -- | -- |
-| Build | `bun run build` (tsup → `dist/`) |
-| Typecheck | `bun run typecheck` (tsgo) |
+| Build | `bun run build` (tsdown, ESM only, to `dist/`) |
+| Typecheck | `bun run typecheck` (`effect-tsgo tsc`; Effect diagnostics fail it) |
 | Lint | `bun run lint` (biome) |
 | Test | `bun test` |
 | Regen contracts | `bun run generate:contracts` |
@@ -106,9 +117,12 @@ Frequent commands:
 - **No `Co-Authored-By` lines, no AI attribution** in commits or PRs.
 - **PR descriptions** describe what was actually worked on — substantive,
   not boilerplate.
-- **Effect** is used internally for runtime validation, error handling,
-  and the HTTP client. Public surfaces are Promise-based; consumers
-  should not need to import Effect.
+- **Effect** everywhere it can be, as [`docs/effect.md`](./docs/effect.md) says. Two public
+  APIs: `@strait/ts` (Promise, no Effect type in any public type) and `@strait/ts/effect`
+  (the same names, returning Effects). Promises exist only in the Promise API adapter and
+  the host adapters of `serve`.
+- **The legacy list** in `tsconfig.json` names v1 files that later PRs rewrite, each with the
+  PR that removes it. Never add an entry: new code passes every Effect diagnostic.
 - **Schema adapters** bridge external validators to the SDK's internal
   `SchemaAdapter` interface — see [`docs/schema-adapters.md`](./docs/schema-adapters.md).
 - **`src/domains/index.ts`** must re-export every domain from the

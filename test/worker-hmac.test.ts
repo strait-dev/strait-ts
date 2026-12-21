@@ -2,11 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import type { StraitClientLike } from "../src/authoring/create-run-context-from-client";
 import { computeWebhookSignatureWithTimestamp } from "../src/node/webhooks";
-import {
-  type AnyWorkerJob,
-  createDispatcher,
-  type TaskHandle,
-} from "../src/worker/dispatch";
+import type { AnyWorkerJob, TaskHandle } from "../src/worker/dispatch";
+import { createDispatcher } from "../src/worker/dispatch";
 import type {
   TaskAssignment,
   WorkerMessage,
@@ -14,14 +11,14 @@ import type {
 } from "../src/worker/types";
 
 const SECRET = "FAKE_TEST_SECRET_worker";
-const SIG_INVALID_RE = /signature_invalid/;
-const REPLAY_RE = /replay window/;
-const MALFORMED_RE = /malformed_run_token/;
-const RUN_ID_MISMATCH_RE = /run_id_mismatch/;
+const SIG_INVALID_RE = /signature_invalid/u;
+const REPLAY_RE = /replay window/u;
+const MALFORMED_RE = /malformed_run_token/u;
+const RUN_ID_MISMATCH_RE = /run_id_mismatch/u;
 const stubResolved = () => Promise.resolve(undefined);
 
 const pickSignature = (
-  options: { missingSig?: boolean; badSig?: boolean },
+  options: { missingSig?: boolean | undefined; badSig?: boolean | undefined },
   sig: string
 ): string => {
   if (options.missingSig) {
@@ -97,13 +94,13 @@ const okJob: AnyWorkerJob = {
 const buildAssignment = (
   payload: unknown,
   options: {
-    runId?: string;
-    secret?: string;
-    skewSeconds?: number;
-    badSig?: boolean;
-    missingSig?: boolean;
-    badJwt?: boolean;
-    runIdMismatch?: boolean;
+    runId?: string | undefined;
+    secret?: string | undefined;
+    skewSeconds?: number | undefined;
+    badSig?: boolean | undefined;
+    missingSig?: boolean | undefined;
+    badJwt?: boolean | undefined;
+    runIdMismatch?: boolean | undefined;
   } = {}
 ): TaskAssignment => {
   const runId = options.runId ?? "run_1";

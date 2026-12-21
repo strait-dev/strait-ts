@@ -1,4 +1,4 @@
-import type { StandardSchemaV1 } from "@standard-schema/spec";
+import type { StandardSchemaV1 } from "effect/StandardSchema";
 
 import type { SdkResult } from "../composition/result";
 
@@ -42,8 +42,7 @@ export type SchemaAdapter<TInput> = {
  * ```
  */
 export type SchemaInput<TInput> =
-  | SchemaAdapter<TInput>
-  | StandardSchemaV1<TInput, TInput>;
+  SchemaAdapter<TInput> | StandardSchemaV1<TInput, TInput>;
 
 /**
  * Promise wrapper used by `triggerResult` helpers.

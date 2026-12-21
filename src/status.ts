@@ -1,8 +1,7 @@
 /**
  * Run, workflow, and step status types with transition helpers.
  *
- * These are pure TypeScript types and functions with no XState dependency.
- * For the full XState state machines, import from `@strait/ts/fsm`.
+ * These are pure TypeScript types and functions.
  *
  * @module
  */
@@ -87,8 +86,7 @@ export type RunEvent =
 /**
  * Static transition table for the job run FSM.
  *
- * Maps each status to the set of events it accepts. Derived from the
- * XState machine definition but has no XState dependency.
+ * Maps each status to the set of events it accepts.
  */
 const runTransitions: Readonly<
   Record<string, Readonly<Record<string, string>>>
@@ -126,8 +124,7 @@ const runTransitions: Readonly<
 /**
  * Check if a transition is valid for a job run.
  *
- * Uses a static transition table -- no XState dependency. For the full
- * XState machine, import `canTransitionRun` from `@strait/ts/fsm`.
+ * Uses a static transition table.
  *
  * @param from - Current run status.
  * @param event - Event to attempt.

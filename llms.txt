@@ -58,7 +58,7 @@
 
 ## Execution modes
 
-Strait runs your code on your infrastructure. Two modes — pick per job, workflow, or agent:
+Strait runs your code on your infrastructure. Two modes, picked per job:
 
 - `executionMode: "http"` — Strait pushes a signed webhook to your `endpointUrl`. Use `@strait/ts/serve` to receive it.
 - `executionMode: "worker"` — your worker holds a long-lived gRPC stream open against the Strait control plane and the server pushes assignments. Use `@strait/ts/worker`.
@@ -68,19 +68,7 @@ Strait runs your code on your infrastructure. Two modes — pick per job, workfl
 ## Authoring DSL
 
 - `defineJob({ name, slug, endpointUrl?, executionMode?, schema, run, ... })`: Define a job. `endpointUrl` is optional in 0.3.0; omit for worker-mode jobs. Lifecycle handlers: `run`, `onSuccess`, `onFailure`, `onStart`.
-- `defineWorkflow({ name, slug, endpointUrl?, executionMode?, steps, schema, ... })`: Define a workflow. Workflow-level mode is inherited by steps unless they override it.
-- `defineDag({ name, slug, steps, schema, ... })`: Define a DAG-flavored workflow
-- `defineAgent({ name, slug, endpointUrl?, executionMode?, schema, run, ... })`: Define an AI agent job with cost tracking
 - `defineEvent(key, schema)`: Define a typed event
-- `step.job(ref, jobId, options)`: Create a job step for workflow DAG
-- `step.approval(ref, options)`: Create an approval gate step
-- `step.subWorkflow(ref, workflowId, options)`: Create a sub-workflow step
-- `step.waitForEvent(ref, eventKey, options)`: Create a wait-for-event step
-- `step.sleep(ref, durationSecs, options)`: Create a sleep step
-- `step.ai(ref, jobId, options)`: Create an AI job step with LLM defaults
-- `validateDag(steps)`: Validate DAG using Kahn's topological sort
-
-(`resourceClass` was removed from step options in 0.3.0 — Strait no longer schedules compute presets.)
 
 ## Schema Adapters
 
@@ -88,7 +76,7 @@ Strait runs your code on your infrastructure. Two modes — pick per job, workfl
 - `effectSchema(schema)`: Adapt an Effect Schema
 - `standardSchema(schema)`: Adapt any Standard Schema v1 (Zod 3.24+, Valibot 1.0+, ArkType 2.0+)
 - `customSchema(parseFn)`: Adapt a custom validation function
-- Schemas can also be passed directly to defineJob/defineWorkflow if they implement Standard Schema v1
+- Schemas can also be passed directly to defineJob if they implement Standard Schema v1
 
 ## Branded ID Types
 
@@ -116,7 +104,7 @@ Strait runs your code on your infrastructure. Two modes — pick per job, workfl
 
 ## Admin (operator-only, import from `@strait/ts/admin`)
 
-- `createAdminClient(config)`: opt-in client for the dead-letter queue and transactional outbox. Returns `{ dlq: { list, purge, replay, unmask }, outbox: { list, get, purge, retry } }`. Excluded from the default client by design.
+- `createAdminClient(config)`: opt-in client for the dead-letter queue. Returns `{ dlq: { list, purge, replay, unmask } }`. Excluded from the default client by design.
 
 ## Worker Package (gRPC mode, import from `@strait/ts/worker`)
 
@@ -162,15 +150,6 @@ Strait runs your code on your infrastructure. Two modes — pick per job, workfl
 
 - `withStrait(model, ctx, options)`: Wrap any AI SDK v6 LanguageModel with Strait middleware for auto cost tracking, tool call logging, and streaming
 - `createStraitProvider(ctx, options)`: AI SDK v6 middleware (lower-level than withStrait)
-- `createStraitAgent(ctx, options)`: Create a ToolLoopAgent with Strait middleware and tools
-- `createStraitTools(ctx, options)`: Generate AI-callable tools (checkpoint, spawn, saveOutput, waitForEvent, state, complete)
-
-## FSM State Machines (import from `@strait/ts/fsm`)
-
-- `runMachine`: XState machine for job run states (delayed -> queued -> executing -> completed/failed/...)
-- `workflowRunMachine`: XState machine for workflow run states
-- `stepRunMachine`: XState machine for step run states
-- `canTransitionRun(from, event)`: Check if run transition is valid (requires XState)
 
 ## Error Types (all Schema.TaggedError)
 
@@ -183,7 +162,6 @@ Strait runs your code on your infrastructure. Two modes — pick per job, workfl
 - `RateLimitedError`: 429 (includes `retryAfterMs`)
 - `ApiError`: Other HTTP errors
 - `TimeoutError`: Polling timeout
-- `DagValidationError`: DAG validation failures
 - `CostBudgetExceededError`: AI cost budget exceeded
 - `CircuitBreakerOpenError`: Circuit breaker is open
 - `SignatureError`: Webhook HMAC signature is missing/malformed/invalid (serve handler)
@@ -196,10 +174,10 @@ Strait runs your code on your infrastructure. Two modes — pick per job, workfl
 - `transformRequest` can modify headers and body before sending
 - `transformResponse` can replace the response object
 
-## Testing Utilities (import from `@strait/ts/testing`)
+## Testing Utilities
 
-- `createRecordingFetch(baseFetch)`: Record HTTP interactions for replay testing
-- `createReplayFetch(recording, { strict })`: Replay recorded interactions deterministically
+- `createRecordingFetch(baseFetch)` (import from `@strait/ts/node`): Record HTTP interactions for replay testing
+- `createReplayFetch(recording, { strict })` (import from `@strait/ts/node`): Replay recorded interactions deterministically
 - `createMockClient({ handlers })`: Mock client with call recording and typed handlers
 - `createTestContext(runId)`: Mock RunContext for testing job handlers
 

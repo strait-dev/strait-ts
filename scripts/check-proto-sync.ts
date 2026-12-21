@@ -38,7 +38,7 @@ export type ProtoEntry = {
 };
 
 export type ProtoSync = {
-  $comment?: string;
+  $comment?: string | undefined;
   files: ProtoEntry[];
 };
 
@@ -114,7 +114,8 @@ export const githubApi = async (apiPath: string): Promise<string> => {
         ? String((error as { stderr?: unknown }).stderr).trim()
         : "";
     throw new Error(
-      `gh api ${apiPath} failed: ${stderr || "is the gh CLI installed and authenticated? or set GITHUB_TOKEN"}`
+      `gh api ${apiPath} failed: ${stderr || "is the gh CLI installed and authenticated? or set GITHUB_TOKEN"}`,
+      { cause: error }
     );
   }
 };
@@ -126,7 +127,7 @@ export const githubApi = async (apiPath: string): Promise<string> => {
 export const resolveDefaultBranch = async (repo: string): Promise<string> => {
   try {
     const body = JSON.parse(await githubApi(`repos/${repo}`)) as {
-      default_branch?: string;
+      default_branch?: string | undefined;
     };
     return body.default_branch ?? "main";
   } catch {
@@ -239,12 +240,14 @@ const main = async (): Promise<void> => {
   let remoteRef: string | undefined;
   if (wantsRemote) {
     remoteRef =
-      refArg ?? (await resolveDefaultBranch(config.files[0].upstreamRepo));
+      refArg ??
+      (await resolveDefaultBranch(config.files[0]?.upstreamRepo ?? ""));
     console.log(`checking against upstream ref: ${remoteRef}`);
   }
 
   const allErrors: string[] = [];
   for (const entry of config.files) {
+    // biome-ignore lint/performance/noAwaitInLoops: sequential by design
     const errors = await checkEntry(entry, upstreamArg, PROTO_ROOT, remoteRef);
     allErrors.push(...errors);
   }

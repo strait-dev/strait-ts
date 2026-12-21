@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import type { StraitClientLike } from "../src/authoring/create-run-context-from-client";
-import { createServeHandler, type ServeJob } from "../src/serve";
+import type { ServeJob } from "../src/serve";
+import { createServeHandler } from "../src/serve";
 
 const stubResolved = () => Promise.resolve(undefined);
 

@@ -4,9 +4,10 @@ import { resolve } from "node:path";
 
 import { generatedOperations } from "../src/internal/contracts/_generated/contracts";
 
-const lineBreakPattern = /\r?\n/;
-const pathDeclarationPattern = /^ {2}(\/[^:]+):\s*$/;
-const methodDeclarationPattern = /^ {4}(get|post|put|patch|delete):\s*$/i;
+const lineBreakPattern = /\r?\n/u;
+const pathDeclarationPattern = /^ {2}(?<path>\/[^:]+):\s*$/u;
+const methodDeclarationPattern =
+  /^ {4}(?<method>get|post|put|patch|delete):\s*$/iu;
 
 const parseYAMLPathMethods = (
   source: string
@@ -28,13 +29,16 @@ const parseYAMLPathMethods = (
 
     const pathMatch = line.match(pathDeclarationPattern);
     if (pathMatch) {
-      currentPath = pathMatch[1];
+      currentPath = pathMatch.groups?.path ?? "";
       continue;
     }
 
     const methodMatch = line.match(methodDeclarationPattern);
     if (methodMatch && currentPath) {
-      items.push({ method: methodMatch[1].toUpperCase(), path: currentPath });
+      items.push({
+        method: methodMatch.groups?.method?.toUpperCase() ?? "",
+        path: currentPath,
+      });
     }
   }
 

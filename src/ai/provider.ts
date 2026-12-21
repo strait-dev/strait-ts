@@ -10,14 +10,14 @@ const fireAndForget = (promise: Promise<unknown>) => {
 };
 
 type V3Usage = {
-  readonly inputTokens?: { readonly total?: number };
-  readonly outputTokens?: { readonly total?: number };
+  readonly inputTokens?: { readonly total?: number | undefined } | undefined;
+  readonly outputTokens?: { readonly total?: number | undefined } | undefined;
 };
 
 type V3ContentItem = {
   readonly type: string;
-  readonly toolName?: string;
-  readonly input?: string;
+  readonly toolName?: string | undefined;
+  readonly input?: string | undefined;
 };
 
 const handleUsageReport = async (
@@ -40,7 +40,7 @@ const parseToolInput = (raw: string): Record<string, unknown> | undefined => {
   try {
     return JSON.parse(raw);
   } catch {
-    return;
+    // Best effort: ignore.
   }
 };
 
@@ -52,6 +52,7 @@ const handleToolCallLogging = async (
     if (item.type === "tool-call" && item.toolName) {
       const parsed =
         typeof item.input === "string" ? parseToolInput(item.input) : undefined;
+      // biome-ignore lint/performance/noAwaitInLoops: sequential by design
       await ctx.logToolCall?.({
         toolName: item.toolName,
         input: parsed,

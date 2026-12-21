@@ -1,8 +1,5 @@
-import {
-  createServeHandler,
-  type ServeHandlerOptions,
-  type ServeRequest,
-} from "./index";
+import type { ServeHandlerOptions, ServeRequest } from "./index";
+import { createServeHandler } from "./index";
 import {
   BodyTooLargeError,
   bodyTooLargeResponse,
@@ -22,8 +19,8 @@ export type LambdaEvent = {
     };
   };
   readonly headers: Readonly<Record<string, string | undefined>>;
-  readonly body?: string;
-  readonly isBase64Encoded?: boolean;
+  readonly body?: string | undefined;
+  readonly isBase64Encoded?: boolean | undefined;
 };
 
 /**

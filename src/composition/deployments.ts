@@ -1,6 +1,7 @@
 import type { OperationInput } from "../domains/index";
 import type { OperationResponseBodyById } from "../internal/schema/_generated/schema";
-import { fromPromise, type SdkResult } from "./result";
+import type { SdkResult } from "./result";
+import { fromPromise } from "./result";
 
 /**
  * Request payload for creating a deployment version.
@@ -10,8 +11,8 @@ export type CreateDeploymentVersionBody = {
   readonly environment: string;
   readonly runtime: "node" | "bun";
   readonly artifact_uri: string;
-  readonly manifest?: Readonly<Record<string, unknown>>;
-  readonly checksum?: string;
+  readonly manifest?: Readonly<Record<string, unknown>> | undefined;
+  readonly checksum?: string | undefined;
 };
 
 /**
@@ -91,7 +92,7 @@ export type CreateAndFinalizeDeploymentInput = {
    * Optional finalize body override. Defaults to `{ project_id, environment }`
    * from create body.
    */
-  readonly finalizeBody?: DeploymentVersionMutationBody;
+  readonly finalizeBody?: DeploymentVersionMutationBody | undefined;
   /**
    * Optional per-call overrides passed to finalize operation.
    */
@@ -118,7 +119,7 @@ export type CreateFinalizePromoteDeploymentInput =
      * Optional promote body override. Defaults to `finalizeBody`, then falls
      * back to `{ project_id, environment }` from create body.
      */
-    readonly promoteBody?: DeploymentVersionMutationBody;
+    readonly promoteBody?: DeploymentVersionMutationBody | undefined;
     /**
      * Optional per-call overrides passed to promote operation.
      */
@@ -149,7 +150,7 @@ const inferMutationBodyFromCreate = (
 export type DeploymentMutationInput<TOptions> = {
   readonly deploymentID: string;
   readonly body: DeploymentVersionMutationBody;
-  readonly options?: TOptions;
+  readonly options?: TOptions | undefined;
 };
 
 /**

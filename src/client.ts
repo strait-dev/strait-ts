@@ -1,20 +1,17 @@
-import { Effect, Either, type Logger } from "effect";
-import {
-  type CircuitBreaker,
-  createCircuitBreaker,
-} from "./composition/circuit-breaker";
+import type { Logger } from "effect";
+import { Effect, Result } from "effect";
+import type { CircuitBreaker } from "./composition/circuit-breaker";
+import { createCircuitBreaker } from "./composition/circuit-breaker";
 import { paginate } from "./composition/paginate";
-import {
-  type RunStreamEvent,
-  type SubscribeToRunOptions,
-  subscribeToRunStreaming,
+import type {
+  RunStreamEvent,
+  SubscribeToRunOptions,
 } from "./composition/subscribe";
-import {
-  getAuthorizationHeader,
-  normalizeBaseUrl,
-  type StraitClientConfigInput,
-} from "./config";
-import { domains, type OperationInput, operations } from "./domains/index";
+import { subscribeToRunStreaming } from "./composition/subscribe";
+import type { StraitClientConfigInput } from "./config";
+import { getAuthorizationHeader, normalizeBaseUrl } from "./config";
+import type { OperationInput } from "./domains/index";
+import { domains, operations } from "./domains/index";
 import type { StraitSdkError, ValidationError } from "./errors";
 import type {
   HighLevelDomainMap,
@@ -24,25 +21,24 @@ import type {
   HighLevelResultFunctionMap,
 } from "./high-level/generated";
 import { buildHighLevelApi } from "./high-level/generated";
-import {
-  type GeneratedOperationId,
-  generatedOperations,
-} from "./internal/contracts/_generated/contracts";
+import type { GeneratedOperationId } from "./internal/contracts/_generated/contracts";
+import { generatedOperations } from "./internal/contracts/_generated/contracts";
 import { createDedupFetch } from "./internal/http/dedup";
 import { streamSse } from "./internal/http/stream-fetch";
 import type { OperationResponseBodyById } from "./internal/schema/_generated/schema";
-import {
-  type ListWorkersInput,
-  type ListWorkerTasksInput,
-  type Worker,
-  type WorkerDisconnectResponse,
-  type WorkerIdInput,
-  type WorkersListResponse,
-  WorkersServiceEffect,
-  type WorkersServicePromise,
-  type WorkerTasksListResponse,
+import type {
+  ListWorkersInput,
+  ListWorkerTasksInput,
+  Worker,
+  WorkerDisconnectResponse,
+  WorkerIdInput,
+  WorkersListResponse,
+  WorkersServicePromise,
+  WorkerTasksListResponse,
 } from "./operations";
-import { type FetchLike, provideRuntime } from "./runtime";
+import { WorkersServiceEffect } from "./operations";
+import type { FetchLike } from "./runtime";
+import { provideRuntime } from "./runtime";
 
 /** Effect-returning operation callable. */
 type EffectOperation = <ReqBody = unknown, RespBody = unknown>(
@@ -161,7 +157,7 @@ export type MockClientController = {
 };
 
 export type CreateMockClientOptions = {
-  readonly handlers?: MockOperationHandlers;
+  readonly handlers?: MockOperationHandlers | undefined;
   readonly onUnhandledOperation?: <TOperationId extends GeneratedOperationId>(
     operationId: TOperationId,
     input: HighLevelOperationInput<TOperationId>
@@ -177,12 +173,12 @@ export type MockStraitClient = StraitClient & {
 const runPromiseUnwrapped = <A, E>(
   effect: Effect.Effect<A, E, never>
 ): Promise<A> =>
-  Effect.runPromise(Effect.either(effect)).then((result) => {
-    if (Either.isLeft(result)) {
-      return Promise.reject(result.left);
+  Effect.runPromise(Effect.result(effect)).then((result) => {
+    if (Result.isFailure(result)) {
+      return Promise.reject(result.failure);
     }
 
-    return result.right;
+    return result.success;
   });
 
 const buildHighLevelSurface = (highLevelApi: {
@@ -424,7 +420,7 @@ export type MiddlewareRequestContext = {
   readonly method: string;
   readonly url: string;
   readonly headers: Readonly<Record<string, string>>;
-  readonly body?: unknown;
+  readonly body?: unknown | undefined;
 };
 
 /** Context passed to response-phase middleware hooks. */
@@ -445,19 +441,23 @@ export type MiddlewareErrorContext = {
 
 /** Return type for `transformRequest` -- override headers and/or body. */
 export type TransformRequestResult = {
-  readonly headers?: Record<string, string>;
-  readonly body?: unknown;
+  readonly headers?: Record<string, string> | undefined;
+  readonly body?: unknown | undefined;
 };
 
 export type Middleware = {
   /** Called before each request. Use for logging or telemetry. */
-  readonly onRequest?: (ctx: MiddlewareRequestContext) => void | Promise<void>;
+  readonly onRequest?:
+    | ((ctx: MiddlewareRequestContext) => void | Promise<void>)
+    | undefined;
   /** Called after each successful response. Includes response headers. */
   readonly onResponse?: (
     ctx: MiddlewareResponseContext
   ) => void | Promise<void>;
   /** Called when the fetch transport itself throws. */
-  readonly onError?: (ctx: MiddlewareErrorContext) => void | Promise<void>;
+  readonly onError?:
+    | ((ctx: MiddlewareErrorContext) => void | Promise<void>)
+    | undefined;
   /**
    * Called before the request is sent. Can modify headers and body.
    * Return an object with `headers` and/or `body` to override, or
@@ -524,6 +524,7 @@ const wrapFetchWithMiddleware = (
 
     // transformRequest hooks can modify headers/body
     for (const mw of middleware) {
+      // biome-ignore lint/performance/noAwaitInLoops: sequential by design
       const result = await mw.transformRequest?.({
         method,
         url: urlStr,
@@ -535,19 +536,20 @@ const wrapFetchWithMiddleware = (
           headers = { ...headers, ...result.headers };
         }
         if (result.body !== undefined) {
-          body = result.body;
+          ({ body } = result);
         }
       }
     }
 
     for (const mw of middleware) {
+      // biome-ignore lint/performance/noAwaitInLoops: sequential by design
       await mw.onRequest?.({ method, url: urlStr, headers, body });
     }
 
     const finalInit: RequestInit = {
       ...init,
       headers,
-      body: body === undefined ? init?.body : JSON.stringify(body),
+      body: body === undefined ? (init?.body ?? null) : JSON.stringify(body),
     };
 
     const start = Date.now();
@@ -557,6 +559,7 @@ const wrapFetchWithMiddleware = (
       response = await fetchImpl(url, finalInit);
     } catch (error) {
       for (const mw of middleware) {
+        // biome-ignore lint/performance/noAwaitInLoops: sequential by design
         await mw.onError?.({ method, url: urlStr, error });
       }
       throw error;
@@ -567,6 +570,7 @@ const wrapFetchWithMiddleware = (
 
     // transformResponse hooks can replace the response
     for (const mw of middleware) {
+      // biome-ignore lint/performance/noAwaitInLoops: sequential by design
       const replacement = await mw.transformResponse?.({
         method,
         url: urlStr,
@@ -581,6 +585,7 @@ const wrapFetchWithMiddleware = (
     }
 
     for (const mw of middleware) {
+      // biome-ignore lint/performance/noAwaitInLoops: sequential by design
       await mw.onResponse?.({
         method,
         url: urlStr,
@@ -597,9 +602,9 @@ const wrapFetchWithMiddleware = (
 export const createClient = (
   input: StraitClientConfigInput,
   options?: {
-    readonly fetch?: FetchLike;
-    readonly middleware?: readonly Middleware[];
-    readonly logger?: Logger.Logger<unknown, unknown>;
+    readonly fetch?: FetchLike | undefined;
+    readonly middleware?: readonly Middleware[] | undefined;
+    readonly logger?: Logger.Logger<unknown, unknown> | undefined;
   }
 ): StraitClient => {
   const rawFetch = options?.fetch ?? globalThis.fetch;
@@ -696,15 +701,21 @@ export const createClient = (
         }) as AsyncIterable<RunStreamEvent>;
       },
       (eventsInput) =>
-        promiseDomains.runs.listEventsByRunId(eventsInput) as Promise<{
-          readonly data?: readonly RunStreamEvent[];
-          readonly items?: readonly RunStreamEvent[];
-          readonly next_cursor?: string;
-          readonly nextCursor?: string;
+        // biome-ignore lint/suspicious/noUnnecessaryConditions: noUncheckedIndexedAccess makes this lookup optional
+        (promiseDomains.runs?.listEventsByRunId?.(eventsInput) ??
+          Promise.reject(
+            new Error("runs.listEventsByRunId is unavailable")
+          )) as Promise<{
+          readonly data?: readonly RunStreamEvent[] | undefined;
+          readonly items?: readonly RunStreamEvent[] | undefined;
+          readonly next_cursor?: string | undefined;
+          readonly nextCursor?: string | undefined;
         }>,
       (runInput) =>
-        promiseDomains.runs.get(runInput) as Promise<{
-          readonly status?: string;
+        // biome-ignore lint/suspicious/noUnnecessaryConditions: noUncheckedIndexedAccess makes this lookup optional
+        (promiseDomains.runs?.get?.(runInput) ??
+          Promise.reject(new Error("runs.get is unavailable"))) as Promise<{
+          readonly status?: string | undefined;
         }>,
       runID,
       subscribeOptions
@@ -827,7 +838,12 @@ export const createMockClient = (
       Object.fromEntries(
         Object.keys(operationGroup).map((operationName) => [
           operationName,
-          (input?: unknown) => operationsEffect[operationName](input as never),
+          (input?: unknown) =>
+            (
+              operationsEffect[operationName] as (
+                input: never
+              ) => ReturnType<(typeof operationsEffect)[string]>
+            )(input as never),
         ])
       ),
     ])

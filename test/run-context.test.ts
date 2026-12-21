@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
-
-import {
-  createRunContext,
-  type RunContextClient,
-} from "../src/authoring/run-context";
+import type { RunContextClient } from "../src/authoring/run-context";
+import { createRunContext } from "../src/authoring/run-context";
 
 const createMockClient = () => {
   const calls: { method: string; args: unknown }[] = [];
@@ -98,8 +95,8 @@ describe("createRunContext", () => {
     await ctx.checkpoint({ step: 5 });
 
     expect(calls).toHaveLength(1);
-    expect(calls[0].method).toBe("checkpointRun");
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.method).toBe("checkpointRun");
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123" },
       body: { state: { step: 5 }, source: "sdk" },
     });
@@ -111,8 +108,8 @@ describe("createRunContext", () => {
 
     await ctx.reportProgress(75, "Processing items");
 
-    expect(calls[0].method).toBe("progressRun");
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.method).toBe("progressRun");
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123" },
       body: { percent: 75, message: "Processing items" },
     });
@@ -124,8 +121,8 @@ describe("createRunContext", () => {
 
     await ctx.heartbeat();
 
-    expect(calls[0].method).toBe("heartbeatRun");
-    expect(calls[0].args).toEqual({ pathParams: { runID: "run_123" } });
+    expect(calls[0]?.method).toBe("heartbeatRun");
+    expect(calls[0]?.args).toEqual({ pathParams: { runID: "run_123" } });
   });
 
   test("logger methods are fire-and-forget", () => {
@@ -143,7 +140,7 @@ describe("createRunContext", () => {
 
     // But they should have triggered calls
     expect(calls.length).toBeGreaterThanOrEqual(3);
-    expect(calls[0].method).toBe("logRun");
+    expect(calls[0]?.method).toBe("logRun");
   });
 
   test("reportUsage maps camelCase to snake_case", async () => {
@@ -159,7 +156,7 @@ describe("createRunContext", () => {
       costMicrousd: 500,
     });
 
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123" },
       body: {
         provider: "openai",
@@ -184,7 +181,7 @@ describe("createRunContext", () => {
       status: "success",
     });
 
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123" },
       body: {
         tool_name: "search",
@@ -202,7 +199,7 @@ describe("createRunContext", () => {
 
     await ctx.saveOutput?.("result", { total: 42 }, { type: "object" });
 
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123" },
       body: { key: "result", value: { total: 42 }, schema: { type: "object" } },
     });
@@ -220,7 +217,7 @@ describe("createRunContext", () => {
     });
 
     expect(result).toEqual({ id: "spawn_1" });
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123" },
       body: {
         job_slug: "my-job",
@@ -238,7 +235,7 @@ describe("createRunContext", () => {
     const result = await ctx.continue?.({ next: "step" });
 
     expect(result).toEqual({ id: "continue_1" });
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123" },
       body: { payload: { next: "step" } },
     });
@@ -250,7 +247,7 @@ describe("createRunContext", () => {
 
     await ctx.waitForEvent?.("payment.completed", { timeoutSecs: 60 });
 
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123" },
       body: {
         event_key: "payment.completed",
@@ -266,7 +263,7 @@ describe("createRunContext", () => {
 
     await ctx.annotate?.({ team: "backend" });
 
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123" },
       body: { annotations: { team: "backend" } },
     });
@@ -279,13 +276,13 @@ describe("createRunContext", () => {
     await ctx.complete?.({ output: "done" });
     await ctx.fail?.("something broke");
 
-    expect(calls[0].method).toBe("completeRun");
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.method).toBe("completeRun");
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123" },
       body: { result: { output: "done" } },
     });
-    expect(calls[1].method).toBe("failRun");
-    expect(calls[1].args).toEqual({
+    expect(calls[1]?.method).toBe("failRun");
+    expect(calls[1]?.args).toEqual({
       pathParams: { runID: "run_123" },
       body: { error: "something broke" },
     });
@@ -297,8 +294,8 @@ describe("createRunContext", () => {
 
     await ctx.state?.set("counter", 42);
 
-    expect(calls[0].method).toBe("stateRun");
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.method).toBe("stateRun");
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123" },
       body: { key: "counter", value: 42 },
     });
@@ -310,8 +307,8 @@ describe("createRunContext", () => {
 
     await ctx.state?.get("counter");
 
-    expect(calls[0].method).toBe("getStateByRunIdAndKey");
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.method).toBe("getStateByRunIdAndKey");
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123", key: "counter" },
     });
   });
@@ -322,8 +319,8 @@ describe("createRunContext", () => {
 
     await ctx.state?.delete("counter");
 
-    expect(calls[0].method).toBe("deleteState");
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.method).toBe("deleteState");
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123", key: "counter" },
     });
   });
@@ -334,8 +331,8 @@ describe("createRunContext", () => {
 
     await ctx.state?.list();
 
-    expect(calls[0].method).toBe("getStateByRunId");
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.method).toBe("getStateByRunId");
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123" },
     });
   });
@@ -346,8 +343,8 @@ describe("createRunContext", () => {
 
     await ctx.memory?.set("threadId", "thr_123", 3600);
 
-    expect(calls[0].method).toBe("memoryRun");
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.method).toBe("memoryRun");
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123", key: "threadId" },
       body: { value: "thr_123", ttl_secs: 3600 },
     });
@@ -359,8 +356,8 @@ describe("createRunContext", () => {
 
     await ctx.memory?.get("threadId");
 
-    expect(calls[0].method).toBe("getMemoryByRunIdAndKey");
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.method).toBe("getMemoryByRunIdAndKey");
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123", key: "threadId" },
     });
   });
@@ -371,8 +368,8 @@ describe("createRunContext", () => {
 
     await ctx.memory?.delete("threadId");
 
-    expect(calls[0].method).toBe("deleteMemory");
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.method).toBe("deleteMemory");
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123", key: "threadId" },
     });
   });
@@ -383,8 +380,8 @@ describe("createRunContext", () => {
 
     await ctx.memory?.list();
 
-    expect(calls[0].method).toBe("getMemory");
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.method).toBe("getMemory");
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123" },
     });
   });
@@ -395,8 +392,8 @@ describe("createRunContext", () => {
 
     await ctx.streamChunk?.("Hello world", { streamId: "s1", done: false });
 
-    expect(calls[0].method).toBe("streamRun");
-    expect(calls[0].args).toEqual({
+    expect(calls[0]?.method).toBe("streamRun");
+    expect(calls[0]?.args).toEqual({
       pathParams: { runID: "run_123" },
       body: { chunk: "Hello world", stream_id: "s1", done: false },
     });

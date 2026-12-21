@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-
-import { createClient, type Middleware } from "../src/client";
+import type { Middleware } from "../src/client";
+import { createClient } from "../src/client";
 import type { FetchLike } from "../src/runtime";
 
 const makeOkResponse = () =>
@@ -39,7 +39,8 @@ describe("enhanced middleware", () => {
 
     const fetchImpl: FetchLike = (_url, init) => {
       capturedAuth =
-        (init?.headers as Record<string, string>)?.["x-custom"] ?? "";
+        (init?.headers as Record<string, string> | undefined)?.["x-custom"] ??
+        "";
       return Promise.resolve(makeOkResponse());
     };
 
@@ -82,14 +83,12 @@ describe("enhanced middleware", () => {
     const mw: Middleware = {
       transformRequest: () => {
         order.push("transformRequest");
-        return;
       },
       onRequest: () => {
         order.push("onRequest");
       },
       transformResponse: () => {
         order.push("transformResponse");
-        return;
       },
       onResponse: () => {
         order.push("onResponse");

@@ -23,17 +23,17 @@ export type StreamSseInput = {
   /** Injected fetch implementation (matches the SDK's {@link FetchLike}). */
   readonly fetchImpl: FetchLike;
   /** Aborts the in-flight stream when triggered. */
-  readonly signal?: AbortSignal;
+  readonly signal?: AbortSignal | undefined;
   /**
    * Inject W3C trace context into the stream request when `@opentelemetry/api`
    * is installed and a span is active. Defaults to on; pass `false` to skip.
    */
-  readonly tracePropagation?: boolean;
+  readonly tracePropagation?: boolean | undefined;
 };
 
 const DATA_PREFIX = "data:";
-const CRLF = /\r\n/g;
-const LEADING_SPACE = /^ /;
+const CRLF = /\r\n/gu;
+const LEADING_SPACE = /^ /u;
 
 /**
  * Opens an SSE stream and yields each `data:` frame's parsed JSON object.
@@ -62,13 +62,13 @@ export async function* streamSse({
   const response = await fetchImpl(url, {
     method: "GET",
     headers: requestHeaders,
-    signal,
+    signal: signal ?? null,
   });
 
   if (!response.ok) {
     throw new Error(`SSE stream failed: HTTP ${response.status}`);
   }
-  const body = response.body;
+  const { body } = response;
   if (!body) {
     return;
   }
@@ -78,7 +78,8 @@ export async function* streamSse({
   let buffer = "";
 
   try {
-    for (;;) {
+    while (true) {
+      // biome-ignore lint/performance/noAwaitInLoops: sequential by design
       const { done, value } = await reader.read();
       if (done) {
         break;

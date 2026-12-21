@@ -7,13 +7,13 @@ export type CostBudgetOptions = {
   /** Maximum allowed cost in micro-USD before the budget is exceeded. */
   readonly maxCostMicrousd: number;
   /** Optional callback invoked when cost crosses the warning threshold. */
-  readonly onWarning?: (current: number, max: number) => void;
+  readonly onWarning?: ((current: number, max: number) => void) | undefined;
   /**
    * Fraction of `maxCostMicrousd` at which the warning fires.
    *
    * @default 0.8
    */
-  readonly warningThreshold?: number;
+  readonly warningThreshold?: number | undefined;
 };
 
 /**

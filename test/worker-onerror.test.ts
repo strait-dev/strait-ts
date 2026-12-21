@@ -106,9 +106,11 @@ describe("createWorker — onError", () => {
     expect(wire.errorMessage).not.toContain("SECRET_42");
 
     expect(captured.length).toBe(1);
-    expect(captured[0].error).toBeInstanceOf(Error);
-    expect((captured[0].error as Error).message).toBe("SECRET_42");
-    expect(captured[0].ctx).toEqual({
+    expect(captured[0]?.error).toBeInstanceOf(Error);
+    expect((captured[0]?.error as Error | undefined)?.message).toBe(
+      "SECRET_42"
+    );
+    expect(captured[0]?.ctx).toEqual({
       source: "worker",
       phase: "execution",
       runId: "run_secret",
@@ -154,9 +156,9 @@ describe("createWorker — onError", () => {
     expect(wire.errorMessage).toContain("not-registered");
 
     expect(captured.length).toBe(1);
-    expect(captured[0].ctx.phase).toBe("preflight");
-    expect(captured[0].ctx.runId).toBe("run_unknown");
-    expect(captured[0].ctx.jobSlug).toBe("not-registered");
+    expect(captured[0]?.ctx.phase).toBe("preflight");
+    expect(captured[0]?.ctx.runId).toBe("run_unknown");
+    expect(captured[0]?.ctx.jobSlug).toBe("not-registered");
 
     await worker.stop();
   });

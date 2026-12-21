@@ -7,7 +7,7 @@ describe("auto-retry for 429", () => {
   test("retries on 429 when autoRetry.enabled is true", async () => {
     let callCount = 0;
     const fetchImpl: FetchLike = () => {
-      callCount++;
+      callCount += 1;
       if (callCount < 3) {
         return Promise.resolve(
           new Response(JSON.stringify({ error: "rate limited" }), {
@@ -61,7 +61,7 @@ describe("auto-retry for 429", () => {
   test("does not retry when autoRetry is disabled", async () => {
     let callCount = 0;
     const fetchImpl: FetchLike = () => {
-      callCount++;
+      callCount += 1;
       return Promise.resolve(
         new Response(JSON.stringify({ error: "rate limited" }), {
           status: 429,
@@ -86,7 +86,7 @@ describe("auto-retry for 429", () => {
   test("does not retry non-429 errors", async () => {
     let callCount = 0;
     const fetchImpl: FetchLike = () => {
-      callCount++;
+      callCount += 1;
       return Promise.resolve(
         new Response(JSON.stringify({ error: "not found" }), { status: 404 })
       );

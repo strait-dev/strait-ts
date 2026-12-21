@@ -4,8 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 /**
- * Asserts that every public sub-path resolves cleanly under raw Node ESM
- * AND raw CommonJS. Gated behind STRAIT_TEST_BUILD=1 so a vanilla
+ * Asserts that every public sub-path resolves cleanly under raw Node ESM and
+ * that the package ships ESM only. Gated behind STRAIT_TEST_BUILD=1 so a vanilla
  * `bun test` run doesn't require a fresh build.
  *
  *   STRAIT_TEST_BUILD=1 bun run build && bun test
@@ -14,10 +14,10 @@ const buildTestEnabled = process.env.STRAIT_TEST_BUILD === "1";
 const describeIfBuild = buildTestEnabled ? describe : describe.skip;
 
 type ExportEntry = {
-  types?: string;
-  bun?: string;
-  import?: string;
-  require?: string;
+  types?: string | undefined;
+  bun?: string | undefined;
+  import?: string | undefined;
+  require?: string | undefined;
 };
 
 const pkg = JSON.parse(
@@ -35,13 +35,6 @@ describeIfBuild("dist file presence", () => {
         expect(existsSync(resolve(process.cwd(), entry.import as string))).toBe(
           true
         );
-      });
-    }
-    if (entry.require) {
-      test(`${key}: CJS file exists`, () => {
-        expect(
-          existsSync(resolve(process.cwd(), entry.require as string))
-        ).toBe(true);
       });
     }
   }
@@ -64,17 +57,10 @@ describeIfBuild("Node ESM resolution", () => {
   });
 });
 
-describeIfBuild("Node CJS resolution", () => {
-  test("every public sub-path require()s under raw Node", () => {
-    const requires = subpathExports
-      .filter(({ entry }) => entry.require)
-      .map(({ entry }) => `require(${JSON.stringify(entry.require as string)})`)
-      .join("; ");
-    const script = `${requires}; console.log("ok");`;
-    const out = execFileSync("node", ["-e", script], {
-      cwd: process.cwd(),
-      encoding: "utf8",
-    });
-    expect(out.trim()).toBe("ok");
+describe("ESM only", () => {
+  test("no export has a require condition", () => {
+    for (const { entry } of subpathExports) {
+      expect(entry.require).toBeUndefined();
+    }
   });
 });

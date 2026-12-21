@@ -1,19 +1,25 @@
-import { Duration, Effect, Either } from "effect";
+// biome-ignore-all lint/style/noExcessiveClassesPerFile: two private failure tags; PR 4 rewrites this module
+import { Data, Duration, Effect, Result } from "effect";
 
 import type { StraitClientLike } from "../authoring/create-run-context-from-client";
 import { createRunContextFromClient } from "../authoring/create-run-context-from-client";
 import type { RunContext, TraceContext } from "../authoring/job";
 import type { SchemaAdapter } from "../authoring/types";
-import {
-  type ErrorContext,
-  ReplayWindowError,
-  SignatureError,
-} from "../errors";
+import type { ErrorContext } from "../errors";
+import { ReplayWindowError, SignatureError } from "../errors";
 import {
   parseStraitSignatureHeader,
   verifyWebhookSignatureWithTimestamp,
 } from "../node/webhooks";
 import { runWithExtractedContext } from "./internal/trace";
+
+/** A user-supplied schema or handler threw or rejected; `cause` is the raw value. */
+class UserCodeFailure extends Data.TaggedError("UserCodeFailure")<{
+  readonly cause: unknown;
+}> {}
+
+/** The handler ran past `executionTimeoutMs`. */
+class ExecutionTimeout extends Data.TaggedError("ExecutionTimeout") {}
 
 /** Header names the Strait server stamps on each push delivery. */
 const HEADERS = {
@@ -42,7 +48,8 @@ const SIGNATURE_HEADER_MAX_LENGTH = 512;
 const MAX_ATTEMPT = 1_000_000;
 
 /** JWT shape: three base64url segments separated by `.`. */
-const RUN_TOKEN_PATTERN = /^[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]*$/;
+const RUN_TOKEN_PATTERN =
+  /^[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]*$/u;
 
 /** Lower bound on `tsSeconds` (~Sep 2001) to catch obvious garbage. */
 const MIN_REASONABLE_TS_SECONDS = 1_000_000_000;
@@ -68,12 +75,12 @@ export type ServeJob<TPayload = unknown, TOutput = unknown> = {
    * process). Used to route by `X-Job-ID` when the server has not yet
    * shipped `X-Job-Slug`.
    */
-  readonly jobId?: string;
+  readonly jobId?: string | undefined;
   readonly run?: (
     payload: TPayload,
     ctx: RunContext
   ) => Promise<TOutput> | TOutput;
-  readonly schema?: SchemaAdapter<TPayload>;
+  readonly schema?: SchemaAdapter<TPayload> | undefined;
   readonly onSuccess?: (context: {
     readonly payload: TPayload;
     readonly output: TOutput;
@@ -110,7 +117,7 @@ export type ServeHandlerOptions = {
    * registered in a different process (so their ids are not known
    * in-process), until the server ships `X-Job-Slug`.
    */
-  readonly jobIds?: Readonly<Record<string, string>>;
+  readonly jobIds?: Readonly<Record<string, string>> | undefined;
   /**
    * HMAC signing secret for webhook verification. Required: pass the
    * secret string for production, or pass `false` to explicitly opt out
@@ -125,14 +132,14 @@ export type ServeHandlerOptions = {
    *
    * @default "x-strait-signature"
    */
-  readonly signatureHeader?: string;
+  readonly signatureHeader?: string | undefined;
   /**
    * Name of the HTTP header carrying the unix-seconds timestamp used in
    * `${timestamp}.${body}` HMAC signing.
    *
    * @default "x-strait-timestamp"
    */
-  readonly timestampHeader?: string;
+  readonly timestampHeader?: string | undefined;
   /**
    * Maximum allowed clock skew (in seconds) between the producer's
    * timestamp and the handler's local clock. Requests outside the window
@@ -140,7 +147,7 @@ export type ServeHandlerOptions = {
    *
    * @default 300 (5 minutes)
    */
-  readonly replayWindowSecs?: number;
+  readonly replayWindowSecs?: number | undefined;
   /**
    * Called when an unhandled error occurs during the handler pipeline.
    *
@@ -149,13 +156,13 @@ export type ServeHandlerOptions = {
    * shape is still accepted — callbacks that only declare `(error)` work
    * unchanged.
    */
-  readonly onError?: (error: unknown, ctx?: ErrorContext) => void;
+  readonly onError?: ((error: unknown, ctx?: ErrorContext) => void) | undefined;
   /**
    * Optional Strait SDK client used to build a fully-wired
    * {@link RunContext} for each invocation. Pass this when the same client
    * (with org-level credentials) should service every run.
    */
-  readonly client?: StraitClientLike;
+  readonly client?: StraitClientLike | undefined;
   /**
    * Optional factory invoked when the inbound webhook body carries
    * `run_token_jwt`. Lets the handler build a per-run, JWT-scoped client
@@ -165,14 +172,16 @@ export type ServeHandlerOptions = {
    * webhook body contains a token. Falls back to {@link client} when no
    * token is present.
    */
-  readonly clientFactory?: (runTokenJwt: string) => StraitClientLike;
+  readonly clientFactory?:
+    | ((runTokenJwt: string) => StraitClientLike)
+    | undefined;
   /**
    * Maximum inbound body size in bytes. Bodies larger than this are
    * rejected with a 413. Defaults to 1 MiB.
    *
    * @default 1_048_576
    */
-  readonly maxBodyBytes?: number;
+  readonly maxBodyBytes?: number | undefined;
   /**
    * Optional per-request budget for the job's `run` handler (plus the
    * surrounding `onStart`/`onSuccess` hooks). When the budget elapses
@@ -180,7 +189,7 @@ export type ServeHandlerOptions = {
    * synthetic timeout error, and the wire payload is sanitized. When
    * unset (the default), no Effect-level timeout is enforced.
    */
-  readonly executionTimeoutMs?: number;
+  readonly executionTimeoutMs?: number | undefined;
 };
 
 /**
@@ -264,7 +273,7 @@ const parseLastCheckpoint = (
       ? (parsed as Record<string, unknown>)
       : undefined;
   } catch {
-    return;
+    // Best effort: ignore.
   }
 };
 
@@ -351,9 +360,10 @@ type SignatureCheck =
  */
 const verifySignedRequest = (
   request: ServeRequest,
-  options: Required<
-    Pick<ServeHandlerOptions, "signatureHeader" | "timestampHeader">
-  > & {
+  options: {
+    readonly signatureHeader: string;
+    readonly timestampHeader: string;
+  } & {
     readonly signingSecret: string;
     readonly replayWindowSecs: number;
   }
@@ -543,12 +553,12 @@ const summarizeValidationError = (err: unknown): Record<string, unknown> => {
       ? err.constructor.name
       : "ValidationError";
   // Zod / Effect Schema commonly expose an `issues` array with `path` arrays.
-  const maybeIssues = (err as { issues?: unknown }).issues;
+  const maybeIssues = (err as { issues?: unknown | undefined }).issues;
   if (Array.isArray(maybeIssues)) {
     const paths: string[] = [];
     for (const issue of maybeIssues) {
       if (issue && typeof issue === "object") {
-        const path = (issue as { path?: unknown }).path;
+        const { path } = issue as { path?: unknown | undefined };
         if (Array.isArray(path)) {
           paths.push(path.map((seg) => String(seg)).join("."));
         }
@@ -665,11 +675,11 @@ export const createServeHandler = (
           return raw.length > 0 ? JSON.parse(raw) : undefined;
         },
         catch: () => "invalid",
-      }).pipe(Effect.either);
-      if (Either.isLeft(parsedBody)) {
+      }).pipe(Effect.result);
+      if (Result.isFailure(parsedBody)) {
         return jsonResponse(400, { error: "Invalid JSON body" });
       }
-      let payload: unknown = parsedBody.right;
+      let payload: unknown = parsedBody.success;
 
       const lookup = lookupJob(
         options.jobs,
@@ -693,7 +703,7 @@ export const createServeHandler = (
         }
         return jsonResponse(lookup.status, { error: lookup.error });
       }
-      const job = lookup.job;
+      const { job } = lookup;
 
       if (!job.run) {
         return jsonResponse(404, {
@@ -707,10 +717,10 @@ export const createServeHandler = (
             Promise.resolve(
               (job.schema as SchemaAdapter<unknown>).parse(payload)
             ),
-          catch: (err) => err,
-        }).pipe(Effect.either);
-        if (Either.isLeft(validated)) {
-          options.onError?.(validated.left, {
+          catch: (cause) => new UserCodeFailure({ cause }),
+        }).pipe(Effect.result);
+        if (Result.isFailure(validated)) {
+          options.onError?.(validated.failure.cause, {
             source: "serve",
             phase: "validation",
             runId: meta.runId,
@@ -719,20 +729,19 @@ export const createServeHandler = (
           });
           return jsonResponse(400, {
             error: "Payload validation failed",
-            details: summarizeValidationError(validated.left),
+            details: summarizeValidationError(validated.failure.cause),
           });
         }
-        payload = validated.right;
+        payload = validated.success;
       }
 
       const ctx = buildRunContext(options, meta);
       const runFn = job.run;
 
       // `Effect.tryPromise` wraps the user-supplied handler trio. When
-      // `executionTimeoutMs` is set, `Effect.timeoutFail` enforces it and
-      // converts the late completion into a synthetic 504. Either way, the
+      // `executionTimeoutMs` is set, `Effect.timeoutOrElse` enforces it and
+      // converts the late completion into a synthetic 504. Result way, the
       // wire body is sanitized — the raw cause is routed to `onError`.
-      const TIMEOUT_TAG = Symbol.for("strait.serve.execution.timeout");
 
       const runE = Effect.tryPromise({
         try: () =>
@@ -742,30 +751,30 @@ export const createServeHandler = (
             await job.onSuccess?.({ payload, output, ctx });
             return output;
           }),
-        catch: (err) => err,
+        catch: (cause) => new UserCodeFailure({ cause }),
       });
 
       const runWithTimeout =
         options.executionTimeoutMs !== undefined &&
         options.executionTimeoutMs > 0
           ? runE.pipe(
-              Effect.timeoutFail({
+              Effect.timeoutOrElse({
                 duration: Duration.millis(options.executionTimeoutMs),
-                onTimeout: () => TIMEOUT_TAG,
+                orElse: () => Effect.fail(new ExecutionTimeout()),
               })
             )
           : runE;
 
-      const outcome = yield* runWithTimeout.pipe(Effect.either);
+      const outcome = yield* runWithTimeout.pipe(Effect.result);
 
-      if (Either.isLeft(outcome)) {
-        const error = outcome.left;
-        const isTimeout = error === TIMEOUT_TAG;
+      if (Result.isFailure(outcome)) {
+        const error = outcome.failure;
+        const isTimeout = error._tag === "ExecutionTimeout";
         const raw = isTimeout
           ? new Error(
               `job "${job.slug}" exceeded executionTimeoutMs of ${options.executionTimeoutMs}ms`
             )
-          : error;
+          : error.cause;
         yield* Effect.tryPromise({
           try: () =>
             Promise.resolve(job.onFailure?.({ payload, error: raw, ctx })),
@@ -783,7 +792,7 @@ export const createServeHandler = (
           : jsonResponse(500, { error: "Internal job execution error" });
       }
 
-      return jsonResponse(200, { success: true, output: outcome.right });
+      return jsonResponse(200, { success: true, output: outcome.success });
     });
 
   return (request: ServeRequest): Promise<ServeResponse> =>

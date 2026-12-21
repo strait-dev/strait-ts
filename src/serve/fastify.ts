@@ -1,8 +1,5 @@
-import {
-  createServeHandler,
-  type ServeHandlerOptions,
-  type ServeRequest,
-} from "./index";
+import type { ServeHandlerOptions, ServeRequest } from "./index";
+import { createServeHandler } from "./index";
 import {
   BodyTooLargeError,
   bodyTooLargeResponse,
@@ -18,8 +15,8 @@ export type FastifyLikeRequest = {
   readonly method: string;
   readonly url: string;
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
-  readonly body?: unknown;
-  readonly rawBody?: string | Buffer;
+  readonly body?: unknown | undefined;
+  readonly rawBody?: string | Buffer | undefined;
 };
 
 /** Minimal Fastify reply shape consumed by the adapter. */

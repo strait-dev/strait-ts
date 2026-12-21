@@ -59,5 +59,5 @@ export const customSchema = <TInput>(
 ): SchemaAdapter<TInput> => ({
   kind: "custom",
   parse: async (input) => parse(input),
-  toJsonSchema: options?.toJsonSchema,
+  ...(options?.toJsonSchema ? { toJsonSchema: options.toJsonSchema } : {}),
 });

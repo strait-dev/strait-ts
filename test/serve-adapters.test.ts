@@ -2,12 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { computeWebhookSignatureWithTimestamp } from "../src/node/webhooks";
 import { toCloudflareHandler } from "../src/serve/cloudflare";
-import {
-  type ExpressRequest,
-  type ExpressResponse,
-  toExpressHandler,
-} from "../src/serve/express";
-import { type LambdaEvent, toLambdaHandler } from "../src/serve/lambda";
+import type { ExpressRequest, ExpressResponse } from "../src/serve/express";
+import { toExpressHandler } from "../src/serve/express";
+import type { LambdaEvent } from "../src/serve/lambda";
+import { toLambdaHandler } from "../src/serve/lambda";
 import { toNetlifyHandler } from "../src/serve/netlify";
 import { toVercelHandler } from "../src/serve/vercel";
 

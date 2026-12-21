@@ -4,11 +4,11 @@ import type { AddressInfo } from "node:net";
 import Fastify from "fastify";
 
 import { computeWebhookSignatureWithTimestamp } from "../src/node/webhooks";
-import {
-  type FastifyLikeReply,
-  type FastifyLikeRequest,
-  toFastifyHandler,
+import type {
+  FastifyLikeReply,
+  FastifyLikeRequest,
 } from "../src/serve/fastify";
+import { toFastifyHandler } from "../src/serve/fastify";
 
 const SECRET = "fastify-chunked-secret";
 
@@ -85,7 +85,7 @@ const buildApp = async (
   });
 
   await app.listen({ host: "127.0.0.1", port: 0 });
-  const port = (app.server.address() as AddressInfo).port;
+  const { port } = app.server.address() as AddressInfo;
   return {
     port,
     close: () => app.close(),

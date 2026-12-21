@@ -1,26 +1,23 @@
 import { describe, expect, test } from "bun:test";
 import { computeWebhookSignatureWithTimestamp } from "../src/node/webhooks";
-import {
-  createServeHandler,
-  type ServeJob,
-  type ServeRequest,
-} from "../src/serve";
+import type { ServeJob, ServeRequest } from "../src/serve";
+import { createServeHandler } from "../src/serve";
 
 const SECRET = "test-signing-secret";
-const X_JOB_SLUG_RE = /X-Job-Slug/;
+const X_JOB_SLUG_RE = /X-Job-Slug/u;
 
 const currentTimestamp = (): string => Math.floor(Date.now() / 1000).toString();
 
 type RequestExtras = {
-  method?: string;
-  signature?: string;
-  sigHeader?: string;
-  timestamp?: string;
-  runId?: string;
-  jobId?: string;
-  jobSlug?: string;
-  attempt?: string;
-  runToken?: string;
+  method?: string | undefined;
+  signature?: string | undefined;
+  sigHeader?: string | undefined;
+  timestamp?: string | undefined;
+  runId?: string | undefined;
+  jobId?: string | undefined;
+  jobSlug?: string | undefined;
+  attempt?: string | undefined;
+  runToken?: string | undefined;
 };
 
 const makeRequest = (
@@ -39,7 +36,7 @@ const makeRequest = (
       ...(options?.attempt ? { "x-attempt": options.attempt } : {}),
       ...(options?.runToken ? { "x-run-token": options.runToken } : {}),
       ...(options?.signature
-        ? { [options?.sigHeader ?? "x-strait-signature"]: options.signature }
+        ? { [options.sigHeader ?? "x-strait-signature"]: options.signature }
         : {}),
       ...(options?.timestamp
         ? { "x-strait-timestamp": options.timestamp }
@@ -51,7 +48,7 @@ const makeRequest = (
 
 const signedRequest = (
   payload: unknown,
-  options: { jobSlug?: string; runId?: string } = {},
+  options: { jobSlug?: string | undefined; runId?: string | undefined } = {},
   secret = SECRET,
   timestamp = currentTimestamp()
 ): ServeRequest => {
@@ -403,15 +400,15 @@ describe("createServeHandler", () => {
     const handler = createServeHandler({
       jobs: [job],
       signingSecret: false,
-      onError: (error, ctx) => {
-        ctxes.push({ error, ctx });
+      onError: (caughtError, errorCtx) => {
+        ctxes.push({ error: caughtError, ctx: errorCtx });
       },
     });
     await handler(
       makeRequest({}, { jobSlug: "err-ctx", runId: "run_ctx", attempt: "2" })
     );
     expect(ctxes.length).toBe(1);
-    const { error, ctx } = ctxes[0];
+    const { error, ctx } = ctxes[0] ?? { error: undefined, ctx: undefined };
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe("kaboom");
     expect(ctx).toEqual({

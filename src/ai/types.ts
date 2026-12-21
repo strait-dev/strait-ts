@@ -5,8 +5,8 @@
  * automatically reported to the Strait API during LLM interactions.
  */
 export type StraitProviderOptions = {
-  readonly reportUsage?: boolean;
-  readonly logToolCalls?: boolean;
-  readonly streamToStrait?: boolean;
-  readonly providerName?: string;
+  readonly reportUsage?: boolean | undefined;
+  readonly logToolCalls?: boolean | undefined;
+  readonly streamToStrait?: boolean | undefined;
+  readonly providerName?: string | undefined;
 };

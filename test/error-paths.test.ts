@@ -267,6 +267,14 @@ describe("schema adapter error paths", () => {
   });
 });
 
+const restoreEnv = (name: string, value: string | undefined): void => {
+  if (value === undefined) {
+    Reflect.deleteProperty(process.env, name);
+  } else {
+    process.env[name] = value;
+  }
+};
+
 describe("node env config", () => {
   test("createClientFromEnv throws when STRAIT_BASE_URL is missing", async () => {
     const { createClientFromEnv } = await import("../src/node/config");
@@ -275,13 +283,13 @@ describe("node env config", () => {
     const originalApiKey = process.env.STRAIT_API_KEY;
 
     try {
-      process.env.STRAIT_BASE_URL = undefined;
+      Reflect.deleteProperty(process.env, "STRAIT_BASE_URL");
       process.env.STRAIT_API_KEY = "test_key";
 
       expect(() => createClientFromEnv()).toThrow("STRAIT_BASE_URL");
     } finally {
-      process.env.STRAIT_BASE_URL = originalBaseUrl;
-      process.env.STRAIT_API_KEY = originalApiKey;
+      restoreEnv("STRAIT_BASE_URL", originalBaseUrl);
+      restoreEnv("STRAIT_API_KEY", originalApiKey);
     }
   });
 
@@ -293,12 +301,12 @@ describe("node env config", () => {
 
     try {
       process.env.STRAIT_BASE_URL = "https://api.test.io";
-      process.env.STRAIT_API_KEY = undefined;
+      Reflect.deleteProperty(process.env, "STRAIT_API_KEY");
 
       expect(() => createClientFromEnv()).toThrow("STRAIT_API_KEY");
     } finally {
-      process.env.STRAIT_BASE_URL = originalBaseUrl;
-      process.env.STRAIT_API_KEY = originalApiKey;
+      restoreEnv("STRAIT_BASE_URL", originalBaseUrl);
+      restoreEnv("STRAIT_API_KEY", originalApiKey);
     }
   });
 
@@ -316,8 +324,8 @@ describe("node env config", () => {
       expect(client).toBeDefined();
       expect(client.operationsPromise).toBeDefined();
     } finally {
-      process.env.STRAIT_BASE_URL = originalBaseUrl;
-      process.env.STRAIT_API_KEY = originalApiKey;
+      restoreEnv("STRAIT_BASE_URL", originalBaseUrl);
+      restoreEnv("STRAIT_API_KEY", originalApiKey);
     }
   });
 });

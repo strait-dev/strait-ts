@@ -1,6 +1,6 @@
 /** Any object that may carry HTTP headers. */
 type HeaderCarrier = {
-  readonly headers?: Readonly<Record<string, string>>;
+  readonly headers?: Readonly<Record<string, string>> | undefined;
 };
 
 /**
@@ -8,7 +8,7 @@ type HeaderCarrier = {
  */
 export type IdempotencyOptions = {
   /** Header name used to carry the idempotency key. */
-  readonly headerName?: string;
+  readonly headerName?: string | undefined;
 };
 
 /**

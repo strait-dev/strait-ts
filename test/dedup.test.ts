@@ -7,7 +7,7 @@ describe("createDedupFetch", () => {
   test("concurrent identical GETs produce only one fetch call", async () => {
     let callCount = 0;
     const baseFetch: FetchLike = () => {
-      callCount++;
+      callCount += 1;
       return Promise.resolve(Response.json({ ok: true }));
     };
 
@@ -32,7 +32,7 @@ describe("createDedupFetch", () => {
   test("POST requests are never deduplicated", async () => {
     let callCount = 0;
     const baseFetch: FetchLike = () => {
-      callCount++;
+      callCount += 1;
       return Promise.resolve(new Response("ok"));
     };
 
@@ -49,7 +49,7 @@ describe("createDedupFetch", () => {
   test("different URLs are not coalesced", async () => {
     let callCount = 0;
     const baseFetch: FetchLike = () => {
-      callCount++;
+      callCount += 1;
       return Promise.resolve(new Response("ok"));
     };
 
@@ -84,7 +84,7 @@ describe("createDedupFetch", () => {
   test("key is cleaned up after resolution", async () => {
     let callCount = 0;
     const baseFetch: FetchLike = () => {
-      callCount++;
+      callCount += 1;
       return Promise.resolve(new Response("ok"));
     };
 

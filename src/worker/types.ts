@@ -43,12 +43,12 @@ export type ServerMessage =
 export type InFlightTask = {
   readonly runId: string;
   readonly status: "in_progress" | "completed" | "failed" | "abandoned";
-  readonly errorMessage?: string;
-  readonly outputJson?: Uint8Array;
+  readonly errorMessage?: string | undefined;
+  readonly outputJson?: Uint8Array | undefined;
   /** Echoes the server-assigned id so reconnect can be correlated. */
-  readonly assignmentId?: string;
+  readonly assignmentId?: string | undefined;
   /** Echoes the server-assigned delivery attempt. */
-  readonly attempt?: number;
+  readonly attempt?: number | undefined;
 };
 
 /** First message sent by the worker on connect (and reconnect). */
@@ -76,13 +76,13 @@ export type Heartbeat = {
 export type TaskResult = {
   readonly runId: string;
   readonly status: "success" | "failed";
-  readonly outputJson?: Uint8Array;
-  readonly errorMessage?: string;
+  readonly outputJson?: Uint8Array | undefined;
+  readonly errorMessage?: string | undefined;
   readonly durationMs: number;
   /** Echoes the assignment id the server sent, for delivery correlation. */
-  readonly assignmentId?: string;
+  readonly assignmentId?: string | undefined;
   /** Echoes the delivery attempt the server sent. */
-  readonly attempt?: number;
+  readonly attempt?: number | undefined;
 };
 
 /** A single log line streamed from the task to the server. */

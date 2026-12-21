@@ -1,19 +1,22 @@
-import { Effect, type Schema } from "effect";
-
-import { type StraitSdkError, ValidationError } from "../errors";
+import type { Schema } from "effect";
+import { Effect } from "effect";
+import type { StraitSdkError } from "../errors";
+import { ValidationError } from "../errors";
+import type {
+  GeneratedOperation,
+  GeneratedOperationId,
+} from "../internal/contracts/_generated/contracts";
 import {
-  type GeneratedOperation,
-  type GeneratedOperationId,
   generatedOperationMap,
   generatedOperations,
   generatedOperationsByTag,
 } from "../internal/contracts/_generated/contracts";
 import { request } from "../internal/http/client";
-import type { OperationRequestBodyById } from "../internal/schema/_generated/schema";
-import {
-  generatedOperationSchemas,
-  type OperationResponseBodyById,
+import type {
+  OperationRequestBodyById,
+  OperationResponseBodyById,
 } from "../internal/schema/_generated/schema";
+import { generatedOperationSchemas } from "../internal/schema/_generated/schema";
 import type {
   OperationHeaderParamsById,
   OperationPathParamsById,
@@ -36,15 +39,15 @@ export type QueryParams = Readonly<
  * request/response schemas, and the abort signal on each call.
  */
 export type OperationInput<ReqBody = unknown, RespBody = unknown> = {
-  readonly pathParams?: PathParams;
-  readonly query?: QueryParams;
-  readonly headers?: Readonly<Record<string, string>>;
-  readonly body?: ReqBody;
-  readonly successStatus?: readonly number[];
-  readonly requestSchema?: Schema.Schema<ReqBody>;
-  readonly responseSchema?: Schema.Schema<RespBody>;
-  readonly signal?: AbortSignal;
-  readonly timeoutMs?: number;
+  readonly pathParams?: PathParams | undefined;
+  readonly query?: QueryParams | undefined;
+  readonly headers?: Readonly<Record<string, string>> | undefined;
+  readonly body?: ReqBody | undefined;
+  readonly successStatus?: readonly number[] | undefined;
+  readonly requestSchema?: Schema.Codec<ReqBody, unknown> | undefined;
+  readonly responseSchema?: Schema.Codec<RespBody, unknown> | undefined;
+  readonly signal?: AbortSignal | undefined;
+  readonly timeoutMs?: number | undefined;
 };
 
 type MaybeRequiredField<TKey extends string, TValue> = [TValue] extends [
@@ -68,9 +71,9 @@ export type StrictOperationInput<TId extends GeneratedOperationId> =
     MaybeOptionalField<"query", OperationQueryParamsById[TId]> &
     MaybeOptionalField<"headers", OperationHeaderParamsById[TId]> &
     MaybeOptionalField<"body", OperationRequestBodyById[TId]> & {
-      readonly successStatus?: readonly number[];
-      readonly signal?: AbortSignal;
-      readonly timeoutMs?: number;
+      readonly successStatus?: readonly number[] | undefined;
+      readonly signal?: AbortSignal | undefined;
+      readonly timeoutMs?: number | undefined;
     };
 
 /**
@@ -101,11 +104,13 @@ const typedFromEntries = <K extends string, V>(
 const lookupSchema = <T>(
   schemas: Record<string, unknown> | undefined,
   key: string
-): Schema.Schema<T> | undefined =>
-  schemas && key in schemas ? (schemas[key] as Schema.Schema<T>) : undefined;
+): Schema.Codec<T, unknown> | undefined =>
+  schemas && key in schemas
+    ? (schemas[key] as Schema.Codec<T, unknown>)
+    : undefined;
 
-const pathTokenRegex = /\{([^}]+)\}/g;
-const whitespacePattern = /\s+/;
+const pathTokenRegex = /\{(?<token>[^}]+)\}/gu;
+const whitespacePattern = /\s+/u;
 
 const resolvePath = (
   template: string,
@@ -214,7 +219,7 @@ export const strictOperations = operations as unknown as StrictOperationMap;
 
 const toDomainName = (tag: string): string => {
   const [head, ...tail] = tag
-    .replaceAll(/[^a-zA-Z0-9]+/g, " ")
+    .replaceAll(/[^a-zA-Z0-9]+/gu, " ")
     .trim()
     .split(whitespacePattern)
     .filter(Boolean)

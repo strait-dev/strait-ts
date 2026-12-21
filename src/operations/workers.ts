@@ -6,7 +6,8 @@
  *
  * @module
  */
-import { type Effect, Schema } from "effect";
+import type { Effect } from "effect";
+import { Schema } from "effect";
 
 import type { StraitSdkError } from "../errors";
 import { request } from "../internal/http/client";
@@ -69,10 +70,10 @@ export type WorkerTasksListResponse = Schema.Schema.Type<
 // The server's force-disconnect endpoint (DELETE /v1/workers/{workerID})
 // responds with a free-form string map (e.g. { id, disconnected_at }), so we
 // model it as an open record of strings rather than a fixed shape.
-export const WorkerDisconnectResponseSchema = Schema.Record({
-  key: Schema.String,
-  value: Schema.String,
-});
+export const WorkerDisconnectResponseSchema = Schema.Record(
+  Schema.String,
+  Schema.String
+);
 
 export type WorkerDisconnectResponse = Schema.Schema.Type<
   typeof WorkerDisconnectResponseSchema
@@ -80,10 +81,10 @@ export type WorkerDisconnectResponse = Schema.Schema.Type<
 
 /** Optional pagination/filter arguments accepted by `list`. */
 export type ListWorkersInput = {
-  readonly cursor?: string;
-  readonly limit?: number;
-  readonly queue?: string;
-  readonly status?: string;
+  readonly cursor?: string | undefined;
+  readonly limit?: number | undefined;
+  readonly queue?: string | undefined;
+  readonly status?: string | undefined;
 };
 
 /** Path-parameter input shared by `get`, `disconnect`, and `listTasks`. */
@@ -93,9 +94,9 @@ export type WorkerIdInput = {
 
 /** Pagination arguments for `listTasks`. */
 export type ListWorkerTasksInput = WorkerIdInput & {
-  readonly cursor?: string;
-  readonly limit?: number;
-  readonly status?: string;
+  readonly cursor?: string | undefined;
+  readonly limit?: number | undefined;
+  readonly status?: string | undefined;
 };
 
 const buildListQuery = (

@@ -1,14 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Schema } from "effect";
 
-import {
-  defineDag,
-  defineJob,
-  defineWorkflow,
-  effectSchema,
-  isErr,
-  zodSchema,
-} from "../src/index";
+import { defineJob, effectSchema, isErr, zodSchema } from "../src/index";
 
 describe("authoring DSL", () => {
   test("defineJob registers and triggers using validated payloads", async () => {
@@ -50,7 +43,7 @@ describe("authoring DSL", () => {
     const triggerResponse = await job.trigger(
       {
         createJob: () => Promise.resolve({ id: "job_1" }),
-        triggerJob: (input: { readonly body?: unknown }) => {
+        triggerJob: (input: { readonly body?: unknown | undefined }) => {
           triggerBody = input.body as Record<string, unknown>;
           return Promise.resolve({ id: "run_1" });
         },
@@ -92,55 +85,5 @@ describe("authoring DSL", () => {
     );
 
     expect(isErr(result)).toBe(true);
-  });
-
-  test("defineWorkflow and defineDag expose register-only authoring flow", async () => {
-    let workflowRegistered = false;
-    let dagHookKind = "";
-
-    const workflow = defineWorkflow({
-      name: "Order pipeline",
-      slug: "order-pipeline",
-      projectId: "proj_1",
-      steps: [{ step_ref: "step-1", job_id: "job_1" }],
-      schema: effectSchema(Schema.Struct({ order_id: Schema.String })),
-    });
-
-    await workflow.register(
-      {
-        createWorkflow: () => {
-          workflowRegistered = true;
-          return Promise.resolve({ id: "wf_1" });
-        },
-        triggerWorkflow: () => Promise.resolve({ id: "wfr_1" }),
-      },
-      {}
-    );
-
-    expect(workflowRegistered).toBe(true);
-
-    const dag = defineDag({
-      name: "DAG",
-      slug: "dag-flow",
-      projectId: "proj_1",
-      steps: [{ step_ref: "step-1", job_id: "job_1" }],
-      schema: effectSchema(Schema.Struct({ run_id: Schema.String })),
-      hooks: {
-        onRegister: (context: { readonly kind: string }) => {
-          dagHookKind = context.kind;
-        },
-      },
-    });
-
-    await dag.register(
-      {
-        createWorkflow: () => Promise.resolve({ id: "wf_2" }),
-        triggerWorkflow: () => Promise.resolve({ id: "wfr_2" }),
-      },
-      {}
-    );
-
-    expect(dag.kind).toBe("dag");
-    expect(dagHookKind).toBe("dag");
   });
 });

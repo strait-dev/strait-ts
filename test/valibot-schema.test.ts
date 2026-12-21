@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { StandardSchemaV1 } from "@standard-schema/spec";
+import type { StandardSchemaV1 } from "effect/StandardSchema";
 
 import { valibotSchema } from "../src/schema-adapters/valibot";
 

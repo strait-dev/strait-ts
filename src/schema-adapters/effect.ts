@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import type { JsonSchemaLike, SchemaAdapter } from "../authoring/types";
 
 /**
- * Adapts an Effect {@link Schema.Schema} into the authoring DSL
+ * Adapts an Effect {@link Schema.Codec} into the authoring DSL
  * {@link SchemaAdapter} contract.
  *
  * @param schema - An Effect Schema used for runtime payload validation.
@@ -25,10 +25,10 @@ import type { JsonSchemaLike, SchemaAdapter } from "../authoring/types";
  * ```
  */
 export const effectSchema = <TInput>(
-  schema: Schema.Schema<TInput>,
+  schema: Schema.Codec<TInput, unknown>,
   options?: { readonly toJsonSchema?: () => JsonSchemaLike | undefined }
 ): SchemaAdapter<TInput> => ({
   kind: "effect",
   parse: async (input) => Schema.decodeUnknownSync(schema)(input),
-  toJsonSchema: options?.toJsonSchema,
+  ...(options?.toJsonSchema ? { toJsonSchema: options.toJsonSchema } : {}),
 });

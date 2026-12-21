@@ -176,11 +176,7 @@ Config sources, in precedence order:
 | API | Where | Description |
 | -- | -- | -- |
 | `defineJob` | `@strait/ts` | Single-handler unit of work with schema + lifecycle hooks. |
-| `defineWorkflow` | `@strait/ts` | DAG of steps (job, approval, sub-workflow, wait, sleep, ai). |
-| `defineDag` | `@strait/ts` | Workflow alias tagged as a DAG. |
-| `defineAgent` | `@strait/ts` | Job wrapper with cost budgets + iteration tracking for tool-loop AI agents. |
 | `defineEvent` | `@strait/ts` | Typed external event (`waitForEvent`). |
-| `step.{job,approval,subWorkflow,waitForEvent,sleep,ai}` | `@strait/ts` | Step builders for `defineWorkflow`. |
 
 Schema adapters bridge any validator (Zod, Effect Schema, Valibot,
 ArkType, custom) to the SDK's internal `SchemaAdapter` interface.
@@ -216,11 +212,9 @@ domain has both Promise (`client.jobs.create(...)`) and Result
 | Import | When to use |
 | -- | -- |
 | `@strait/ts` | Root: `createClient`, `defineJob`, schema adapters, branded ID types. |
-| `@strait/ts/node` | Config file discovery, `createClientFromEnv`, webhook verification (`verifyWebhookSignatureWithTimestamp`, `verifyNotificationWebhook`). |
-| `@strait/ts/admin` | Opt-in operator surface: `createAdminClient` (DLQ + transactional outbox). |
-| `@strait/ts/fsm` | XState v5 machines (`runMachine`, `workflowRunMachine`, `stepRunMachine`). |
-| `@strait/ts/ai` | AI SDK v6 middleware + tool generation. |
-| `@strait/ts/testing` | `createRecordingFetch`, `createReplayFetch`, `createMockClient`. |
+| `@strait/ts/node` | Config file discovery, `createClientFromEnv`, webhook verification (`verifyWebhookSignatureWithTimestamp`, `verifyNotificationWebhook`), `createRecordingFetch`, `createReplayFetch`. |
+| `@strait/ts/admin` | Opt-in operator surface: `createAdminClient` (dead-letter queue). |
+| `@strait/ts/ai` | AI SDK middleware (`withStrait`, `createStraitProvider`). |
 | `@strait/ts/otel` | OpenTelemetry trace exporter helpers. |
 | `@strait/ts/serve` | `createServeHandler` core. |
 | `@strait/ts/serve/{vercel,cloudflare,lambda,netlify,express,hono,bun,sveltekit,fastify}` | Framework adapters. |
@@ -257,9 +251,9 @@ domain has both Promise (`client.jobs.create(...)`) and Result
   fetch()  (global, custom, or mock)
 ```
 
-Tech stack: TypeScript (strict) · Effect 3 · `@bufbuild/protobuf` +
-`@connectrpc/connect-node` (worker) · XState 5 (FSM) · ai-sdk v6 (AI
-integration). Runtime peer deps are optional — the SDK's generated
+Tech stack: TypeScript 7 (strict) · Effect 4 · `@bufbuild/protobuf` +
+`@connectrpc/connect-node` (worker) · ai-sdk (AI
+integration). Runtime peer deps are optional: the SDK's generated
 client has zero runtime dependencies on protobuf, OpenTelemetry, or
 fastify/hono adapters.
 
@@ -274,7 +268,7 @@ bun install
 bun run run-all          # format + lint + typecheck
 bun test                 # SDK tests (500+)
 cd packages/react && bun test
-bun run build            # tsup -> dist/
+bun run build            # tsdown -> dist/ (ESM only)
 bun run docs             # TypeDoc -> docs/api/
 bun run bench            # worker dispatch micro-benchmark
 ```
@@ -288,7 +282,7 @@ guide: [`AGENTS.md`](./AGENTS.md).
 
 | Symptom | Likely cause | Fix |
 | -- | -- | -- |
-| `ERR_MODULE_NOT_FOUND` running raw Node ESM | Pre-0.4.0 `dist/` used extensionless imports. | Upgrade to `@strait/ts >= 0.4.0` (now built with tsup, dual ESM+CJS). |
+| `ERR_MODULE_NOT_FOUND` running raw Node ESM | Pre-0.4.0 `dist/` used extensionless imports. | Upgrade to `@strait/ts >= 0.4.0` (ESM only, Node 22 or newer). |
 | Serve handler 401 | Wrong `STRAIT_SIGNING_SECRET`, or framework re-serialised the body. | Confirm secret; pass the raw body bytes to `createServeHandler` (don't `JSON.parse` first). |
 | Serve handler 400 "stale" | Timestamp older than 5 min — clock skew or replayed delivery. | Sync clocks; re-trigger from the dashboard. |
 | Worker reconnects in tight loop | `transportFactory` throws. | Inspect `onReconnect` events; verify `apiKey` + `baseUrl`. |

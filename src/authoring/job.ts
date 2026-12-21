@@ -1,10 +1,11 @@
 import { fromPromise } from "../composition/result";
-import { type WaitForRunOptions, waitForRun } from "../composition/wait";
-import {
-  type ExecutionMode,
-  type JobRegistrationBody,
-  toJobRegistrationBody,
+import type { WaitForRunOptions } from "../composition/wait";
+import { waitForRun } from "../composition/wait";
+import type {
+  ExecutionMode,
+  JobRegistrationBody,
 } from "./to-registration-body";
+import { toJobRegistrationBody } from "./to-registration-body";
 import type {
   FutureLocalExecutorHooks,
   SchemaInput,
@@ -45,10 +46,10 @@ import { extractEntityId, resolveSchema } from "./utils";
  * `@opentelemetry/api` is installed).
  */
 export type TraceContext = {
-  readonly traceparent?: string;
-  readonly tracestate?: string;
-  readonly sentryTrace?: string;
-  readonly baggage?: string;
+  readonly traceparent?: string | undefined;
+  readonly tracestate?: string | undefined;
+  readonly sentryTrace?: string | undefined;
+  readonly baggage?: string | undefined;
 };
 
 export type RunContext = {
@@ -70,36 +71,36 @@ export type RunContext = {
    * sent. Note: HTTP header names are case-insensitive, so keys are
    * surfaced lowercased.
    */
-  readonly secrets?: Readonly<Record<string, string>>;
+  readonly secrets?: Readonly<Record<string, string>> | undefined;
   /**
    * On a retry, the error message from the previous failed attempt
    * (`X-Previous-Error`). Undefined on the first attempt.
    */
-  readonly previousError?: string;
+  readonly previousError?: string | undefined;
   /**
    * On a retry, the last checkpoint state the run saved before failing
    * (`X-Last-Checkpoint`), so handlers can resume instead of restarting.
    */
-  readonly lastCheckpoint?: Record<string, unknown>;
+  readonly lastCheckpoint?: Record<string, unknown> | undefined;
   /** ISO timestamp of {@link lastCheckpoint} (`X-Checkpoint-At`). */
-  readonly lastCheckpointAt?: string;
+  readonly lastCheckpointAt?: string | undefined;
   /** Inbound distributed-tracing context (`traceparent`/`tracestate`/etc.). */
-  readonly trace?: TraceContext;
+  readonly trace?: TraceContext | undefined;
 
   readonly reportUsage?: (usage: {
     readonly provider: string;
     readonly model: string;
-    readonly promptTokens?: number;
-    readonly completionTokens?: number;
-    readonly totalTokens?: number;
-    readonly costMicrousd?: number;
+    readonly promptTokens?: number | undefined;
+    readonly completionTokens?: number | undefined;
+    readonly totalTokens?: number | undefined;
+    readonly costMicrousd?: number | undefined;
   }) => Promise<void>;
   readonly logToolCall?: (toolCall: {
     readonly toolName: string;
-    readonly input?: Record<string, unknown>;
-    readonly output?: Record<string, unknown>;
-    readonly durationMs?: number;
-    readonly status?: string;
+    readonly input?: Record<string, unknown> | undefined;
+    readonly output?: Record<string, unknown> | undefined;
+    readonly durationMs?: number | undefined;
+    readonly status?: string | undefined;
   }) => Promise<void>;
   readonly saveOutput?: (
     key: string,
@@ -144,16 +145,16 @@ export type RunContext = {
   readonly streamChunk?: (
     chunk: string,
     options?: {
-      readonly streamId?: string;
-      readonly done?: boolean;
+      readonly streamId?: string | undefined;
+      readonly done?: boolean | undefined;
     }
   ) => Promise<void>;
 
   readonly waitForEvent?: (
     eventKey: string,
     options?: {
-      readonly timeoutSecs?: number;
-      readonly notifyUrl?: string;
+      readonly timeoutSecs?: number | undefined;
+      readonly notifyUrl?: string | undefined;
     }
   ) => Promise<{
     readonly status: string;
@@ -165,15 +166,19 @@ export type RunContext = {
   readonly spawn?: (options: {
     readonly jobSlug: string;
     readonly projectId: string;
-    readonly payload?: Record<string, unknown>;
-    readonly priority?: number;
+    readonly payload?: Record<string, unknown> | undefined;
+    readonly priority?: number | undefined;
   }) => Promise<{ readonly id: string }>;
   readonly continue?: (
     payload?: Record<string, unknown>
   ) => Promise<{ readonly id: string }>;
-  readonly annotate?: (annotations: Record<string, string>) => Promise<void>;
-  readonly complete?: (result?: Record<string, unknown>) => Promise<void>;
-  readonly fail?: (error: string) => Promise<void>;
+  readonly annotate?:
+    | ((annotations: Record<string, string>) => Promise<void>)
+    | undefined;
+  readonly complete?:
+    | ((result?: Record<string, unknown>) => Promise<void>)
+    | undefined;
+  readonly fail?: ((error: string) => Promise<void>) | undefined;
 };
 
 /**
@@ -217,7 +222,7 @@ export type DefineJobOptions<TPayload, TOutput = unknown> = {
    * `executionMode` defaults to `"worker"`; when set, it defaults to
    * `"http"`. Pass `executionMode` explicitly to override.
    */
-  readonly endpointUrl?: string;
+  readonly endpointUrl?: string | undefined;
   /**
    * Selects the orchestration mode used by the Strait control plane.
    *
@@ -227,7 +232,7 @@ export type DefineJobOptions<TPayload, TOutput = unknown> = {
    * Defaults to `"http"` when {@link endpointUrl} is set, otherwise
    * `"worker"`.
    */
-  readonly executionMode?: ExecutionMode;
+  readonly executionMode?: ExecutionMode | undefined;
   /**
    * Schema for payload validation. Accepts either:
    * - A Standard Schema v1 object directly (Zod 3.24+, Valibot 1.0+, ArkType 2.0+)
@@ -235,7 +240,7 @@ export type DefineJobOptions<TPayload, TOutput = unknown> = {
    */
   readonly schema: SchemaInput<TPayload>;
   /** Project ID — can also be provided at register() time. */
-  readonly projectId?: string;
+  readonly projectId?: string | undefined;
 
   /**
    * The code that executes when the job runs.
@@ -300,66 +305,66 @@ export type DefineJobOptions<TPayload, TOutput = unknown> = {
   }) => void | Promise<void>;
 
   /** Human-readable description. */
-  readonly description?: string;
+  readonly description?: string | undefined;
   /** Group ID for job grouping. */
-  readonly groupId?: string;
+  readonly groupId?: string | undefined;
   /** Key-value tags for filtering and organization. */
-  readonly tags?: Readonly<Record<string, string>>;
+  readonly tags?: Readonly<Record<string, string>> | undefined;
   /** Environment ID for multi-environment setups. */
-  readonly environmentId?: string;
+  readonly environmentId?: string | undefined;
 
   /** Cron expression for scheduled execution. */
-  readonly cron?: string;
+  readonly cron?: string | undefined;
   /** IANA timezone for cron evaluation. */
-  readonly timezone?: string;
+  readonly timezone?: string | undefined;
   /** Cron expression defining execution windows. */
-  readonly executionWindowCron?: string;
+  readonly executionWindowCron?: string | undefined;
 
   /** Maximum concurrent runs for this job. */
-  readonly maxConcurrency?: number;
+  readonly maxConcurrency?: number | undefined;
 
   /** Maximum number of requests in the rate limit window. */
-  readonly rateLimitMax?: number;
+  readonly rateLimitMax?: number | undefined;
   /** Rate limit window duration in seconds. */
-  readonly rateLimitWindowSecs?: number;
+  readonly rateLimitWindowSecs?: number | undefined;
 
   /** Maximum number of attempts (including initial). */
-  readonly maxAttempts?: number;
+  readonly maxAttempts?: number | undefined;
   /** Retry backoff strategy. */
-  readonly retryStrategy?: "exponential" | "fixed";
+  readonly retryStrategy?: "exponential" | "fixed" | undefined;
   /** Explicit retry delay sequence in seconds. */
-  readonly retryDelaysSecs?: readonly number[];
+  readonly retryDelaysSecs?: readonly number[] | undefined;
 
   /** Maximum execution time in seconds. */
-  readonly timeoutSecs?: number;
+  readonly timeoutSecs?: number | undefined;
   /** Time-to-live for run data in seconds. */
-  readonly runTtlSecs?: number;
+  readonly runTtlSecs?: number | undefined;
   /** Deduplication window in seconds. */
-  readonly dedupWindowSecs?: number;
+  readonly dedupWindowSecs?: number | undefined;
 
   /** Webhook URL for run status notifications. */
-  readonly webhookUrl?: string;
+  readonly webhookUrl?: string | undefined;
   /** Webhook signing secret. */
-  readonly webhookSecret?: string;
+  readonly webhookSecret?: string | undefined;
   /** Fallback endpoint URL if primary fails. */
-  readonly fallbackEndpointUrl?: string;
+  readonly fallbackEndpointUrl?: string | undefined;
 
   /** Extension points for future local execution integrations. */
-  readonly hooks?: FutureLocalExecutorHooks;
+  readonly hooks?: FutureLocalExecutorHooks | undefined;
 };
 
 /** Response from registering a job with the Strait API. */
 export type JobResponse = {
   readonly id: string;
-  readonly slug?: string;
-  readonly name?: string;
+  readonly slug?: string | undefined;
+  readonly name?: string | undefined;
   readonly [key: string]: unknown;
 };
 
 /** Response from triggering a job run. */
 export type JobRunResponse = {
   readonly id: string;
-  readonly status?: string;
+  readonly status?: string | undefined;
   readonly [key: string]: unknown;
 };
 
@@ -378,22 +383,22 @@ export type BulkTriggerResponse = {
  * Maps to the API's `TriggerJobRequest` fields.
  */
 export type TriggerJobInput<TPayload> = {
-  readonly jobID?: string;
+  readonly jobID?: string | undefined;
   readonly payload: TPayload;
-  readonly idempotencyKey?: string;
-  readonly priority?: number;
-  readonly dryRun?: boolean;
-  readonly metadata?: Readonly<Record<string, string>>;
-  readonly scheduledAt?: string;
+  readonly idempotencyKey?: string | undefined;
+  readonly priority?: number | undefined;
+  readonly dryRun?: boolean | undefined;
+  readonly metadata?: Readonly<Record<string, string>> | undefined;
+  readonly scheduledAt?: string | undefined;
 };
 
 type JobTriggerBody = {
-  readonly payload?: unknown;
-  readonly idempotency_key?: string;
-  readonly priority?: number;
-  readonly dry_run?: boolean;
-  readonly metadata?: Readonly<Record<string, string>>;
-  readonly scheduled_at?: string;
+  readonly payload?: unknown | undefined;
+  readonly idempotency_key?: string | undefined;
+  readonly priority?: number | undefined;
+  readonly dry_run?: boolean | undefined;
+  readonly metadata?: Readonly<Record<string, string>> | undefined;
+  readonly scheduled_at?: string | undefined;
 };
 
 type JobDslClient = {
@@ -402,15 +407,18 @@ type JobDslClient = {
   }) => Promise<unknown>;
   readonly triggerJob: (input: {
     readonly pathParams: { readonly jobID: string };
-    readonly body?: JobTriggerBody;
+    readonly body?: JobTriggerBody | undefined;
   }) => Promise<unknown>;
   readonly triggerJobBulk?: (input: {
     readonly pathParams: { readonly jobID: string };
-    readonly body?: { readonly items: readonly JobTriggerBody[] };
+    readonly body?: { readonly items: readonly JobTriggerBody[] } | undefined;
   }) => Promise<unknown>;
   readonly getRun?: (input: {
     readonly pathParams: { readonly runID: string };
-  }) => Promise<{ readonly status?: string; readonly [key: string]: unknown }>;
+  }) => Promise<{
+    readonly status?: string | undefined;
+    readonly [key: string]: unknown;
+  }>;
 };
 
 /**
@@ -510,7 +518,7 @@ export const defineJob = <TPayload, TOutput = unknown>(
      */
     register: async (
       client: JobDslClient,
-      input?: { readonly projectId?: string }
+      input?: { readonly projectId?: string | undefined }
     ): Promise<JobResponse> => {
       const body = toRegistrationBody(input?.projectId);
       const created = await client.createJob({ body });
@@ -553,13 +561,13 @@ export const defineJob = <TPayload, TOutput = unknown>(
     batchTrigger: async (
       client: JobDslClient,
       input: {
-        readonly jobID?: string;
+        readonly jobID?: string | undefined;
         readonly items: readonly {
           readonly payload: TPayload;
-          readonly scheduledAt?: string;
-          readonly priority?: number;
-          readonly idempotencyKey?: string;
-          readonly tags?: Readonly<Record<string, string>>;
+          readonly scheduledAt?: string | undefined;
+          readonly priority?: number | undefined;
+          readonly idempotencyKey?: string | undefined;
+          readonly tags?: Readonly<Record<string, string>> | undefined;
         }[];
       }
     ): Promise<BulkTriggerResponse> => {
@@ -605,7 +613,7 @@ export const defineJob = <TPayload, TOutput = unknown>(
       input: TriggerJobInput<TPayload>,
       waitOptions?: WaitForRunOptions
     ): Promise<{
-      readonly status?: string;
+      readonly status?: string | undefined;
       readonly [key: string]: unknown;
     }> => {
       if (!client.getRun) {

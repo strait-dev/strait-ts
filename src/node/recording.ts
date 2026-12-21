@@ -12,12 +12,12 @@ export type RecordedInteraction = {
     readonly method: string;
     readonly url: string;
     readonly headers: Readonly<Record<string, string>>;
-    readonly body?: unknown;
+    readonly body?: unknown | undefined;
   };
   readonly response: {
     readonly status: number;
     readonly headers: Readonly<Record<string, string>>;
-    readonly body?: unknown;
+    readonly body?: unknown | undefined;
   };
   readonly durationMs: number;
 };
@@ -43,7 +43,7 @@ export type CreateReplayOptions = {
    *
    * @default false
    */
-  readonly strict?: boolean;
+  readonly strict?: boolean | undefined;
 };
 
 /**
@@ -59,7 +59,7 @@ export type CreateReplayOptions = {
  *
  * @example
  * ```ts
- * import { createRecordingFetch } from "@strait/ts/testing";
+ * import { createRecordingFetch } from "@strait/ts/node";
  *
  * const { fetch, saveToFile } = createRecordingFetch(globalThis.fetch);
  * const client = createClient(config, { fetch });
@@ -149,7 +149,7 @@ export const createRecordingFetch = (
  *
  * @example
  * ```ts
- * import { createReplayFetch } from "@strait/ts/testing";
+ * import { createReplayFetch } from "@strait/ts/node";
  * import recording from "./fixtures/list-jobs.json";
  *
  * const replayFetch = createReplayFetch(recording, { strict: true });
@@ -174,6 +174,9 @@ export const createReplayFetch = (
     }
 
     const interaction = recording.interactions[index];
+    if (!interaction) {
+      return Promise.reject(new Error(`Replay has no interaction #${index}`));
+    }
 
     if (options?.strict) {
       const method = (init?.method ?? "GET").toUpperCase();
@@ -190,7 +193,7 @@ export const createReplayFetch = (
       }
     }
 
-    index++;
+    index += 1;
 
     const body =
       interaction.response.body === undefined
