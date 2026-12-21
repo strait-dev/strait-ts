@@ -97,7 +97,7 @@ const failFromStatus = (
   if (response.status === 409 || response.status === 429) {
     return ValueError.make({
       type: "strait.value_limit",
-      message: `The run may not upload more values (HTTP ${response.status}) while ${what}`,
+      message: `The run may not upload more values: at most 200 values or 500 MB per run (HTTP ${response.status}) while ${what}`,
     });
   }
   return unavailable(`HTTP ${response.status} while ${what}`);
