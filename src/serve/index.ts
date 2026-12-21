@@ -121,7 +121,16 @@ const resolveSecrets = Effect.fn("strait.serve.resolveSecrets")(
         "serve() has no endpoint signing secret. Pass serve({ secret }) or set STRAIT_SIGNING_SECRET to the secret shown for the endpoint in Strait. Only with NODE_ENV=development does serve() start without one.",
     });
   },
-  Effect.catchTag("ConfigError", () => Effect.succeed(undefined))
+  // An environment that cannot be read never turns the signature check off.
+  Effect.catchTag("ConfigError", () =>
+    Effect.fail(
+      new ServeConfigError({
+        code: "strait.missing_secret",
+        message:
+          "serve() could not read STRAIT_SIGNING_SECRET or NODE_ENV from the environment. Pass serve({ secret }) with the endpoint signing secret shown in Strait.",
+      })
+    )
+  )
 );
 
 const checkJobs = (jobs: readonly AnyServeJob[]) => {
