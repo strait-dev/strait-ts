@@ -70,6 +70,8 @@ export class Branch implements Worker {
   readonly stop: Deferred.Deferred<Control> = Deferred.makeUnsafe<Control>();
   readonly patched = new Map<string, boolean>();
   private readonly counters = new Map<string, number>();
+  /** The ids that `step.patched` used in this branch: each one is a step key with counter 0. */
+  private readonly patchIds = new Set<string>();
 
   constructor(
     state: CallState,
@@ -90,6 +92,25 @@ export class Branch implements Worker {
     const counter = this.counters.get(name) ?? 0;
     this.counters.set(name, counter + 1);
     return { branch: this.path, name, counter };
+  }
+
+  /**
+   * The mistake when a patch id and the name of a counted step of this branch are the same, or `undefined`. Both
+   * would get the step key of the name with counter 0, and one key holds one row, so the second is refused before it
+   * runs. A journal saved before cannot hold both, so the check keeps every old journal valid. A patch id that is
+   * not refused is kept.
+   */
+  clash(kind: string, name: string, counted: boolean): string | undefined {
+    const fix = `Give the patch an id that no step of the branch uses as its name, such as "${name}-patch".`;
+    if (counted && this.patchIds.has(name)) {
+      return `step.${kind}("${name}") has the id of the patch "${name}" of this branch, so both would get one step key. ${fix}`;
+    }
+    if (!counted && this.counters.has(name)) {
+      return `step.patched("${name}") has the name of a step of this branch, so both would get one step key. ${fix}`;
+    }
+    if (!counted) {
+      this.patchIds.add(name);
+    }
   }
 
   /** Whether the branch was told to stop. */

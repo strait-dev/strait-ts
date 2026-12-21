@@ -3,13 +3,14 @@
  * `bun run typecheck` fails when the line it marks compiles.
  */
 import { describe, expect, expectTypeOf, test } from "bun:test";
-import { Context, Effect, Option } from "effect";
+import { Context, Effect, Option, Schema } from "effect";
 import type {
   AnyWorkflow,
   EffectStep,
   InputOf,
   OutputOf,
   StandardSchema,
+  UndeclaredError,
 } from "../../src/effect/index";
 import {
   defineError,
@@ -73,18 +74,20 @@ describe("Effect API types", () => {
     }>();
   });
 
-  test("SDK-115: a step fails with WorkflowError and the declared errors of its code, which catchTag takes", () => {
+  test("SDK-115: a step fails with UndeclaredError and the declared errors of its code, which catchTag takes", () => {
     defineWorkflow({ name: "errors" }, (_input: unknown, step: EffectStep) => {
       const declined = step.run(
         "charge",
         Effect.fail(new CardDeclined()).pipe(Effect.as(1))
       );
       expectTypeOf<Effect.Error<typeof declined>>().toEqualTypeOf<
-        WorkflowError | InstanceType<typeof CardDeclined>
+        UndeclaredError | InstanceType<typeof CardDeclined>
       >();
       // A failure that is not a workflow error is saved as an undeclared error: the code gets a WorkflowError.
       const plain = step.run("plain", Effect.fail("late" as const));
-      expectTypeOf<Effect.Error<typeof plain>>().toEqualTypeOf<WorkflowError>();
+      expectTypeOf<
+        Effect.Error<typeof plain>
+      >().toEqualTypeOf<UndeclaredError>();
       const caught = declined.pipe(
         Effect.catchTag("card_declined", (error) =>
           Effect.succeed(error.data === undefined ? 0 : 1)
@@ -92,7 +95,13 @@ describe("Effect API types", () => {
       );
       expectTypeOf<
         Effect.Error<typeof caught>
-      >().toEqualTypeOf<WorkflowError>();
+      >().toEqualTypeOf<UndeclaredError>();
+      const undeclared = plain.pipe(
+        Effect.catchTag("WorkflowError", (error) =>
+          Effect.succeed(error.type ?? "none")
+        )
+      );
+      expectTypeOf<Effect.Error<typeof undeclared>>().toEqualTypeOf<never>();
       const wrongTag = declined.pipe(
         // @ts-expect-error a step of this code never fails with a timeout
         Effect.catchTag("timeout", () => Effect.succeed(0))
@@ -134,7 +143,7 @@ describe("Effect API types", () => {
         at: number;
       }>();
       expectTypeOf<Effect.Error<typeof called>>().toEqualTypeOf<
-        WorkflowError | InstanceType<typeof Timeout>
+        UndeclaredError | InstanceType<typeof Timeout>
       >();
       // @ts-expect-error the input of the child has an id
       const wrong = step.invoke("wrong", child, { name: "1" });
@@ -171,6 +180,123 @@ describe("Effect API types", () => {
         return null;
       })
     );
+  });
+
+  test("an Effect Schema as it is gives the types of the input, the output, a step and the data of a declared error", () => {
+    const Order = Schema.Struct({
+      orderId: Schema.String,
+      total: Schema.NumberFromString,
+    });
+    const Amount = Schema.Struct({ amount: Schema.Number });
+    const Declined = defineError("card_declined", {
+      data: Schema.Struct({ code: Schema.String }),
+      retry: false,
+    });
+    const charge = defineWorkflow(
+      { name: "charge", input: Order, output: Amount, errors: [Declined] },
+      (order, step) =>
+        Effect.gen(function* () {
+          expectTypeOf(order).toEqualTypeOf<{
+            readonly orderId: string;
+            readonly total: number;
+          }>();
+          const fee = yield* step.run("fee", Effect.succeed({ amount: 1 }), {
+            schema: Amount,
+          });
+          expectTypeOf(fee).toEqualTypeOf<{ readonly amount: number }>();
+          const paid = yield* step.waitForEvent("paid", {
+            event: "order.paid",
+            schema: Amount,
+          });
+          expectTypeOf(paid).toEqualTypeOf<
+            Option.Option<{ readonly amount: number }>
+          >();
+          if (fee.amount > order.total) {
+            return yield* Effect.fail(new Declined({ code: "fraud" }));
+          }
+          return { amount: order.total + fee.amount };
+        })
+    );
+    // A caller sends and gets the encoded side: the total is a string on the wire and a number in the code.
+    expectTypeOf<InputOf<typeof charge>>().toEqualTypeOf<{
+      readonly orderId: string;
+      readonly total: string;
+    }>();
+    expectTypeOf<OutputOf<typeof charge>>().toEqualTypeOf<{
+      readonly amount: number;
+    }>();
+    const wrongOutput = defineWorkflow(
+      { name: "wrong-output", output: Amount },
+      // @ts-expect-error the code gives the type of the output schema
+      () => Effect.succeed({ amount: "1" })
+    );
+    expect(wrongOutput.name).toBe("wrong-output");
+  });
+
+  test("SDK-115: a declared error stays in the errors of a workflow next to the errors of its other steps, so catchTag takes it", () => {
+    const Declined = defineError("card_declined", {
+      data: Schema.Struct({ code: Schema.String }),
+      retry: false,
+    });
+    const charge = (orderId: string) =>
+      orderId === ""
+        ? Effect.fail(new Declined({ code: "no_order" }))
+        : Effect.succeed({ id: orderId });
+    const flow = defineWorkflow(
+      { name: "flow", errors: [Declined] },
+      (_input: unknown, step) => {
+        const both = Effect.gen(function* () {
+          const charged = yield* step.run("charge", charge("ord_1"));
+          const shipped = yield* step.waitForEvent("shipped", {
+            event: "order.shipped",
+          });
+          return Option.isSome(shipped) ? charged.id : "none";
+        });
+        expectTypeOf<Effect.Error<typeof both>>().toEqualTypeOf<
+          UndeclaredError | InstanceType<typeof Declined>
+        >();
+        return both.pipe(
+          Effect.catchTag("card_declined", (declined) =>
+            Effect.succeed(declined.data.code)
+          )
+        );
+      }
+    );
+    expect(flow.name).toBe("flow");
+  });
+
+  test("SDK-115: an all of two branches, one failing with a declared error, keeps that error so catchTag takes it", () => {
+    const Declined = defineError("conformance_declined", {
+      data: Schema.Struct({ reason: Schema.String }),
+      retry: false,
+    });
+    const flow = defineWorkflow(
+      { name: "flow", errors: [Declined] },
+      (_input: unknown, step) => {
+        const all = step.all("checks", {
+          ok: (branch) =>
+            branch.run(
+              "ok",
+              Effect.sync(() => ({ ok: true }))
+            ),
+          declined: (branch) =>
+            branch.run(
+              "decline",
+              Effect.fail(new Declined({ reason: "conformance" }))
+            ),
+        });
+        expectTypeOf<Effect.Error<typeof all>>().toEqualTypeOf<
+          UndeclaredError | InstanceType<typeof Declined>
+        >();
+        return all.pipe(
+          Effect.as("passed"),
+          Effect.catchTag("conformance_declined", (declined) =>
+            Effect.succeed(declined.data.reason)
+          )
+        );
+      }
+    );
+    expect(flow.name).toBe("flow");
   });
 
   test("misuse the compiler refuses", () => {

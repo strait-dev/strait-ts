@@ -52,6 +52,10 @@ export const isWorkflowFailure: (value: unknown) => value is WorkflowFailure =
 export const SdkErrorType = {
   /** A step result that does not fit the schema of the step, on the first run or on a replay. */
   invalidResult: "strait.invalid_result",
+  /** The input of a run that does not fit the input schema of its workflow: the run ends, never tried again. */
+  invalidInput: "strait.invalid_input",
+  /** The output of a run that does not fit the output schema of its workflow: the run ends, never tried again. */
+  invalidOutput: "strait.invalid_output",
 } as const;
 
 /** `strait.invalid_step`: a name, an argument or a use of the step API against the rules. @internal */

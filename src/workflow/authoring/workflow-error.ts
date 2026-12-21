@@ -29,6 +29,18 @@ import type { WorkflowFailure } from "../errors";
  * ```
  */
 export class WorkflowError extends Error {
+  static {
+    // The tag of an error that is not declared, on the prototype: a declared error has its type as its own `_tag`.
+    // The class type does not name it, so a union of a WorkflowError with other tagged errors still narrows by tag;
+    // the Effect API types it as `UndeclaredError`.
+    Object.defineProperty(WorkflowError.prototype, "_tag", {
+      value: "WorkflowError",
+      writable: true,
+      enumerable: false,
+      configurable: true,
+    });
+  }
+
   override readonly name: string = "WorkflowError";
   /** The stable code of the error, when it has one. */
   readonly type: string | undefined;

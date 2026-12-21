@@ -8,10 +8,9 @@ import { Effect, Result } from "effect";
 import type { DeclaredError } from "../../serve/protocol";
 import { DeclaredErrorTypeId, declaredErrorOf } from "../../serve/protocol";
 import { WorkflowFailure } from "../errors";
-import { toJson } from "../protocol/json";
 import { Thrown } from "../thrown";
-import { validate } from "./schema";
-import type { StandardSchema } from "./types";
+import type { SchemaInput } from "../../job/schema";
+import { dataToSend, isSchemaInput, validate } from "./schema";
 import { publicError, WorkflowError, withOrigin } from "./workflow-error";
 
 /**
@@ -87,17 +86,22 @@ export interface AnyDeclaredError {
  *
  * @example
  * ```ts
+ * import { Schema } from "effect";
  * import type { DeclaredErrorOptions } from "@strait/ts";
  *
- * const options: DeclaredErrorOptions<undefined> = { retry: false, message: "the card was declined" };
+ * const options: DeclaredErrorOptions<{ readonly code: string }> = {
+ *   data: Schema.Struct({ code: Schema.String }),
+ *   retry: false,
+ *   message: "the card was declined",
+ * };
  * ```
  */
 export interface DeclaredErrorOptions<Data> {
   /**
-   * The schema of the data of the error. Data that does not fit it when the error is thrown makes the error
-   * undeclared: it is sent with its message only, and Strait follows the retry policy.
+   * The schema of the data of the error: an Effect Schema or any Standard Schema. Data that does not fit it when the
+   * error is thrown makes the error undeclared: it is sent with its message only, and Strait follows the retry policy.
    */
-  readonly data?: StandardSchema<unknown, Data>;
+  readonly data?: SchemaInput<Data>;
   /** The message when the code gives none. Left out, the type. */
   readonly message?: string;
   /** `false`: Strait does not try the step or the run again after this error. Left out, it follows the retry policy. */
@@ -105,7 +109,7 @@ export interface DeclaredErrorOptions<Data> {
 }
 
 const typePattern = /^[A-Za-z][A-Za-z0-9_.:-]*$/u;
-const schemas = new WeakMap<object, StandardSchema<unknown, unknown>>();
+const schemas = new WeakMap<object, SchemaInput<unknown>>();
 
 /**
  * Declares a type of error of workflows and jobs: one class, with `_tag` equal to `type`, for both API flavors. Throw
@@ -114,19 +118,10 @@ const schemas = new WeakMap<object, StandardSchema<unknown, unknown>>();
  *
  * @example
  * ```ts
- * import { defineError, defineWorkflow, type StandardSchema } from "@strait/ts";
+ * import { Schema } from "effect";
+ * import { defineError, defineWorkflow } from "@strait/ts";
  *
- * const declineData: StandardSchema<unknown, { code: string }> = {
- *   "~standard": {
- *     version: 1,
- *     vendor: "example",
- *     validate: (value) =>
- *       typeof value === "object" && value !== null && typeof (value as { code?: unknown }).code === "string"
- *         ? { value: value as { code: string } }
- *         : { issues: [{ message: "a code" }] },
- *   },
- * };
- * export const CardDeclined = defineError("card_declined", { data: declineData, retry: false });
+ * export const CardDeclined = defineError("card_declined", { data: Schema.Struct({ code: Schema.String }), retry: false });
  *
  * export const charge = defineWorkflow({ name: "charge", errors: [CardDeclined] }, async (_input: unknown, step) => {
  *   const score = await step.run("score", () => 0.95);
@@ -149,6 +144,12 @@ export const defineError = <const Type extends string, Data = undefined>(
   ) {
     throw new WorkflowError(
       `The error type "${String(type)}" is not valid: a type has 1 to 128 characters, starts with a letter, then letters, digits or _ . : -, and does not start with "strait.", which belongs to Strait.`,
+      { type: "strait.invalid_step", retry: false }
+    );
+  }
+  if (options.data !== undefined && !isSchemaInput(options.data)) {
+    throw new WorkflowError(
+      `The data schema of the error type "${type}" is not a schema: give an Effect Schema or a Standard Schema (Zod, Valibot, ArkType, ...).`,
       { type: "strait.invalid_step", retry: false }
     );
   }
@@ -179,15 +180,13 @@ export const defineError = <const Type extends string, Data = undefined>(
     }
   };
   if (options.data !== undefined) {
-    schemas.set(declared, options.data as StandardSchema<unknown, unknown>);
+    schemas.set(declared, options.data as SchemaInput<unknown>);
   }
   return declared as unknown as DeclaredErrorClass<Type, Data>;
 };
 
 /** The schema of data of the class of a declared error, or of a class it extends. */
-const schemaOf = (
-  value: object
-): StandardSchema<unknown, unknown> | undefined => {
+const schemaOf = (value: object): SchemaInput<unknown> | undefined => {
   let current: unknown = value.constructor;
   while (typeof current === "function") {
     const schema = schemas.get(current);
@@ -216,23 +215,21 @@ const declaredFailure = (
   Effect.gen(function* () {
     const message = declared.message ?? declared.type;
     const schema = schemaOf(thrown);
-    const json = toJson(declared.data);
+    let { data } = declared;
     if (schema !== undefined) {
-      const checked = yield* validate(
-        schema,
-        Result.isSuccess(json) ? json.success : declared.data
-      );
+      const checked = yield* dataToSend(schema, declared.data);
       if (Result.isFailure(checked)) {
         return new WorkflowFailure({
           message: `${message} (the data of the declared error "${declared.type}" does not fit its schema: ${checked.failure}; the error is sent as undeclared)`,
           ...originOf(thrown),
         });
       }
+      data = checked.success;
     }
     return new WorkflowFailure({
       type: declared.type,
       message,
-      ...(declared.data === undefined ? {} : { data: declared.data }),
+      ...(data === undefined ? {} : { data }),
       ...(declared.retry === undefined ? {} : { retry: declared.retry }),
       ...(declared.retryAfterMs === undefined
         ? {}

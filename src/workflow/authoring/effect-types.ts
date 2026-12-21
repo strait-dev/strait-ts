@@ -5,6 +5,7 @@
  * @module
  */
 import type { Effect, Option } from "effect";
+import type { SchemaInput } from "../../job/schema";
 import type {
   AllOptions,
   Duration,
@@ -17,7 +18,6 @@ import type {
   RunOptions,
   SelectResult,
   SelectWait,
-  StandardSchema,
   StepInfo,
 } from "./types";
 import type { WorkflowError } from "./workflow-error";
@@ -135,7 +135,7 @@ export type EffectRaceResult<B extends EffectBranches> =
       }[keyof B & string];
 
 /**
- * The failures of the branches of a group, besides the {@link WorkflowError} of the group itself.
+ * The failures of the branches of a group, besides the {@link UndeclaredError} of the group itself.
  *
  * @example
  * ```ts
@@ -163,6 +163,27 @@ export type EffectBranchErrors<B extends EffectBranches> = BranchFailure<
 export type EffectBranchServices<B extends EffectBranches> = BranchServices<
   EachBranch<B>
 >;
+
+/**
+ * A {@link WorkflowError} that is not one of the declared errors, as the steps of the Effect API fail with it: its
+ * `_tag` is `"WorkflowError"`, so `Effect.catchTag("WorkflowError", ...)` takes it. A declared error is a
+ * `WorkflowError` too; with its own tag here, the errors of a workflow keep each declared error next to it, and
+ * `Effect.catchTag` takes the type of each.
+ *
+ * @example
+ * ```ts
+ * import { Effect } from "effect";
+ * import type { EffectStep, UndeclaredError } from "@strait/ts/effect";
+ *
+ * const score = (step: EffectStep): Effect.Effect<number> =>
+ *   step.run("score", Effect.succeed(1)).pipe(
+ *     Effect.catchTag("WorkflowError", (error: UndeclaredError) => Effect.succeed(error.retry === false ? 0 : -1))
+ *   );
+ * ```
+ */
+export type UndeclaredError = WorkflowError & {
+  readonly _tag: "WorkflowError";
+};
 
 /**
  * The declared errors that a step can fail with: those of `E` that are workflow errors. Any other failure of the code
@@ -205,8 +226,8 @@ export type TargetErrors<T> = T extends {
 
 /**
  * The steps of a workflow in the Effect API: the same methods as the Promise API, each returning an `Effect`. A step
- * fails with a {@link WorkflowError}, or with a declared error as its class, so `Effect.catchTag` takes the type of a
- * declared error. Each branch of a group gets a `step` of its own.
+ * fails with an {@link UndeclaredError}, or with a declared error as its class, so `Effect.catchTag` takes
+ * `"WorkflowError"` and the type of each declared error. Each branch of a group gets a `step` of its own.
  *
  * @example
  * ```ts
@@ -230,30 +251,30 @@ export interface EffectStep {
     options?: AllOptions
   ) => Effect.Effect<
     EffectAllResult<B>,
-    WorkflowError | EffectBranchErrors<B>,
+    UndeclaredError | EffectBranchErrors<B>,
     EffectBranchServices<B>
   >;
   /** Registers a cleanup of the run, run after the run ended, the last registered first. */
   readonly defer: <E, R>(
     name: string,
     cleanup: EffectStepCode<unknown, E, R>
-  ) => Effect.Effect<void, WorkflowError, R>;
+  ) => Effect.Effect<void, UndeclaredError, R>;
   /** Starts a child run of a workflow or a job and gives its output, or fails with its error. */
   readonly invoke: <const T extends InvokeTarget>(
     name: string,
     target: T,
     input: InputOf<T>,
     options?: InvokeOptions
-  ) => Effect.Effect<Jsonified<OutputOf<T>>, WorkflowError | TargetErrors<T>>;
+  ) => Effect.Effect<Jsonified<OutputOf<T>>, UndeclaredError | TargetErrors<T>>;
   /** Whether this run takes the new way of the change `id`. The answer never changes for a run. */
-  readonly patched: (id: string) => Effect.Effect<boolean, WorkflowError>;
+  readonly patched: (id: string) => Effect.Effect<boolean, UndeclaredError>;
   /** Runs the branches at the same time; the first that ends decides. */
   readonly race: <const B extends EffectBranches>(
     name: string,
     branches: B
   ) => Effect.Effect<
     EffectRaceResult<B>,
-    WorkflowError | EffectBranchErrors<B>,
+    UndeclaredError | EffectBranchErrors<B>,
     EffectBranchServices<B>
   >;
   /**
@@ -264,40 +285,40 @@ export interface EffectStep {
     <A, E, R, Output>(
       name: string,
       code: EffectStepCode<A, E, R>,
-      options: RunOptions & { readonly schema: StandardSchema<unknown, Output> }
-    ): Effect.Effect<Output, WorkflowError | DeclaredOf<E>, R>;
+      options: RunOptions & { readonly schema: SchemaInput<Output> }
+    ): Effect.Effect<Output, UndeclaredError | DeclaredOf<E>, R>;
     <A, E, R>(
       name: string,
       code: EffectStepCode<A, E, R>,
       options?: RunOptions
-    ): Effect.Effect<Jsonified<A>, WorkflowError | DeclaredOf<E>, R>;
+    ): Effect.Effect<Jsonified<A>, UndeclaredError | DeclaredOf<E>, R>;
   };
   /** Waits for the first of several waits and gives its label and value. */
   readonly select: <const W extends Readonly<Record<string, SelectWait>>>(
     name: string,
     waits: W
-  ) => Effect.Effect<SelectResult<W>, WorkflowError>;
+  ) => Effect.Effect<SelectResult<W>, UndeclaredError>;
   /** Waits for a length of time, from 0 to 30 days. */
   readonly sleep: (
     name: string,
     duration: Duration
-  ) => Effect.Effect<void, WorkflowError>;
+  ) => Effect.Effect<void, UndeclaredError>;
   /** Waits until a time. */
   readonly sleepUntil: (
     name: string,
     time: Date | string
-  ) => Effect.Effect<void, WorkflowError>;
+  ) => Effect.Effect<void, UndeclaredError>;
   /** Waits for an event and gives its payload, or `Option.none()` after the timeout. */
   readonly waitForEvent: {
     <Payload>(
       name: string,
       wait: EventWait<Payload> & {
-        readonly schema: StandardSchema<unknown, Payload>;
+        readonly schema: SchemaInput<Payload>;
       }
-    ): Effect.Effect<Option.Option<Payload>, WorkflowError>;
+    ): Effect.Effect<Option.Option<Payload>, UndeclaredError>;
     (
       name: string,
       wait: EventWait
-    ): Effect.Effect<Option.Option<unknown>, WorkflowError>;
+    ): Effect.Effect<Option.Option<unknown>, UndeclaredError>;
   };
 }

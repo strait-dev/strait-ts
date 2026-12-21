@@ -12,7 +12,8 @@ import type { Job, JobDefinition } from "./types";
 
 /**
  * Defines a job whose handler is an Effect, with the run context of the attempt. It is `defineJob` of
- * `@strait/ts/effect`; the job is the same kind of job as one of `@strait/ts`.
+ * `@strait/ts/effect`; the job is the same kind of job as one of `@strait/ts`. Its `slug` is its slug in Strait, as a
+ * workflow's `name` is.
  *
  * @example
  * ```ts

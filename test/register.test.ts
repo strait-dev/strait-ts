@@ -45,6 +45,7 @@ import { serve } from "../src/serve/index";
 import { WORKFLOW_PROTOCOL } from "../src/serve/protocol-version";
 import { createWorker } from "../src/worker/index";
 import { PROTOCOL_VERSION } from "../src/worker/protocol";
+import { defineWorkflow } from "../src/workflow/index";
 import { SECRET, signedRequest } from "./serve/harness";
 import type { Route } from "./support/fake-api";
 import { apiError, BASE_URL, fakeApi, json } from "./support/fake-api";
@@ -619,6 +620,38 @@ describe("workflows and the code version (SDK-150)", () => {
     });
   });
 
+  test("SDK-150: registerWorkflows takes a workflow of defineWorkflow as serve() reads it: its name is the slug, its input schema gives input_schema", async () => {
+    const strait = fakeStrait();
+    const charge = defineWorkflow(
+      {
+        name: "charge",
+        input: Schema.Struct({ orderId: Schema.String }),
+        output: Schema.Struct({ charged: Schema.Boolean }),
+      },
+      async () => ({ charged: true })
+    );
+    await registerWorkflows(strait.client, {
+      url: HANDLER,
+      codeVersion: "sha256:cc33",
+      workflows: [charge, { slug: "refund" }],
+    });
+    const sent = strait.seen.at(-1)?.json as {
+      readonly workflows: readonly Record<string, unknown>[];
+    };
+    expect(sent.workflows).toEqual([
+      {
+        slug: "charge",
+        input_schema: expect.objectContaining({
+          type: "object",
+          properties: { orderId: { type: "string" } },
+        }),
+      },
+      { slug: "refund" },
+    ]);
+    // Registration has no field for the output: it goes in the describe answer and the hash only.
+    expect(sent.workflows[0]).not.toHaveProperty("result_schema");
+  });
+
   test("SDK-150: the same code version with the same workflows answers unchanged; with other workflows code_version_conflict", async () => {
     const strait = fakeStrait();
     const options = {
@@ -1100,6 +1133,74 @@ describe("the code version of the running code (SDK-152)", () => {
     expect(registered.code_version).toBe(
       await resolveCodeVersion({ ...definitions, env: {} })
     );
+  });
+});
+
+describe("the code version of workflows with schemas (SDK-152)", () => {
+  const order = Schema.Struct({ orderId: Schema.String });
+  const chargeWith = (output: Schema.Codec<unknown, unknown>) =>
+    defineWorkflow({ name: "charge", input: order, output }, async () => ({
+      charged: true,
+    }));
+
+  test("SDK-152: the hash changes with the input or the output schema of a workflow of defineWorkflow", async () => {
+    const plain = await resolveCodeVersion({
+      workflows: [defineWorkflow({ name: "charge" }, async () => 1)],
+      env: {},
+    });
+    const withInput = await resolveCodeVersion({
+      workflows: [
+        defineWorkflow({ name: "charge", input: order }, async () => 1),
+      ],
+      env: {},
+    });
+    const withOutput = await resolveCodeVersion({
+      workflows: [chargeWith(Schema.Struct({ charged: Schema.Boolean }))],
+      env: {},
+    });
+    const otherOutput = await resolveCodeVersion({
+      workflows: [chargeWith(Schema.Struct({ charged: Schema.String }))],
+      env: {},
+    });
+    expect(new Set([plain, withInput, withOutput, otherOutput]).size).toBe(4);
+    // A registration with the same slug and input is the workflow without its output.
+    expect(
+      await resolveCodeVersion({
+        workflows: [{ slug: "charge", input: order }],
+        env: {},
+      })
+    ).toBe(withInput);
+  });
+
+  test("SDK-152: register sends the version serve() reports for a workflow of defineWorkflow with schemas", async () => {
+    const charge = chargeWith(Schema.Struct({ charged: Schema.Boolean }));
+    const definitions = { jobs: [sendEmail], workflows: [charge] };
+    const handler = serve({ ...definitions, secret: SECRET, env: {} });
+    const described = await handler(
+      await signedRequest({
+        runId: "dsc_01JF8Z3V6Q7RX2K9M4N5P6Q7R8",
+        body: '{"type":"describe"}',
+        idempotencyKey: undefined,
+        runToken: undefined,
+        headers: { "x-strait-call": "describe" },
+      })
+    );
+    const reported = (await described.json()).code_version;
+    expect(reported).toMatch(SHA256_VERSION);
+    expect(reported).toBe(
+      await resolveCodeVersion({ ...definitions, env: {} })
+    );
+    const strait = fakeStrait();
+    const api = createClient({
+      baseUrl: BASE_URL,
+      apiKey: KEY,
+      fetch: strait.fetch,
+    });
+    await withVersionEnv({}, () =>
+      register(api, { url: HANDLER, ...definitions })
+    );
+    const registered = strait.seen.at(-1)?.json as Record<string, unknown>;
+    expect(registered.code_version).toBe(reported);
   });
 });
 

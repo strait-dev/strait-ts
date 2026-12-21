@@ -22,6 +22,7 @@ import type {
   EffectBranchFunction,
   EffectStep,
   EffectStepCode,
+  UndeclaredError,
 } from "./effect-types";
 import type { BranchCode, EngineError, LabeledBranches } from "./engine";
 import {
@@ -31,8 +32,7 @@ import {
   makeEngine,
   registerCode,
 } from "./engine";
-import type { WorkflowDefinition, WorkflowOptions } from "./types";
-import type { WorkflowError } from "./workflow-error";
+import type { CallerType, WorkflowDefinition, WorkflowOptions } from "./types";
 
 /** An effect of the customer, with its services, as the core runs it: what it fails with is the error of the code. */
 const asCode = <A, E, R>(
@@ -79,15 +79,20 @@ const makeEffectStep = (
 ): EffectStep => {
   const engine = makeEngine(branch, errors);
 
-  /** The effect of the engine as the code gets it: the value a branch failed with is failed with again. */
+  /**
+   * The effect of the engine as the code gets it: the value a branch failed with is failed with again. A workflow
+   * error of the engine is an `UndeclaredError` (its prototype tags it) or a declared error of the code, which its
+   * own types add.
+   */
   const forCode = <A, F>(
     effect: Effect.Effect<A, EngineError, CoreServices>
-  ): Effect.Effect<A, WorkflowError | F> =>
+  ): Effect.Effect<A, UndeclaredError | F> =>
     effect.pipe(
       Effect.provideContext(core),
       Effect.catchTag("StraitThrown", (thrown) =>
         Effect.fail(thrown.thrown as F)
-      )
+      ),
+      Effect.mapError((error) => error as UndeclaredError | F)
     );
 
   const branchesOf = <R>(
@@ -179,26 +184,33 @@ const effectCode =
     });
 
 /**
- * Defines a workflow whose code is an `Effect`. It is the same workflow as one of the Promise API: `serve()`,
- * `createWorker()` and `step.invoke` take either. The effect must need no service: provide them inside, with
- * `Effect.provide`.
+ * Defines a workflow whose code is an `Effect`. Its `name` is its slug in Strait, as a job's `slug` is. It is the same
+ * workflow as one of the Promise API: `serve()`, `createWorker()` and `step.invoke` take either. The effect must need
+ * no service: provide them inside, with `Effect.provide`.
+ *
+ * `input` and `output` are optional schemas, an Effect Schema or any Standard Schema, and give the types of the input
+ * and the output. The input is checked at the start of each call, before any step: one that does not fit ends the
+ * run with `strait.invalid_input`, which names the field. The output is checked before the run completes: one that
+ * does not fit ends it with `strait.invalid_output`. Neither is tried again.
  *
  * @example
  * ```ts
- * import { Effect } from "effect";
+ * import { Effect, Schema } from "effect";
  * import { defineError, defineWorkflow } from "@strait/ts/effect";
  *
- * const CardDeclined = defineError("card_declined", { retry: false });
+ * const CardDeclined = defineError("card_declined", { data: Schema.Struct({ code: Schema.String }), retry: false });
  *
- * export const charge = defineWorkflow({ name: "charge", errors: [CardDeclined] }, (order: { total: number }, step) =>
- *   Effect.gen(function* () {
- *     const score = yield* step.run("score", Effect.succeed(0.2));
- *     if (score > 0.9) {
- *       return yield* Effect.fail(new CardDeclined());
- *     }
- *     yield* step.sleep("cool-off", "10m");
- *     return yield* step.run("charge", (info) => Effect.succeed({ total: order.total, key: info.idempotencyKey }));
- *   })
+ * export const charge = defineWorkflow(
+ *   { name: "charge", input: Schema.Struct({ total: Schema.Number }), errors: [CardDeclined] },
+ *   (order, step) =>
+ *     Effect.gen(function* () {
+ *       const score = yield* step.run("score", Effect.succeed(0.2));
+ *       if (score > 0.9) {
+ *         return yield* Effect.fail(new CardDeclined({ code: "fraud" }));
+ *       }
+ *       yield* step.sleep("cool-off", "10m");
+ *       return yield* step.run("charge", (info) => Effect.succeed({ total: order.total, key: info.idempotencyKey }));
+ *     })
  * );
  * ```
  */
@@ -207,14 +219,29 @@ export const defineWorkflow = <
   Output,
   E,
   const Errors extends readonly AnyDeclaredError[] = readonly [],
+  InputSchema = undefined,
+  OutputSchema = undefined,
 >(
-  options: WorkflowOptions<Errors>,
+  options: WorkflowOptions<Errors, Input, Output> & {
+    readonly input?: InputSchema;
+    readonly output?: OutputSchema;
+  },
   handler: (input: Input, step: EffectStep) => Effect.Effect<Output, E>
-): WorkflowDefinition<Input, Output, Errors> => {
-  const errors = checkDefinition(options.name, options.errors) as Errors;
-  const definition: WorkflowDefinition<Input, Output, Errors> = {
+): WorkflowDefinition<
+  CallerType<InputSchema, Input>,
+  CallerType<OutputSchema, Output>,
+  Errors
+> => {
+  const errors = checkDefinition(options) as Errors;
+  const definition: WorkflowDefinition<
+    CallerType<InputSchema, Input>,
+    CallerType<OutputSchema, Output>,
+    Errors
+  > = {
     name: options.name,
     errors,
+    ...(options.input === undefined ? {} : { input: options.input }),
+    ...(options.output === undefined ? {} : { output: options.output }),
   };
   registerCode(definition, effectCode(handler, errors));
   return definition;

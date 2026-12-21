@@ -4,10 +4,9 @@
  * with the same outcome, and gives its code the same values and the same errors.
  */
 import { describe, expect, test } from "bun:test";
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { defineWorkflow as defineEffectWorkflow } from "../../src/effect/index";
 import type { StraitScript } from "../../src/workflow/adapters/in-memory-strait";
-import type { StandardSchema } from "../../src/workflow/index";
 import {
   defineError,
   defineWorkflow,
@@ -415,20 +414,8 @@ describe("SDK-114: Parity for patched, select, all, race, defer", () => {
 
 // SDK-115: declared errors.
 
-const declineData: StandardSchema<unknown, { readonly code: string }> = {
-  "~standard": {
-    version: 1,
-    vendor: "test",
-    validate: (value) =>
-      typeof value === "object" &&
-      value !== null &&
-      typeof (value as { code?: unknown }).code === "string"
-        ? { value: value as { code: string } }
-        : { issues: [{ message: "a code" }] },
-  },
-};
 const CardDeclined = defineError("card_declined", {
-  data: declineData,
+  data: Schema.Struct({ code: Schema.String }),
   retry: false,
 });
 
@@ -638,7 +625,7 @@ describe("SDK-115: Typed errors surface typed in Effect and as thrown classes in
     });
     expect(trace.outcomes[0]?.output).toMatchObject({
       event: null,
-      saw: { tag: null, type: "card_declined", isClass: false },
+      saw: { tag: "WorkflowError", type: "card_declined", isClass: false },
     });
   });
 });
@@ -743,5 +730,105 @@ describe("WFL-230: The same workflow written with async/await and with the Effec
       "/child",
       "/cool",
     ]);
+  });
+});
+
+// Schemas: every slot takes an Effect Schema as it is, the same in both flavors.
+
+const Order = Schema.Struct({
+  orderId: Schema.String,
+  total: Schema.NumberFromString,
+});
+const Receipt = Schema.Struct({ charged: Schema.NumberFromString });
+const Paid = Schema.Struct({ amount: Schema.NumberFromString });
+
+/** The same charge in both flavors: an input and an output schema, and a step schema. */
+const chargeIn = (output: typeof Receipt | typeof Order = Receipt) => ({
+  promise: defineWorkflow(
+    { name: "charge", input: Order, output: output as typeof Receipt },
+    async (order, step) => {
+      const fee = await step.run("fee", () => ({ amount: 1 }), {
+        schema: Paid,
+      });
+      return { charged: order.total + fee.amount };
+    }
+  ),
+  effect: defineEffectWorkflow(
+    { name: "charge", input: Order, output: output as typeof Receipt },
+    (order, step) =>
+      Effect.gen(function* () {
+        const fee = yield* step.run("fee", Effect.succeed({ amount: 1 }), {
+          schema: Paid,
+        });
+        return { charged: order.total + fee.amount };
+      })
+  ),
+});
+
+describe("WFL-230: input and output schemas in both flavors", () => {
+  test("WFL-230: an input that fits is decoded, a step result is saved encoded, and the output is encoded, the same in both", async () => {
+    const { promise, effect } = chargeIn();
+    const trace = await expectSame(promise, effect, {
+      call: { input: { orderId: "ord_1", total: "41" } },
+    });
+    expect(trace.rows[0]?.result).toEqual({ amount: "1" });
+    expect(trace.outcomes[0]).toMatchObject({
+      outcome: "completed",
+      output: { charged: "42" },
+    });
+  });
+
+  test("WFL-230: an input that does not fit ends the run with strait.invalid_input before any step, the same in both", async () => {
+    const { promise, effect } = chargeIn();
+    const trace = await expectSame(promise, effect, {
+      call: { input: { orderId: "ord_1" } },
+    });
+    expect(trace.saves).toEqual([]);
+    expect(trace.outcomes[0]).toMatchObject({
+      outcome: "failed",
+      error: {
+        type: "strait.invalid_input",
+        retry: false,
+        data: { field: "total" },
+      },
+    });
+  });
+
+  test("WFL-230: an output that does not fit ends the run with strait.invalid_output, the same in both", async () => {
+    const { promise, effect } = chargeIn(Order);
+    const trace = await expectSame(promise, effect, {
+      call: { input: { orderId: "ord_1", total: "41" } },
+    });
+    expect(trace.outcomes[0]).toMatchObject({
+      outcome: "failed",
+      error: { type: "strait.invalid_output", retry: false },
+    });
+  });
+
+  test("SDK-111: Parity for waitForEvent: an Effect Schema decodes the payload the same way in both", async () => {
+    const promise = defineWorkflow(
+      { name: "flow" },
+      async (_input: unknown, step) => {
+        const paid = await step.waitForEvent("paid", {
+          event: "order.paid:ord_1",
+          schema: Paid,
+        });
+        return paid?.amount ?? null;
+      }
+    );
+    const effect = defineEffectWorkflow(
+      { name: "flow" },
+      (_input: unknown, step) =>
+        step
+          .waitForEvent("paid", { event: "order.paid:ord_1", schema: Paid })
+          .pipe(Effect.map((paid) => Option.getOrNull(paid)?.amount ?? null))
+    );
+    const trace = await expectSame(promise, effect, {
+      between: [[{ name: "paid", fields: { result: { amount: "5" } } }]],
+    });
+    expect(trace.outcomes[1]).toMatchObject({
+      outcome: "completed",
+      output: 5,
+    });
   });
 });

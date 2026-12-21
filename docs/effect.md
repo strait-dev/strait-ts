@@ -99,7 +99,13 @@ const loadRun = Effect.fn("loadRun")(function* (body: string) {
 A port is a service; each adapter is a `Layer`:
 
 ```ts
-import { Context, Effect, Layer } from "effect"
+import { Context, Effect, Layer, Schema } from "effect"
+
+class RunNotFound extends Schema.TaggedError<RunNotFound, { readonly brand: unique symbol }>()("RunNotFound", {
+  runId: Schema.String,
+}) {}
+
+const Run = Schema.Struct({ id: Schema.String, status: Schema.Literals(["queued", "completed"]) })
 
 class Runs extends Context.Service<Runs, {
   readonly get: (runId: string) => Effect.Effect<typeof Run.Type, RunNotFound>
@@ -113,7 +119,11 @@ const RunsInMemory = Layer.succeed(Runs, {
 Time, retries and config come from Effect, so tests control them with `TestClock` and a `ConfigProvider`:
 
 ```ts
-import { Clock, Config, Effect, Schedule } from "effect"
+import { Clock, Config, Context, Effect, Schedule } from "effect"
+
+class Runs extends Context.Service<Runs, {
+  readonly get: (runId: string) => Effect.Effect<{ readonly id: string }>
+}>()("@strait/ts/workflow/ports/Runs") {}
 
 const baseUrl = Config.String("STRAIT_BASE_URL")
 

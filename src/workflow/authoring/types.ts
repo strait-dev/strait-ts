@@ -4,6 +4,13 @@
  *
  * @module
  */
+import type {
+  EffectSchemaLike,
+  SchemaAdapter,
+  SchemaInput,
+  SchemaType,
+} from "../../job/schema";
+import type { StandardSchemaV1 } from "../../standard-schema";
 import type { AnyDeclaredError } from "./declared";
 
 /**
@@ -42,20 +49,15 @@ export interface StepInfo {
 
 /**
  * A schema of the Standard Schema spec: Zod, Valibot, ArkType, or an Effect Schema through
- * `Schema.toStandardSchemaV1`.
+ * `Schema.toStandardSchemaV1`. A schema slot of the workflow API (`input`, `output`, the `data` of `defineError`, the
+ * `schema` of a step) takes it, and also takes an Effect Schema as it is.
  *
  * @example
  * ```ts
+ * import { Schema } from "effect";
  * import type { StandardSchema } from "@strait/ts";
  *
- * const positive: StandardSchema<unknown, number> = {
- *   "~standard": {
- *     version: 1,
- *     vendor: "example",
- *     validate: (value) =>
- *       typeof value === "number" && value > 0 ? { value } : { issues: [{ message: "a positive number" }] },
- *   },
- * };
+ * const positive: StandardSchema<unknown, number> = Schema.toStandardSchemaV1(Schema.Number);
  * ```
  */
 export interface StandardSchema<Input = unknown, Output = Input> {
@@ -300,8 +302,8 @@ export interface EventWait<Payload = unknown> {
   readonly event: string;
   /** The conditions the payload must meet. */
   readonly filter?: EventFilter;
-  /** The schema of the payload. */
-  readonly schema?: StandardSchema<unknown, Payload>;
+  /** The schema of the payload: an Effect Schema or any Standard Schema. */
+  readonly schema?: SchemaInput<Payload>;
   /** How long to wait at most, 1 ms to 30 days. Then the step gives `null`. Left out, the run waits as long as it lives. */
   readonly timeout?: Duration;
 }
@@ -420,8 +422,8 @@ export type SelectWait =
 type WaitValue<W> = W extends { readonly invoke: infer T }
   ? Jsonified<OutputOf<T>>
   : W extends { readonly event: string }
-    ? W extends { readonly schema: StandardSchema<unknown, infer P> }
-      ? P | null
+    ? W extends { readonly schema: SchemaInput<unknown> }
+      ? SchemaType<W["schema"]> | null
       : unknown
     : undefined;
 
@@ -515,7 +517,7 @@ export interface Step {
       name: string,
       fn: (info: StepInfo) => T | PromiseLike<T>,
       options: RunOptions & {
-        readonly schema: StandardSchema<unknown, Output>;
+        readonly schema: SchemaInput<Output>;
       }
     ): Promise<Output>;
   };
@@ -539,7 +541,7 @@ export interface Step {
     <Payload>(
       name: string,
       wait: EventWait<Payload> & {
-        readonly schema: StandardSchema<unknown, Payload>;
+        readonly schema: SchemaInput<Payload>;
       }
     ): Promise<Payload | null>;
     (name: string, wait: EventWait): Promise<unknown>;
@@ -547,31 +549,79 @@ export interface Step {
 }
 
 /**
- * The options of a workflow.
+ * The options of a workflow: its name, the schemas of its input and output, and the errors it declares. A schema is
+ * an Effect Schema or any Standard Schema (Zod, Valibot, ArkType, ...), as the schemas of `defineJob` are; the types of
+ * the input and the output of the code come from them.
  *
  * @example
  * ```ts
+ * import { Schema } from "effect";
  * import { defineError, type WorkflowOptions } from "@strait/ts";
  *
  * const CardDeclined = defineError("card_declined", { retry: false });
- * const options: WorkflowOptions = { name: "charge", errors: [CardDeclined] };
+ * const Order = Schema.Struct({ orderId: Schema.String, total: Schema.Number });
+ * const options: WorkflowOptions = { name: "charge", input: Order, errors: [CardDeclined] };
  * ```
  */
 export interface WorkflowOptions<
   Errors extends readonly AnyDeclaredError[] = readonly AnyDeclaredError[],
+  Input = unknown,
+  Output = unknown,
 > {
   /**
    * The errors the workflow declares. A step or a child run that failed with one of these types throws it as its
    * class, with its data checked by its schema, and a parent that invokes this workflow gets them the same way.
    */
   readonly errors?: Errors;
-  /** The name of the workflow: its slug in Strait. 1 to 255 characters, no control characters. */
+  /**
+   * The schema of the input. It is checked at the start of each call, before any step, and the code gets what it
+   * gives. An input that does not fit ends the run with `strait.invalid_input`, which names the field, and is never
+   * tried again. Its JSON Schema is the `input_schema` of the workflow in registration and the describe answer.
+   */
+  readonly input?: SchemaInput<Input>;
+  /**
+   * The name of the workflow, which is its slug in Strait: what `defineJob` calls `slug`. 1 to 255 characters, no
+   * control characters.
+   */
   readonly name: string;
+  /**
+   * The schema of the output. The value the code returns is checked before the run completes; an Effect Schema
+   * encodes it, as the output of a job is. A value that does not fit ends the run with `strait.invalid_output`, never
+   * tried again.
+   */
+  readonly output?: SchemaInput<Output>;
 }
 
 /**
- * A workflow of either API flavor: its name and its declared errors. `serve()` and `createWorker()` run it;
- * `step.invoke` starts it as a child; `@strait/ts/testing` drives it.
+ * The JSON a schema takes: the encoded side of an Effect Schema, the input type of a Standard Schema, the type of a
+ * `SchemaAdapter`. What a caller sends for the input of a workflow, and gets for its output.
+ *
+ * @internal
+ */
+export type SchemaEncoded<S> =
+  S extends EffectSchemaLike<unknown>
+    ? S["Encoded"]
+    : S extends StandardSchemaV1<infer I, unknown>
+      ? I
+      : S extends SchemaAdapter<infer A>
+        ? A
+        : never;
+
+/**
+ * What a caller sends for the input, or gets for the output, of a workflow whose slot has the schema `S`: its encoded
+ * side, or `Code`, the type of the code, when the slot has no schema.
+ *
+ * @internal
+ */
+export type CallerType<S, Code> = [S] extends [undefined]
+  ? Code
+  : SchemaEncoded<S>;
+
+/**
+ * A workflow of either API flavor: its name, its schemas and its declared errors. `serve()` and `createWorker()` run
+ * it; `step.invoke` starts it as a child; `@strait/ts/testing` drives it. `Input` and `Output` are what a caller sends
+ * and gets: the encoded side of a schema that has one, so a `Schema.NumberFromString` field is a string here and a
+ * number in the code.
  *
  * @example
  * ```ts
@@ -597,8 +647,12 @@ export interface WorkflowDefinition<
     | undefined;
   /** The errors the workflow declares. */
   readonly errors: Errors;
-  /** The name of the workflow. */
+  /** The schema of the input, when the workflow has one. */
+  readonly input?: SchemaInput<unknown> | undefined;
+  /** The name of the workflow: its slug in Strait. */
   readonly name: string;
+  /** The schema of the output, when the workflow has one. */
+  readonly output?: SchemaInput<unknown> | undefined;
 }
 
 /**

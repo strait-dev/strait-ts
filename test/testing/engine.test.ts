@@ -366,7 +366,7 @@ describe("SDK-158: the test engine", () => {
 
   test("SDK-158: a declared error with retry false runs once and ends the run failed with non_retryable", async () => {
     const CardDeclined = defineError("card_declined", {
-      data: Schema.toStandardSchemaV1(Schema.Struct({ code: Schema.String })),
+      data: Schema.Struct({ code: Schema.String }),
       retry: false,
     });
     const ran = new Counter();
@@ -389,6 +389,49 @@ describe("SDK-158: the test engine", () => {
         retry: false,
         step: "charge",
       },
+    });
+    expect(ran.get("charge")).toBe(1);
+  });
+
+  test("SDK-158: the schemas of a workflow hold in the test engine: a bad input ends the run before any step, a good one runs", async () => {
+    const ran = new Counter();
+    const charge = defineWorkflow(
+      {
+        name: "charge",
+        input: Schema.Struct({ orderId: Schema.String, total: Schema.Number }),
+        output: Schema.Struct({ charged: Schema.Number }),
+      },
+      async (input, step) => {
+        const charged = await step.run("charge", () => {
+          ran.add("charge");
+          return input.total;
+        });
+        return { charged };
+      }
+    );
+    const bad = testWorkflow(charge, {
+      // @ts-expect-error: the input has the type of the input schema
+      input: { orderId: "1", total: "21" },
+      now: T0,
+    });
+    expect(await bad.drive()).toMatchObject({
+      status: "dead_letter",
+      reason: "job_error",
+      error: {
+        type: "strait.invalid_input",
+        retry: false,
+        data: { field: "total" },
+      },
+    });
+    expect(bad.journal()).toEqual([]);
+    expect(ran.get("charge")).toBe(0);
+    const good = testWorkflow(charge, {
+      input: { orderId: "1", total: 21 },
+      now: T0,
+    });
+    expect(await good.drive()).toMatchObject({
+      status: "completed",
+      output: { charged: 21 },
     });
     expect(ran.get("charge")).toBe(1);
   });

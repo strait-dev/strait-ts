@@ -127,6 +127,42 @@ describe("the describe call (CLI-041)", () => {
     });
   });
 
+  test("CLI-041: a workflow of defineWorkflow with schemas is described with input_schema and result_schema, in the hash too", async () => {
+    const charge = defineWorkflow(
+      {
+        name: "charge",
+        input: Schema.Struct({ orderId: Schema.String }),
+        output: Schema.Struct({ charged: Schema.Boolean }),
+      },
+      async () => ({ charged: true })
+    );
+    const handler = serve({
+      workflows: [charge],
+      secret: [SECRET, WORKFLOW_SECRET],
+      env: {},
+    });
+    const answer = await (await handler(await describeCall())).json();
+    expect(answer.workflows).toEqual([
+      {
+        slug: "charge",
+        input_schema: expect.objectContaining({
+          type: "object",
+          properties: { orderId: { type: "string" } },
+        }),
+        result_schema: expect.objectContaining({
+          type: "object",
+          properties: { charged: { type: "boolean" } },
+        }),
+      },
+    ]);
+    expect(answer.code_version).toBe(
+      await resolveCodeVersion({ workflows: [charge], env: {} })
+    );
+    expect(answer.code_version).not.toBe(
+      await resolveCodeVersion({ workflows: [{ slug: "charge" }], env: {} })
+    );
+  });
+
   test("CLI-041: the code version is what the running code reports: the hash of its definitions when nothing is set", async () => {
     const handler = handlerWith({});
     const answer = await (await handler(await describeCall())).json();

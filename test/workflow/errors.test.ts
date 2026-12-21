@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { Schema } from "effect";
 import { declaredErrorOf } from "../../src/serve/protocol";
 import type { StandardSchema } from "../../src/workflow/index";
 import {
@@ -231,6 +232,86 @@ describe("data that does not fit its schema", () => {
     expect(caught).not.toBeInstanceOf(CardDeclined);
     expect((caught as WorkflowError).type).toBe("card_declined");
     expect((caught as WorkflowError).data).toEqual({ code: 42 });
+  });
+});
+
+describe("data with an Effect Schema", () => {
+  const Declined = defineError("card_declined", {
+    data: Schema.Struct({ code: Schema.String, at: Schema.NumberFromString }),
+    retry: false,
+  });
+
+  test("SDK-106: defineError takes an Effect Schema as it is: data that fits is sent declared, and a step gives it back decoded as the class", async () => {
+    const drive = new Drive({
+      journal: [
+        {
+          name: "charge",
+          type: "run",
+          state: "failed",
+          error: {
+            type: "card_declined",
+            message: "declined",
+            data: { code: "fraud", at: "12" },
+            retry: false,
+          },
+        },
+      ],
+    });
+    let caught: unknown;
+    await drive.call(
+      defineWorkflow(
+        { name: "flow", errors: [Declined] },
+        async (_input: unknown, step) => {
+          try {
+            await step.run("charge", () => null);
+          } catch (error) {
+            caught = error;
+          }
+          return null;
+        }
+      )
+    );
+    expect(caught).toBeInstanceOf(Declined);
+    expect((caught as InstanceType<typeof Declined>).data).toEqual({
+      code: "fraud",
+      at: 12,
+    });
+    const thrown = new Drive();
+    const outcome = await thrown.call(
+      defineWorkflow({ name: "flow", errors: [Declined] }, () => {
+        throw new Declined({ code: "fraud", at: 12 });
+      })
+    );
+    expect(outcome.error).toMatchObject({
+      type: "card_declined",
+      retry: false,
+    });
+  });
+
+  test("WFL-167: data that does not fit the Effect Schema of its class makes the error undeclared", async () => {
+    const drive = new Drive();
+    const outcome = await drive.call(
+      defineWorkflow({ name: "flow", errors: [Declined] }, () => {
+        throw new Declined({ code: 42 } as unknown as {
+          code: string;
+          at: number;
+        });
+      })
+    );
+    expect(outcome.outcome).toBe("failed");
+    expect(outcome.error).not.toHaveProperty("type");
+    expect(outcome.error?.message).toContain("does not fit its schema");
+  });
+
+  test("SDK-106: defineError refuses data that is not a schema, with strait.invalid_step", () => {
+    let thrown: unknown;
+    try {
+      defineError("card_declined", { data: { code: "string" } as never });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(WorkflowError);
+    expect((thrown as WorkflowError).type).toBe("strait.invalid_step");
   });
 });
 
