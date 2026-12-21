@@ -1,8 +1,8 @@
 /**
  * Registration and what it relies on: retries of 429 and 503 with `Retry-After` and the same idempotency key
  * (SDK-156), a clear error for a bad key that never prints it (SDK-157), pipelines on `/v2/pipelines`, jobs kept in
- * step on `/v2/jobs` and workflows on `/v2/workflows/register` (SDK-150, DISP-153), the bundle and the code version a
- * worker registers (SDK-149), `version_gone` (SDK-152) and the compatibility table (SDK-155).
+ * step on `/v2/jobs` and workflows on `/v2/workflows/register` (SDK-150, DISP-153), the bundle file (SDK-149), the
+ * code version the running code reports and `version_gone` (SDK-152), and the compatibility table (SDK-155).
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
@@ -25,20 +25,22 @@ import {
   definePipeline,
   registerPipeline,
 } from "../src/pipeline/index";
+import { readStraitEnv, registerFromEnv, writeBundle } from "../src/node/index";
 import {
-  bundleCodeVersionFor,
-  readCodeVersion,
-  readStraitEnv,
-  registerFromEnv,
-  writeBundle,
-} from "../src/node/index";
+  HOST_COMMIT_VARIABLES,
+  HOST_URL_VARIABLES,
+} from "../src/register/definitions";
+import {
+  register as registerEffect,
+  resolveCodeVersion as resolveCodeVersionEffect,
+} from "../src/register/effect";
 import {
   jobEndpointUrl,
   register,
   registerWorkflows,
+  resolveCodeVersion,
   syncJobs,
 } from "../src/register/index";
-import { register as registerEffect } from "../src/register/effect";
 import { serve } from "../src/serve/index";
 import { WORKFLOW_PROTOCOL } from "../src/serve/protocol-version";
 import { createWorker } from "../src/worker/index";
@@ -656,10 +658,14 @@ describe("workflows and the code version (SDK-150)", () => {
       })
     );
     expect(slug.field).toBe("workflows");
-    const none = await rejection(
-      register(strait.client, { url: HANDLER, workflows: [checkout] })
+    const given = await rejection(
+      register(strait.client, {
+        url: HANDLER,
+        codeVersion: "v 1",
+        workflows: [checkout],
+      })
     );
-    expect(none.field).toBe("codeVersion");
+    expect(given.field).toBe("codeVersion");
     expect(strait.seen).toEqual([]);
   });
 });
@@ -751,10 +757,10 @@ describe("handler registration with an API key (DISP-153)", () => {
     expect(first.jobs[0]?.status).toBe("created");
     const registered = strait.seen.at(-1)?.json as Record<string, unknown>;
     expect(registered.code_version).toBe(
-      await bundleCodeVersionFor({
-        url: options.url,
+      await resolveCodeVersion({
         jobs: options.jobs,
         workflows: options.workflows,
+        env,
       })
     );
     expect(registered.signing_secret).toBe(env.STRAIT_SIGNING_SECRET);
@@ -774,6 +780,19 @@ describe("handler registration with an API key (DISP-153)", () => {
   });
 });
 
+/** A signed workflow call for `codeVersion`. */
+const workflowCallFor = (codeVersion: string) =>
+  signedRequest({
+    contentType: "application/vnd.strait.workflow-call+json",
+    body: JSON.stringify({
+      protocol: "1.0",
+      workflow: "checkout",
+      code_version: codeVersion,
+    }),
+  });
+
+const SHA256_VERSION = /^sha256:[0-9a-f]{64}$/u;
+
 const tempDirs: string[] = [];
 afterEach(async () => {
   await Promise.all(
@@ -786,18 +805,79 @@ const tempDir = async () => {
   return dir;
 };
 
-describe("the bundle and its code version (SDK-149)", () => {
-  test("SDK-149: writeBundle writes the v2 bundle document with the url and workflows, and its version is sha256 of the file", async () => {
+/** The variables the code version and the per-build URL are read from: none of them set unless a test sets it. */
+const VERSION_VARIABLES = [
+  "STRAIT_CODE_VERSION",
+  ...HOST_COMMIT_VARIABLES,
+  ...HOST_URL_VARIABLES,
+];
+
+/** Runs `run` with only `variables` of the code version set in the process, as on a host that sets them. */
+const withVersionEnv = async <A>(
+  variables: Readonly<Record<string, string>>,
+  run: () => Promise<A>
+): Promise<A> => {
+  const saved = new Map(
+    VERSION_VARIABLES.map((name) => [name, process.env[name]] as const)
+  );
+  for (const name of VERSION_VARIABLES) {
+    delete process.env[name];
+  }
+  Object.assign(process.env, variables);
+  try {
+    return await run();
+  } finally {
+    for (const [name, value] of saved) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
+  }
+};
+
+/** The registration a worker sends when it connects. */
+const workerRegistration = async (
+  options: Parameters<typeof createWorker>[0]
+) => {
+  const gateway = makeFakeGateway();
+  const worker = createWorker({
+    apiKey: "sk_test_worker",
+    transport: gateway.transport,
+    workerId: "worker-1",
+    apiUrl: "http://127.0.0.1:1",
+    ...options,
+  });
+  try {
+    const starting = worker.start();
+    const stream = await gateway.nextStream();
+    const registration = await stream.next("registration");
+    stream.connect();
+    await starting;
+    return registration;
+  } finally {
+    await worker.stop();
+  }
+};
+
+describe("the bundle file (SDK-149)", () => {
+  test("SDK-149: writeBundle writes the v2 bundle document with the url and workflows, and gives the code version serve() reports", async () => {
     const cwd = await tempDir();
-    const written = await writeBundle({
-      cwd,
-      url: HANDLER,
+    const definitions = {
       jobs: [sendEmail, chargeOrder],
       workflows: [checkout],
-    });
+    };
+    const written = await withVersionEnv({}, () =>
+      writeBundle({ cwd, url: HANDLER, ...definitions })
+    );
     expect(written.path).toBe(join(cwd, ".strait/bundle.json"));
     const bytes = await readFile(written.path);
+    // The version is the one of the definitions, not a hash of the file.
     expect(written.codeVersion).toBe(
+      await resolveCodeVersion({ ...definitions, env: {} })
+    );
+    expect(written.codeVersion).not.toBe(
       `sha256:${createHash("sha256").update(bytes).digest("hex")}`
     );
     const document = JSON.parse(bytes.toString("utf8"));
@@ -817,6 +897,13 @@ describe("the bundle and its code version (SDK-149)", () => {
       name: "send-email",
       endpoint_url: `${HANDLER}?strait_job=send-email`,
     });
+    // The CLI fills these on import.
+    for (const field of ["exported_at", "source_project_id"]) {
+      expect(field in document).toBe(false);
+    }
+    for (const field of ["max_attempts", "timeout_secs"]) {
+      expect(field in document.resources.jobs[1]).toBe(false);
+    }
     expect(document.workflows).toEqual([
       expect.objectContaining({
         slug: "checkout",
@@ -825,7 +912,7 @@ describe("the bundle and its code version (SDK-149)", () => {
     ]);
   });
 
-  test("SDK-149: the same code gives the same version in any order; a changed definition gives a new one", async () => {
+  test("SDK-149: the same code writes the same file in any order", async () => {
     const a = await writeBundle({
       cwd: await tempDir(),
       url: HANDLER,
@@ -836,86 +923,183 @@ describe("the bundle and its code version (SDK-149)", () => {
       url: HANDLER,
       jobs: [chargeOrder, sendEmail],
     });
+    expect(await readFile(b.path, "utf8")).toBe(await readFile(a.path, "utf8"));
     expect(b.codeVersion).toBe(a.codeVersion);
-    const changed = await writeBundle({
-      cwd: await tempDir(),
-      url: HANDLER,
-      jobs: [chargeOrder, { ...sendEmail, description: "Sends two emails" }],
+  });
+});
+
+describe("the code version of the running code (SDK-152)", () => {
+  test("SDK-152: with nothing set, the code version is sha256 of the canonical JSON of the definitions", async () => {
+    const version = await resolveCodeVersion({
+      jobs: [{ slug: "send-email" }],
+      workflows: [{ slug: "checkout" }],
+      env: {},
     });
-    expect(changed.codeVersion).not.toBe(a.codeVersion);
+    const canonical =
+      '{"jobs":[{"input_schema":null,"result_schema":null,"slug":"send-email"}],"workflows":[{"slug":"checkout"}]}';
+    expect(version).toBe(
+      `sha256:${createHash("sha256").update(canonical).digest("hex")}`
+    );
+  });
+
+  test("SDK-152: the hash is the same in any order and changes with a definition", async () => {
+    const a = await resolveCodeVersion({
+      jobs: [sendEmail, chargeOrder],
+      workflows: [checkout],
+      env: {},
+    });
+    const b = await resolveCodeVersion({
+      jobs: [chargeOrder, sendEmail],
+      workflows: [checkout],
+      env: {},
+    });
+    expect(b).toBe(a);
+    const changed = await resolveCodeVersion({
+      jobs: [sendEmail, chargeOrder],
+      workflows: [{ ...checkout, versionGonePolicy: "move_on" }],
+      env: {},
+    });
+    expect(changed).not.toBe(a);
+    expect(a).toMatch(SHA256_VERSION);
+  });
+
+  test("SDK-152: the option, then STRAIT_CODE_VERSION, then the host's git commit in order, then the hash", async () => {
+    const jobs = [sendEmail];
+    const hosts = Object.fromEntries(
+      HOST_COMMIT_VARIABLES.map((name, index) => [name, `commit${index}`])
+    );
+    // Each host variable comes before the ones after it.
+    const firsts = await Promise.all(
+      HOST_COMMIT_VARIABLES.map((_, index) =>
+        resolveCodeVersion({
+          jobs,
+          env: Object.fromEntries(
+            HOST_COMMIT_VARIABLES.slice(index).map((later) => [
+              later,
+              hosts[later],
+            ])
+          ),
+        })
+      )
+    );
+    expect(firsts).toEqual(
+      HOST_COMMIT_VARIABLES.map((_, index) => `commit${index}`)
+    );
+    expect(HOST_COMMIT_VARIABLES).toEqual([
+      "VERCEL_GIT_COMMIT_SHA",
+      "CF_PAGES_COMMIT_SHA",
+      "RENDER_GIT_COMMIT",
+      "RAILWAY_GIT_COMMIT_SHA",
+      "COMMIT_REF",
+      "GITHUB_SHA",
+    ]);
+    const env = { ...hosts, STRAIT_CODE_VERSION: "2026-12-21.1" };
+    expect(await resolveCodeVersion({ jobs, env })).toBe("2026-12-21.1");
     expect(
-      await bundleCodeVersionFor({
-        url: HANDLER,
-        jobs: [sendEmail, chargeOrder],
+      await resolveCodeVersion({ jobs, env, codeVersion: "2026-12-21.2" })
+    ).toBe("2026-12-21.2");
+    // A blank variable is one that is not set.
+    expect(
+      await resolveCodeVersion({
+        jobs,
+        env: { STRAIT_CODE_VERSION: " ", VERCEL_GIT_COMMIT_SHA: "" },
       })
-    ).toBe(a.codeVersion);
-  });
-
-  test("SDK-149: readCodeVersion gives STRAIT_CODE_VERSION, else the hash of the bundle, else undefined", async () => {
-    const cwd = await tempDir();
-    expect(await readCodeVersion({ cwd })).toBeUndefined();
-    const written = await writeBundle({ cwd, url: HANDLER, jobs: [sendEmail] });
-    expect(await readCodeVersion({ cwd })).toBe(written.codeVersion);
-    process.env.STRAIT_CODE_VERSION = "2026-12-21.1";
-    try {
-      expect(await readCodeVersion({ cwd })).toBe("2026-12-21.1");
-    } finally {
-      delete process.env.STRAIT_CODE_VERSION;
-    }
-  });
-
-  test("SDK-149: the worker registers its jobs and the code version of .strait/bundle.json when it connects", async () => {
-    const cwd = await tempDir();
-    const written = await writeBundle({ cwd, url: HANDLER, jobs: [sendEmail] });
-    const gateway = makeFakeGateway();
-    const worker = createWorker({
-      apiKey: "sk_test_worker",
-      transport: gateway.transport,
-      workerId: "worker-1",
-      apiUrl: "http://127.0.0.1:1",
-      jobs: [{ slug: "send-email", run: async () => ({ sent: true }) }],
+    ).toBe(await resolveCodeVersion({ jobs, env: {} }));
+    // The process environment, when no env is given.
+    await withVersionEnv({ GITHUB_SHA: "0a1b2c3" }, async () => {
+      expect(await resolveCodeVersion({ jobs })).toBe("0a1b2c3");
     });
-    const home = process.cwd();
-    process.chdir(cwd);
-    try {
-      const starting = worker.start();
-      const stream = await gateway.nextStream();
-      const registration = await stream.next("registration");
-      stream.connect();
-      await starting;
-      expect(registration.codeVersion).toBe(written.codeVersion);
-      expect(registration.jobSlugs).toEqual(["send-email"]);
-      expect(registration.protocolVersion).toBe("1.0");
-    } finally {
-      process.chdir(home);
-      await worker.stop();
-    }
   });
 
-  test("SDK-149: the worker's codeVersion option comes before the bundle", async () => {
-    const cwd = await tempDir();
-    await writeBundle({ cwd, url: HANDLER, jobs: [sendEmail] });
-    const gateway = makeFakeGateway();
-    const worker = createWorker({
-      apiKey: "sk_test_worker",
-      transport: gateway.transport,
-      workerId: "worker-1",
-      apiUrl: "http://127.0.0.1:1",
-      codeVersion: "2026-12-21.2",
+  test("SDK-152: a code version the protocol refuses is refused with strait.invalid_config", async () => {
+    const error = await rejection(
+      resolveCodeVersion({ env: { GITHUB_SHA: "not a version" } })
+    );
+    expect(error.code).toBe("strait.invalid_config");
+    expect(error.message).toContain("not valid");
+  });
+
+  test("SDK-152: the Effect entry gives the same version", async () => {
+    const definitions = { jobs: [sendEmail], workflows: [checkout] };
+    expect(
+      await Effect.runPromise(
+        resolveCodeVersionEffect({ ...definitions, env: {} })
+      )
+    ).toBe(await resolveCodeVersion({ ...definitions, env: {} }));
+  });
+
+  test("SDK-152: the worker registers the same version: STRAIT_CODE_VERSION, the host's commit, else the hash of its jobs", async () => {
+    const jobs = [{ slug: "send-email", run: async () => ({ sent: true }) }];
+    const hashed = await withVersionEnv({}, () => workerRegistration({ jobs }));
+    expect(hashed.codeVersion).toBe(
+      await resolveCodeVersion({ jobs: [{ slug: "send-email" }], env: {} })
+    );
+    expect(hashed.jobSlugs).toEqual(["send-email"]);
+    expect(hashed.protocolVersion).toBe("1.0");
+    const host = await withVersionEnv(
+      { RENDER_GIT_COMMIT: "9f8e7d6", GITHUB_SHA: "0a1b2c3" },
+      () => workerRegistration({ jobs })
+    );
+    expect(host.codeVersion).toBe("9f8e7d6");
+    const set = await withVersionEnv(
+      { STRAIT_CODE_VERSION: "2026-12-21.1", GITHUB_SHA: "0a1b2c3" },
+      () => workerRegistration({ jobs })
+    );
+    expect(set.codeVersion).toBe("2026-12-21.1");
+    const given = await withVersionEnv(
+      { STRAIT_CODE_VERSION: "2026-12-21.1" },
+      () => workerRegistration({ jobs, codeVersion: "2026-12-21.2" })
+    );
+    expect(given.codeVersion).toBe("2026-12-21.2");
+  });
+
+  test("SDK-152: a worker with a code version the protocol refuses does not start", async () => {
+    const error = await withVersionEnv({ GITHUB_SHA: "not a version" }, () =>
+      createWorker({
+        apiKey: "sk_test_worker",
+        transport: makeFakeGateway().transport,
+        workerId: "worker-1",
+      })
+        .start()
+        .then(
+          () => undefined,
+          (cause: unknown) => cause
+        )
+    );
+    expect(String(error)).toContain("not one Strait takes");
+  });
+
+  test("SDK-152: serve() reports the same version as the worker and resolveCodeVersion for the same definitions", async () => {
+    const definitions = { jobs: [sendEmail], workflows: [checkout] };
+    const expected = await resolveCodeVersion({ ...definitions, env: {} });
+    const handler = serve({ ...definitions, secret: SECRET, env: {} });
+    const gone = await handler(await workflowCallFor("sha256:0011"));
+    expect(gone.status).toBe(410);
+    expect((await gone.json()).code_version).toBe(expected);
+    const hosted = serve({
+      ...definitions,
+      secret: SECRET,
+      env: { CF_PAGES_COMMIT_SHA: "5e6f7a8" },
     });
-    const home = process.cwd();
-    process.chdir(cwd);
-    try {
-      const starting = worker.start();
-      const stream = await gateway.nextStream();
-      const registration = await stream.next("registration");
-      stream.connect();
-      await starting;
-      expect(registration.codeVersion).toBe("2026-12-21.2");
-    } finally {
-      process.chdir(home);
-      await worker.stop();
-    }
+    const refused = await hosted(await workflowCallFor("sha256:0011"));
+    expect((await refused.json()).code_version).toBe("5e6f7a8");
+  });
+
+  test("SDK-152: register sends the version serve() reports when no codeVersion is given", async () => {
+    const strait = fakeStrait();
+    const api = createClient({
+      baseUrl: BASE_URL,
+      apiKey: KEY,
+      fetch: strait.fetch,
+    });
+    const definitions = { jobs: [sendEmail], workflows: [checkout] };
+    await withVersionEnv({}, () =>
+      register(api, { url: HANDLER, ...definitions })
+    );
+    const registered = strait.seen.at(-1)?.json as Record<string, unknown>;
+    expect(registered.code_version).toBe(
+      await resolveCodeVersion({ ...definitions, env: {} })
+    );
   });
 });
 
@@ -969,15 +1153,7 @@ describe("a code version that is gone (SDK-152)", () => {
     }
   });
 
-  const workflowCall = (codeVersion: string) =>
-    signedRequest({
-      contentType: "application/vnd.strait.workflow-call+json",
-      body: JSON.stringify({
-        protocol: "1.0",
-        workflow: "checkout",
-        code_version: codeVersion,
-      }),
-    });
+  const workflowCall = workflowCallFor;
 
   test("SDK-152: serve() refuses a call for another code version as version_gone (410) with the version it runs", async () => {
     const handler = serve({

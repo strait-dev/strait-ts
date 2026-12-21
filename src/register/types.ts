@@ -41,8 +41,8 @@ export interface SyncJobsOptions {
   /** The jobs the handler at `url` serves. */
   readonly jobs: readonly RegisteredJobLike[];
   /**
-   * The endpoint signing secret of a job that is created. Left out, Strait makes one. A job that exists keeps its
-   * secret: rotate it with `client.jobs.updateEndpoint`.
+   * The endpoint signing secret of a job that is created. Left out, Strait makes one. It is only sent on create: a
+   * job that exists keeps its secret, and a sync never changes it; rotate it with `client.jobs.updateEndpoint`.
    */
   readonly signingSecret?: string | undefined;
   /** The public URL of the `serve()` handler. Each job is registered at it with `?strait_job=<slug>`. */
@@ -66,7 +66,7 @@ export interface SyncJobsOptions {
 export interface RegisterWorkflowsOptions {
   /** Make a code version that was registered before current again, for a rollback. */
   readonly activate?: boolean | undefined;
-  /** The code version of this deploy: what `writeBundle()` gives, or `STRAIT_CODE_VERSION`. */
+  /** The code version of this deploy: what `resolveCodeVersion()` gives for the running code. */
   readonly codeVersion: string;
   /** The signing secret of the handler, 32 to 4096 characters. Left out, Strait makes one, shown once. */
   readonly signingSecret?: string | undefined;
@@ -93,13 +93,52 @@ export interface RegisterWorkflowsOptions {
  * ```
  */
 export interface RegisterOptions {
+  /** Make a code version that was registered before current again, for a rollback. */
   readonly activate?: boolean | undefined;
-  /** The code version of this deploy. Needed when there are workflows. */
+  /**
+   * The code version of this deploy, sent with the workflows. Default: the one `serve()` reports for the same
+   * definitions, by the rule of `resolveCodeVersion()`.
+   */
   readonly codeVersion?: string | undefined;
+  /** The environment of the jobs; left out, the one of the API key. */
   readonly environmentId?: EnvironmentId | undefined;
+  /** The jobs the handler at `url` serves. */
   readonly jobs?: readonly RegisteredJobLike[] | undefined;
+  /**
+   * The signing secret of a job that is created and of the workflows. Left out, Strait makes one. It is only sent
+   * on create: a job that exists keeps its secret; rotate it with `client.jobs.updateEndpoint`.
+   */
   readonly signingSecret?: string | undefined;
+  /** The public URL of the `serve()` handler. */
   readonly url: string;
+  /** The workflows the handler serves. */
+  readonly workflows?: readonly WorkflowRegistration[] | undefined;
+}
+
+/**
+ * Options of `resolveCodeVersion`: the definitions the running code serves, and where the variables are read.
+ *
+ * @example
+ * ```ts
+ * import type { ResolveCodeVersionOptions } from "@strait/ts";
+ * import { jobs } from "./jobs";
+ *
+ * const options: ResolveCodeVersionOptions = { jobs, workflows: [{ slug: "checkout" }] };
+ * ```
+ */
+export interface ResolveCodeVersionOptions {
+  /** A code version to take as it is, checked against the protocol. */
+  readonly codeVersion?: string | undefined;
+  /**
+   * The variables to read `STRAIT_CODE_VERSION` and the host's commit from, such as the `env` of a Cloudflare
+   * Worker. Default: the environment of the process.
+   */
+  readonly env?: Readonly<Record<string, unknown>> | undefined;
+  /** The jobs the code serves. */
+  readonly jobs?:
+    | readonly (RegisteredJobLike | { readonly slug: string })[]
+    | undefined;
+  /** The workflows the code serves. */
   readonly workflows?: readonly WorkflowRegistration[] | undefined;
 }
 

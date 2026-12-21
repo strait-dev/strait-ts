@@ -96,12 +96,14 @@ export {
 export {
   register,
   registerWorkflows,
+  resolveCodeVersion,
   syncJobs,
 } from "../register/effect";
 export type {
   RegisterOptions,
   RegisterResult,
   RegisterWorkflowsOptions,
+  ResolveCodeVersionOptions,
   SyncedJob,
   SyncJobsOptions,
 } from "../register/types";

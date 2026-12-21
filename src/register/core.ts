@@ -19,6 +19,7 @@ import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import type { EnvironmentId, JobId } from "../client/ids";
 import { isStraitError } from "../job/context";
+import { codeVersionFor } from "./code-version";
 import type { JobFields, RegisteredJobLike } from "./request";
 import type {
   RegisterOptions,
@@ -158,13 +159,15 @@ export const registerWith = Effect.fn("strait.register.register")(function* (
   options: RegisterOptions
 ) {
   const workflows = options.workflows ?? [];
-  if (workflows.length > 0 && options.codeVersion === undefined) {
-    return yield* straitError(
-      "strait.invalid_config",
-      "Workflows need a code version. Pass codeVersion, such as the one writeBundle() gives, or set STRAIT_CODE_VERSION",
-      { field: "codeVersion" }
-    );
-  }
+  // The version the running code reports: the option, STRAIT_CODE_VERSION, the host's commit or the definitions hash.
+  const codeVersion =
+    workflows.length === 0
+      ? ""
+      : yield* codeVersionFor({
+          codeVersion: options.codeVersion,
+          jobs: options.jobs,
+          workflows,
+        });
   const jobs = yield* syncJobsWith(api, {
     url: options.url,
     jobs: options.jobs ?? [],
@@ -176,7 +179,7 @@ export const registerWith = Effect.fn("strait.register.register")(function* (
   }
   const registered = yield* registerWorkflowsWith(api, {
     url: options.url,
-    codeVersion: options.codeVersion ?? "",
+    codeVersion,
     workflows,
     signingSecret: options.signingSecret,
     activate: options.activate,

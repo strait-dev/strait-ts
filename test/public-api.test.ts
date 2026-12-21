@@ -48,6 +48,7 @@ const SURFACE: Record<
       "register",
       "registerPipeline",
       "registerWorkflows",
+      "resolveCodeVersion",
       "serve",
       "standardSchema",
       "straitError",
@@ -95,6 +96,7 @@ const SURFACE: Record<
       "makeMemoryRunApi",
       "register",
       "registerWorkflows",
+      "resolveCodeVersion",
       "runJob",
       "straitError",
       "syncJobs",
@@ -103,11 +105,9 @@ const SURFACE: Record<
   "@strait/ts/node": {
     path: "../src/node/index.ts",
     exports: [
-      "bundleCodeVersionFor",
       "createClientFromEnv",
       "createRecordingFetch",
       "createReplayFetch",
-      "readCodeVersion",
       "readStraitEnv",
       "registerFromEnv",
       "writeBundle",

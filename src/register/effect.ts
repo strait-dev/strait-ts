@@ -4,12 +4,14 @@
  *
  * @module
  */
-import { Effect } from "effect";
+import { ConfigProvider, Effect } from "effect";
 import type { RegisterWorkflowsResponse } from "../client/_generated/types";
 import type { EffectClient } from "../client/client";
 import type { StraitError } from "../client/errors";
 import type { EnvironmentId } from "../client/ids";
+import { codeVersionFor, environmentOf } from "./code-version";
 import type { RegistrationApi } from "./core";
+import { withDigest } from "./digest";
 import {
   pickJob,
   registerWith,
@@ -20,6 +22,7 @@ import type {
   RegisterOptions,
   RegisterResult,
   RegisterWorkflowsOptions,
+  ResolveCodeVersionOptions,
   SyncedJob,
   SyncJobsOptions,
 } from "./types";
@@ -104,4 +107,36 @@ export const register = (
   client: RegistrationEffectClient,
   options: RegisterOptions
 ): Effect.Effect<RegisterResult, StraitError> =>
-  registerWith(apiOf(client, options.environmentId), options);
+  withDigest(registerWith(apiOf(client, options.environmentId), options));
+
+/**
+ * The code version of the running code, the one `serve()`, every runtime and the worker report: the `codeVersion`
+ * option, else `STRAIT_CODE_VERSION`, else the host's git commit (`VERCEL_GIT_COMMIT_SHA`, `CF_PAGES_COMMIT_SHA`,
+ * `RENDER_GIT_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`, `COMMIT_REF`, `GITHUB_SHA`), else `sha256:` and the hex of the
+ * canonical JSON of the job and workflow definitions. Variables come from the `ConfigProvider` of the fiber, or
+ * from `env` when it is given. A version the protocol refuses fails with `strait.invalid_config`.
+ *
+ * @example
+ * ```ts
+ * import { Effect } from "effect";
+ * import { resolveCodeVersion } from "@strait/ts/effect";
+ * import { jobs } from "./jobs";
+ *
+ * const program = Effect.gen(function* () {
+ *   const codeVersion = yield* resolveCodeVersion({ jobs });
+ *   yield* Effect.log(`code version ${codeVersion}`);
+ * });
+ * ```
+ */
+export const resolveCodeVersion = (
+  options: ResolveCodeVersionOptions = {}
+): Effect.Effect<string, StraitError> => {
+  const version = withDigest(codeVersionFor(options));
+  return options.env === undefined
+    ? version
+    : Effect.provideService(
+        version,
+        ConfigProvider.ConfigProvider,
+        environmentOf(options.env)
+      );
+};

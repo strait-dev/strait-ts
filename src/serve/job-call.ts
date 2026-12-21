@@ -15,8 +15,17 @@ import {
   Option,
   Schema,
 } from "effect";
+import type { Digest } from "effect/crypto";
+import type { DefinitionsDocument } from "../register/definitions";
 import type { StandardSchemaV1 } from "../standard-schema";
 import { verifyRequest } from "../verify";
+import {
+  DESCRIBE_RUN_PREFIX,
+  decodeDescribeBody,
+  describeAnswer,
+  isDescribeCall,
+  perBuildUrl,
+} from "./describe";
 import type { DeclaredErrorWire } from "./protocol";
 import {
   ContentType,
@@ -146,6 +155,14 @@ export type ServeConfig = {
   /** The Strait API, for large values and the run context. `undefined` reads `STRAIT_API_URL` when one is needed. */
   readonly apiUrl: string | undefined;
   readonly workflowCall: WorkflowCallHandler;
+  /** The code version of this deploy, worked out once and kept. */
+  readonly codeVersion: Effect.Effect<string, never, Digest.Digest>;
+  /** The jobs and workflows this deploy runs, as the describe call answers them. */
+  readonly definitions: DefinitionsDocument;
+  /** The `url` option, answered as the per-build URL as it is. */
+  readonly url: string | undefined;
+  /** The origin of this build as the host gives it (`VERCEL_URL` and others), read when `serve()` is built. */
+  readonly hostOrigin: string | undefined;
 };
 
 const DEFAULT_API_URL = "https://api.strait.dev";
@@ -579,6 +596,66 @@ const jobCall = Effect.fn("strait.serve.jobCall")(function* (
 });
 
 /** One request to `serve()`, end to end. It never fails: every failure is an answer. */
+/**
+ * The describe call: verified like any call, then answered with what this deploy runs. A describe call whose run id
+ * does not start with `dsc_`, or whose body is not `{"type":"describe"}`, is refused with 400.
+ */
+const describeCall = Effect.fn("strait.serve.describeCall")(function* (
+  config: ServeConfig,
+  request: Request,
+  body: Uint8Array
+) {
+  const runId = optional(request.headers.get("x-run-id"));
+  if (config.secrets !== undefined) {
+    if (runId === undefined) {
+      return yield* errorResponse(
+        401,
+        "strait.missing_run_id",
+        "The request has no X-Run-Id header, so it is not a call from Strait. Only Strait can call this endpoint."
+      );
+    }
+    const refused = yield* verifyRequest(
+      { headers: request.headers, body },
+      config.secrets
+    ).pipe(
+      Effect.as(undefined),
+      Effect.catchTag("SignatureRefusal", (error) =>
+        errorResponse(401, error.code, error.message)
+      )
+    );
+    if (refused !== undefined) {
+      return refused;
+    }
+  }
+  if (runId === undefined || !runId.startsWith(DESCRIBE_RUN_PREFIX)) {
+    return yield* errorResponse(
+      400,
+      "strait.invalid_call",
+      `A describe call has an X-Run-Id that starts with ${DESCRIBE_RUN_PREFIX}.`
+    );
+  }
+  const decoded = yield* decodeDescribeBody(textDecoder.decode(body)).pipe(
+    Effect.option
+  );
+  if (Option.isNone(decoded)) {
+    return yield* errorResponse(
+      400,
+      "strait.invalid_call",
+      'A describe call has the body {"type":"describe"}.'
+    );
+  }
+  const answer = describeAnswer({
+    codeVersion: yield* config.codeVersion,
+    definitions: config.definitions,
+    url: perBuildUrl(config.url, config.hostOrigin, request.url),
+  });
+  const text = yield* Effect.orDie(encodeJson(answer));
+  return new Response(text, {
+    status: 200,
+    headers: { "content-type": ContentType.json },
+  });
+});
+
 export const handle = Effect.fn("strait.serve")(function* (
   config: ServeConfig,
   request: Request
@@ -602,6 +679,9 @@ export const handle = Effect.fn("strait.serve")(function* (
       "strait.call_too_large",
       `The body is larger than ${Limit.callBytes} bytes or could not be read. Strait sends a large payload as a value reference.`
     );
+  }
+  if (isDescribeCall(request.headers)) {
+    return yield* describeCall(config, request, body.value);
   }
   if (
     mediaType(request.headers.get(Header.contentType)) ===

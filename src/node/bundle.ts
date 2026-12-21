@@ -1,7 +1,7 @@
 /**
- * The build step of a `serve()` handler: `writeBundle()` writes `.strait/bundle.json`, what the CLI and
- * registration read, and gives its code version, `sha256:` and the hex of the file. At run time
- * `readCodeVersion()` and the worker read the same value back.
+ * The build step of a `serve()` handler: `writeBundle()` writes `.strait/bundle.json`, the file the CLI imports,
+ * and gives the code version of the build by the rule of `resolveCodeVersion()`, the one `serve()` reports at run
+ * time. The version is not a hash of the file.
  *
  * @module
  */
@@ -13,26 +13,21 @@ import {
   FileSystem,
   Layer,
   ManagedRuntime,
-  Option,
   Path,
 } from "effect";
 import { Digest } from "effect/crypto";
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
+import { codeVersionFor } from "../register/code-version";
 import type {
   RegisteredJobLike,
   WorkflowRegistration,
 } from "../register/request";
-import {
-  BUNDLE_FILE,
-  bundleBytes,
-  codeVersionOf,
-  processCodeVersion,
-} from "./code-version";
+import { BUNDLE_FILE, bundleBytes } from "./bundle-document";
 import { NodeFileLayer } from "./node-fs";
 
 /**
- * Options of {@link writeBundle} and {@link bundleCodeVersionFor}.
+ * Options of {@link writeBundle}.
  *
  * @example
  * ```ts
@@ -43,6 +38,8 @@ import { NodeFileLayer } from "./node-fs";
  * ```
  */
 export interface WriteBundleOptions {
+  /** A code version to report as it is. Default: `STRAIT_CODE_VERSION`, the host's git commit or the definitions hash. */
+  readonly codeVersion?: string | undefined;
   /** The root of the project; the file goes in `<cwd>/.strait/bundle.json`. Default: `process.cwd()`. */
   readonly cwd?: string | undefined;
   /** The jobs the handler serves. */
@@ -64,7 +61,7 @@ export interface WriteBundleOptions {
  * ```
  */
 export interface WrittenBundle {
-  /** `sha256:` and the hex of the file. */
+  /** The code version of the build, the one `serve()` reports for the same definitions. */
   readonly codeVersion: string;
   /** The absolute path of the file. */
   readonly path: string;
@@ -110,10 +107,13 @@ const write = Effect.fn("strait.bundle.write")(
 );
 
 /**
- * Writes `.strait/bundle.json` for a `serve()` handler and gives its code version. The file is the v2 bundle
- * document with the jobs (each at the handler URL with `?strait_job=<slug>`, with the JSON Schema of its input and
- * output), plus the handler `url` and the workflows in the shape of `POST /v2/workflows/register`. It holds no time:
- * the same code writes the same bytes and the same version. Run it in the build, before the deploy.
+ * Writes `.strait/bundle.json` for a `serve()` handler, the file the CLI imports, and gives the code version of the
+ * build. The file is the v2 bundle document with the jobs (each at the handler URL with `?strait_job=<slug>`, with
+ * the JSON Schema of its input and output), plus the handler `url` and the workflows in the shape of
+ * `POST /v2/workflows/register`. It holds no time, so the same code writes the same bytes, and it leaves out
+ * `exported_at`, `source_project_id`, `max_attempts` and `timeout_secs`: the CLI fills them on import. The code
+ * version is the one `serve()` reports: the `codeVersion` option, `STRAIT_CODE_VERSION`, the host's git commit, else
+ * `sha256:` and the hex of the canonical JSON of the definitions. Run it in the build, before the deploy.
  *
  * @example
  * ```ts
@@ -133,44 +133,9 @@ export const writeBundle = (
       const path = yield* pathIn(options.cwd);
       const bytes = yield* bundleBytes(options);
       yield* write(path, bytes);
-      return { path, codeVersion: yield* codeVersionOf(bytes) };
-    })
-  );
-
-/**
- * The code version {@link writeBundle} would give for these definitions, without writing the file. Registration
- * in development uses it when there is no bundle.
- *
- * @example
- * ```ts
- * import { bundleCodeVersionFor } from "@strait/ts/node";
- * import { jobs } from "./jobs";
- *
- * const codeVersion = await bundleCodeVersionFor({ url: "http://localhost:3000/api/strait", jobs });
- * ```
- */
-export const bundleCodeVersionFor = (
-  options: WriteBundleOptions
-): Promise<string> => run(Effect.flatMap(bundleBytes(options), codeVersionOf));
-
-/**
- * The code version this process runs: `STRAIT_CODE_VERSION` when it is set, else `sha256:` and the hex of
- * `.strait/bundle.json` when the file is there, else `undefined`.
- *
- * @example
- * ```ts
- * import { readCodeVersion } from "@strait/ts/node";
- *
- * const codeVersion = await readCodeVersion();
- * ```
- */
-export const readCodeVersion = (
-  options: { readonly cwd?: string | undefined } = {}
-): Promise<string | undefined> =>
-  run(
-    Effect.flatMap(pathIn(options.cwd), processCodeVersion).pipe(
-      Effect.map(Option.getOrUndefined),
-      Effect.catchTag("ConfigError", () => Effect.succeed(undefined)),
+      const codeVersion = yield* codeVersionFor(options);
+      return { path, codeVersion };
+    }).pipe(
       // The environment as it is now, not as it was when the process first read it.
       Effect.provideService(
         ConfigProvider.ConfigProvider,

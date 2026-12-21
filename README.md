@@ -153,17 +153,20 @@ import { createClient, register } from "@strait/ts";
 import { jobs } from "./jobs";
 
 const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: process.env.STRAIT_API_KEY ?? "" });
-await register(client, { url: "https://shop.example.com/api/strait", codeVersion: process.env.STRAIT_CODE_VERSION, jobs });
+await register(client, { url: "https://shop.example.com/api/strait", jobs });
 ```
 
 `syncJobs` keeps each job on `/v2/jobs` at the handler URL with `?strait_job=<slug>` and the JSON Schema of its input
 and output: it creates, updates or leaves each one alone, so the same code a second time writes nothing.
 `registerWorkflows` sends the workflows and the code version to `/v2/workflows/register`. `register` does both.
 
-The code version of a build is `sha256:` and the hex of `.strait/bundle.json`, which `writeBundle()` from
-`@strait/ts/node` writes in the build. `createWorker()` reads it as its default code version; `serve({ codeVersion })`
-and `STRAIT_CODE_VERSION` set it where there is no file system. A call for a code version a deploy no longer runs is
-answered `version_gone`. [`docs/compatibility.md`](./docs/compatibility.md) lists the protocol versions each release
+The code version is what the running code reports, by one rule on `serve()`, every runtime and the worker: the
+`codeVersion` option, else `STRAIT_CODE_VERSION`, else the host's git commit (`VERCEL_GIT_COMMIT_SHA`,
+`CF_PAGES_COMMIT_SHA`, `RENDER_GIT_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`, `COMMIT_REF`, `GITHUB_SHA`), else `sha256:` and
+the hex of the canonical JSON of the job and workflow definitions. It needs no file system, so an edge runtime gets it
+too. `resolveCodeVersion()` gives it, `register` sends it when no `codeVersion` is given, and `serve()` answers it to
+Strait's signed describe call with its per-build URL, workflows and jobs. A call for a code version a deploy no longer
+runs is answered `version_gone`. [`docs/compatibility.md`](./docs/compatibility.md) lists the protocol versions each release
 speaks.
 
 ---
@@ -208,7 +211,7 @@ says the fix. The request and response types are in the `Api` namespace.
 | Import | When to use |
 | -- | -- |
 | `@strait/ts` | Root: `createClient`, `defineJob`, schema adapters, branded ID types. |
-| `@strait/ts/node` | `writeBundle`, `readCodeVersion`, `readStraitEnv`, `createClientFromEnv`, `registerFromEnv`, `createRecordingFetch`, `createReplayFetch`. Webhooks are verified with `verifyRequest` from `@strait/ts/serve`. |
+| `@strait/ts/node` | `writeBundle`, `readStraitEnv`, `createClientFromEnv`, `registerFromEnv`, `createRecordingFetch`, `createReplayFetch`. Webhooks are verified with `verifyRequest` from `@strait/ts/serve`. |
 | `@strait/ts/ai` | AI SDK middleware (`withStrait`, `createStraitProvider`). |
 | `@strait/ts/otel` | OpenTelemetry trace exporter helpers. |
 | `@strait/ts/serve` | `serve()`, a Web handler for job calls, and `verifyRequest`. |

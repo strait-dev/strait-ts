@@ -28,6 +28,7 @@ export class ServeConfigError extends Schema.TaggedError<
     "strait.missing_secret",
     "strait.duplicate_job",
     "strait.invalid_code_version",
+    "strait.invalid_workflow",
   ]),
   message: Schema.String,
 }) {}

@@ -131,6 +131,8 @@ export interface WorkerNotice {
 export interface WorkerConfig {
   /** The code version the worker registers with; `""` lets the workflow module give one. */
   readonly codeVersion: string;
+  /** The code version when neither `codeVersion` nor the workflow module gives one: the hash of the definitions. */
+  readonly definitionsVersion?: string | undefined;
   /** How long `drain` waits for calls before it stops them. */
   readonly drainTimeoutMs: number;
   readonly heartbeatIntervalMs: number;
@@ -455,9 +457,11 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
     };
   };
 
-  /** The code version this worker runs: the configured one, else the one of its workflows. */
+  /** The code version this worker runs: the configured one, else the one of its workflows, else the hash. */
   const runningVersion =
-    config.codeVersion === "" ? workflows.codeVersion : config.codeVersion;
+    [config.codeVersion, workflows.codeVersion, config.definitionsVersion].find(
+      (version) => version !== undefined && version !== ""
+    ) ?? "";
 
   /**
    * A call for a code version this worker does not run is answered `version_gone` with the version it runs, and

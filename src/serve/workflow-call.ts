@@ -130,7 +130,7 @@ export const verifyWorkflowCall = Effect.fn("strait.serve.verifyWorkflowCall")(
  * `unknown_workflow`. No customer code runs.
  */
 export const refuseWorkflowCallFor = (
-  codeVersion: string | undefined
+  codeVersion: Effect.Effect<string, never, Digest.Digest> | undefined
 ): WorkflowCallHandler =>
   Effect.fn("strait.serve.refuseWorkflowCall")(function* (call) {
     const refused = yield* verifyWorkflowCall(call);
@@ -143,15 +143,12 @@ export const refuseWorkflowCallFor = (
       Effect.map((body) => body.code_version),
       Effect.orElseSucceed(() => undefined)
     );
-    if (
-      codeVersion !== undefined &&
-      asked !== undefined &&
-      asked !== codeVersion
-    ) {
+    const running = codeVersion === undefined ? undefined : yield* codeVersion;
+    if (running !== undefined && asked !== undefined && asked !== running) {
       return yield* refusalResponse(
         "version_gone",
-        `This deploy runs code version ${codeVersion}, not ${asked}.`,
-        codeVersion
+        `This deploy runs code version ${running}, not ${asked}.`,
+        running
       );
     }
     return yield* refusalResponse(

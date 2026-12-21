@@ -164,12 +164,51 @@ workflow step call, not a job call. It goes through a separate path in
 `serve()`; until workflows are served it answers with a typed refusal
 (`Strait-Refusal: unknown_workflow`).
 
-`serve({ codeVersion })`, or `STRAIT_CODE_VERSION`, is the code version of the
-deploy. A workflow call for another code version is refused as
+The code version of the deploy is the `codeVersion` option, else
+`STRAIT_CODE_VERSION`, else the host's git commit (`VERCEL_GIT_COMMIT_SHA`,
+`CF_PAGES_COMMIT_SHA`, `RENDER_GIT_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`,
+`COMMIT_REF`, `GITHUB_SHA`), else `sha256:` and the hex of the canonical JSON
+of the job and workflow definitions, the same rule as the worker's (see
+[`compatibility.md`](./compatibility.md#code-versions)). A workflow call for
+another code version is refused as
 `version_gone` (410) with `code_version` set to the one this deploy runs, and
 Strait moves the run on or holds it as the workflow's `version_gone_policy`
 says. A code version the protocol refuses throws `ServeConfigError`
 (`strait.invalid_code_version`) at startup.
+
+## The describe call
+
+Strait asks a deploy what it runs with a signed describe call:
+`POST <endpoint url>` with `X-Strait-Call: describe`, an `X-Run-Id` of the
+form `dsc_<ulid>`, the body `{"type":"describe"}` and the usual
+`X-Strait-Signature` over `ts.run_id.body`. `serve()` checks the signature
+like any call and answers `200`:
+
+```json
+{
+  "protocol": "1.0",
+  "sdk": "@strait/ts@0.7.0",
+  "code_version": "sha256:...",
+  "url": "https://shop-git-ab12.vercel.app/api/strait",
+  "workflows": [{ "slug": "checkout", "version_gone_policy": "hold" }],
+  "jobs": [{ "slug": "send-email", "input_schema": {}, "result_schema": null }]
+}
+```
+
+`workflows` has the shape of `POST /v2/workflows/register`, from
+`serve({ workflows })`. `url` is the URL of this build: the `url` option,
+else the host's (`VERCEL_URL`, `CF_PAGES_URL`, `DEPLOY_URL`,
+`RENDER_EXTERNAL_URL`) with the path the call came in on, else `null`.
+
+| Describe call | Answer |
+| --- | --- |
+| unsigned, or a bad signature | 401, nothing about the deploy |
+| an `X-Run-Id` that does not start with `dsc_` | 400 `strait.invalid_call` (a job call sent again with the header) |
+| a body that is not `{"type":"describe"}` | 400 `strait.invalid_call` |
+
+`serve({ env })` gives the variables `serve()` reads (`STRAIT_SIGNING_SECRET`,
+`NODE_ENV`, `STRAIT_CODE_VERSION`, the host's commit and URL) instead of the
+environment of the process; `toCloudflareHandler` passes the Worker's `env`.
 
 ## Notification webhooks
 
