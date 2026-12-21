@@ -400,10 +400,6 @@
             // LEGACY: v1 code that a later PR rewrites. Correctness rules still apply.
             // Never add an entry; each PR removes its own entries.
             "include": [
-              // PR 9 (workflow core) moves telemetry to the Telemetry port
-              "src/otel.ts",
-              // PR 13 (test engine) rewrites the HTTP recorder
-              "src/node/recording.ts",
               // PRs 2 to 13 move the v1 test suite to v2 file by file; a new test is never added here
               "test/abort-signal.test.ts",
               "test/admin.test.ts",
@@ -436,10 +432,8 @@
               "test/middleware.test.ts",
               "test/mock-client.test.ts",
               "test/new-operations.test.ts",
-              "test/node-recording.test.ts",
               "test/openapi-coverage.test.ts",
               "test/operations-workers.test.ts",
-              "test/otel.test.ts",
               "test/paginate.test.ts",
               "test/proto-sync.test.ts",
               "test/public-api.test.ts",

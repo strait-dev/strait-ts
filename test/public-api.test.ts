@@ -164,6 +164,10 @@ const SURFACE: Record<
       "defineTool",
     ],
   },
+  "@strait/ts/testing": {
+    path: "../src/testing/index.ts",
+    exports: ["TestEngineError", "testJob", "testWorkflow"],
+  },
 
   "@strait/ts/ai": {
     path: "../src/ai/index.ts",

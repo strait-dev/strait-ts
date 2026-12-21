@@ -72,6 +72,8 @@ export const SDK_ERROR_CODES = [
   "strait.http_status",
   "strait.already_finished",
   "strait.missing_run_token",
+  "strait.replay_exhausted",
+  "strait.replay_mismatch",
 ] as const;
 
 /**
@@ -140,6 +142,10 @@ const FIXES: Readonly<Record<string, string>> = {
     "complete() or fail() was already called for this attempt. Call one of them once.",
   "strait.missing_run_token":
     "Forward every X-* and Strait-* header of the call to serve() unchanged: check the proxy, load balancer or host in front of it.",
+  "strait.replay_exhausted":
+    "The code under test sends more requests than the recording has. Record it again with createRecordingFetch.",
+  "strait.replay_mismatch":
+    "The code under test sends other requests than the recording has, in another order. Record it again with createRecordingFetch.",
 };
 
 const SDK_PREFIX = /^strait\./u;

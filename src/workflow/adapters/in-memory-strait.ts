@@ -38,6 +38,25 @@ export interface StraitScript {
   readonly tries?: Readonly<Record<string, number>>;
 }
 
+/**
+ * Rules a test engine adds to the in-memory Strait, as the server has them: what a wait that opens finds already
+ * done, and whether a failed try gets another try.
+ *
+ * @internal
+ */
+export interface StraitRules {
+  /** The fields of a wait that resolved as it opened, such as a sleep until a time that passed, or `undefined`. */
+  readonly open?: (
+    step: Wire.StepWrite,
+    key: string
+  ) => Partial<Wire.Row> | undefined;
+  /** The delay before the next try of a failed try, in milliseconds, or `undefined` when it gets none. */
+  readonly retry?: (
+    step: Wire.StepWrite,
+    attempt: number
+  ) => number | undefined;
+}
+
 type MutableRow = { -readonly [K in keyof Wire.Row]: Wire.Row[K] };
 
 const isFinal = (row: Wire.Row): boolean =>
@@ -59,6 +78,7 @@ const errorText = (code: string): string =>
  */
 export class InMemoryStrait {
   readonly script: StraitScript;
+  private readonly rules: StraitRules;
   private readonly rows = new Map<string, MutableRow>();
   private readonly order: string[] = [];
   /** Every save request, as sent. */
@@ -73,8 +93,13 @@ export class InMemoryStrait {
   downloads: number;
   badBodies: number;
 
-  constructor(script: StraitScript = {}, journal: readonly Wire.Row[] = []) {
+  constructor(
+    script: StraitScript = {},
+    journal: readonly Wire.Row[] = [],
+    rules: StraitRules = {}
+  ) {
     this.script = script;
+    this.rules = rules;
     this.seen = 0;
     this.uploads = 0;
     this.downloads = 0;
@@ -111,6 +136,20 @@ export class InMemoryStrait {
       }
     }
     return false;
+  }
+
+  /**
+   * Resolves the open wait of the row with that key, as Strait does when it decides it: the row takes `fields`.
+   * Returns whether the row was waiting.
+   */
+  resolveRow(key: string, fields: Partial<Wire.Row>): boolean {
+    const row = this.rows.get(key);
+    if (row?.state !== "waiting") {
+      return false;
+    }
+    Object.assign(row, fields);
+    this.seen += 1;
+    return true;
   }
 
   /** The `RunLink` and `ValueStore` of this Strait. */
@@ -233,6 +272,17 @@ export class InMemoryStrait {
 
   /** Turns a failed attempt with tries left into a running row with a retry time. */
   private retryRow(row: MutableRow, step: Wire.StepWrite): void {
+    if (this.rules.retry !== undefined) {
+      const delay = retryable(step.error)
+        ? this.rules.retry(step, triesOf(row))
+        : undefined;
+      if (delay !== undefined) {
+        row.state = "running";
+        row.attempt = triesOf(row);
+        row.retry_in_ms = delay;
+      }
+      return;
+    }
     if (
       retryable(step.error) &&
       triesOf(row) < Math.max(this.script.tries?.[step.name] ?? 1, 1)
@@ -252,6 +302,11 @@ export class InMemoryStrait {
         type: ErrorType.branchCanceled,
         message: "another branch decided",
       };
+      return;
+    }
+    const decided = this.rules.open?.(step, idString(rowId(step)));
+    if (decided !== undefined) {
+      Object.assign(row, decided);
     } else if (open !== undefined) {
       Object.assign(row, open);
     } else if (this.resolved.has(step.name)) {

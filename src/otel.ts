@@ -23,6 +23,30 @@
  *
  * @module
  */
+import { Config, Console, Effect } from "effect";
+
+const DEFAULT_TRACES = "http://localhost:4318/v1/traces";
+const DEFAULT_METRICS = "http://localhost:4318/v1/metrics";
+
+/** Warns on stderr when a production process sends telemetry to the local default collector. */
+const warnOnLocalDefaults = (
+  options: StraitOtelConfig | undefined
+): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    if (
+      options?.traceEndpoint !== undefined &&
+      options.metricsEndpoint !== undefined
+    ) {
+      return;
+    }
+    const env = yield* Config.String("NODE_ENV").pipe(Config.withDefault(""));
+    if (env === "production") {
+      yield* Console.error(
+        "[strait/otel] NODE_ENV=production but OTLP endpoint defaults to http://localhost:4318. " +
+          "Pass explicit traceEndpoint/metricsEndpoint or unset to disable."
+      );
+    }
+  }).pipe(Effect.orElseSucceed(() => undefined));
 
 /**
  * Configuration for the Strait OpenTelemetry integration.
@@ -77,22 +101,9 @@ export type StraitOtelConfig = {
 export const createOtelConfig = (
   options?: StraitOtelConfig
 ): Required<Pick<StraitOtelConfig, "serviceName">> & StraitOtelConfig => {
-  const traceEndpoint =
-    options?.traceEndpoint ?? "http://localhost:4318/v1/traces";
-  const metricsEndpoint =
-    options?.metricsEndpoint ?? "http://localhost:4318/v1/metrics";
-
-  if (
-    typeof process !== "undefined" &&
-    process.env?.NODE_ENV === "production" &&
-    (options?.traceEndpoint === undefined ||
-      options.metricsEndpoint === undefined)
-  ) {
-    process.stderr?.write(
-      "[strait/otel] NODE_ENV=production but OTLP endpoint defaults to http://localhost:4318. " +
-        "Pass explicit traceEndpoint/metricsEndpoint or unset to disable.\n"
-    );
-  }
+  const traceEndpoint = options?.traceEndpoint ?? DEFAULT_TRACES;
+  const metricsEndpoint = options?.metricsEndpoint ?? DEFAULT_METRICS;
+  Effect.runSync(warnOnLocalDefaults(options));
 
   return {
     ...options,

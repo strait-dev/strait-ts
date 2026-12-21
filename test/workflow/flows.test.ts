@@ -256,7 +256,14 @@ describe("waits", () => {
       async (_input: unknown, step) => {
         const shipped = await step.waitForEvent("shipped", {
           event: "order.shipped:ord_1",
-          filter: { eq: [["status", "shipped"]] },
+          filter: {
+            eq: [
+              ["status", "shipped"],
+              ["boxes", 2],
+              ["gift", false],
+            ],
+            ne: [["cancelled_at", null]],
+          },
           schema: tracking,
         });
         return shipped?.tracking ?? "none";
@@ -264,9 +271,17 @@ describe("waits", () => {
     );
     const first = await drive.call(flow);
     expect(first.outcome).toBe("waiting");
+    // Strait reads each value of a condition as text: a number or a boolean goes as its text, null as "<nil>".
     expect(drive.requests()[0]?.steps[0]?.wait).toEqual({
       event: "order.shipped:ord_1",
-      filter: { eq: [["status", "shipped"]] },
+      filter: {
+        eq: [
+          ["status", "shipped"],
+          ["boxes", "2"],
+          ["gift", "false"],
+        ],
+        ne: [["cancelled_at", "<nil>"]],
+      },
     });
     drive.strait.resolveWait("shipped", {
       result: { tracking: "t1", status: "shipped" },

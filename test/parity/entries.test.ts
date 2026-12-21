@@ -92,6 +92,7 @@ const PROMISE_ENTRIES = [
   "node/index.d.ts",
   "ai/index.d.ts",
   "otel.d.ts",
+  "testing/index.d.ts",
 ];
 
 type Equal<A, B> =

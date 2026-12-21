@@ -265,7 +265,7 @@ export interface AllOptions {
 
 /**
  * A filter on the payload of an event: every condition must hold. A path is dot separated into nested objects. A
- * number compares by value, everything else by its text.
+ * number compares by value, everything else by its text, and `null` stands for a field that is null or absent.
  *
  * @example
  * ```ts

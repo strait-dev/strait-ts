@@ -74,6 +74,7 @@ For internals, see the topic deep-dives under [`docs/`](./docs/).
 | [`docs/serve.md`](./docs/serve.md) | HTTPS push handler, HMAC verification, framework adapters. |
 | [`docs/worker.md`](./docs/worker.md) | gRPC worker, dispatch, reconnect, OTel hooks. |
 | [`docs/workflows.md`](./docs/workflows.md) | Code-first workflows: steps, declared errors, the Effect API, serve and worker. |
+| [`docs/testing.md`](./docs/testing.md) | `@strait/ts/testing`: the test engine for workflows and jobs, and the HTTP recorder. |
 | [`docs/contracts.md`](./docs/contracts.md) | Pinned server contracts in `contracts/`, OpenAPI codegen pipeline, regen workflow. |
 | [`docs/release.md`](./docs/release.md) | Release process, changesets, versioning policy. |
 

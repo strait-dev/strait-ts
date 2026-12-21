@@ -261,7 +261,30 @@ const timeoutOf = (
     : Result.fail(refused);
 };
 
-/** The filter of an event wait as JSON. */
+/**
+ * A value of an `eq` or `ne` condition as Strait reads it: text. A number is its text, which Strait compares by value;
+ * `null` is the text Strait gives a field that is null or absent.
+ */
+const conditionText = (value: unknown): unknown => {
+  if (value === null) {
+    return "<nil>";
+  }
+  return typeof value === "number" || typeof value === "boolean"
+    ? String(value)
+    : value;
+};
+
+/** The conditions of `eq` or `ne` with their values as text, or the value as it was when it is not a list. */
+const conditionsText = (conditions: unknown): unknown =>
+  Array.isArray(conditions)
+    ? conditions.map((condition: unknown) =>
+        Array.isArray(condition) && condition.length === 2
+          ? [condition[0], conditionText(condition[1])]
+          : condition
+      )
+    : conditions;
+
+/** The filter of an event wait as JSON, with each value as the text Strait compares. */
 const filterOf = (
   wait: EventWait<unknown>
 ): Result.Result<
@@ -271,7 +294,12 @@ const filterOf = (
   if (wait.filter === undefined) {
     return Result.succeed(undefined);
   }
-  const json = toJson(wait.filter);
+  const { eq, ne, ...rest } = wait.filter as Record<string, unknown>;
+  const json = toJson({
+    ...rest,
+    ...(eq === undefined ? {} : { eq: conditionsText(eq) }),
+    ...(ne === undefined ? {} : { ne: conditionsText(ne) }),
+  });
   if (
     Result.isFailure(json) ||
     typeof json.success !== "object" ||

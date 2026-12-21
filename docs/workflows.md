@@ -141,8 +141,14 @@ The client speaks workflow protocol 1.0 only. `serve()` refuses a call of any ot
 that Strait answers with `upgrade_required` or `server_older` ends the call failed with `strait.protocol_error` and a
 message that says what to update.
 
+## Testing
+
+`testWorkflow` from `@strait/ts/testing` runs a workflow in the test process, on the same core and with the same
+replay rules as the server, with a clock that moves only when the test says so. [`testing.md`](./testing.md) says how.
+
 ## See also
 
+- [`testing.md`](./testing.md): the test engine.
 - [`serve.md`](./serve.md): the HTTPS side.
 - [`worker.md`](./worker.md): the gRPC side.
 - [`effect.md`](./effect.md): the two entries.
