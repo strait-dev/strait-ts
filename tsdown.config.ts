@@ -2,6 +2,7 @@ import { defineConfig } from "tsdown";
 
 const entry = {
   index: "src/index.ts",
+  "effect/index": "src/effect/index.ts",
   "node/index": "src/node/index.ts",
   "ai/index": "src/ai/index.ts",
   otel: "src/otel.ts",
@@ -29,4 +30,7 @@ export default defineConfig({
   // Keep every package and node: built-in external; the package ships no
   // copies of its dependencies.
   deps: { neverBundle: true },
+  // Imports of a package have no side effects: a declaration that tree-shaking drops takes its `import "effect"`
+  // with it, so the Promise entries name no Effect module (SDK-117).
+  treeshake: { moduleSideEffects: (_id, external) => !external },
 });

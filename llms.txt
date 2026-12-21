@@ -42,7 +42,7 @@ Strait runs your code on your infrastructure. Two modes:
 ## Schema Adapters
 
 - `zodSchema(schema)`: Adapt a Zod schema
-- `effectSchema(schema, { toJsonSchema? })`: Adapt an Effect Schema; its JSON Schema comes through Standard JSON Schema
+- `effectSchema(schema, { toJsonSchema? })` (from `@strait/ts/effect`): Adapt an Effect Schema; its JSON Schema comes through Standard JSON Schema. An Effect Schema can also be passed to `defineJob` as is.
 - `standardSchema(schema)`: Adapt any Standard Schema v1 (Zod, Valibot, ArkType, Effect Schema); `toJsonSchema()` comes through Standard JSON Schema when the library implements it
 - `valibotSchema(schema)`: Adapt a Valibot schema (wrap with `toStandardJsonSchema` from `@valibot/to-json-schema` for a JSON Schema)
 - `customSchema(parseFn)`: Adapt a custom validation function
@@ -56,8 +56,9 @@ Strait runs your code on your infrastructure. Two modes:
 ## Serve Handler (HTTP push mode)
 
 - `serve({ jobs, secret?, apiUrl? })`: a Web `(Request) => Promise<Response>` handler. Verifies `X-Strait-Signature: v1=<hex>` (HMAC-SHA256 of `timestamp.run_id.body`, 300 seconds either way, one secret or a list, WebCrypto constant-time compare, no nonce store), routes by `?strait_job=<slug>` then `X-Job-Id`, validates input with the job's Standard Schema, and calls `run(input, ctx)`. The secret defaults to `STRAIT_SIGNING_SECRET`; without one `serve()` throws `ServeConfigError` unless `NODE_ENV=development`.
-- A job is `{ slug, id?, input?, run(input, ctx) }`. `ctx` has `runId`, `jobId`, `attempt`, `idempotencyKey`, `deadline`, `signal`, `runToken`, `secrets`, `previousError`, `lastCheckpoint`, `lastCheckpointAt`, `trace`.
+- A job is `{ slug, id?, input?, run(input, ctx) }`. `ctx` has `runId`, `jobId`, `attempt`, `idempotencyKey`, `deadline`, `signal`, `runToken`, `signed`, `apiUrl`, `secrets`, `previousError`, `lastCheckpoint`, `lastCheckpointAt`, `trace`.
 - Answers: JSON output up to 1 MiB inline, larger output uploaded as a value ref (10 MiB cap), declared errors as `application/vnd.strait.error+json` (422 when not retried, 503 otherwise), other throws as 500 `strait.job_failed`.
+- The run context calls the Strait API at `apiUrl` (`serve({ apiUrl })`, then `STRAIT_API_URL`, then `STRAIT_BASE_URL`) with the run token. A signed call whose `X-Run-Token` a proxy dropped fails its first run context call with `strait.missing_run_token` (declared, not retried); an unsigned local call without a token runs on an in-memory run API.
 - `verifyRequest(request, secret)`: checks a signed request outside `serve()`; resolves `{ runId, timestamp }` or throws `SignatureRefusal`.
 
 ### Mounting
@@ -153,6 +154,14 @@ Strait runs your code on your infrastructure. Two modes:
 ### Utility Hooks
 - `useStraitConnection()`: SSE connection health check
 - `useStraitClient()`: Access client from context
+
+## Effect API (import from `@strait/ts/effect`)
+
+- `@strait/ts` is Promise-only: no public type names an Effect type, so async users never import `effect`. `@strait/ts/effect` has the same names returning Effects.
+- `makeClient(options)` gives an `EffectClient`; `clientLayer(options)` builds the `StraitClient` service on the `HttpClient` of the context.
+- `defineJob(definition, (input, ctx) => Effect)`: the handler's `ctx` is the run context with Effects. The job goes to `serve()` and `createWorker()` like any other.
+- `RunApi` service and `httpRunApiLayer(options)`, `makeHttpRunApi`, `makeMemoryRunApi` (for tests), `runJob` and `executeAttempt` run one attempt on a run API.
+- `StraitError` is a `Schema.TaggedError`: `Effect.catchTag("StraitError", ...)`. `isStraitError(value)` checks one.
 
 ## Configuration
 

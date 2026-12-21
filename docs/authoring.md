@@ -35,8 +35,23 @@ to `createWorker()` (see [`worker.md`](./worker.md)). The server routes a call
 to a job with `?strait_job=<slug>` on the endpoint URL. Retries, timeouts and
 queues are settings of the job on the server, not of the code.
 
-From Effect, `defineEffectJob` takes a handler that returns an `Effect`, with
-the `RunApi` service in its context.
+From Effect, `defineJob` of `@strait/ts/effect` takes a handler that returns
+an `Effect`; its `ctx` is the run context with every call as an `Effect`. The
+job is the same kind of job and goes to the same `serve()` or `createWorker()`.
+
+```ts
+import { Effect, Schema } from "effect";
+import { defineJob } from "@strait/ts/effect";
+
+export const sendEmail = defineJob(
+  { slug: "send-email", input: Schema.Struct({ to: Schema.String }) },
+  (input, ctx) =>
+    Effect.gen(function* () {
+      yield* ctx.log.info(`sending to ${input.to}`);
+      return { sent: true };
+    }),
+);
+```
 
 ## The run context
 

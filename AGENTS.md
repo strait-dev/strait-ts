@@ -98,7 +98,8 @@ Frequent commands:
 
 | Goal | Command |
 | -- | -- |
-| Build | `bun run build` (tsdown, ESM only, to `dist/`) |
+| Build | `bun run build` (tsdown, ESM only, to `dist/`, then `check:docs`) |
+| Doc coverage | `bun run check:docs`: every public export has TSDoc and an `@example`, and every example compiles with tsgo |
 | Typecheck | `bun run typecheck` (`effect-tsgo tsc`; Effect diagnostics fail it) |
 | Lint | `bun run lint` (biome) |
 | Test | `bun test` |

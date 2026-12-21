@@ -13,7 +13,16 @@
 import { Clock, Effect, Layer, Schema } from "effect";
 import { Mac, SecureRandom } from "effect/crypto";
 
-/** How far the signed timestamp may lie from the verifier's clock, in seconds, either way. */
+/**
+ * How far the signed timestamp may lie from the verifier's clock, in seconds, either way.
+ *
+ * @example
+ * ```ts
+ * import { SIGNATURE_TOLERANCE_SECONDS } from "@strait/ts/serve";
+ *
+ * const fresh = Math.abs(Date.now() / 1000 - timestamp) <= SIGNATURE_TOLERANCE_SECONDS;
+ * ```
+ */
 export const SIGNATURE_TOLERANCE_SECONDS = 300;
 
 /** The header that carries the signature. */
@@ -31,7 +40,16 @@ const BASE_10_INTEGER = /^[+-]?[0-9]+$/u;
 const INT64_MAX = 9_223_372_036_854_775_807n;
 const INT64_MIN = -9_223_372_036_854_775_808n;
 
-/** Why a signature was refused. The names are those of the server's `signing-vectors.json`. */
+/**
+ * Why a signature was refused. The names are those of the server's `signing-vectors.json`.
+ *
+ * @example
+ * ```ts
+ * import type { SignatureRefusalReason } from "@strait/ts/serve";
+ *
+ * const clockSkew = (reason: SignatureRefusalReason) => reason === "stale";
+ * ```
+ */
 export type SignatureRefusalReason =
   | "missing_secret"
   | "missing_header"
@@ -101,7 +119,17 @@ export class SignatureRefusal extends Schema.TaggedError<
   }
 }
 
-/** The facts of a request whose signature verified. */
+/**
+ * The facts of a request whose signature verified.
+ *
+ * @example
+ * ```ts
+ * import { verifyRequest, type Verified } from "@strait/ts/serve";
+ *
+ * const verified: Verified = await verifyRequest(request, process.env.STRAIT_SIGNING_SECRET ?? "");
+ * console.log(verified.runId, verified.timestamp);
+ * ```
+ */
 export type Verified = {
   /** The run id the signature covers, or `undefined` for a request that is not about a run. */
   readonly runId: string | undefined;

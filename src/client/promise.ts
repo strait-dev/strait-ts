@@ -7,18 +7,22 @@
 import { Cause, Effect, Exit, Layer, Stream } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { FetchHttpClient, HttpClient } from "effect/http";
-import type { Page, PagedInput } from "../composition/paginate";
-import type { WaitOptions } from "../composition/wait";
 import type { PromiseDomains } from "./_generated/domains";
 import type { Operations, Run } from "./_generated/types";
 import type { EffectClient } from "./client";
 import { clientFromSettings } from "./client";
-import type { ClientOptions } from "./config";
 import { resolveSettings } from "./config";
 import type { StraitError } from "./errors";
 import { straitError } from "./errors";
 import type { RunId } from "./ids";
-import type { RunStreamMessage } from "./sse";
+import { runPromise } from "./run-promise";
+import type {
+  ClientOptions,
+  Page,
+  PagedInput,
+  RunStreamMessage,
+  WaitOptions,
+} from "./types";
 
 /**
  * A `fetch` function: the global one, or one of your own that sends a request and gives its response.
@@ -114,14 +118,6 @@ export interface StraitClient extends PromiseDomains {
    */
   readonly waitForRun: (runId: RunId, options?: WaitOptions) => Promise<Run>;
 }
-
-/** Runs an Effect of the client and gives its value, or rejects with its error. */
-export const runPromise = <A>(
-  effect: Effect.Effect<A, StraitError>
-): Promise<A> =>
-  Effect.runPromiseExit(effect).then((exit) =>
-    Exit.isSuccess(exit) ? exit.value : Promise.reject(Cause.squash(exit.cause))
-  );
 
 const services = (fetch: FetchLike | undefined) => {
   const live = Layer.mergeAll(

@@ -5,27 +5,43 @@
  *
  * @module
  */
-import { Context, Effect, Layer, Stream } from "effect";
+import { Effect, Stream } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { HttpClient } from "effect/http";
-import type { Page, PagedInput } from "../composition/paginate";
 import { paginateEffect } from "../composition/paginate";
 import { subscribeEffect } from "../composition/subscribe";
 import { triggerAndWaitEffect } from "../composition/trigger-and-wait";
-import type { WaitOptions } from "../composition/wait";
 import { waitForRunEffect } from "../composition/wait";
-import type { EffectDomains } from "./_generated/domains";
+import type { EffectDomains } from "./_generated/effect-domains";
 import { operations } from "./_generated/operations";
 import type { Operations, Run } from "./_generated/types";
-import type { ClientOptions } from "./config";
 import { resolveSettings } from "./config";
 import type { StraitError } from "./errors";
 import type { CallInput, ClientSettings, Operation } from "./http";
 import { call } from "./http";
 import type { RunId } from "./ids";
-import type { RunStreamMessage } from "./sse";
+import type {
+  ClientOptions,
+  Page,
+  PagedInput,
+  RunStreamMessage,
+  WaitOptions,
+} from "./types";
 
-/** The helpers of the Effect client, beside its domains. */
+/**
+ * The helpers of the Effect client, beside its domains.
+ *
+ * @example
+ * ```ts
+ * import { Effect, Stream } from "effect";
+ * import { StraitClient } from "@strait/ts/effect";
+ *
+ * const allRuns = Effect.gen(function* () {
+ *   const client = yield* StraitClient;
+ *   return yield* Stream.runCollect(client.paginate(client.runs.list));
+ * });
+ * ```
+ */
 export interface EffectHelpers {
   /** Every item of a list operation, page after page. */
   readonly paginate: <I extends PagedInput, T>(
@@ -48,51 +64,22 @@ export interface EffectHelpers {
   ) => Effect.Effect<Run, StraitError>;
 }
 
-/** The Effect client: the generated domains and the helpers. */
-export interface EffectClient extends EffectDomains, EffectHelpers {}
-
 /**
- * The client of the Strait REST API as an Effect service.
+ * The Effect client: the generated domains and the helpers.
  *
  * @example
  * ```ts
  * import { Effect } from "effect";
- * import { FetchHttpClient } from "effect/http";
- * import { clientLayer, StraitClient } from "@strait/ts/effect";
+ * import { StraitClient, type EffectClient } from "@strait/ts/effect";
  *
+ * const runsOf = (client: EffectClient) => client.runs.list();
  * const program = Effect.gen(function* () {
  *   const client = yield* StraitClient;
- *   return yield* client.runs.list();
- * }).pipe(
- *   Effect.provide(clientLayer({ baseUrl: "https://api.strait.dev", apiKey: "strait_..." })),
- *   Effect.provide(FetchHttpClient.layer),
- * );
+ *   return yield* runsOf(client);
+ * });
  * ```
  */
-export class StraitClient extends Context.Service<StraitClient, EffectClient>()(
-  "@strait/ts/client/client/StraitClient"
-) {}
-
-/**
- * A layer that checks the options and builds the {@link StraitClient} on the `HttpClient` of the context.
- *
- * @example
- * ```ts
- * import { FetchHttpClient } from "effect/http";
- * import { Layer } from "effect";
- * import { clientLayer } from "@strait/ts/effect";
- *
- * const live = clientLayer({ baseUrl: "https://api.strait.dev", apiKey: "strait_..." }).pipe(
- *   Layer.provide(FetchHttpClient.layer),
- * );
- * ```
- */
-export const clientLayer = (
-  options: ClientOptions
-): Layer.Layer<StraitClient, StraitError, HttpClient.HttpClient> =>
-  Layer.effect(StraitClient, makeClient(options)).pipe(
-    Layer.provide(SecureRandom.layerWebCrypto)
-  );
+export interface EffectClient extends EffectDomains, EffectHelpers {}
 
 type AnyMethod = (input?: CallInput) => Effect.Effect<unknown, StraitError>;
 
@@ -141,7 +128,22 @@ export const clientFromSettings = (
   return { ...domains, ...helpers };
 };
 
-/** Checks the options and builds the Effect client on the `HttpClient` of the context. */
+/**
+ * Checks the options and builds the Effect client on the `HttpClient` of the context.
+ *
+ * @example
+ * ```ts
+ * import { Effect } from "effect";
+ * import { SecureRandom } from "effect/crypto";
+ * import { FetchHttpClient } from "effect/http";
+ * import { makeClient } from "@strait/ts/effect";
+ *
+ * const runs = Effect.gen(function* () {
+ *   const client = yield* makeClient({ baseUrl: "https://api.strait.dev", apiKey: "strait_..." });
+ *   return yield* client.runs.list();
+ * }).pipe(Effect.provide([FetchHttpClient.layer, SecureRandom.layerWebCrypto]));
+ * ```
+ */
 export const makeClient = Effect.fn("makeClient")(function* (
   options: ClientOptions
 ) {

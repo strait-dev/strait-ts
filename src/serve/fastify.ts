@@ -8,7 +8,16 @@
 import type { ServeOptions } from "./index";
 import { serve } from "./index";
 
-/** The part of a Fastify request the plugin reads. */
+/**
+ * The part of a Fastify request the plugin reads.
+ *
+ * @example
+ * ```ts
+ * import type { FastifyRequestLike } from "@strait/ts/serve/fastify";
+ *
+ * const runIdOf = (request: FastifyRequestLike) => request.headers["x-run-id"];
+ * ```
+ */
 export type FastifyRequestLike = {
   readonly method: string;
   readonly url: string;
@@ -18,14 +27,34 @@ export type FastifyRequestLike = {
   readonly body?: unknown;
 };
 
-/** The part of a Fastify reply the plugin writes. */
+/**
+ * The part of a Fastify reply the plugin writes.
+ *
+ * @example
+ * ```ts
+ * import type { FastifyReplyLike } from "@strait/ts/serve/fastify";
+ *
+ * const busy = (reply: FastifyReplyLike) => reply.code(503).send();
+ * ```
+ */
 export type FastifyReplyLike = {
   code: (status: number) => FastifyReplyLike;
   header: (name: string, value: string) => FastifyReplyLike;
   send: (body?: Uint8Array) => unknown;
 };
 
-/** The part of a Fastify instance the plugin uses. */
+/**
+ * The part of a Fastify instance the plugin uses.
+ *
+ * @example
+ * ```ts
+ * import Fastify from "fastify";
+ * import { toFastifyPlugin } from "@strait/ts/serve/fastify";
+ *
+ * const app = Fastify();
+ * await app.register(toFastifyPlugin({ jobs: [] }), { prefix: "/strait" });
+ * ```
+ */
 export type FastifyInstanceLike = {
   removeAllContentTypeParsers: () => void;
   addContentTypeParser: (

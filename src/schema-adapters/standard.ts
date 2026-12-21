@@ -1,7 +1,6 @@
 import { Cause, Effect, Exit, Option, Schema } from "effect";
-import type { StandardSchemaV1 } from "effect/StandardSchema";
-
 import type { JsonSchemaLike, SchemaAdapter } from "../job/schema";
+import type { StandardSchemaV1 } from "../standard-schema";
 import { inputJsonSchema } from "../tools/schema";
 
 const Issue = Schema.Struct({
@@ -110,12 +109,10 @@ const standardJsonSchema = (
  * import { defineJob, standardSchema } from "@strait/ts";
  * import { z } from "zod";
  *
- * const job = defineJob({
- *   name: "Sync",
- *   slug: "sync",
- *   schema: standardSchema(z.object({ sku: z.string() })),
- *   run: async ({ sku }) => ({ sku }),
- * });
+ * const sync = defineJob(
+ *   { slug: "sync", input: standardSchema(z.object({ sku: z.string() })) },
+ *   async ({ sku }) => ({ sku }),
+ * );
  * ```
  */
 export const standardSchema = <TInput, TOutput = TInput>(

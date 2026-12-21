@@ -5,27 +5,7 @@
  */
 import { Effect, Option, Stream } from "effect";
 import type { StraitError } from "../client/errors";
-
-/**
- * The page envelope of every list operation of v2.
- *
- * @example
- * ```ts
- * import type { Page } from "@strait/ts";
- *
- * const empty: Page<string> = { data: [], has_more: false };
- * ```
- */
-export interface Page<T> {
-  readonly data?: readonly T[] | null | undefined;
-  readonly has_more?: boolean | undefined;
-  readonly next_cursor?: string | undefined;
-}
-
-/** The input of a list operation: its query takes a `cursor`. */
-export interface PagedInput {
-  readonly query?: { readonly cursor?: string | undefined } | undefined;
-}
+import type { Page, PagedInput } from "../client/types";
 
 const withCursor = <I extends PagedInput>(
   input: I | undefined,

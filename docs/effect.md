@@ -4,6 +4,35 @@ The SDK is Effect inside, end to end. Everything that can be Effect is Effect. P
 adapter at the edge (`@strait/ts`) and in the host adapters of `serve`, which receive the host's request object.
 `@strait/ts/effect` gives the same names as Effects.
 
+## The two entries
+
+`@strait/ts` is the Promise API. Every function returns a Promise, and no declaration it ships names an Effect
+type: a user of it never imports `effect`. `@strait/ts/effect` has the same names returning Effects, and the ports as
+services with layers:
+
+| `@strait/ts` | `@strait/ts/effect` |
+| -- | -- |
+| `createClient(options)`, a `StraitClient` of Promises | `makeClient(options)`, an `EffectClient`; the `StraitClient` service built by `clientLayer(options)` |
+| `defineJob(definition, async (input, ctx) => ...)` | `defineJob(definition, (input, ctx) => Effect)`, the same kind of job |
+| `RunContext` and `Store` of Promises | `RunContext` and `Store` of Effects |
+| `detachedRunContext` | the `RunApi` service, `httpRunApiLayer`, `makeHttpRunApi`, `makeMemoryRunApi`, `runJob`, `executeAttempt` |
+| `StraitError` (an interface and its class) | `StraitError`, the `Schema.TaggedError`, so `Effect.catchTag("StraitError", ...)` works |
+| an Effect Schema passed as `input` | also `effectSchema(schema)` |
+
+How the root stays free of Effect types:
+
+- A module the Promise entries reach exports no Effect-typed declaration. The Effect side of a module lives in a
+  module of its own that only `@strait/ts/effect` and `@strait/ts/worker` reach: `client/layer.ts`,
+  `client/run-promise.ts`, `job/bridge.ts`, `job/codec.ts`, `job/define-effect.ts`, `job/run-api-layer.ts`,
+  `job/serve-call.ts`, and `client/_generated/effect-domains.ts` beside `domains.ts`. Plain types live in
+  `client/types.ts`, `client/error-codes.ts`, `job/types.ts` and `standard-schema.ts`, which import nothing from
+  Effect. `src/errors.ts` gives the Promise entry its error classes as plain interfaces.
+- `tsdown.config.ts` treats a package import as free of side effects, so a declaration that tree-shaking drops
+  takes its `import "effect"` with it.
+- `test/parity/entries.test.ts` builds the package, walks the declaration files of every Promise entry and fails
+  on any import of `effect` (SDK-117); it bundles the Promise entry and fails when an Effect-only helper is in the
+  bundle (SDK-118).
+
 This page is for coding agents and people. The rule pages of [`Effect-TS/tsgo`](https://github.com/Effect-TS/tsgo)
 explain each diagnostic.
 
@@ -34,7 +63,8 @@ Effect 4 marks some modules unstable. `allowedUnstableApis` in `tsconfig.json` n
 fails the check.
 
 Two places may step outside the rules, and both are named in `tsconfig.json`, not in comments: the Promise API adapter
-(it calls `Effect.runPromise` at the edge) and the host adapters in `src/serve/<host>.ts`.
+(it calls `Effect.runPromise` at the edge: `client/promise.ts`, `client/run-promise.ts`, `job/promise.ts`,
+`job/bridge.ts`, `job/define.ts`, `job/serve-call.ts`) and the host adapters in `src/serve/<host>.ts`.
 
 `tsconfig.json` also has a legacy list: v1 files that later PRs rewrite. Each entry names the PR that removes it. Never add
 an entry; new code follows every rule.

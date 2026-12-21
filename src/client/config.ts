@@ -6,42 +6,7 @@
 import { Effect, Redacted, Schema } from "effect";
 import { straitError } from "./errors";
 import type { ClientSettings } from "./http";
-
-/**
- * How a client reaches the Strait API.
- *
- * @example
- * ```ts
- * import { createClient, type ClientOptions } from "@strait/ts";
- *
- * const options: ClientOptions = {
- *   baseUrl: "https://api.strait.dev",
- *   apiKey: "strait_...",
- *   timeoutMs: 10_000,
- *   retry: { attempts: 5 },
- * };
- * const client = createClient(options);
- * ```
- */
-export interface ClientOptions {
-  /** The API key, sent as a bearer token. It is never logged or put in an error. */
-  readonly apiKey: string;
-  /** The URL of the Strait API: `https://`, or `http://` for localhost only. */
-  readonly baseUrl: string;
-  /** Headers sent with every request. */
-  readonly headers?: Readonly<Record<string, string>> | undefined;
-  /** Retries of `429`, `503` and network failures. */
-  readonly retry?:
-    | {
-        /** How many times a call is retried. Default 3; 0 turns retries off. */
-        readonly attempts?: number | undefined;
-        /** The longest wait before a retry, in milliseconds. A longer `Retry-After` is not waited for. Default 30000. */
-        readonly maxDelayMs?: number | undefined;
-      }
-    | undefined;
-  /** How long one attempt of a call may take, in milliseconds. Default 30000. */
-  readonly timeoutMs?: number | undefined;
-}
+import type { ClientOptions } from "./types";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 

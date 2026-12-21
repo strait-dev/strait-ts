@@ -1,0 +1,209 @@
+/**
+ * The edge where the Effects of the run context run as Promises: the Promise run context over the Effect one, and
+ * the run API of a context, so `job.run` runs an attempt on the run API its context was made on. Internal: it is in
+ * no entry, so the Promise entry carries none of its Effect types.
+ *
+ * @module
+ */
+import { Effect, Option, Predicate } from "effect";
+import type { EffectDomains } from "../client/_generated/effect-domains";
+import type { StraitError } from "../client/errors";
+import { straitError } from "../client/errors";
+import type { StraitClient } from "../client/promise";
+import { runPromise } from "../client/run-promise";
+import type { EffectRunContext, EffectStore } from "./context";
+import {
+  isEnding,
+  isStraitError,
+  makeAttemptGuard,
+  makeLogBuffer,
+  makeRunContext,
+} from "./context";
+import type { RunContext, Store } from "./promise";
+import { makeMemoryRunApi, runApiFromSdk } from "./run-api";
+import type { SchemaInput } from "./schema";
+import type { RunMeta } from "./types";
+
+/** Runs a call of the run context. */
+type Runner = <A>(effect: Effect.Effect<A, StraitError>) => Promise<A>;
+
+const toStore = <S>(store: EffectStore<S>, run: Runner): Store<S> => ({
+  get: ((key: string, schema?: SchemaInput<unknown>) =>
+    run(
+      Effect.map(
+        schema === undefined ? store.get(key) : store.get(key, schema),
+        Option.getOrUndefined
+      )
+    )) as Store<S>["get"],
+  set: (key, value, options) => run(store.set(key, value, options)),
+  delete: (key) => run(store.delete(key)),
+  list: () => run(store.list),
+});
+
+/**
+ * The Promise run context over the Effect one. Its `signal` aborts with `signal`, and at once when a call answers
+ * `claim_lost` or `run_ended`, before the call rejects.
+ *
+ * @example
+ * ```ts
+ * const ctx = toPromiseContext(effectCtx, signal);
+ * ```
+ */
+export const toPromiseContext = (
+  ctx: EffectRunContext,
+  signal: AbortSignal
+): RunContext => {
+  const controller = new AbortController();
+  if (signal.aborted) {
+    controller.abort(signal.reason);
+  } else {
+    signal.addEventListener("abort", () => controller.abort(signal.reason), {
+      once: true,
+    });
+  }
+  const run: Runner = (effect) =>
+    runPromise(
+      Effect.tapError(effect, (error) =>
+        Effect.sync(() => {
+          if (isEnding(error)) {
+            controller.abort(error);
+          }
+        })
+      )
+    );
+  return contextWith(ctx, controller.signal, run);
+};
+
+const contextWith = (
+  ctx: EffectRunContext,
+  signal: AbortSignal,
+  run: Runner
+): RunContext => ({
+  runId: ctx.runId,
+  attempt: ctx.attempt,
+  signal,
+  secrets: ctx.secrets,
+  previousError: ctx.previousError,
+  lastCheckpoint: ctx.lastCheckpoint,
+  lastCheckpointAt: ctx.lastCheckpointAt,
+  trace: ctx.trace,
+  log: {
+    debug: (message, data) => Effect.runSync(ctx.log.debug(message, data)),
+    info: (message, data) => Effect.runSync(ctx.log.info(message, data)),
+    warn: (message, data) => Effect.runSync(ctx.log.warn(message, data)),
+    error: (message, data) => Effect.runSync(ctx.log.error(message, data)),
+  },
+  annotate: (annotations) => run(ctx.annotate(annotations)),
+  progress: (percent, message, options) =>
+    run(ctx.progress(percent, message, options)),
+  heartbeat: () => run(ctx.heartbeat),
+  checkpoint: (state) => run(ctx.checkpoint(state)),
+  output: (key, value, options) => run(ctx.output(key, value, options)),
+  data: toStore(ctx.data, run),
+  memory: toStore(ctx.memory, run),
+  spawn: (jobSlug, payload, options) =>
+    run(ctx.spawn(jobSlug, payload, options)),
+  continue: (payload) => run(ctx.continue(payload)),
+  waitForEvent: (eventKey, options) => run(ctx.waitForEvent(eventKey, options)),
+  reportCost: (costMicrousd) => run(ctx.reportCost(costMicrousd)),
+  chunk: (chunk, options) => run(ctx.chunk(chunk, options)),
+});
+
+const fromPromiseSdk = (
+  sdk: Pick<StraitClient, "sdk">["sdk"]
+): EffectDomains["sdk"] =>
+  Object.fromEntries(
+    Object.entries(sdk).map(([name, method]) => [
+      name,
+      (input: unknown) =>
+        Effect.tryPromise({
+          try: () => (method as (input: unknown) => Promise<unknown>)(input),
+          catch: (cause) =>
+            isStraitError(cause)
+              ? cause
+              : straitError(
+                  "strait.transport",
+                  cause instanceof Error ? cause.message : String(cause)
+                ),
+        }),
+    ])
+  ) as unknown as EffectDomains["sdk"];
+
+const AttemptSourceKey = Symbol.for("@strait/ts/job/AttemptSource");
+
+/** The run API and the run a {@link RunContext} was made on. */
+export interface AttemptSource {
+  readonly api: Parameters<typeof makeRunContext>[0];
+  readonly meta: RunMeta;
+}
+
+/**
+ * The run API and the run of a context this module made, so `job.run` runs the attempt on the same run API. A copy
+ * of the context made with spread, as the worker makes, keeps it.
+ *
+ * @example
+ * ```ts
+ * const source = attemptSourceOf(ctx);
+ * ```
+ */
+export const attemptSourceOf = (ctx: object): AttemptSource | undefined => {
+  const source: unknown = Reflect.get(ctx, AttemptSourceKey);
+  return Predicate.hasProperty(source, "api") &&
+    Predicate.hasProperty(source, "meta")
+    ? (source as AttemptSource)
+    : undefined;
+};
+
+const contextOn = (
+  api: Parameters<typeof makeRunContext>[0],
+  meta: RunMeta,
+  signal: AbortSignal
+): RunContext => {
+  const attempt = Effect.runSync(makeAttemptGuard);
+  const logs = makeLogBuffer(api, attempt);
+  const eager = {
+    push: (event: Parameters<typeof logs.push>[0]) => {
+      logs.push(event);
+      void Effect.runPromise(logs.flush);
+    },
+    flush: logs.flush,
+  };
+  const source: AttemptSource = { api, meta };
+  return Object.assign(
+    toPromiseContext(makeRunContext(api, meta, attempt, eager), signal),
+    { [AttemptSourceKey]: source }
+  );
+};
+
+/**
+ * A Promise run context on the `sdk` domain of a Promise client.
+ *
+ * @example
+ * ```ts
+ * const ctx = contextOnSdk(client.sdk, { runId, attempt: 1 }, signal);
+ * ```
+ */
+export const contextOnSdk = (
+  sdk: Pick<StraitClient, "sdk">["sdk"],
+  meta: RunMeta,
+  signal: AbortSignal
+): RunContext =>
+  contextOn(runApiFromSdk(fromPromiseSdk(sdk), meta.runId), meta, signal);
+
+/**
+ * A Promise run context on an in-memory run API.
+ *
+ * @example
+ * ```ts
+ * const ctx = detachedContext({ runId, attempt: 1 }, signal);
+ * ```
+ */
+export const detachedContext = (
+  meta: RunMeta,
+  signal: AbortSignal
+): RunContext =>
+  contextOn(
+    Effect.runSync(makeMemoryRunApi({ runId: meta.runId })).api,
+    meta,
+    signal
+  );

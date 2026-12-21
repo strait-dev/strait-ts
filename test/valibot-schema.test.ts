@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { StandardSchemaV1 } from "effect/StandardSchema";
-
 import { valibotSchema } from "../src/schema-adapters/valibot";
+import type { StandardSchemaV1 } from "../src/standard-schema";
 
 /**
  * Mock Valibot-style schema. Valibot ≥1.0 implements Standard Schema

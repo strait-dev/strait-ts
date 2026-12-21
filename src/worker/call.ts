@@ -69,7 +69,18 @@ export const declaredErrorOf = (
       });
 };
 
-/** What a job handler gets besides its input: the run API and the call. */
+/**
+ * What a job handler gets besides its input: the run API and the call.
+ *
+ * @example
+ * ```ts
+ * import { defineJob } from "@strait/ts";
+ * import type { WorkerRunContext } from "@strait/ts/worker";
+ *
+ * const charge = async (input: { orderId: string }, ctx: WorkerRunContext) =>
+ *   fetch("https://pay.example/charge", { method: "POST", headers: { "Idempotency-Key": ctx.idempotencyKey } });
+ * ```
+ */
 export type WorkerRunContext = RunContext & {
   /** The same on every attempt of the run, so the handler can dedupe its effects. */
   readonly idempotencyKey: string;

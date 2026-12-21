@@ -17,38 +17,22 @@ import type { JsonSchemaLike, SchemaAdapter } from "../job/schema";
  *
  * @example
  * ```ts
- * // Plain validation function
- * const schema = customSchema<{ sku: string }>((input) => {
- *   if (typeof input !== "object" || input === null || !("sku" in input)) {
+ * import { customSchema, defineJob } from "@strait/ts";
+ * import * as v from "valibot";
+ *
+ * // A plain validation function.
+ * const bySku = customSchema<{ sku: string }>((input) => {
+ *   if (typeof input !== "object" || input === null || !("sku" in input) || typeof input.sku !== "string") {
  *     throw new Error("Invalid payload: missing sku");
  *   }
- *   return input as { sku: string };
+ *   return { sku: input.sku };
  * });
  *
- * // With Valibot
- * import * as v from "valibot";
- * const valibotSchema = v.object({ sku: v.string() });
- * const schema = customSchema<{ sku: string }>(
- *   (input) => v.parse(valibotSchema, input),
- * );
+ * // Any library with a parse function: Valibot, Yup, Joi, ...
+ * const Sku = v.object({ sku: v.string() });
+ * const viaValibot = customSchema((input) => v.parse(Sku, input));
  *
- * // With Yup
- * import * as yup from "yup";
- * const yupSchema = yup.object({ sku: yup.string().required() });
- * const schema = customSchema<{ sku: string }>(
- *   (input) => yupSchema.validateSync(input),
- * );
- *
- * // With Joi
- * import Joi from "joi";
- * const joiSchema = Joi.object({ sku: Joi.string().required() });
- * const schema = customSchema<{ sku: string }>(
- *   (input) => {
- *     const { value, error } = joiSchema.validate(input);
- *     if (error) throw error;
- *     return value;
- *   },
- * );
+ * export const sync = defineJob({ slug: "sync", input: bySku }, async ({ sku }) => ({ sku }));
  * ```
  */
 export const customSchema = <TInput>(

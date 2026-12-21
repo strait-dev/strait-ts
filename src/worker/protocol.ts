@@ -7,7 +7,16 @@
  */
 import { ErrorCode } from "./_generated/worker/v1/worker_pb";
 
-/** The protocol version this SDK speaks, as `major.minor`. */
+/**
+ * The protocol version this SDK speaks, as `major.minor`.
+ *
+ * @example
+ * ```ts
+ * import { PROTOCOL_VERSION } from "@strait/ts/worker";
+ *
+ * console.log(`worker protocol ${PROTOCOL_VERSION}`);
+ * ```
+ */
 export const PROTOCOL_VERSION = "1.0";
 
 /** The language this SDK reports in its registration. */

@@ -9,23 +9,7 @@ import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import type { RunId } from "../client/ids";
 import { isRunEnded } from "../client/status";
-
-/**
- * How {@link waitForRunEffect} polls.
- *
- * @example
- * ```ts
- * import type { WaitOptions } from "@strait/ts";
- *
- * const options: WaitOptions = { intervalMs: 500, timeoutMs: 60_000 };
- * ```
- */
-export interface WaitOptions {
-  /** The time between two reads, in milliseconds. Default 1000. */
-  readonly intervalMs?: number | undefined;
-  /** How long to wait in all, in milliseconds. Default 300000. */
-  readonly timeoutMs?: number | undefined;
-}
+import type { WaitOptions } from "../client/types";
 
 /** Reads a run until its status has ended, then gives it. Fails with `strait.timeout` when it waits too long. */
 export const waitForRunEffect = Effect.fn("waitForRun")(function* <R>(

@@ -34,7 +34,9 @@ import type { StraitProviderOptions } from "./types";
  * @example
  * ```ts
  * // With streaming
+ * import { openai } from "@ai-sdk/openai";
  * import { streamText } from "ai";
+ * import { withStrait } from "@strait/ts/ai";
  *
  * const result = await streamText({
  *   model: withStrait(openai("gpt-4o"), ctx, { providerName: "openai" }),
@@ -49,7 +51,9 @@ import type { StraitProviderOptions } from "./types";
  * @example
  * ```ts
  * // With structured output
+ * import { openai } from "@ai-sdk/openai";
  * import { generateObject } from "ai";
+ * import { withStrait } from "@strait/ts/ai";
  * import { z } from "zod";
  *
  * const result = await generateObject({

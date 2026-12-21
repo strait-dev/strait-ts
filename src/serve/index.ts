@@ -15,30 +15,40 @@ import {
   Layer,
   ManagedRuntime,
   Option,
-  Schema,
 } from "effect";
 import { Digest } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
 import type { Verified } from "../verify";
 import {
-  SignatureRefusal,
+  SignatureRefusal as SignatureRefusalClass,
   VerifierLive,
   verifyRequest as verifyRequestEffect,
 } from "../verify";
+import { ServeConfigError as ServeConfigErrorClass } from "./errors";
 import type { AnyServeJob, ServeConfig } from "./job-call";
 import { handle } from "./job-call";
 import { refuseWorkflowCall } from "./workflow-call";
 
+export { ServeConfigError, SignatureRefusal } from "../errors";
 export {
   SIGNATURE_TOLERANCE_SECONDS,
-  SignatureRefusal,
   type SignatureRefusalReason,
   type Verified,
 } from "../verify";
 export type { AnyServeJob, JobContext, ServeJob } from "./job-call";
 export { type DeclaredError, DeclaredErrorTypeId } from "./protocol";
 
-/** Options of {@link serve}. */
+/**
+ * Options of {@link serve}.
+ *
+ * @example
+ * ```ts
+ * import { serve, type ServeOptions } from "@strait/ts/serve";
+ *
+ * const options: ServeOptions = { jobs: [], secret: [process.env.NEW_SECRET ?? "", process.env.OLD_SECRET ?? ""] };
+ * export const POST = serve(options);
+ * ```
+ */
 export type ServeOptions = {
   /** The jobs this endpoint runs. A call is routed by `?strait_job=<slug>` in the URL, then by `X-Job-Id`. */
   readonly jobs: readonly AnyServeJob[];
@@ -48,31 +58,12 @@ export type ServeOptions = {
    * `development`: then it logs a warning and accepts unsigned calls.
    */
   readonly secret?: string | readonly string[] | undefined;
-  /** The Strait API, for large values. Left out, `STRAIT_API_URL` is read, then `https://api.strait.dev`. */
+  /**
+   * The Strait API, for large values and for the run API of a job (`ctx.data`, checkpoints, memory). Left out,
+   * `STRAIT_API_URL` is read, then `STRAIT_BASE_URL`, then `https://api.strait.dev`.
+   */
   readonly apiUrl?: string | undefined;
 };
-
-/**
- * `serve()` could not start. `code` is stable and `message` says the fix.
- *
- * @example
- * ```ts
- * import { serve, ServeConfigError } from "@strait/ts/serve";
- *
- * try {
- *   serve({ jobs: [] });
- * } catch (error) {
- *   if (error instanceof ServeConfigError) console.error(error.code); // "strait.missing_secret"
- * }
- * ```
- */
-export class ServeConfigError extends Schema.TaggedError<
-  ServeConfigError,
-  { readonly brand: unique symbol }
->()("ServeConfigError", {
-  code: Schema.Literals(["strait.missing_secret", "strait.duplicate_job"]),
-  message: Schema.String,
-}) {}
 
 /** The services of the core: WebCrypto for the MAC and SHA-256, and fetch for the run API. */
 const ServeLive = Layer.mergeAll(
@@ -94,7 +85,7 @@ const resolveSecrets = Effect.fn("strait.serve.resolveSecrets")(
     }
     if (given !== undefined) {
       if (given.length === 0 || given.some((each) => each.length === 0)) {
-        return yield* new ServeConfigError({
+        return yield* new ServeConfigErrorClass({
           code: "strait.missing_secret",
           message:
             "serve({ secret }) was given an empty secret. Pass the endpoint signing secret shown in Strait, or a list of non-empty secrets during a rotation.",
@@ -115,7 +106,7 @@ const resolveSecrets = Effect.fn("strait.serve.resolveSecrets")(
       );
       return;
     }
-    return yield* new ServeConfigError({
+    return yield* new ServeConfigErrorClass({
       code: "strait.missing_secret",
       message:
         "serve() has no endpoint signing secret. Pass serve({ secret }) or set STRAIT_SIGNING_SECRET to the secret shown for the endpoint in Strait. Only with NODE_ENV=development does serve() start without one.",
@@ -124,7 +115,7 @@ const resolveSecrets = Effect.fn("strait.serve.resolveSecrets")(
   // An environment that cannot be read never turns the signature check off.
   Effect.catchTag("ConfigError", () =>
     Effect.fail(
-      new ServeConfigError({
+      new ServeConfigErrorClass({
         code: "strait.missing_secret",
         message:
           "serve() could not read STRAIT_SIGNING_SECRET or NODE_ENV from the environment. Pass serve({ secret }) with the endpoint signing secret shown in Strait.",
@@ -138,7 +129,7 @@ const checkJobs = (jobs: readonly AnyServeJob[]) => {
   for (const job of jobs) {
     if (seen.has(job.slug)) {
       return Effect.fail(
-        new ServeConfigError({
+        new ServeConfigErrorClass({
           code: "strait.duplicate_job",
           message: `serve({ jobs }) has two jobs with the slug "${job.slug}". Give each job its own slug.`,
         })
@@ -149,7 +140,7 @@ const checkJobs = (jobs: readonly AnyServeJob[]) => {
   return Effect.void;
 };
 
-/** Builds the config once, or throws the {@link ServeConfigError} that stops the host from starting. */
+/** Builds the config once, or throws the `ServeConfigError` that stops the host from starting. */
 const configOf = (options: ServeOptions): ServeConfig => {
   const exit = Effect.runSyncExit(
     Effect.gen(function* () {
@@ -175,7 +166,7 @@ const configOf = (options: ServeOptions): ServeConfig => {
   const error = Option.getOrUndefined(Exit.findErrorOption(exit));
   throw (
     error ??
-    new ServeConfigError({
+    new ServeConfigErrorClass({
       code: "strait.missing_secret",
       message: "serve() could not start.",
     })
@@ -223,7 +214,7 @@ const verifierRuntime = ManagedRuntime.make(VerifierLive);
 
 /**
  * Verifies a request Strait signed, such as a webhook, with one secret or a list during a rotation. It
- * resolves to the verified facts, or rejects with a {@link SignatureRefusal} that says why. It reads the
+ * resolves to the verified facts, or rejects with a `SignatureRefusal` that says why. It reads the
  * body; pass a clone if you need the body afterwards.
  *
  * @example
@@ -251,7 +242,7 @@ export const verifyRequest = (
         // A body that cannot be read cannot be checked against its signature.
         yield* Effect.tryPromise({
           try: () => request.arrayBuffer(),
-          catch: () => SignatureRefusal.of("bad_signature"),
+          catch: () => SignatureRefusalClass.of("bad_signature"),
         })
       );
       return yield* verifyRequestEffect(

@@ -360,8 +360,11 @@
             // middleware is an edge too: the AI SDK calls it with Promises.
             "include": [
               "src/client/promise.ts",
+              "src/client/run-promise.ts",
               "src/job/promise.ts",
               "src/job/define.ts",
+              "src/job/bridge.ts",
+              "src/job/serve-call.ts",
               "src/ai/provider.ts"
             ],
             "options": {

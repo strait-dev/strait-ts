@@ -19,7 +19,8 @@ import {
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import type { JobContext } from "../serve/job-call";
-import type { EffectRunContext, RunMeta } from "./context";
+import { decodeWith, encodeWith } from "./codec";
+import type { EffectRunContext } from "./context";
 import {
   isEnding,
   isStraitError,
@@ -29,85 +30,16 @@ import {
 } from "./context";
 import type { RunContext } from "./promise";
 import type { RunApiShape } from "./run-api";
-import type { SchemaAdapter, SchemaInput, StandardSchemaLike } from "./schema";
-import {
-  decodeWith,
-  encodeWith,
-  toSchemaAdapter,
-  toStandardSchema,
-} from "./schema";
-
-/**
- * What a job is: its slug, the schema of its input and, when it has one, of its output.
- *
- * @example
- * ```ts
- * import { Schema } from "effect";
- * import type { JobDefinition } from "@strait/ts";
- *
- * const definition: JobDefinition<{ readonly orderId: string }, never> = {
- *   slug: "charge-order",
- *   input: Schema.Struct({ orderId: Schema.String }),
- * };
- * ```
- */
-export interface JobDefinition<I, O> {
-  /** What the job does. */
-  readonly description?: string | undefined;
-  /** The schema of the input. The input is checked before the handler runs. */
-  readonly input: SchemaInput<I>;
-  /** A name for people. Default: the slug. */
-  readonly name?: string | undefined;
-  /** The schema of the output. The output is checked before it is sent. */
-  readonly output?: SchemaInput<O> | undefined;
-  /** The slug, unique in the project: lowercase letters, digits and dashes. */
-  readonly slug: string;
-}
-
-/**
- * A job, made by `defineJob`. Give it to `serve()` or `createWorker()`.
- *
- * @example
- * ```ts
- * import { defineJob, type Job } from "@strait/ts";
- *
- * const job: Job<{ readonly orderId: string }, void> = defineJob(
- *   { slug: "charge-order", input: Order },
- *   async (input, ctx) => ctx.log.info(`charging ${input.orderId}`),
- * );
- * ```
- */
-export interface Job<I, O> {
-  /** What the job does. */
-  readonly description: string | undefined;
-  /** The input schema as a Standard Schema, which `serve()` checks the payload with. */
-  readonly input: StandardSchemaLike<I>;
-  readonly kind: "job";
-  /** A name for people. */
-  readonly name: string;
-  /** The output schema. */
-  readonly output: SchemaInput<O> | undefined;
-  /**
-   * Runs one call of `serve()` or `createWorker()` on an input already checked: builds the run context on the run
-   * token of the call (or takes the worker's), sends heartbeats and logs, and stops when the server answers
-   * `claim_lost` or `run_ended`. `serve()` and `createWorker()` call it; your code does not.
-   */
-  readonly run: (input: I, ctx: JobContext | RunContext) => Promise<O>;
-  /** The input schema as an adapter, which `createWorker()` checks the payload with. */
-  readonly schema: SchemaAdapter<I>;
-  /** The slug, as Strait knows it and as `?strait_job=` names it. */
-  readonly slug: string;
-}
-
-/** A job of any input and output. */
-// `any` here, not `unknown`: a job's input is both read and taken, so only `any` accepts every job.
-export type AnyJob = Job<any, any>;
+import { toSchemaAdapter, toStandardSchema } from "./schema";
+import type { AnyJob, Job, JobDefinition, RunMeta } from "./types";
 
 /**
  * The handler of a job threw, rejected or failed. `cause` is what it threw.
  *
  * @example
  * ```ts
+ * import { HandlerFailed } from "@strait/ts/effect";
+ *
  * const failed = new HandlerFailed({ cause: new Error("card declined") });
  * ```
  */
@@ -175,7 +107,7 @@ export const makeJob = <I, O>(
  *
  * @example
  * ```ts
- * import type { JobOutcome } from "@strait/ts";
+ * import type { JobOutcome } from "@strait/ts/effect";
  *
  * const describe = (outcome: JobOutcome) => (outcome.kind === "failed" ? outcome.error : outcome.kind);
  * ```
@@ -195,7 +127,7 @@ export type JobOutcome =
  *
  * @example
  * ```ts
- * import type { RunJobOptions } from "@strait/ts";
+ * import type { RunJobOptions } from "@strait/ts/effect";
  *
  * const options: RunJobOptions = { heartbeatMs: 10_000, report: true };
  * ```
@@ -380,7 +312,13 @@ const attemptOf = Effect.fn("strait.attempt")(function* (
  *
  * @example
  * ```ts
- * const outcome = yield* executeAttempt(chargeOrder, { orderId: "o_1" }, api, { runId, attempt: 1 });
+ * import { Effect } from "effect";
+ * import { executeAttempt } from "@strait/ts/effect";
+ * import { chargeOrder } from "./jobs";
+ *
+ * const outcome = Effect.gen(function* () {
+ *   return yield* executeAttempt(chargeOrder, { orderId: "o_1" }, api, { runId, attempt: 1 });
+ * });
  * ```
  */
 export const executeAttempt = Effect.fn("strait.executeAttempt")(function* (
@@ -399,7 +337,13 @@ export const executeAttempt = Effect.fn("strait.executeAttempt")(function* (
  *
  * @example
  * ```ts
- * const outcome = yield* runJob(chargeOrder, { orderId: "o_1" }, api, { runId, attempt: 1 });
+ * import { Effect } from "effect";
+ * import { runJob } from "@strait/ts/effect";
+ * import { chargeOrder } from "./jobs";
+ *
+ * const outcome = Effect.gen(function* () {
+ *   return yield* runJob(chargeOrder, { orderId: "o_1" }, api, { runId, attempt: 1 });
+ * });
  * ```
  */
 export const runJob = Effect.fn("strait.runJob")(function* (

@@ -15,7 +15,7 @@ import {
   Option,
   Schema,
 } from "effect";
-import type { StandardSchemaV1 } from "effect/StandardSchema";
+import type { StandardSchemaV1 } from "../standard-schema";
 import { verifyRequest } from "../verify";
 import type { DeclaredErrorWire } from "./protocol";
 import {
@@ -36,6 +36,16 @@ import type { WorkflowCallHandler } from "./workflow-call";
 /**
  * What a job is given about the call it runs in. Everything comes from the call's headers; nothing is
  * fetched.
+ *
+ * @example
+ * ```ts
+ * import type { JobContext } from "@strait/ts/serve";
+ *
+ * const run = async (input: unknown, ctx: JobContext) => {
+ *   const response = await fetch("https://example.com", { signal: ctx.signal });
+ *   return { status: response.status, attempt: ctx.attempt };
+ * };
+ * ```
  */
 export type JobContext = {
   /** The public run id (`X-Run-Id`), such as `run_...`. */
@@ -55,6 +65,16 @@ export type JobContext = {
   readonly signal: AbortSignal;
   /** The token the run's code calls the run API with (`X-Run-Token`); it lives as long as the attempt. */
   readonly runToken: string | undefined;
+  /**
+   * Whether `serve()` checked the signature of the call. A signed call always carries its run token; one without
+   * it lost the header on the way.
+   */
+  readonly signed: boolean;
+  /**
+   * The Strait API the run context calls: `serve({ apiUrl })`, then `STRAIT_API_URL`, then `STRAIT_BASE_URL`,
+   * then `https://api.strait.dev`.
+   */
+  readonly apiUrl: string;
   /** The job's secrets (`X-Secret-<name>`), by lower-case name. */
   readonly secrets: Readonly<Record<string, string>>;
   /** On a retry, the error of the attempt before (`X-Previous-Error`). */
@@ -75,6 +95,17 @@ export type JobContext = {
 /**
  * A job `serve()` can run: its slug, an optional input schema (any Standard Schema library), and the
  * function that runs it. `defineJob` returns one.
+ *
+ * @example
+ * ```ts
+ * import { serve, type ServeJob } from "@strait/ts/serve";
+ *
+ * const ping: ServeJob<{ readonly host: string }, string> = {
+ *   slug: "ping",
+ *   run: async (input) => `pong from ${input.host}`,
+ * };
+ * export const POST = serve({ jobs: [ping] });
+ * ```
  */
 export type ServeJob<I = unknown, O = unknown> = {
   /** The job's slug, as Strait knows it and as `?strait_job=` names it. */
@@ -87,7 +118,19 @@ export type ServeJob<I = unknown, O = unknown> = {
   readonly run: (input: I, ctx: JobContext) => O | Promise<O>;
 };
 
-/** Any {@link ServeJob}, whatever its input and output. */
+/**
+ * Any {@link ServeJob}, whatever its input and output.
+ *
+ * @example
+ * ```ts
+ * import { Schema } from "effect";
+ * import { defineJob } from "@strait/ts";
+ * import type { AnyServeJob } from "@strait/ts/serve";
+ *
+ * const noop = defineJob({ slug: "noop", input: Schema.Struct({}) }, async () => null);
+ * const jobs: readonly AnyServeJob[] = [noop];
+ * ```
+ */
 export type AnyServeJob = {
   readonly slug: string;
   readonly id?: string | undefined;
@@ -100,7 +143,7 @@ export type ServeConfig = {
   readonly jobs: readonly AnyServeJob[];
   /** The accepted signing secrets, or `undefined` in development with no secret: verification is skipped. */
   readonly secrets: readonly string[] | undefined;
-  /** The Strait API, for large values. `undefined` reads `STRAIT_API_URL` when one is needed. */
+  /** The Strait API, for large values and the run context. `undefined` reads `STRAIT_API_URL` when one is needed. */
   readonly apiUrl: string | undefined;
   readonly workflowCall: WorkflowCallHandler;
 };
@@ -408,6 +451,7 @@ const runJob = Effect.fn("strait.serve.runJob")(function* (
   const lastCheckpoint = yield* decodeJson(
     headers.get(Header.lastCheckpoint) ?? ""
   ).pipe(Effect.orElseSucceed(() => undefined));
+  const apiUrl = config.apiUrl ?? (yield* Effect.orDie(apiUrlConfig));
   const context = (signal: AbortSignal): JobContext => ({
     runId,
     jobId: optional(headers.get(Header.jobId)),
@@ -416,6 +460,8 @@ const runJob = Effect.fn("strait.serve.runJob")(function* (
     deadline: deadline === undefined ? undefined : DateTime.toDateUtc(deadline),
     signal,
     runToken: optional(headers.get(Header.runToken)),
+    signed: config.secrets !== undefined,
+    apiUrl,
     secrets: secretsOf(headers),
     previousError: optional(headers.get(Header.previousError)),
     lastCheckpoint,

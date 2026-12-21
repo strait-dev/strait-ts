@@ -256,7 +256,8 @@ guide: [`AGENTS.md`](./AGENTS.md).
 | Serve handler 500 `strait.raw_body_missing` | A body parser ran before the adapter. | Mount the Strait route before `express.json()`, or set `bodyParser: false`. |
 | Serve handler 401 `strait.stale_signature` | The clock is more than 300 seconds off. | Sync the host clock. |
 | Worker reconnects in tight loop | `transportFactory` throws. | Inspect `onReconnect` events; verify `apiKey` + `baseUrl`. |
-| `Schema adapter required` | Passed a plain object as `schema`. | Wrap with `zodSchema(...)`, `effectSchema(...)`, or supply a Standard Schema. |
+| `Schema adapter required` | Passed a plain object as `schema`. | Wrap with `zodSchema(...)` or `customSchema(...)`, or pass a Standard Schema or an Effect Schema. |
+| A job's `ctx.data` or checkpoints fail with `strait.missing_run_token` | A proxy or host in front of `serve()` dropped `X-Run-Token`. | Forward every `X-*` and `Strait-*` header to `serve()` unchanged. |
 | Generated types stale | OpenAPI changed; `_generated/` is out of date. | `bun run generate:contracts` then `bun run typecheck`. |
 
 ---

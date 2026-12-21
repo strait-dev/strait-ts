@@ -8,7 +8,7 @@ import type { Operations, Run, TriggeredJob } from "../client/_generated/types";
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import type { RunId } from "../client/ids";
-import type { WaitOptions } from "./wait";
+import type { WaitOptions } from "../client/types";
 import { waitForRunEffect } from "./wait";
 
 /** Triggers a job, then reads its run until it ends. A trigger that is held in a window or a batch has no run to wait for. */
