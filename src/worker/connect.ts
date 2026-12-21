@@ -101,7 +101,7 @@ export interface ConnectLinkOptions {
  * ```ts
  * import { createGrpcTransport } from "@connectrpc/connect-node"
  * import { Redacted } from "effect"
- * import { makeConnectLink } from "@strait/ts/worker"
+ * import { makeConnectLink } from "@strait/ts/effect"
  *
  * const link = makeConnectLink({
  *   transport: createGrpcTransport({ baseUrl: "https://grpc.strait.dev" }),
@@ -141,7 +141,7 @@ export const makeConnectLink = (
  * @example
  * ```ts
  * import { Redacted } from "effect"
- * import { connectGatewayLink } from "@strait/ts/worker"
+ * import { connectGatewayLink } from "@strait/ts/effect"
  *
  * const layer = connectGatewayLink({ address: "grpc.strait.dev:443", apiKey: Redacted.make("sk_live_...") })
  * ```

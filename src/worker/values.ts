@@ -44,7 +44,7 @@ export interface RunAccess {
  * @example
  * ```ts
  * import { Effect } from "effect"
- * import { WorkerValues } from "@strait/ts/worker"
+ * import { WorkerValues } from "@strait/ts/effect"
  *
  * const read = Effect.gen(function* () {
  *   const values = yield* WorkerValues
@@ -113,7 +113,7 @@ const TRAILING_SLASHES = /\/+$/u;
  * import { FetchHttpClient } from "effect/http"
  * import { Layer } from "effect"
  * import { Digest } from "effect/crypto"
- * import { httpWorkerValues } from "@strait/ts/worker"
+ * import { httpWorkerValues } from "@strait/ts/effect"
  *
  * const values = httpWorkerValues("https://api.strait.dev").pipe(
  *   Layer.provide([FetchHttpClient.layer, Digest.layerWebCrypto]),

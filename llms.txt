@@ -73,8 +73,9 @@ Strait runs your code on your infrastructure. Two modes, picked per job:
 ## Schema Adapters
 
 - `zodSchema(schema)`: Adapt a Zod schema
-- `effectSchema(schema)`: Adapt an Effect Schema
-- `standardSchema(schema)`: Adapt any Standard Schema v1 (Zod 3.24+, Valibot 1.0+, ArkType 2.0+)
+- `effectSchema(schema, { toJsonSchema? })`: Adapt an Effect Schema; its JSON Schema comes through Standard JSON Schema
+- `standardSchema(schema)`: Adapt any Standard Schema v1 (Zod, Valibot, ArkType, Effect Schema); `toJsonSchema()` comes through Standard JSON Schema when the library implements it
+- `valibotSchema(schema)`: Adapt a Valibot schema (wrap with `toStandardJsonSchema` from `@valibot/to-json-schema` for a JSON Schema)
 - `customSchema(parseFn)`: Adapt a custom validation function
 - Schemas can also be passed directly to defineJob if they implement Standard Schema v1
 
@@ -106,7 +107,7 @@ Strait runs your code on your infrastructure. Two modes, picked per job:
 
 ## Worker Package (gRPC mode, import from `@strait/ts/worker`)
 
-- `createWorker({ jobs, apiKey?, address?, apiUrl?, signingSecret?, workerId?, name?, queues?, slots?, heartbeatIntervalMs?, drainTimeoutMs?, reconnect?, onNotice? })`: returns `{ start, drain, stop, closed }`. Speaks worker protocol 1.0 (`PROTOCOL_VERSION`).
+- `createWorker({ jobs, tools?, codeVersion?, apiKey?, address?, apiUrl?, signingSecret?, workerId?, name?, queues?, slots?, heartbeatIntervalMs?, drainTimeoutMs?, reconnect?, onNotice? })`: returns `{ start, drain, stop, closed }`. Speaks worker protocol 1.0 (`PROTOCOL_VERSION`).
   - Reads `STRAIT_API_KEY`, `STRAIT_WORKER_ADDR`, `STRAIT_API_URL` and `STRAIT_SIGNING_SECRET` when the options are not given.
   - `start()` resolves on `connected`; `closed` rejects with a `WorkerError` (stable `code`) when a bad key, an old protocol version or a quota stops the worker.
   - Sends credits, the tool catalog, heartbeats and token refreshes; acknowledges each assignment and echoes its claim generation.
@@ -114,6 +115,8 @@ Strait runs your code on your infrastructure. Two modes, picked per job:
   - A schema failure is `NON_RETRYABLE`; a thrown error is `JOB_ERROR`; an error carrying `DeclaredErrorTypeId` is a declared error.
   - Reconnects with backoff (250 ms to 30 s, jittered) and reports running calls on the next registration.
   - `drain()` stops new calls, waits for running ones up to `drainTimeoutMs` and waits for `drain_confirmed`.
+- `defineTool({ name, input, output, describe?, hiddenFields?, timeoutMs? }, (input, ctx) => output)`: a typed tool; `input` and `output` take any Standard Schema library or an Effect `Schema`. Pass tools to `createWorker({ tools, codeVersion? })`: the worker checks them at start (`tool_catalog_invalid` for a repeated name, a name a model provider refuses, an input that is not an object, a hidden field the input lacks, or a size over the limits) and sends the catalog, with the input's JSON Schema from Standard JSON Schema, after `connected`.
+  - A call whose job slug is a tool's name runs the tool: the input is checked first (`NON_RETRYABLE`, with field paths), the output after (`strait.tool_output_invalid`, no output sent); a throw is `JOB_ERROR`; `ctx.signal` aborts at the tool's timeout and on cancel; `ctx.idempotencyKey` is the same on every attempt.
 
 ## Composition Helpers
 

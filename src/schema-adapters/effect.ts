@@ -1,34 +1,32 @@
 import { Schema } from "effect";
 
 import type { JsonSchemaLike, SchemaAdapter } from "../authoring/types";
+import { standardSchema } from "./standard";
 
 /**
- * Adapts an Effect {@link Schema.Codec} into the authoring DSL
- * {@link SchemaAdapter} contract.
+ * Adapts an Effect `Schema` to the SDK's {@link SchemaAdapter}. It decodes through Standard Schema,
+ * and its JSON Schema comes through Standard JSON Schema, which Effect 4 implements.
  *
- * @param schema - An Effect Schema used for runtime payload validation.
- * @param options - Optional overrides.
- * @param options.toJsonSchema - Custom function returning a JSON schema
- *   representation for API registration payloads.
- * @returns A {@link SchemaAdapter} that validates payloads via
- *   `Schema.decodeUnknownSync`.
+ * @param options.toJsonSchema - A JSON Schema to send in place of the one Effect builds.
  *
  * @example
  * ```ts
  * import { Schema } from "effect";
+ * import { effectSchema } from "@strait/ts";
  *
- * const schema = effectSchema(
- *   Schema.Struct({ sku: Schema.String, quantity: Schema.Int }),
- * );
- *
- * const job = defineJob({ schema, slug: "sync", ... });
+ * const schema = effectSchema(Schema.Struct({ sku: Schema.String, quantity: Schema.Int }));
  * ```
  */
 export const effectSchema = <TInput>(
   schema: Schema.Codec<TInput, unknown>,
   options?: { readonly toJsonSchema?: () => JsonSchemaLike | undefined }
-): SchemaAdapter<TInput> => ({
-  kind: "effect",
-  parse: async (input) => Schema.decodeUnknownSync(schema)(input),
-  ...(options?.toJsonSchema ? { toJsonSchema: options.toJsonSchema } : {}),
-});
+): SchemaAdapter<TInput> => {
+  const adapter = standardSchema(
+    Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(schema))
+  );
+  return {
+    ...adapter,
+    kind: "effect",
+    toJsonSchema: options?.toJsonSchema ?? (() => adapter.toJsonSchema?.()),
+  };
+};

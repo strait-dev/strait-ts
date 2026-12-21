@@ -52,7 +52,7 @@ export interface WorkflowAnswer {
  * @example
  * ```ts
  * import { Effect } from "effect"
- * import { WorkflowCalls } from "@strait/ts/worker"
+ * import { WorkflowCalls } from "@strait/ts/effect"
  *
  * const count = Effect.map(WorkflowCalls.asEffect(), (calls) => calls.definitions.length)
  * ```
@@ -93,7 +93,7 @@ export const refuseWorkflowCall = (
  *
  * @example
  * ```ts
- * import { noWorkflows } from "@strait/ts/worker"
+ * import { noWorkflows } from "@strait/ts/effect"
  *
  * const layer = noWorkflows
  * ```

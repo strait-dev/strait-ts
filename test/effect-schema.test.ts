@@ -32,8 +32,12 @@ describe("effectSchema adapter", () => {
     expect(adapter.toJsonSchema?.()).toEqual({ type: "object" });
   });
 
-  test("toJsonSchema is undefined when not provided", () => {
+  test("toJsonSchema comes through Standard JSON Schema when not provided", () => {
     const adapter = effectSchema(schema);
-    expect(adapter.toJsonSchema).toBeUndefined();
+    expect(adapter.toJsonSchema?.()).toMatchObject({
+      type: "object",
+      properties: { sku: { type: "string" } },
+      required: ["sku", "quantity"],
+    });
   });
 });

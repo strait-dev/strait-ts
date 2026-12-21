@@ -1,40 +1,47 @@
+import { Cause, Effect, Exit, Option, Schema } from "effect";
 import type { StandardSchemaV1 } from "effect/StandardSchema";
 
-import type { SchemaAdapter } from "../authoring/types";
+import type { JsonSchemaLike, SchemaAdapter } from "../authoring/types";
+import { inputJsonSchema } from "../tools/schema";
+
+const Issue = Schema.Struct({
+  message: Schema.String,
+  path: Schema.optional(Schema.Array(Schema.Unknown)),
+});
 
 /**
- * Error thrown when a Standard Schema validation fails.
- *
- * Contains the structured issues from the schema's `~standard.validate` result.
- */
-export class StandardSchemaValidationError extends Error {
-  readonly issues: readonly StandardSchemaV1.Issue[];
-
-  constructor(issues: readonly StandardSchemaV1.Issue[]) {
-    const message = issues.map((i) => i.message).join("; ");
-    super(`Validation failed: ${message}`);
-    this.name = "StandardSchemaValidationError";
-    this.issues = issues;
-  }
-}
-
-/**
- * Checks whether a value implements the Standard Schema v1 interface.
- *
- * Use this to detect if a schema from Zod, Valibot, ArkType, or any other
- * Standard Schema compliant library can be used directly.
- *
- * @param value - The value to check.
- * @returns `true` if the value has a `~standard` property with `version: 1` and a `validate` function.
+ * A Standard Schema check failed. `issues` holds every problem, with the path of its field.
  *
  * @example
  * ```ts
+ * import { standardSchema, StandardSchemaValidationError } from "@strait/ts";
  * import { z } from "zod";
- * import * as v from "valibot";
  *
- * isStandardSchema(z.string());      // true (Zod 3.24+)
- * isStandardSchema(v.string());      // true (Valibot 1.0+)
- * isStandardSchema({ parse: ... });  // false (not standard schema)
+ * const adapter = standardSchema(z.object({ sku: z.string() }));
+ * await adapter.parse({ sku: 1 }).catch((error) => {
+ *   if (error instanceof StandardSchemaValidationError) console.log(error.issues);
+ * });
+ * ```
+ */
+export class StandardSchemaValidationError extends Schema.TaggedError<
+  StandardSchemaValidationError,
+  { readonly brand: unique symbol }
+>()("StandardSchemaValidationError", {
+  message: Schema.String,
+  issues: Schema.Array(Issue),
+}) {}
+
+/**
+ * Checks whether a value implements Standard Schema v1, as Zod, Valibot, ArkType and Effect Schema
+ * (through `Schema.toStandardSchemaV1`) do.
+ *
+ * @example
+ * ```ts
+ * import { isStandardSchema } from "@strait/ts";
+ * import { z } from "zod";
+ *
+ * isStandardSchema(z.string()); // true
+ * isStandardSchema({ parse: (input: unknown) => input }); // false
  * ```
  */
 export const isStandardSchema = (value: unknown): value is StandardSchemaV1 => {
@@ -50,46 +57,64 @@ export const isStandardSchema = (value: unknown): value is StandardSchemaV1 => {
   );
 };
 
+/** Runs an Effect at the Promise edge of an adapter; a failure rejects with the error itself. */
+const runAdapter = <A, E>(effect: Effect.Effect<A, E>): Promise<A> =>
+  Effect.runPromiseExit(effect).then((exit) =>
+    Exit.isSuccess(exit) ? exit.value : Promise.reject(Cause.squash(exit.cause))
+  );
+
+/** Checks a value with a Standard Schema; fails with every issue. */
+const validateWith = Effect.fn("validateWith")(function* <O>(
+  schema: StandardSchemaV1<unknown, O>,
+  input: unknown
+) {
+  const pending = schema["~standard"].validate(input);
+  const result =
+    pending instanceof Promise ? yield* Effect.promise(() => pending) : pending;
+  if (result.issues === undefined) {
+    return result.value;
+  }
+  return yield* StandardSchemaValidationError.make({
+    message: `Validation failed: ${result.issues.map((issue) => issue.message).join("; ")}`,
+    issues: result.issues.map((issue) => ({
+      message: issue.message,
+      ...(issue.path === undefined
+        ? {}
+        : {
+            path: issue.path.map((segment) =>
+              typeof segment === "object" ? segment.key : segment
+            ),
+          }),
+    })),
+  });
+});
+
+/** The JSON Schema of a Standard Schema's input, when the library implements Standard JSON Schema. */
+const standardJsonSchema = (
+  schema: StandardSchemaV1
+): JsonSchemaLike | undefined =>
+  Effect.runSync(
+    inputJsonSchema(schema).pipe(
+      Effect.map(Option.getOrUndefined),
+      Effect.orElseSucceed(() => undefined)
+    )
+  );
+
 /**
- * Adapts any Standard Schema v1 compliant schema into the SDK's
- * {@link SchemaAdapter} contract.
- *
- * Works with any library that implements the
- * [Standard Schema](https://github.com/standard-schema/standard-schema)
- * specification including:
- * - **Zod** (v3.24+)
- * - **Valibot** (v1.0+)
- * - **ArkType** (v2.0+)
- * - **Effect Schema** (v3.10+)
- * - Any custom implementation
- *
- * @param schema - A Standard Schema v1 compliant schema object.
- * @returns A {@link SchemaAdapter} that validates payloads using the schema's
- *   `~standard.validate` method.
- * @throws {StandardSchemaValidationError} When validation fails, with structured issues.
+ * Adapts any Standard Schema v1 schema (Zod, Valibot, ArkType, Effect Schema and others) to the
+ * SDK's {@link SchemaAdapter}. Its JSON Schema comes through Standard JSON Schema when the library
+ * implements it.
  *
  * @example
  * ```ts
+ * import { defineJob, standardSchema } from "@strait/ts";
  * import { z } from "zod";
- * import * as v from "valibot";
- * import { type } from "arktype";
  *
- * // With Zod
- * const job1 = defineJob({
+ * const job = defineJob({
+ *   name: "Sync",
+ *   slug: "sync",
  *   schema: standardSchema(z.object({ sku: z.string() })),
- *   // ...
- * });
- *
- * // With Valibot
- * const job2 = defineJob({
- *   schema: standardSchema(v.object({ sku: v.string() })),
- *   // ...
- * });
- *
- * // With ArkType
- * const job3 = defineJob({
- *   schema: standardSchema(type({ sku: "string" })),
- *   // ...
+ *   run: async ({ sku }) => ({ sku }),
  * });
  * ```
  */
@@ -97,16 +122,6 @@ export const standardSchema = <TInput, TOutput = TInput>(
   schema: StandardSchemaV1<TInput, TOutput>
 ): SchemaAdapter<TOutput> => ({
   kind: `standard:${schema["~standard"].vendor}`,
-  parse: async (input) => {
-    let result = schema["~standard"].validate(input);
-    if (result instanceof Promise) {
-      result = await result;
-    }
-
-    if (result.issues) {
-      throw new StandardSchemaValidationError(result.issues);
-    }
-
-    return result.value;
-  },
+  parse: (input) => runAdapter(validateWith(schema, input)),
+  toJsonSchema: () => standardJsonSchema(schema),
 });
