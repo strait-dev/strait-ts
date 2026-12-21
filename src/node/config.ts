@@ -10,13 +10,12 @@ import { straitError } from "../client/errors";
 import type { EnvironmentId } from "../client/ids";
 import type { FetchLike, StraitClient } from "../client/promise";
 import { createClient } from "../client/promise";
-import { register } from "../register/index";
+import { register, resolveCodeVersion } from "../register/index";
 import type {
   RegisteredJobLike,
   WorkflowRegistration,
 } from "../register/request";
 import type { RegisterResult } from "../register/types";
-import { bundleCodeVersionFor } from "./bundle";
 
 /** The API when `STRAIT_API_URL` is not set. */
 const DEFAULT_API_URL = "https://api.strait.dev";
@@ -170,7 +169,10 @@ export const createClientFromEnv = (
  * ```
  */
 export interface RegisterFromEnvOptions {
-  /** The code version. Default: `STRAIT_CODE_VERSION`, else the version `writeBundle()` would give these definitions. */
+  /**
+   * The code version. Default: the one `serve()` reports, by the rule of `resolveCodeVersion()`:
+   * `STRAIT_CODE_VERSION`, else the host's git commit, else the hash of these definitions.
+   */
   readonly codeVersion?: string | undefined;
   /** The variables to read. Default: the environment of the process. */
   readonly env?: Readonly<Record<string, string | undefined>> | undefined;
@@ -184,8 +186,8 @@ export interface RegisterFromEnvOptions {
 
 /**
  * Registers a `serve()` handler with the settings of the environment, for dev: the client of
- * {@link createClientFromEnv}, `STRAIT_SIGNING_SECRET` as the signing secret, and `STRAIT_CODE_VERSION` or the hash
- * of the definitions as the code version. Call it when the dev server starts: a reload runs the module again, which
+ * {@link createClientFromEnv}, `STRAIT_SIGNING_SECRET` as the signing secret, and the code version `serve()` reports
+ * (`STRAIT_CODE_VERSION`, the host's git commit or the hash of the definitions). Call it when the dev server starts: a reload runs the module again, which
  * registers again, and the same definitions answer `unchanged`.
  *
  * @example
@@ -205,11 +207,15 @@ export const registerFromEnv = (
     const env = readStraitEnv(given.env);
     const client = createClientFromEnv({ env: given.env, fetch: given.fetch });
     const workflows = given.workflows ?? [];
-    const known = given.codeVersion ?? env.codeVersion;
     const codeVersion =
-      known !== undefined || workflows.length === 0
-        ? Promise.resolve(known)
-        : bundleCodeVersionFor({ url: given.url, jobs: given.jobs, workflows });
+      workflows.length === 0
+        ? Promise.resolve(given.codeVersion)
+        : resolveCodeVersion({
+            codeVersion: given.codeVersion,
+            env: given.env,
+            jobs: given.jobs,
+            workflows,
+          });
     return codeVersion.then((version) =>
       register(client, {
         url: given.url,

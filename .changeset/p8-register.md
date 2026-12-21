@@ -8,9 +8,8 @@ Registration and code versions.
   register a `serve()` handler: each job on `/v2/jobs` at the handler URL with `?strait_job=<slug>` and the
   JSON Schema of its input and output, created, updated or left alone, and the workflows and code version on
   `POST /v2/workflows/register`. The same code a second time writes nothing.
-- `writeBundle()` from `@strait/ts/node` writes `.strait/bundle.json` and gives the code version, `sha256:` and
-  the hex of the file. `readCodeVersion()` reads `STRAIT_CODE_VERSION` or the bundle hash; `createWorker()`
-  uses the same default for `codeVersion`.
+- `writeBundle()` from `@strait/ts/node` writes `.strait/bundle.json`, the file the CLI imports, and gives the
+  code version of the build.
 - `serve({ codeVersion })` and the worker answer a workflow call for another code version with `version_gone`
   and the version they run.
 - The JSON Schema of a job's input and output comes from an Effect Schema or any Standard Schema that

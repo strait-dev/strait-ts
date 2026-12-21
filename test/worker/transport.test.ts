@@ -1069,7 +1069,9 @@ describe("workflow calls before the workflow module", () => {
   test("a workflow call gets a typed refusal: failed, not retried, with the reason", async () => {
     const gateway = makeFakeGateway();
     const notices: string[] = [];
+    // The version the golden call asks for, so the call reaches the refusal and not version_gone.
     const { stream } = await connected(gateway, {
+      codeVersion: "2026-12-14.1",
       onNotice: (n) => notices.push(n.kind),
     });
     stream.send(goldenServer("task_assignment_workflow_call"));

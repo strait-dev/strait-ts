@@ -236,7 +236,8 @@ const retryBody = (retry: WorkflowRetry): Record<string, unknown> => {
   return body;
 };
 
-const workflowBody = (
+/** The body of one workflow in a registration, checked. */
+export const workflowBody = (
   workflow: WorkflowRegistration
 ): RegisterWorkflowsWorkflow => {
   if (!WORKFLOW_SLUG.test(workflow.slug)) {
@@ -283,7 +284,7 @@ export const checkCodeVersion = (codeVersion: string): string => {
   if (!CODE_VERSION.test(codeVersion)) {
     throw invalid(
       "codeVersion",
-      `The code version "${codeVersion.slice(0, 140)}" is not valid. Use 1 to 128 letters, digits and ._:+/@-, starting with a letter or a digit, such as the sha256: hash writeBundle() gives`
+      `The code version "${codeVersion.slice(0, 140)}" is not valid. Use 1 to 128 letters, digits and ._:+/@-, starting with a letter or a digit, such as a git commit or the sha256: hash of the definitions`
     );
   }
   return codeVersion;

@@ -8,6 +8,7 @@ import type { Transport } from "@connectrpc/connect";
 import {
   Cause,
   Config,
+  ConfigProvider,
   Deferred,
   Effect,
   Exit,
@@ -21,8 +22,12 @@ import { Digest, Mac, SecureRandom } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
 
 import { version as SDK_VERSION } from "../../package.json";
-import { BUNDLE_FILE, processCodeVersion } from "../node/code-version";
-import { NodeFileLayer } from "../node/node-fs";
+import { checkCodeVersion } from "../register/request";
+import {
+  definitionsCodeVersion,
+  definitionsOf,
+  knownCodeVersion,
+} from "../register/code-version";
 import { checkTools } from "../tools/catalog";
 import type { AnyTool } from "../tools/define";
 import type { WorkerJob } from "./call";
@@ -65,9 +70,11 @@ export interface WorkerOptions {
   /** The REST API, for large values and the run API. Default: `STRAIT_API_URL`, then `STRAIT_BASE_URL`, then `https://api.strait.dev`. */
   readonly apiUrl?: string | undefined;
   /**
-   * The build of the code the worker runs, registered with its jobs, workflows and tools. Default:
-   * `STRAIT_CODE_VERSION`, else `sha256:` and the hex of `.strait/bundle.json` in the working folder when
-   * `writeBundle()` wrote one. A workflow call for another code version is answered `version_gone`.
+   * The build of the code the worker runs, registered with its jobs, workflows and tools. Default, the rule of
+   * `serve()`: `STRAIT_CODE_VERSION`, else the host's git commit (`VERCEL_GIT_COMMIT_SHA`, `CF_PAGES_COMMIT_SHA`,
+   * `RENDER_GIT_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`, `COMMIT_REF`, `GITHUB_SHA`), else `sha256:` and the hex of the
+   * canonical JSON of the job and workflow definitions. A workflow call for another code version is answered
+   * `version_gone`.
    */
   readonly codeVersion?: string | undefined;
   /** How long `drain()` waits for calls before it stops them. Default: 30 000. */
@@ -225,19 +232,29 @@ const configFromEnv = Effect.fn("configFrom")(function* (
   const slots = yield* slotsOf(options.slots ?? DEFAULT_SLOTS);
   const jobs = yield* jobsBySlug(options.jobs ?? []);
   const tools = yield* checkTools(options.tools ?? [], new Set(jobs.keys()));
-  const codeVersion =
-    options.codeVersion ??
-    (yield* processCodeVersion(BUNDLE_FILE).pipe(
-      Effect.map(Option.getOrElse(() => "")),
-      Effect.catchTag("StraitError", (error) =>
-        Effect.fail(
+  // The rule of serve(): the option, STRAIT_CODE_VERSION or the host's commit; else the hash of the definitions,
+  // which the workflow module's own version comes before.
+  const known = yield* knownCodeVersion(options.codeVersion);
+  const definitionsVersion = yield* definitionsOf({
+    jobs: [...jobs.values()],
+  }).pipe(
+    Effect.flatMap(definitionsCodeVersion),
+    Effect.mapError((error) =>
+      configError(error.message, "Give each job a slug and a JSON-ready schema")
+    )
+  );
+  const codeVersion = yield* Option.match(known, {
+    onNone: () => Effect.succeed(""),
+    onSome: (version) =>
+      Effect.try({
+        try: () => checkCodeVersion(version),
+        catch: () =>
           configError(
-            error.message,
-            "Write .strait/bundle.json again with writeBundle(), or pass codeVersion"
-          )
-        )
-      )
-    ));
+            `The code version "${version}" is not one Strait takes`,
+            "Use letters, digits and . _ : + / @ - only, at most 128 characters"
+          ),
+      }),
+  });
   const hostname = (yield* orEnv(options.hostname, "HOSTNAME")) ?? "";
   const workerId = yield* workerIdOf(options.workerId, hostname);
   const config: WorkerConfig = {
@@ -252,6 +269,7 @@ const configFromEnv = Effect.fn("configFrom")(function* (
     tools: tools.byName,
     ...(tools.byName.size === 0 ? {} : { toolCatalog: tools.catalog }),
     codeVersion,
+    definitionsVersion,
     secrets: secrets.map((secret) => Redacted.make(secret)),
     runContext: runContextFor(apiUrl),
     heartbeatIntervalMs: options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_MS,
@@ -315,12 +333,15 @@ export const createWorker = (options: WorkerOptions = {}): WorkerHandle => {
   const ready = Deferred.makeUnsafe<WorkerRuntime, WorkerError>();
   const program = Effect.scoped(
     Effect.gen(function* () {
-      // The code version may come from .strait/bundle.json: read it with the Node file layer.
-      const files = yield* Layer.build(
-        Layer.merge(NodeFileLayer, Digest.layerWebCrypto)
-      );
+      // The code version may be the hash of the definitions: SHA-256 on WebCrypto.
+      const digest = yield* Layer.build(Digest.layerWebCrypto);
       const { config, layer } = yield* configFrom(options).pipe(
-        Effect.provide(files)
+        Effect.provide(digest),
+        // The environment as it is when the worker starts, not as it was when the process first read it.
+        Effect.provideService(
+          ConfigProvider.ConfigProvider,
+          ConfigProvider.fromEnv()
+        )
       );
       const services = yield* Layer.build(layer);
       const worker = yield* makeWorker(config).pipe(Effect.provide(services));

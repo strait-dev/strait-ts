@@ -18,11 +18,13 @@ const EDGE_ENTRIES = [
 
 /**
  * The gzip size of serve() and the verifier, minified for the browser, in bytes: measured at 59_938 when
- * this budget was set (PR 5 of P8), plus 10%. It is measured with rolldown, the bundler tsdown builds the
- * package with, pinned by the lockfile, so the number does not move with the Bun version. Raise it only
- * with a reason in the commit.
+ * this budget was set (PR 5 of P8), plus 10%. Raised in PR 7b of P8 to 71_987 measured, plus 10%: the
+ * describe call answers the JSON Schema of each job and workflow, and the code version hashes the same
+ * definitions on every runtime, so Effect's JSON Schema writer is in serve() now. It is measured with
+ * rolldown, the bundler tsdown builds the package with, pinned by the lockfile, so the number does not
+ * move with the Bun version. Raise it only with a reason in the commit.
  */
-const SERVE_GZIP_BUDGET = 65_932;
+const SERVE_GZIP_BUDGET = 79_186;
 
 const NODE_BUILTINS = new Set(builtinModules);
 
@@ -72,7 +74,7 @@ describe("SDK-045: the core bundle contains no node: import", () => {
 
   test("SDK-045: the scan catches a Node module when one is there", async () => {
     // The browser target would swap in a polyfill and hide it, so the control builds for Node.
-    const { metafile } = await bundle("src/node/config.ts", {
+    const { metafile } = await bundle("src/node/bundle.ts", {
       target: "node",
     });
     expect(nodeImportsOf(metafile).length).toBeGreaterThan(0);

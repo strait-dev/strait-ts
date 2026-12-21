@@ -20,10 +20,19 @@ this page; `bun run check:compat --write` writes the table above.
 
 ## Code versions
 
-A deploy has a code version: `sha256:` and the hex of `.strait/bundle.json`, the file `writeBundle()` from
-`@strait/ts/node` writes in the build. The same code writes the same file, so it has the same version; a change to a
-job or a workflow definition gives a new one. `STRAIT_CODE_VERSION`, or the `codeVersion` option of `serve()` and
-`createWorker()`, sets it instead.
+A deploy has a code version: what the running code reports, by one rule on `serve()`, every runtime and the worker.
+
+1. The `codeVersion` option of `serve()`, `createWorker()`, `register()` or `resolveCodeVersion()`.
+2. `STRAIT_CODE_VERSION`.
+3. The git commit the host gives, the first that is set: `VERCEL_GIT_COMMIT_SHA`, `CF_PAGES_COMMIT_SHA`,
+   `RENDER_GIT_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`, `COMMIT_REF`, `GITHUB_SHA`.
+4. `sha256:` and the hex of the canonical JSON of the job and workflow definitions (each list sorted by slug, every
+   object with its keys sorted, no spaces). The same code gives the same version; a change to a definition gives a
+   new one. No file is read, so an edge runtime gets it too.
+
+`serve()` reports it to Strait's signed describe call (`X-Strait-Call: describe`) with the per-build URL, the
+workflows and the jobs; see [`serve.md`](./serve.md#the-describe-call). `.strait/bundle.json`, which `writeBundle()`
+writes, is the file the CLI imports; the code version is not a hash of it.
 
 When Strait calls a deploy for a code version it no longer runs, the deploy answers `version_gone` with the version it
 runs: `serve()` as a 410 refusal, a worker as the `version_gone` outcome. Strait then moves the run to the version that

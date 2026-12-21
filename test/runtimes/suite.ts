@@ -1,5 +1,5 @@
 /**
- * The core suite every runtime runs (SDK-040 to 044, SDK-047, SDK-048). It uses only the Web platform and
+ * The core suite every runtime runs (SDK-040 to 044, SDK-047, SDK-048, and the code version of SDK-152). It uses only the Web platform and
  * the SDK, never `bun:test` or a Node module, so the same bundle runs on Node, Bun, Deno, workerd and
  * edge-runtime. `runCoreSuite()` runs each case and reports `{ name, ok, error? }`; the runner in each
  * `test/runtimes/<runtime>.test.ts` turns the reports into one test per case.
@@ -84,6 +84,26 @@ const signedCall = async (
     "x-job-id": "job_runtime_suite",
     "x-attempt": "1",
     "strait-idempotency-key": options.idempotencyKey ?? "idem_runtime_suite",
+    "x-strait-timestamp": timestamp,
+  });
+  if (options.signed !== false) {
+    headers.set(
+      "x-strait-signature",
+      await signV1(SECRET, timestamp, runId, body)
+    );
+  }
+  return new Request(ENDPOINT, { method: "POST", headers, body });
+};
+
+/** A signed describe call, as Strait sends it to ask what a deploy runs. */
+const describeCall = async (options: { readonly signed?: boolean } = {}) => {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const runId = "dsc_01JF8Z3V6Q7RX2K9M4N5P6Q7R8";
+  const body = '{"type":"describe"}';
+  const headers = new Headers({
+    "content-type": "application/json",
+    "x-strait-call": "describe",
+    "x-run-id": runId,
     "x-strait-timestamp": timestamp,
   });
   if (options.signed !== false) {
@@ -305,6 +325,47 @@ const cases: readonly {
         "bad input was not refused as strait.invalid_input"
       );
       check(seen.length === 1, `the job ran ${seen.length} times`);
+    },
+  },
+  {
+    name: "SDK-152: serve() answers a signed describe call with sha256 of the canonical JSON of its definitions, no file read",
+    run: async () => {
+      const order: ServeJob<unknown, null> = {
+        slug: "order",
+        input: Schema.toStandardSchemaV1(Order),
+        run: () => null,
+      };
+      // env: {} so the host the suite runs on gives no commit and no URL.
+      const plain = serve({
+        jobs: [echoJob([])],
+        workflows: [{ slug: "checkout" }],
+        secret: SECRET,
+        env: {},
+      });
+      const answer = (await (await plain(await describeCall())).json()) as {
+        readonly code_version: string;
+        readonly url: unknown;
+      };
+      const canonical =
+        '{"jobs":[{"input_schema":null,"result_schema":null,"slug":"echo"}],"workflows":[{"slug":"checkout"}]}';
+      const expected = `sha256:${toHex(
+        await crypto.subtle.digest("SHA-256", bytes(canonical))
+      )}`;
+      check(
+        answer.code_version === expected,
+        `code_version ${answer.code_version}, want ${expected}`
+      );
+      check(answer.url === null, `url ${String(answer.url)}`);
+      const typed = serve({ jobs: [order], secret: SECRET, env: {} });
+      const described = (await (await typed(await describeCall())).json()) as {
+        readonly jobs: readonly { readonly input_schema: { type?: string } }[];
+      };
+      check(
+        described.jobs[0]?.input_schema.type === "object",
+        "the job's input schema is not in the answer"
+      );
+      const unsigned = await typed(await describeCall({ signed: false }));
+      check(unsigned.status === 401, `unsigned status ${unsigned.status}`);
     },
   },
   {

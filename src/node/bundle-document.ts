@@ -1,13 +1,12 @@
 /**
- * The code version of a build: `sha256:` and the hex of `.strait/bundle.json`, the file `writeBundle()` writes.
- * The bundle document holds what registration sends (the jobs with their endpoint and schemas, the workflows and
- * the handler URL) and no time, so the same code gives the same file and the same version, and a change to a
- * definition gives a new one. Internal: `./node` and the worker read it.
+ * The document of `.strait/bundle.json`, the file `writeBundle()` writes for the CLI to import. It holds what
+ * registration sends (the jobs with their endpoint and schemas, the workflows and the handler URL) and no time, so
+ * the same code writes the same bytes. The code version is not read from it: see `register/code-version`.
+ * Internal: `./node` reads it.
  *
  * @module
  */
-import { Config, Effect, FileSystem, Option, Schema } from "effect";
-import { Digest } from "effect/crypto";
+import { Effect, Schema } from "effect";
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import { isStraitError } from "../job/context";
@@ -92,53 +91,3 @@ export const bundleBytes = Effect.fn("strait.bundle.bytes")(function* (
   );
   return new TextEncoder().encode(`${text}\n`);
 });
-
-/** The code version of the bytes of a bundle file: `sha256:` and their hex. */
-export const codeVersionOf = Effect.fn("strait.bundle.codeVersion")(function* (
-  bytes: Uint8Array
-) {
-  const digest = yield* Digest.Digest;
-  return `sha256:${yield* digest.digestHex(Digest.sha256, bytes)}`;
-});
-
-/**
- * The code version of the bundle file at `path`, or `None` when there is no file. A file that cannot be read fails
- * with `strait.invalid_config`.
- */
-export const bundleCodeVersion = Effect.fn("strait.bundle.read")(function* (
-  path: string
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const bytes = yield* fs.readFile(path).pipe(
-    Effect.map(Option.some),
-    Effect.catchTag("PlatformError", (error) =>
-      error.reason._tag === "NotFound"
-        ? Effect.succeed(Option.none<Uint8Array>())
-        : Effect.fail(
-            straitError(
-              "strait.invalid_config",
-              `${path} could not be read (${error.message}). Write it again with writeBundle(), or set STRAIT_CODE_VERSION`,
-              { field: BUNDLE_FILE }
-            )
-          )
-    )
-  );
-  if (Option.isNone(bytes)) {
-    return Option.none<string>();
-  }
-  return Option.some(yield* codeVersionOf(bytes.value));
-});
-
-/**
- * The code version of a process: `STRAIT_CODE_VERSION` when it is set, else the hash of the bundle file at `path`
- * when there is one, else `None`.
- */
-export const processCodeVersion = Effect.fn("strait.bundle.processCodeVersion")(
-  function* (path: string) {
-    const fromEnv = yield* Config.option(Config.String("STRAIT_CODE_VERSION"));
-    if (Option.isSome(fromEnv) && fromEnv.value !== "") {
-      return fromEnv;
-    }
-    return yield* bundleCodeVersion(path);
-  }
-);

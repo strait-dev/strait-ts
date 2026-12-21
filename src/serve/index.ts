@@ -28,6 +28,15 @@ import { ServeConfigError as ServeConfigErrorClass } from "./errors";
 import type { AnyServeJob, ServeConfig } from "./job-call";
 import { handle } from "./job-call";
 import { refuseWorkflowCallFor } from "./workflow-call";
+import { hostBuildOrigin } from "./describe";
+import type { DefinitionsDocument } from "../register/definitions";
+import {
+  definitionsCodeVersion,
+  definitionsOf,
+  environmentOf,
+  knownCodeVersion,
+} from "../register/code-version";
+import type { WorkflowRegistration } from "../register/request";
 
 export { ServeConfigError, SignatureRefusal } from "../errors";
 export {
@@ -64,11 +73,28 @@ export type ServeOptions = {
    */
   readonly apiUrl?: string | undefined;
   /**
-   * The code version of this deploy, such as the one `writeBundle()` gives. Left out, `STRAIT_CODE_VERSION` is
-   * read. A workflow call for another code version is refused as `version_gone` with this one, so Strait moves the
-   * run on or holds it as the workflow's `version_gone_policy` says.
+   * The code version of this deploy. Left out: `STRAIT_CODE_VERSION`, else the host's git commit
+   * (`VERCEL_GIT_COMMIT_SHA`, `CF_PAGES_COMMIT_SHA`, `RENDER_GIT_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`, `COMMIT_REF`,
+   * `GITHUB_SHA`), else `sha256:` and the hex of the canonical JSON of the jobs and workflows. The worker follows the
+   * same rule. A workflow call for another code version is refused as `version_gone` with this one, so Strait moves
+   * the run on or holds it as the workflow's `version_gone_policy` says.
    */
   readonly codeVersion?: string | undefined;
+  /**
+   * The workflows this deploy serves, as the describe call answers them and the code version hash reads them. Until
+   * the workflow core is in `serve()`, a call of one of them is still refused as `unknown_workflow`.
+   */
+  readonly workflows?: readonly WorkflowRegistration[] | undefined;
+  /**
+   * The URL of this build, answered as it is by the describe call. Left out: the origin the host gives
+   * (`VERCEL_URL`, `CF_PAGES_URL`, `DEPLOY_URL`, `RENDER_EXTERNAL_URL`) with the path the call came to, else `null`.
+   */
+  readonly url?: string | undefined;
+  /**
+   * The variables `serve()` reads (`STRAIT_SIGNING_SECRET`, `NODE_ENV`, `STRAIT_CODE_VERSION`, the host's commit and
+   * URL). Default: the environment of the process. `toCloudflareHandler` passes the Worker's `env`.
+   */
+  readonly env?: Readonly<Record<string, unknown>> | undefined;
 };
 
 /** The services of the core: WebCrypto for the MAC and SHA-256, and fetch for the run API. */
@@ -80,28 +106,42 @@ const ServeLive = Layer.mergeAll(
 
 const secretConfig = Config.option(Config.String("STRAIT_SIGNING_SECRET"));
 const environmentConfig = Config.option(Config.String("NODE_ENV"));
-const codeVersionConfig = Config.option(Config.String("STRAIT_CODE_VERSION"));
-
 /** A code version, as `protocol/workflow/v1/schemas/definitions.json` gives it. */
 const CODE_VERSION = /^[A-Za-z0-9][A-Za-z0-9._:+/@-]{0,127}$/u;
 
+/**
+ * The code version of this deploy, as an Effect worked out once: the option, the environment or the host's commit
+ * when one is set (checked now, so a bad one stops `serve()` from starting), else the hash of the definitions on the
+ * first call that needs it.
+ */
 const resolveCodeVersion = Effect.fn("strait.serve.resolveCodeVersion")(
-  function* (given: string | undefined) {
-    const codeVersion =
-      given ??
-      Option.getOrUndefined(
-        Option.filter(yield* codeVersionConfig, (value) => value !== "")
+  function* (given: string | undefined, definitions: DefinitionsDocument) {
+    const known = yield* knownCodeVersion(given);
+    if (Option.isNone(known)) {
+      return yield* Effect.cached(
+        definitionsCodeVersion(definitions).pipe(Effect.orDie)
       );
-    if (codeVersion !== undefined && !CODE_VERSION.test(codeVersion)) {
+    }
+    if (!CODE_VERSION.test(known.value)) {
       return yield* new ServeConfigErrorClass({
         code: "strait.invalid_code_version",
-        message: `The code version "${codeVersion.slice(0, 140)}" is not valid. Use 1 to 128 letters, digits and ._:+/@-, starting with a letter or a digit, such as the sha256: hash writeBundle() gives.`,
+        message: `The code version "${known.value.slice(0, 140)}" is not valid. Use 1 to 128 letters, digits and ._:+/@-, starting with a letter or a digit.`,
       });
     }
-    return codeVersion;
-  },
-  Effect.catchTag("ConfigError", () => Effect.succeed(undefined))
+    return yield* Effect.cached(Effect.succeed(known.value));
+  }
 );
+
+const resolveDefinitions = (options: ServeOptions) =>
+  definitionsOf({ jobs: options.jobs, workflows: options.workflows }).pipe(
+    Effect.mapError(
+      (error) =>
+        new ServeConfigErrorClass({
+          code: "strait.invalid_workflow",
+          message: `serve({ workflows }) has a workflow Strait cannot register. ${error.message}`,
+        })
+    )
+  );
 
 const resolveSecrets = Effect.fn("strait.serve.resolveSecrets")(
   function* (secret: ServeOptions["secret"]) {
@@ -174,18 +214,27 @@ const configOf = (options: ServeOptions): ServeConfig => {
     Effect.gen(function* () {
       yield* checkJobs(options.jobs);
       const secrets = yield* resolveSecrets(options.secret);
-      const codeVersion = yield* resolveCodeVersion(options.codeVersion);
+      const definitions = yield* resolveDefinitions(options);
+      const codeVersion = yield* resolveCodeVersion(
+        options.codeVersion,
+        definitions
+      );
+      const hostOrigin = yield* hostBuildOrigin();
       return {
         jobs: options.jobs,
         secrets,
         apiUrl: options.apiUrl,
         workflowCall: refuseWorkflowCallFor(codeVersion),
+        codeVersion,
+        definitions,
+        url: options.url,
+        hostOrigin: Option.getOrUndefined(hostOrigin),
       } satisfies ServeConfig;
     }).pipe(
       // The environment as it is when serve() is built, not as it was when the process first read it.
       Effect.provideService(
         ConfigProvider.ConfigProvider,
-        ConfigProvider.fromEnv()
+        environmentOf(options.env)
       )
     )
   );

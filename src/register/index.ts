@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { Effect } from "effect";
+import { ConfigProvider, Effect } from "effect";
 import type { RegisterWorkflowsResponse } from "../client/_generated/types";
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
@@ -13,7 +13,9 @@ import type { EnvironmentId } from "../client/ids";
 import type { StraitClient } from "../client/promise";
 import { runPromise } from "../client/run-promise";
 import { isStraitError } from "../job/context";
+import { codeVersionFor, environmentOf } from "./code-version";
 import type { RegistrationApi } from "./core";
+import { withDigest } from "./digest";
 import {
   pickJob,
   registerWith,
@@ -24,6 +26,7 @@ import type {
   RegisterOptions,
   RegisterResult,
   RegisterWorkflowsOptions,
+  ResolveCodeVersionOptions,
   SyncedJob,
   SyncJobsOptions,
 } from "./types";
@@ -38,6 +41,7 @@ export type {
   RegisterOptions,
   RegisterResult,
   RegisterWorkflowsOptions,
+  ResolveCodeVersionOptions,
   SyncedJob,
   SyncJobsOptions,
 } from "./types";
@@ -136,4 +140,41 @@ export const register = (
   client: RegistrationPromiseClient,
   options: RegisterOptions
 ): Promise<RegisterResult> =>
-  runPromise(registerWith(apiOf(client, options.environmentId), options));
+  runPromise(
+    withDigest(
+      registerWith(apiOf(client, options.environmentId), options)
+    ).pipe(
+      Effect.provideService(
+        ConfigProvider.ConfigProvider,
+        environmentOf(undefined)
+      )
+    )
+  );
+
+/**
+ * The code version of the running code, the one `serve()`, every runtime and the worker report: the `codeVersion`
+ * option, else `STRAIT_CODE_VERSION`, else the host's git commit (`VERCEL_GIT_COMMIT_SHA`, `CF_PAGES_COMMIT_SHA`,
+ * `RENDER_GIT_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`, `COMMIT_REF`, `GITHUB_SHA`), else `sha256:` and the hex of the
+ * canonical JSON of the job and workflow definitions. It reads no file, so it runs on an edge runtime too. A version
+ * the protocol refuses rejects with `strait.invalid_config`.
+ *
+ * @example
+ * ```ts
+ * import { resolveCodeVersion } from "@strait/ts";
+ * import { jobs } from "./jobs";
+ *
+ * const codeVersion = await resolveCodeVersion({ jobs });
+ * console.log(`code version ${codeVersion}`);
+ * ```
+ */
+export const resolveCodeVersion = (
+  options: ResolveCodeVersionOptions = {}
+): Promise<string> =>
+  runPromise(
+    withDigest(codeVersionFor(options)).pipe(
+      Effect.provideService(
+        ConfigProvider.ConfigProvider,
+        environmentOf(options.env)
+      )
+    )
+  );

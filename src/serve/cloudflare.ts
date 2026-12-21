@@ -10,7 +10,8 @@ import type { ServeOptions } from "./index";
 import { serve } from "./index";
 
 /**
- * Wraps {@link serve} as the default export of a Worker.
+ * Wraps {@link serve} as the default export of a Worker. The Worker's `env` is the environment `serve()` reads:
+ * `STRAIT_SIGNING_SECRET`, `STRAIT_CODE_VERSION`, `CF_PAGES_COMMIT_SHA` and `CF_PAGES_URL` come from the bindings.
  *
  * @example
  * ```ts
@@ -34,7 +35,12 @@ export const toCloudflareHandler = <Env>(
   return {
     fetch: (request, env) => {
       if (built === undefined || built.env !== env) {
-        built = { env, handler: serve(options(env)) };
+        // The bindings are the environment of a Worker: serve() reads its variables there.
+        const variables =
+          typeof env === "object" && env !== null
+            ? (env as Readonly<Record<string, unknown>>)
+            : undefined;
+        built = { env, handler: serve({ env: variables, ...options(env) }) };
       }
       return built.handler(request);
     },
