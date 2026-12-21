@@ -43,7 +43,7 @@ body:
       description: Which part of the SDK would this affect?
       options:
         - Client / HTTP
-        - Authoring DSL (defineJob, defineWorkflow)
+        - Authoring DSL (defineJob)
         - Composition helpers (retry, wait, paginate)
         - Schema adapters (Zod, Effect, Standard Schema)
         - AI integration (provider, agent, tools)

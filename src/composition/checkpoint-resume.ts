@@ -5,7 +5,7 @@ import type { RunContext } from "../authoring/job";
  */
 export type CheckpointResumeOptions<TState extends Record<string, unknown>> = {
   readonly initialState: TState;
-  readonly checkpointInterval?: number;
+  readonly checkpointInterval?: number | undefined;
 };
 
 /**
@@ -39,7 +39,7 @@ export const withCheckpointResume = async <
 
   const updateState = (newState: TState) => {
     currentState = newState;
-    stepCount++;
+    stepCount += 1;
     if (stepCount % interval === 0) {
       ctx.checkpoint(currentState).catch(() => undefined);
     }

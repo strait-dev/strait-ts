@@ -4,14 +4,14 @@ import { Schema } from "effect";
  * Error thrown when an operation is rejected because the circuit breaker
  * is in the `open` state.
  */
-export class CircuitBreakerOpenError extends Schema.TaggedError<CircuitBreakerOpenError>()(
-  "CircuitBreakerOpenError",
-  {
-    message: Schema.String,
-    consecutiveFailures: Schema.Number,
-    lastFailureAt: Schema.optional(Schema.Number),
-  }
-) {}
+export class CircuitBreakerOpenError extends Schema.TaggedError<
+  CircuitBreakerOpenError,
+  { readonly brand: unique symbol }
+>()("CircuitBreakerOpenError", {
+  message: Schema.String,
+  consecutiveFailures: Schema.Number,
+  lastFailureAt: Schema.optional(Schema.Number),
+}) {}
 
 /**
  * Configuration for {@link createCircuitBreaker}.
@@ -22,21 +22,21 @@ export type CircuitBreakerOptions = {
    *
    * @default 5
    */
-  readonly failureThreshold?: number;
+  readonly failureThreshold?: number | undefined;
   /**
    * Time in milliseconds before the circuit transitions from `open` to
    * `half-open`, allowing a probe request.
    *
    * @default 30_000
    */
-  readonly resetTimeoutMs?: number;
+  readonly resetTimeoutMs?: number | undefined;
   /**
    * Maximum probe requests allowed in `half-open` state. If all probes
    * fail, the circuit re-opens immediately.
    *
    * @default 1
    */
-  readonly halfOpenMaxAttempts?: number;
+  readonly halfOpenMaxAttempts?: number | undefined;
 };
 
 /** Current state of the circuit breaker. */
@@ -122,7 +122,7 @@ export const createCircuitBreaker = (
   };
 
   const recordFailure = () => {
-    consecutiveFailures++;
+    consecutiveFailures += 1;
     lastFailureAt = Date.now();
 
     if (currentState === "half-open") {
@@ -151,7 +151,7 @@ export const createCircuitBreaker = (
       }
 
       if (currentState === "half-open") {
-        halfOpenAttempts++;
+        halfOpenAttempts += 1;
         if (halfOpenAttempts > halfOpenMaxAttempts) {
           currentState = "open";
           throw new CircuitBreakerOpenError({

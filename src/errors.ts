@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveClassesPerFile: one class per SDK error; PR 2 rewrites this module
 import { Match, Schema } from "effect";
 
 import type { CircuitBreakerOpenError } from "./composition/circuit-breaker";
@@ -15,11 +16,11 @@ export type ErrorContext = {
   /** The lifecycle phase in which the error occurred. */
   readonly phase: "preflight" | "validation" | "execution";
   /** Run identifier when available (worker assignment or webhook body). */
-  readonly runId?: string;
+  readonly runId?: string | undefined;
   /** Job slug being executed. */
-  readonly jobSlug?: string;
+  readonly jobSlug?: string | undefined;
   /** Worker attempt counter when available. */
-  readonly attempt?: number;
+  readonly attempt?: number | undefined;
 };
 
 /**
@@ -28,13 +29,13 @@ export type ErrorContext = {
  * Typically caused by DNS resolution failures, connection resets, or
  * `AbortSignal` cancellations.
  */
-export class TransportError extends Schema.TaggedError<TransportError>()(
-  "TransportError",
-  {
-    message: Schema.String,
-    cause: Schema.optional(Schema.Unknown),
-  }
-) {}
+export class TransportError extends Schema.TaggedError<
+  TransportError,
+  { readonly brand: unique symbol }
+>()("TransportError", {
+  message: Schema.String,
+  cause: Schema.optional(Schema.Unknown),
+}) {}
 
 /**
  * Thrown when the SDK cannot decode a response or encode a request body
@@ -43,14 +44,14 @@ export class TransportError extends Schema.TaggedError<TransportError>()(
  * Check `body` for the raw value that failed validation and `cause` for
  * the underlying parse error.
  */
-export class DecodeError extends Schema.TaggedError<DecodeError>()(
-  "DecodeError",
-  {
-    message: Schema.String,
-    body: Schema.optional(Schema.Unknown),
-    cause: Schema.optional(Schema.Unknown),
-  }
-) {
+export class DecodeError extends Schema.TaggedError<
+  DecodeError,
+  { readonly brand: unique symbol }
+>()("DecodeError", {
+  message: Schema.String,
+  body: Schema.optional(Schema.Unknown),
+  cause: Schema.optional(Schema.Unknown),
+}) {
   /**
    * Custom JSON serialization that omits `body` and `cause`. The raw
    * body that failed to decode often contains secrets, tokens, or PII
@@ -68,13 +69,13 @@ export class DecodeError extends Schema.TaggedError<DecodeError>()(
  *
  * `issues` contains human-readable descriptions of each validation failure.
  */
-export class ValidationError extends Schema.TaggedError<ValidationError>()(
-  "ValidationError",
-  {
-    message: Schema.String,
-    issues: Schema.optional(Schema.Array(Schema.String)),
-  }
-) {}
+export class ValidationError extends Schema.TaggedError<
+  ValidationError,
+  { readonly brand: unique symbol }
+>()("ValidationError", {
+  message: Schema.String,
+  issues: Schema.optional(Schema.Array(Schema.String)),
+}) {}
 
 /**
  * Thrown when the API responds with `401 Unauthorized` or `403 Forbidden`.
@@ -82,60 +83,63 @@ export class ValidationError extends Schema.TaggedError<ValidationError>()(
  * Inspect `status` to distinguish between missing credentials (401) and
  * insufficient permissions (403).
  */
-export class UnauthorizedError extends Schema.TaggedError<UnauthorizedError>()(
-  "UnauthorizedError",
-  {
-    status: Schema.Literal(401, 403),
-    message: Schema.String,
-    body: Schema.optional(Schema.Unknown),
-  }
-) {}
+export class UnauthorizedError extends Schema.TaggedError<
+  UnauthorizedError,
+  { readonly brand: unique symbol }
+>()("UnauthorizedError", {
+  status: Schema.Literals([401, 403]),
+  message: Schema.String,
+  body: Schema.optional(Schema.Unknown),
+}) {}
 
 /**
  * Thrown when the API responds with `409 Conflict`, indicating a state
  * conflict such as a duplicate resource or concurrent modification.
  */
-export class ConflictError extends Schema.TaggedError<ConflictError>()(
-  "ConflictError",
-  {
-    status: Schema.Literal(409),
-    message: Schema.String,
-    body: Schema.optional(Schema.Unknown),
-  }
-) {}
+export class ConflictError extends Schema.TaggedError<
+  ConflictError,
+  { readonly brand: unique symbol }
+>()("ConflictError", {
+  status: Schema.Literal(409),
+  message: Schema.String,
+  body: Schema.optional(Schema.Unknown),
+}) {}
 
 /**
  * Thrown when the API responds with `404 Not Found`.
  */
-export class NotFoundError extends Schema.TaggedError<NotFoundError>()(
-  "NotFoundError",
-  {
-    status: Schema.Literal(404),
-    message: Schema.String,
-    body: Schema.optional(Schema.Unknown),
-  }
-) {}
+export class NotFoundError extends Schema.TaggedError<
+  NotFoundError,
+  { readonly brand: unique symbol }
+>()("NotFoundError", {
+  status: Schema.Literal(404),
+  message: Schema.String,
+  body: Schema.optional(Schema.Unknown),
+}) {}
 
 /**
  * Thrown when the API responds with `429 Too Many Requests`.
  *
  * The caller should back off and retry after the rate limit window resets.
  */
-export class RateLimitedError extends Schema.TaggedError<RateLimitedError>()(
-  "RateLimitedError",
-  {
-    status: Schema.Literal(429),
-    message: Schema.String,
-    body: Schema.optional(Schema.Unknown),
-    retryAfterMs: Schema.optional(Schema.Number),
-  }
-) {}
+export class RateLimitedError extends Schema.TaggedError<
+  RateLimitedError,
+  { readonly brand: unique symbol }
+>()("RateLimitedError", {
+  status: Schema.Literal(429),
+  message: Schema.String,
+  body: Schema.optional(Schema.Unknown),
+  retryAfterMs: Schema.optional(Schema.Number),
+}) {}
 
 /**
  * Thrown for API error responses that do not map to a more specific error
  * class (i.e. status codes other than 401, 403, 404, 409, 429).
  */
-export class ApiError extends Schema.TaggedError<ApiError>()("ApiError", {
+export class ApiError extends Schema.TaggedError<
+  ApiError,
+  { readonly brand: unique symbol }
+>()("ApiError", {
   status: Schema.Number,
   message: Schema.String,
   body: Schema.optional(Schema.Unknown),
@@ -156,42 +160,27 @@ export class ApiError extends Schema.TaggedError<ApiError>()("ApiError", {
  * }
  * ```
  */
-export class TimeoutError extends Schema.TaggedError<TimeoutError>()(
-  "TimeoutError",
-  {
-    message: Schema.String,
-    runId: Schema.String,
-    elapsedMs: Schema.Number,
-  }
-) {}
-
-/**
- * Thrown when workflow step DAG validation fails at definition time.
- *
- * Contains details about which specific validation rules were violated.
- */
-export class DagValidationError extends Schema.TaggedError<DagValidationError>()(
-  "DagValidationError",
-  {
-    message: Schema.String,
-    cycles: Schema.optional(Schema.Array(Schema.String)),
-    missingRefs: Schema.optional(Schema.Array(Schema.String)),
-    duplicateRefs: Schema.optional(Schema.Array(Schema.String)),
-  }
-) {}
+export class TimeoutError extends Schema.TaggedError<
+  TimeoutError,
+  { readonly brand: unique symbol }
+>()("TimeoutError", {
+  message: Schema.String,
+  runId: Schema.String,
+  elapsedMs: Schema.Number,
+}) {}
 
 /**
  * Thrown when a cost-budgeted agent or operation exceeds its maximum
  * allowed spend.
  */
-export class CostBudgetExceededError extends Schema.TaggedError<CostBudgetExceededError>()(
-  "CostBudgetExceededError",
-  {
-    message: Schema.String,
-    currentCostMicrousd: Schema.Number,
-    maxCostMicrousd: Schema.Number,
-  }
-) {}
+export class CostBudgetExceededError extends Schema.TaggedError<
+  CostBudgetExceededError,
+  { readonly brand: unique symbol }
+>()("CostBudgetExceededError", {
+  message: Schema.String,
+  currentCostMicrousd: Schema.Number,
+  maxCostMicrousd: Schema.Number,
+}) {}
 
 /**
  * Thrown internally by the worker dispatcher when a user-supplied `run`
@@ -204,39 +193,39 @@ export class CostBudgetExceededError extends Schema.TaggedError<CostBudgetExceed
  * @internal — not part of the public surface; reflected in
  * `ErrorContext` instead.
  */
-export class TaskRunError extends Schema.TaggedError<TaskRunError>()(
-  "TaskRunError",
-  {
-    message: Schema.String,
-    timedOut: Schema.optional(Schema.Boolean),
-    cause: Schema.optional(Schema.Unknown),
-  }
-) {}
+export class TaskRunError extends Schema.TaggedError<
+  TaskRunError,
+  { readonly brand: unique symbol }
+>()("TaskRunError", {
+  message: Schema.String,
+  timedOut: Schema.optional(Schema.Boolean),
+  cause: Schema.optional(Schema.Unknown),
+}) {}
 
 /**
  * Thrown by the serve handler when an inbound webhook signature is missing
  * or fails HMAC verification. Mapped to a 401 by the handler.
  */
-export class SignatureError extends Schema.TaggedError<SignatureError>()(
-  "SignatureError",
-  {
-    message: Schema.String,
-    reason: Schema.Literal("missing", "invalid", "malformed"),
-  }
-) {}
+export class SignatureError extends Schema.TaggedError<
+  SignatureError,
+  { readonly brand: unique symbol }
+>()("SignatureError", {
+  message: Schema.String,
+  reason: Schema.Literals(["missing", "invalid", "malformed"]),
+}) {}
 
 /**
  * Thrown by the serve handler when the inbound webhook timestamp falls
  * outside the configured replay window. Mapped to a 401 by the handler.
  */
-export class ReplayWindowError extends Schema.TaggedError<ReplayWindowError>()(
-  "ReplayWindowError",
-  {
-    message: Schema.String,
-    skewSeconds: Schema.Number,
-    maxSkewSeconds: Schema.Number,
-  }
-) {}
+export class ReplayWindowError extends Schema.TaggedError<
+  ReplayWindowError,
+  { readonly brand: unique symbol }
+>()("ReplayWindowError", {
+  message: Schema.String,
+  skewSeconds: Schema.Number,
+  maxSkewSeconds: Schema.Number,
+}) {}
 
 /**
  * Union of all SDK error types that can be raised by client operations.
@@ -248,7 +237,6 @@ export type StraitSdkError =
   | CircuitBreakerOpenError
   | ConflictError
   | CostBudgetExceededError
-  | DagValidationError
   | DecodeError
   | NotFoundError
   | RateLimitedError

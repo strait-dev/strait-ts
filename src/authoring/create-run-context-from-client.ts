@@ -1,9 +1,6 @@
 import type { RunContext } from "./job";
-import {
-  type CreateRunContextOptions,
-  createRunContext,
-  type RunContextClient,
-} from "./run-context";
+import type { CreateRunContextOptions, RunContextClient } from "./run-context";
+import { createRunContext } from "./run-context";
 
 /**
  * Structural shape required by {@link createRunContextFromClient}.
@@ -39,34 +36,46 @@ export const createRunContextFromClient = (
   runId: string,
   options?: CreateRunContextOptions
 ): RunContext => {
-  const sdk = client.domainsPromise.sdk;
+  // biome-ignore lint/suspicious/noUnnecessaryConditions: noUncheckedIndexedAccess makes this lookup optional
+  const sdk = client.domainsPromise.sdk ?? {};
+  const call =
+    (name: string) =>
+    (input?: unknown): Promise<any> => {
+      const method = sdk[name];
+      if (!method) {
+        return Promise.reject(
+          new Error(`client.domainsPromise.sdk.${name} is not available`)
+        );
+      }
+      return method(input);
+    };
 
   const wrappedClient: RunContextClient = {
-    checkpointRun: (input) => sdk.checkpointRun(input),
-    heartbeatRun: (input) => sdk.heartbeatRun(input),
-    progressRun: (input) => sdk.progressRun(input),
-    logRun: (input) => sdk.logRun(input),
-    usageRun: (input) => sdk.usageRun(input),
-    toolCallRun: (input) => sdk.toolCallRun(input),
-    outputRun: (input) => sdk.outputRun(input),
-    waitForEventRun: (input) => sdk.waitForEventRun(input),
+    checkpointRun: call("checkpointRun"),
+    heartbeatRun: call("heartbeatRun"),
+    progressRun: call("progressRun"),
+    logRun: call("logRun"),
+    usageRun: call("usageRun"),
+    toolCallRun: call("toolCallRun"),
+    outputRun: call("outputRun"),
+    waitForEventRun: call("waitForEventRun"),
     // Remap: the generated client sends job_id (from OpenAPI spec)
     // but the Go backend expects job_slug. We pass the body directly
     // since our RunContextClient interface already uses job_slug.
-    spawnRun: (input) => sdk.spawnRun(input),
-    continueRun: (input) => sdk.continueRun(input),
-    annotateRun: (input) => sdk.annotateRun(input),
-    completeRun: (input) => sdk.completeRun(input),
-    failRun: (input) => sdk.failRun(input),
-    stateRun: (input) => sdk.stateRun(input),
-    getStateByRunId: (input) => sdk.getStateByRunId(input),
-    getStateByRunIdAndKey: (input) => sdk.getStateByRunIdAndKey(input),
-    deleteState: (input) => sdk.deleteState(input),
-    streamRun: (input) => sdk.streamRun(input),
-    memoryRun: (input) => sdk.memoryRun(input),
-    getMemory: (input) => sdk.getMemory(input),
-    getMemoryByRunIdAndKey: (input) => sdk.getMemoryByRunIdAndKey(input),
-    deleteMemory: (input) => sdk.deleteMemory(input),
+    spawnRun: call("spawnRun"),
+    continueRun: call("continueRun"),
+    annotateRun: call("annotateRun"),
+    completeRun: call("completeRun"),
+    failRun: call("failRun"),
+    stateRun: call("stateRun"),
+    getStateByRunId: call("getStateByRunId"),
+    getStateByRunIdAndKey: call("getStateByRunIdAndKey"),
+    deleteState: call("deleteState"),
+    streamRun: call("streamRun"),
+    memoryRun: call("memoryRun"),
+    getMemory: call("getMemory"),
+    getMemoryByRunIdAndKey: call("getMemoryByRunIdAndKey"),
+    deleteMemory: call("deleteMemory"),
   };
 
   return createRunContext(wrappedClient, runId, options);

@@ -1,4 +1,5 @@
-import { type LanguageModel, wrapLanguageModel } from "ai";
+import type { LanguageModel } from "ai";
+import { wrapLanguageModel } from "ai";
 
 import type { RunContext } from "../authoring/job";
 import { createStraitProvider } from "./provider";

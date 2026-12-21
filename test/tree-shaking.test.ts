@@ -27,7 +27,7 @@ const bundleAndMeasure = async (
     naming: "out.js",
     minify: true,
     target: "node",
-    external: ["effect", "@effect/*", "xstate", "ai", "@ai-sdk/*", "yaml"],
+    external: ["effect", "effect/*", "@effect/*", "ai", "@ai-sdk/*", "yaml"],
   });
 
   if (!result.success) {
@@ -50,14 +50,14 @@ describe("tree-shaking", () => {
     );
 
     const fullSize = await bundleAndMeasure(
-      `import { createClient } from "${srcRoot}/index";\nimport { runMachine } from "${srcRoot}/fsm/index";\nimport { createStraitProvider } from "${srcRoot}/ai/index";\nconsole.log(createClient, runMachine, createStraitProvider);`,
+      `import { createClient } from "${srcRoot}/index";\nimport { createAdminClient } from "${srcRoot}/admin/index";\nimport { createStraitProvider } from "${srcRoot}/ai/index";\nconsole.log(createClient, createAdminClient, createStraitProvider);`,
       "full"
     );
 
     // The full import should be meaningfully larger than the minimal one
     expect(fullSize).toBeGreaterThan(minimalSize);
 
-    // The minimal bundle should not contain FSM or AI module code
+    // The minimal bundle should not contain admin or AI module code
     // (we can't check content directly with minification, but size difference suffices)
     expect(fullSize - minimalSize).toBeGreaterThan(100);
   });

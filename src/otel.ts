@@ -29,19 +29,19 @@
  */
 export type StraitOtelConfig = {
   /** OTLP trace collector endpoint. */
-  readonly traceEndpoint?: string;
+  readonly traceEndpoint?: string | undefined;
   /** OTLP metrics collector endpoint. */
-  readonly metricsEndpoint?: string;
+  readonly metricsEndpoint?: string | undefined;
   /**
    * Service name reported in telemetry.
    *
    * @default "strait-sdk"
    */
-  readonly serviceName?: string;
+  readonly serviceName?: string | undefined;
   /**
    * Resource attributes attached to all telemetry.
    */
-  readonly resourceAttributes?: Readonly<Record<string, string>>;
+  readonly resourceAttributes?: Readonly<Record<string, string>> | undefined;
 };
 
 /**
@@ -88,7 +88,7 @@ export const createOtelConfig = (
     typeof process !== "undefined" &&
     process.env?.NODE_ENV === "production" &&
     (options?.traceEndpoint === undefined ||
-      options?.metricsEndpoint === undefined)
+      options.metricsEndpoint === undefined)
   ) {
     process.stderr?.write(
       "[strait/otel] NODE_ENV=production but OTLP endpoint defaults to http://localhost:4318. " +

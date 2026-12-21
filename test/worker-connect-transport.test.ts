@@ -125,8 +125,8 @@ describe("createConnectWorkerTransport (in-memory router)", () => {
     await transport.close();
 
     expect(received).toHaveLength(2);
-    expect(received[0].kind).toBe("registration");
-    expect(received[1].kind).toBe("task_result");
+    expect(received[0]?.kind).toBe("registration");
+    expect(received[1]?.kind).toBe("task_result");
   });
 
   it("forwards CancelTask messages to receive()", async () => {

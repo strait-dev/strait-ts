@@ -1,8 +1,5 @@
-import {
-  createClient,
-  type Interceptor,
-  type Transport,
-} from "@connectrpc/connect";
+import type { Interceptor, Transport } from "@connectrpc/connect";
+import { createClient } from "@connectrpc/connect";
 import { createGrpcTransport } from "@connectrpc/connect-node";
 import { loadOtel } from "../../internal/otel";
 import { assertHttpsUrl } from "../../internal/url/validate";
@@ -21,16 +18,16 @@ export type ConnectWorkerTransportOptions = {
    * Pre-built Connect transport. Useful in tests to plug in a fake
    * server. When omitted, `createGrpcTransport` is used with HTTP/2.
    */
-  readonly transport?: Transport;
+  readonly transport?: Transport | undefined;
   /** Extra Connect interceptors appended after the auth interceptor. */
-  readonly interceptors?: readonly Interceptor[];
+  readonly interceptors?: readonly Interceptor[] | undefined;
   /**
    * Inject W3C trace context into the outbound stream when
    * `@opentelemetry/api` is installed and a span is active, so server spans
    * link to the worker's trace. Defaults to on; pass `false` to skip. Fires
    * at stream open (registration) — the per-connection trace.
    */
-  readonly tracePropagation?: boolean;
+  readonly tracePropagation?: boolean | undefined;
 };
 
 const authInterceptor =

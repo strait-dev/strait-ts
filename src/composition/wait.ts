@@ -1,4 +1,4 @@
-import { Duration, Effect, Either } from "effect";
+import { Duration, Effect, Result } from "effect";
 
 import { TimeoutError } from "../errors";
 import { terminalRunStatuses } from "../status";
@@ -8,21 +8,21 @@ import { terminalRunStatuses } from "../status";
  */
 export type WaitForRunOptions = {
   /** Maximum wait time before timing out. */
-  readonly timeoutMs?: number;
+  readonly timeoutMs?: number | undefined;
   /** Initial polling delay in milliseconds. */
-  readonly initialDelayMs?: number;
+  readonly initialDelayMs?: number | undefined;
   /** Maximum polling delay in milliseconds. */
-  readonly maxDelayMs?: number;
+  readonly maxDelayMs?: number | undefined;
   /** Exponential backoff multiplier for polling delay. */
-  readonly factor?: number;
+  readonly factor?: number | undefined;
   /** Optional custom terminal-status predicate. */
   readonly isTerminal?: (status: string | undefined) => boolean;
   /** Optional AbortSignal to cancel polling. */
-  readonly signal?: AbortSignal;
+  readonly signal?: AbortSignal | undefined;
 };
 
 type RunStatusResponse = {
-  readonly status?: string;
+  readonly status?: string | undefined;
 };
 
 type RunFetcher<TRun extends RunStatusResponse> = (input: {
@@ -54,12 +54,11 @@ const waitForRunEffect = <TRun extends RunStatusResponse>(
         );
       }
 
-      const run = yield* Effect.tryPromise({
-        try: () => getRun({ pathParams: { runID } }),
-        catch: (cause) => cause,
-      }).pipe(Effect.orDie);
+      const run = yield* Effect.promise(() =>
+        getRun({ pathParams: { runID } })
+      );
 
-      const status = run.status;
+      const { status } = run;
       const isTerminal =
         options?.isTerminal?.(status) ??
         (status !== undefined && terminalRunStatuses.has(status));
@@ -118,10 +117,10 @@ export const waitForRun = async <TRun extends RunStatusResponse>(
   options?: WaitForRunOptions
 ): Promise<TRun> => {
   const result = await Effect.runPromise(
-    Effect.either(waitForRunEffect(getRun, runID, options))
+    Effect.result(waitForRunEffect(getRun, runID, options))
   );
-  if (Either.isLeft(result)) {
-    throw result.left;
+  if (Result.isFailure(result)) {
+    throw result.failure;
   }
-  return result.right;
+  return result.success;
 };

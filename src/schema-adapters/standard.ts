@@ -1,4 +1,4 @@
-import type { StandardSchemaV1 } from "@standard-schema/spec";
+import type { StandardSchemaV1 } from "effect/StandardSchema";
 
 import type { SchemaAdapter } from "../authoring/types";
 
@@ -37,16 +37,18 @@ export class StandardSchemaValidationError extends Error {
  * isStandardSchema({ parse: ... });  // false (not standard schema)
  * ```
  */
-export const isStandardSchema = (value: unknown): value is StandardSchemaV1 =>
-  typeof value === "object" &&
-  value !== null &&
-  "~standard" in value &&
-  typeof (value as Record<string, unknown>)["~standard"] === "object" &&
-  (value as Record<string, Record<string, unknown>>)["~standard"] !== null &&
-  (value as Record<string, Record<string, unknown>>)["~standard"].version ===
-    1 &&
-  typeof (value as Record<string, Record<string, unknown>>)["~standard"]
-    .validate === "function";
+export const isStandardSchema = (value: unknown): value is StandardSchemaV1 => {
+  if (typeof value !== "object" || value === null || !("~standard" in value)) {
+    return false;
+  }
+  const standard = (value as { readonly "~standard": unknown })["~standard"];
+  return (
+    typeof standard === "object" &&
+    standard !== null &&
+    (standard as { readonly version?: unknown }).version === 1 &&
+    typeof (standard as { readonly validate?: unknown }).validate === "function"
+  );
+};
 
 /**
  * Adapts any Standard Schema v1 compliant schema into the SDK's

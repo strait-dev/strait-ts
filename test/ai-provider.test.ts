@@ -45,10 +45,10 @@ describe("createStraitProvider", () => {
 
     expect(result).toBe(mockResult as unknown as typeof result);
     expect(record.usageReports).toHaveLength(1);
-    expect(record.usageReports[0].provider).toBe("openai");
-    expect(record.usageReports[0].promptTokens).toBe(100);
-    expect(record.usageReports[0].completionTokens).toBe(50);
-    expect(record.usageReports[0].totalTokens).toBe(150);
+    expect(record.usageReports[0]?.provider).toBe("openai");
+    expect(record.usageReports[0]?.promptTokens).toBe(100);
+    expect(record.usageReports[0]?.completionTokens).toBe(50);
+    expect(record.usageReports[0]?.totalTokens).toBe(150);
   });
 
   test("wrapGenerate logs tool calls from content", async () => {
@@ -81,9 +81,9 @@ describe("createStraitProvider", () => {
     });
 
     expect(record.toolCalls).toHaveLength(2);
-    expect(record.toolCalls[0].toolName).toBe("search");
-    expect(record.toolCalls[0].input).toEqual({ query: "test" });
-    expect(record.toolCalls[1].toolName).toBe("calculate");
+    expect(record.toolCalls[0]?.toolName).toBe("search");
+    expect(record.toolCalls[0]?.input).toEqual({ query: "test" });
+    expect(record.toolCalls[1]?.toolName).toBe("calculate");
   });
 
   test("wrapGenerate skips usage when reportUsage is false", async () => {
@@ -175,6 +175,7 @@ describe("createStraitProvider", () => {
     const reader = result.stream.getReader();
     const readChunks: unknown[] = [];
     while (true) {
+      // biome-ignore lint/performance/noAwaitInLoops: sequential by design
       const { done, value } = await reader.read();
       if (done) {
         break;
@@ -187,8 +188,8 @@ describe("createStraitProvider", () => {
 
     expect(readChunks).toHaveLength(3);
     expect(record.streamChunks.length).toBeGreaterThanOrEqual(2);
-    expect(record.streamChunks[0].chunk).toBe("Hello");
-    expect(record.streamChunks[1].chunk).toBe(" world");
+    expect(record.streamChunks[0]?.chunk).toBe("Hello");
+    expect(record.streamChunks[1]?.chunk).toBe(" world");
   });
 
   test("wrapStream skips streaming when streamToStrait is false", async () => {
@@ -217,6 +218,7 @@ describe("createStraitProvider", () => {
     // Stream should be the original (not transformed)
     const reader = result.stream.getReader();
     while (true) {
+      // biome-ignore lint/performance/noAwaitInLoops: sequential by design
       const { done } = await reader.read();
       if (done) {
         break;

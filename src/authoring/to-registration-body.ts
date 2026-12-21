@@ -30,28 +30,28 @@ export type ExecutionMode = "http" | "worker";
 export type RegistrationBodyOptions = {
   readonly slug: string;
   readonly name: string;
-  readonly projectId?: string;
-  readonly endpointUrl?: string;
-  readonly executionMode?: ExecutionMode;
-  readonly description?: string;
-  readonly groupId?: string;
-  readonly tags?: Readonly<Record<string, string>>;
-  readonly environmentId?: string;
-  readonly cron?: string;
-  readonly timezone?: string;
-  readonly executionWindowCron?: string;
-  readonly maxConcurrency?: number;
-  readonly rateLimitMax?: number;
-  readonly rateLimitWindowSecs?: number;
-  readonly maxAttempts?: number;
-  readonly retryStrategy?: "exponential" | "fixed";
-  readonly retryDelaysSecs?: readonly number[];
-  readonly timeoutSecs?: number;
-  readonly runTtlSecs?: number;
-  readonly dedupWindowSecs?: number;
-  readonly webhookUrl?: string;
-  readonly webhookSecret?: string;
-  readonly fallbackEndpointUrl?: string;
+  readonly projectId?: string | undefined;
+  readonly endpointUrl?: string | undefined;
+  readonly executionMode?: ExecutionMode | undefined;
+  readonly description?: string | undefined;
+  readonly groupId?: string | undefined;
+  readonly tags?: Readonly<Record<string, string>> | undefined;
+  readonly environmentId?: string | undefined;
+  readonly cron?: string | undefined;
+  readonly timezone?: string | undefined;
+  readonly executionWindowCron?: string | undefined;
+  readonly maxConcurrency?: number | undefined;
+  readonly rateLimitMax?: number | undefined;
+  readonly rateLimitWindowSecs?: number | undefined;
+  readonly maxAttempts?: number | undefined;
+  readonly retryStrategy?: "exponential" | "fixed" | undefined;
+  readonly retryDelaysSecs?: readonly number[] | undefined;
+  readonly timeoutSecs?: number | undefined;
+  readonly runTtlSecs?: number | undefined;
+  readonly dedupWindowSecs?: number | undefined;
+  readonly webhookUrl?: string | undefined;
+  readonly webhookSecret?: string | undefined;
+  readonly fallbackEndpointUrl?: string | undefined;
 };
 
 /**
@@ -74,27 +74,27 @@ export type JobRegistrationBody = {
   readonly name: string;
   readonly slug: string;
   readonly execution_mode: ExecutionMode;
-  readonly endpoint_url?: string;
-  readonly payload_schema?: Readonly<Record<string, unknown>>;
-  readonly description?: string;
-  readonly group_id?: string;
-  readonly tags?: Readonly<Record<string, string>>;
-  readonly environment_id?: string;
-  readonly cron?: string;
-  readonly timezone?: string;
-  readonly execution_window_cron?: string;
-  readonly max_concurrency?: number;
-  readonly rate_limit_max?: number;
-  readonly rate_limit_window_secs?: number;
-  readonly max_attempts?: number;
-  readonly retry_strategy?: string;
-  readonly retry_delays_secs?: readonly number[];
-  readonly timeout_secs?: number;
-  readonly run_ttl_secs?: number;
-  readonly dedup_window_secs?: number;
-  readonly webhook_url?: string;
-  readonly webhook_secret?: string;
-  readonly fallback_endpoint_url?: string;
+  readonly endpoint_url?: string | undefined;
+  readonly payload_schema?: Readonly<Record<string, unknown>> | undefined;
+  readonly description?: string | undefined;
+  readonly group_id?: string | undefined;
+  readonly tags?: Readonly<Record<string, string>> | undefined;
+  readonly environment_id?: string | undefined;
+  readonly cron?: string | undefined;
+  readonly timezone?: string | undefined;
+  readonly execution_window_cron?: string | undefined;
+  readonly max_concurrency?: number | undefined;
+  readonly rate_limit_max?: number | undefined;
+  readonly rate_limit_window_secs?: number | undefined;
+  readonly max_attempts?: number | undefined;
+  readonly retry_strategy?: string | undefined;
+  readonly retry_delays_secs?: readonly number[] | undefined;
+  readonly timeout_secs?: number | undefined;
+  readonly run_ttl_secs?: number | undefined;
+  readonly dedup_window_secs?: number | undefined;
+  readonly webhook_url?: string | undefined;
+  readonly webhook_secret?: string | undefined;
+  readonly fallback_endpoint_url?: string | undefined;
   readonly [key: string]: unknown;
 };
 
@@ -172,94 +172,6 @@ export const toJobRegistrationBody = (
       ["webhook_url", options.webhookUrl],
       ["webhook_secret", options.webhookSecret],
       ["fallback_endpoint_url", options.fallbackEndpointUrl],
-    ]),
-  };
-};
-
-/** Subset of {@link DefineWorkflowOptions} consumed by the workflow builder. */
-export type WorkflowRegistrationOptions = {
-  readonly slug: string;
-  readonly name: string;
-  readonly projectId?: string;
-  readonly endpointUrl?: string;
-  readonly executionMode?: ExecutionMode;
-  readonly description?: string;
-  readonly tags?: Readonly<Record<string, string>>;
-  readonly environmentId?: string;
-  readonly maxConcurrentRuns?: number;
-  readonly maxParallelSteps?: number;
-  readonly timeoutSecs?: number;
-  readonly maxAttempts?: number;
-  readonly retryStrategy?: "exponential" | "fixed";
-  readonly cron?: string;
-  readonly timezone?: string;
-  readonly webhookUrl?: string;
-  readonly webhookSecret?: string;
-};
-
-/** Snake-case body shape sent to `POST /v1/workflows`. */
-export type WorkflowRegistrationBody = {
-  readonly project_id: string;
-  readonly name: string;
-  readonly slug: string;
-  readonly execution_mode: ExecutionMode;
-  readonly endpoint_url?: string;
-  readonly steps: readonly Readonly<Record<string, unknown>>[];
-  readonly description?: string;
-  readonly tags?: Readonly<Record<string, string>>;
-  readonly environment_id?: string;
-  readonly max_concurrent_runs?: number;
-  readonly max_parallel_steps?: number;
-  readonly timeout_secs?: number;
-  readonly max_attempts?: number;
-  readonly retry_strategy?: string;
-  readonly cron?: string;
-  readonly timezone?: string;
-  readonly webhook_url?: string;
-  readonly webhook_secret?: string;
-  readonly [key: string]: unknown;
-};
-
-export const toWorkflowRegistrationBody = (
-  options: WorkflowRegistrationOptions,
-  projectIdOverride: string | undefined,
-  steps: readonly Readonly<Record<string, unknown>>[]
-): WorkflowRegistrationBody => {
-  const resolvedProjectId = requireProjectId(
-    options.projectId,
-    projectIdOverride,
-    `defineWorkflow(${options.slug})`
-  );
-
-  if (options.endpointUrl !== undefined) {
-    assertHttpsUrl(options.endpointUrl, "endpointUrl");
-  }
-  if (options.webhookUrl !== undefined) {
-    assertHttpsUrl(options.webhookUrl, "webhookUrl");
-  }
-
-  const executionMode = deriveExecutionMode(options);
-
-  return {
-    project_id: resolvedProjectId,
-    name: options.name,
-    slug: options.slug,
-    execution_mode: executionMode,
-    steps,
-    ...compact([
-      ["endpoint_url", options.endpointUrl],
-      ["description", options.description],
-      ["tags", options.tags],
-      ["environment_id", options.environmentId],
-      ["max_concurrent_runs", options.maxConcurrentRuns],
-      ["max_parallel_steps", options.maxParallelSteps],
-      ["timeout_secs", options.timeoutSecs],
-      ["max_attempts", options.maxAttempts],
-      ["retry_strategy", options.retryStrategy],
-      ["cron", options.cron],
-      ["timezone", options.timezone],
-      ["webhook_url", options.webhookUrl],
-      ["webhook_secret", options.webhookSecret],
     ]),
   };
 };

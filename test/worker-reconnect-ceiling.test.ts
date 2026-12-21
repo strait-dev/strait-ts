@@ -54,7 +54,7 @@ describe("worker reconnect — maxAttempts ceiling", () => {
   test("stops after maxAttempts and fires onPermanentFailure", async () => {
     let factoryCalls = 0;
     const transportFactory = () => {
-      factoryCalls++;
+      factoryCalls += 1;
       throw new Error("connect refused");
     };
 
@@ -82,7 +82,7 @@ describe("worker reconnect — maxAttempts ceiling", () => {
       sleep: immediateSleep,
       onReconnect: (attempt) => reconnectAttempts.push(attempt),
       onPermanentFailure: (attempts) => {
-        permanentFailureCalls++;
+        permanentFailureCalls += 1;
         failed.resolve(attempts);
       },
     });
@@ -105,7 +105,7 @@ describe("worker reconnect — maxAttempts ceiling", () => {
   test("undefined maxAttempts means no ceiling (legacy behavior)", async () => {
     let factoryCalls = 0;
     const transportFactory = () => {
-      factoryCalls++;
+      factoryCalls += 1;
       throw new Error("connect refused");
     };
 
@@ -137,7 +137,7 @@ describe("worker reconnect — maxAttempts ceiling", () => {
         }
       },
       onPermanentFailure: () => {
-        permanentFailureCalls++;
+        permanentFailureCalls += 1;
       },
     });
 

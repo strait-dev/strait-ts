@@ -60,7 +60,7 @@ describe("createCostTracker", () => {
       maxCostMicrousd: 1000,
       warningThreshold: 0.5,
       onWarning: () => {
-        warningCount++;
+        warningCount += 1;
       },
     });
 

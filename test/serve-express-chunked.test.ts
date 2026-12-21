@@ -3,11 +3,8 @@ import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { computeWebhookSignatureWithTimestamp } from "../src/node/webhooks";
-import {
-  type ExpressRequest,
-  type ExpressResponse,
-  toExpressHandler,
-} from "../src/serve/express";
+import type { ExpressRequest, ExpressResponse } from "../src/serve/express";
+import { toExpressHandler } from "../src/serve/express";
 
 const SECRET = "chunked-secret";
 
@@ -88,7 +85,7 @@ const startServer = (
 
   return new Promise((resolve) => {
     server.listen(0, "127.0.0.1", () => {
-      const port = (server.address() as AddressInfo).port;
+      const { port } = server.address() as AddressInfo;
       resolve({
         port,
         close: () =>
@@ -217,7 +214,7 @@ describe("toExpressHandler — chunked request body", () => {
     await new Promise<void>((resolve) =>
       server.listen(0, "127.0.0.1", () => resolve())
     );
-    const port = (server.address() as AddressInfo).port;
+    const { port } = server.address() as AddressInfo;
 
     try {
       const big = "x".repeat(2048);

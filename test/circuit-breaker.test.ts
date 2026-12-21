@@ -22,7 +22,8 @@ describe("createCircuitBreaker", () => {
   test("transitions to open after failureThreshold consecutive failures", async () => {
     const breaker = createCircuitBreaker({ failureThreshold: 3 });
 
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 3; i += 1) {
+      // biome-ignore lint/performance/noAwaitInLoops: sequential by design
       await breaker
         .execute(() => Promise.reject(new Error("fail")))
         .catch(() => undefined);

@@ -1,6 +1,6 @@
 /**
  * `@strait/ts/admin` — opt-in administrative surface for the Strait
- * dead-letter queue (DLQ) and transactional outbox.
+ * dead-letter queue (DLQ).
  *
  * These operations are intentionally excluded from the default customer SDK
  * (they are operator/admin-only). Import this subpath and create a dedicated
@@ -16,16 +16,13 @@
  *
  * @module
  */
-import { Effect, Either, Schema } from "effect";
+import { Effect, Result, Schema } from "effect";
 
 import type { StraitClientConfigInput } from "../config";
 import type { StraitSdkError, ValidationError } from "../errors";
 import { request } from "../internal/http/client";
-import {
-  type FetchLike,
-  provideRuntime,
-  type StraitRuntimeTag,
-} from "../runtime";
+import type { FetchLike, StraitRuntimeTag } from "../runtime";
+import { provideRuntime } from "../runtime";
 
 /** Paginated envelope returned by the admin list endpoints. */
 export const AdminListResponseSchema = Schema.Struct({
@@ -42,32 +39,22 @@ export type AdminListResponse = Schema.Schema.Type<
 export const AdminAckResponseSchema = Schema.Struct({
   ok: Schema.Boolean,
   run_id: Schema.optional(Schema.String),
-  outbox_id: Schema.optional(Schema.String),
-  retry_outbox_id: Schema.optional(Schema.String),
 });
 export type AdminAckResponse = Schema.Schema.Type<
   typeof AdminAckResponseSchema
 >;
 
-/** Loosely-typed JSON record for the replayed run / fetched outbox row. */
-const JsonRecordSchema = Schema.Record({
-  key: Schema.String,
-  value: Schema.Unknown,
-});
+/** Loosely-typed JSON record for the replayed run. */
+const JsonRecordSchema = Schema.Record(Schema.String, Schema.Unknown);
 export type AdminRecord = Schema.Schema.Type<typeof JsonRecordSchema>;
 
 export type ListDlqInput = {
-  readonly jobId?: string;
-  readonly masked?: boolean;
-  readonly limit?: number;
-  readonly cursor?: string;
-};
-export type ListOutboxInput = {
-  readonly limit?: number;
-  readonly cursor?: string;
+  readonly jobId?: string | undefined;
+  readonly masked?: boolean | undefined;
+  readonly limit?: number | undefined;
+  readonly cursor?: string | undefined;
 };
 export type RunIdInput = { readonly runId: string };
-export type OutboxIdInput = { readonly outboxId: string };
 
 const enc = encodeURIComponent;
 
@@ -118,48 +105,13 @@ export const AdminServiceEffect = {
         responseSchema: AdminAckResponseSchema,
       }),
   },
-  outbox: {
-    list: (
-      input?: ListOutboxInput
-    ): Effect.Effect<AdminListResponse, StraitSdkError, StraitRuntimeTag> =>
-      request<unknown, AdminListResponse>({
-        method: "GET",
-        path: "/v1/admin/outbox",
-        query: { limit: input?.limit, cursor: input?.cursor },
-        responseSchema: AdminListResponseSchema,
-      }),
-    get: (
-      input: OutboxIdInput
-    ): Effect.Effect<AdminRecord, StraitSdkError, StraitRuntimeTag> =>
-      request<unknown, AdminRecord>({
-        method: "GET",
-        path: `/v1/admin/outbox/${enc(input.outboxId)}`,
-        responseSchema: JsonRecordSchema,
-      }),
-    purge: (
-      input: OutboxIdInput
-    ): Effect.Effect<AdminAckResponse, StraitSdkError, StraitRuntimeTag> =>
-      request<unknown, AdminAckResponse>({
-        method: "POST",
-        path: `/v1/admin/outbox/${enc(input.outboxId)}/purge`,
-        responseSchema: AdminAckResponseSchema,
-      }),
-    retry: (
-      input: OutboxIdInput
-    ): Effect.Effect<AdminAckResponse, StraitSdkError, StraitRuntimeTag> =>
-      request<unknown, AdminAckResponse>({
-        method: "POST",
-        path: `/v1/admin/outbox/${enc(input.outboxId)}/retry`,
-        responseSchema: AdminAckResponseSchema,
-      }),
-  },
 } as const;
 
 const runPromiseUnwrapped = <A, E>(
   effect: Effect.Effect<A, E, never>
 ): Promise<A> =>
-  Effect.runPromise(Effect.either(effect)).then((result) =>
-    Either.isLeft(result) ? Promise.reject(result.left) : result.right
+  Effect.runPromise(Effect.result(effect)).then((result) =>
+    Result.isFailure(result) ? Promise.reject(result.failure) : result.success
   );
 
 /** Promise-flavoured admin client returned by {@link createAdminClient}. */
@@ -170,12 +122,6 @@ export type AdminClient = {
     readonly replay: (input: RunIdInput) => Promise<AdminRecord>;
     readonly unmask: (input: RunIdInput) => Promise<AdminAckResponse>;
   };
-  readonly outbox: {
-    readonly list: (input?: ListOutboxInput) => Promise<AdminListResponse>;
-    readonly get: (input: OutboxIdInput) => Promise<AdminRecord>;
-    readonly purge: (input: OutboxIdInput) => Promise<AdminAckResponse>;
-    readonly retry: (input: OutboxIdInput) => Promise<AdminAckResponse>;
-  };
 };
 
 /**
@@ -185,7 +131,7 @@ export type AdminClient = {
  */
 export const createAdminClient = (
   input: StraitClientConfigInput,
-  options?: { readonly fetch?: FetchLike }
+  options?: { readonly fetch?: FetchLike | undefined }
 ): AdminClient => {
   const run = <A>(
     effect: Effect.Effect<A, StraitSdkError, StraitRuntimeTag>
@@ -200,12 +146,6 @@ export const createAdminClient = (
       purge: (i) => run(AdminServiceEffect.dlq.purge(i)),
       replay: (i) => run(AdminServiceEffect.dlq.replay(i)),
       unmask: (i) => run(AdminServiceEffect.dlq.unmask(i)),
-    },
-    outbox: {
-      list: (i) => run(AdminServiceEffect.outbox.list(i)),
-      get: (i) => run(AdminServiceEffect.outbox.get(i)),
-      purge: (i) => run(AdminServiceEffect.outbox.purge(i)),
-      retry: (i) => run(AdminServiceEffect.outbox.retry(i)),
     },
   };
 };

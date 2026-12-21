@@ -96,6 +96,7 @@ describe("Middleware type", () => {
     };
 
     for (const mw of middlewares) {
+      // biome-ignore lint/performance/noAwaitInLoops: sequential by design
       await mw.onRequest?.(ctx);
     }
 

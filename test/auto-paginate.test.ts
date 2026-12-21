@@ -41,7 +41,7 @@ describe("listAll auto-pagination", () => {
     );
 
     const gen = (
-      client as unknown as Record<string, (...args: unknown[]) => unknown>
+      client as unknown as { listAllJobs: (input: unknown) => unknown }
     ).listAllJobs({});
     expect(gen).toBeDefined();
     // Verify it's an async iterable

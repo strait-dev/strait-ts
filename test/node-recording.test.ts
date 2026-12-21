@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { createRecordingFetch, createReplayFetch } from "../src/node/recording";
 import type { FetchLike } from "../src/runtime";
-import {
-  createRecordingFetch,
-  createReplayFetch,
-} from "../src/testing/recording";
 
 describe("createRecordingFetch", () => {
   test("records request method and URL", async () => {
@@ -15,8 +12,10 @@ describe("createRecordingFetch", () => {
 
     const recording = getRecording();
     expect(recording.interactions).toHaveLength(1);
-    expect(recording.interactions[0].request.method).toBe("POST");
-    expect(recording.interactions[0].request.url).toBe("https://api.test/jobs");
+    expect(recording.interactions[0]?.request.method).toBe("POST");
+    expect(recording.interactions[0]?.request.url).toBe(
+      "https://api.test/jobs"
+    );
   });
 
   test("records response status and body", async () => {
@@ -29,8 +28,8 @@ describe("createRecordingFetch", () => {
     await fetch("https://api.test/jobs");
 
     const recording = getRecording();
-    expect(recording.interactions[0].response.status).toBe(201);
-    expect(recording.interactions[0].response.body).toEqual({ id: "job_1" });
+    expect(recording.interactions[0]?.response.status).toBe(201);
+    expect(recording.interactions[0]?.response.body).toEqual({ id: "job_1" });
   });
 
   test("getRecording returns all captured interactions", async () => {

@@ -1,8 +1,5 @@
-import {
-  createServeHandler,
-  type ServeHandlerOptions,
-  type ServeRequest,
-} from "./index";
+import type { ServeHandlerOptions, ServeRequest } from "./index";
+import { createServeHandler } from "./index";
 import {
   BodyTooLargeError,
   bodyTooLargeResponse,

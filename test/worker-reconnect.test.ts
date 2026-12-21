@@ -1,10 +1,6 @@
 import { describe, expect, test } from "bun:test";
-
-import {
-  type BackoffConfig,
-  computeBackoffMs,
-  DEFAULT_BACKOFF,
-} from "../src/worker/reconnect";
+import type { BackoffConfig } from "../src/worker/reconnect";
+import { computeBackoffMs, DEFAULT_BACKOFF } from "../src/worker/reconnect";
 
 describe("computeBackoffMs", () => {
   const noJitter: BackoffConfig = { ...DEFAULT_BACKOFF, jitter: 0 };
@@ -25,7 +21,7 @@ describe("computeBackoffMs", () => {
   test("applies symmetric jitter", () => {
     // jitter 0.25 → ±25%, so an attempt that would be 4000ms ends up in [3000, 5000]
     const samples: number[] = [];
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < 200; i += 1) {
       samples.push(computeBackoffMs(2));
     }
     const min = Math.min(...samples);
@@ -43,7 +39,7 @@ describe("computeBackoffMs", () => {
       multiplier: 2,
       jitter: 5, // wildly large jitter
     };
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < 50; i += 1) {
       expect(computeBackoffMs(0, adversarial)).toBeGreaterThanOrEqual(0);
     }
   });

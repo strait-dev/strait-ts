@@ -1,17 +1,12 @@
 import type { StraitClientLike } from "../authoring/create-run-context-from-client";
 import type { ErrorContext } from "../errors";
-import {
-  type AnyWorkerJob,
-  createDispatcher,
-  type TaskHandle,
-} from "./dispatch";
+import type { AnyWorkerJob, TaskHandle } from "./dispatch";
+import { createDispatcher } from "./dispatch";
 import { drainTasks } from "./drain";
-import {
-  type BackoffConfig,
-  computeBackoffMs,
-  DEFAULT_BACKOFF,
-} from "./reconnect";
-import { type WorkerTracingHooks, withSpan } from "./tracing";
+import type { BackoffConfig } from "./reconnect";
+import { computeBackoffMs, DEFAULT_BACKOFF } from "./reconnect";
+import type { WorkerTracingHooks } from "./tracing";
+import { withSpan } from "./tracing";
 import type {
   InFlightTask,
   TaskAssignment,
@@ -31,8 +26,8 @@ export type WorkerOptions = {
   readonly name: string;
   readonly queues: readonly string[];
   readonly slotsTotal: number;
-  readonly hostname?: string;
-  readonly metadata?: Readonly<Record<string, string>>;
+  readonly hostname?: string | undefined;
+  readonly metadata?: Readonly<Record<string, string>> | undefined;
 
   /** Job definitions the worker can execute. */
   readonly jobs: readonly AnyWorkerJob[];
@@ -54,25 +49,27 @@ export type WorkerOptions = {
    * Heartbeat interval in milliseconds. Defaults to 10s. Set `null` to
    * disable heartbeats (mostly useful in tests).
    */
-  readonly heartbeatIntervalMs?: number | null;
+  readonly heartbeatIntervalMs?: number | null | undefined;
 
   /** Reconnect backoff curve. Defaults to {@link DEFAULT_BACKOFF}. */
-  readonly backoff?: BackoffConfig;
+  readonly backoff?: BackoffConfig | undefined;
 
   /** Hard upper bound on `drain()` waits. Defaults to 30s. */
-  readonly drainTimeoutMs?: number;
+  readonly drainTimeoutMs?: number | undefined;
 
   /**
    * Hook used by tests to deterministically observe each reconnect
    * attempt (receives the attempt number, 0-indexed).
    */
-  readonly onReconnect?: (attempt: number, delayMs: number) => void;
+  readonly onReconnect?:
+    | ((attempt: number, delayMs: number) => void)
+    | undefined;
 
   /**
    * Sleep override (defaults to `setTimeout`). Lets tests bypass real
    * delays during reconnect.
    */
-  readonly sleep?: (ms: number) => Promise<void>;
+  readonly sleep?: ((ms: number) => Promise<void>) | undefined;
 
   /**
    * Optional OpenTelemetry tracing hooks. When `tracing.tracer` is
@@ -80,7 +77,7 @@ export type WorkerOptions = {
    * dispatched task, and each reconnect attempt. Without it, no spans
    * are emitted and there is zero overhead.
    */
-  readonly tracing?: WorkerTracingHooks;
+  readonly tracing?: WorkerTracingHooks | undefined;
 
   /**
    * HMAC secret used by the dispatcher to verify each `task_assignment`
@@ -90,7 +87,7 @@ export type WorkerOptions = {
    * When **unset**, signature verification is skipped — a startup
    * warning is logged. Production deployments MUST set this.
    */
-  readonly taskSigningSecret?: string;
+  readonly taskSigningSecret?: string | undefined;
 
   /**
    * Optional logger used for one-shot warnings (e.g. when
@@ -105,7 +102,7 @@ export type WorkerOptions = {
    * `backoff.maxAttempts`. Receives the number of attempts that were
    * made. The worker stops itself after this fires.
    */
-  readonly onPermanentFailure?: (attempts: number) => void;
+  readonly onPermanentFailure?: ((attempts: number) => void) | undefined;
 
   /**
    * Invoked whenever a task fails inside the dispatcher (preflight
@@ -114,7 +111,7 @@ export type WorkerOptions = {
    * route it to Sentry / structured logs — the wire `TaskResult` only
    * carries a sanitized message.
    */
-  readonly onError?: (error: unknown, ctx: ErrorContext) => void;
+  readonly onError?: ((error: unknown, ctx: ErrorContext) => void) | undefined;
 
   /**
    * Invoked after the dispatcher sends a {@link TaskResult} back to the
@@ -122,7 +119,7 @@ export type WorkerOptions = {
    * await task completion deterministically instead of sleeping. Errors
    * thrown here never affect dispatch.
    */
-  readonly onTaskResult?: (result: TaskResult) => void;
+  readonly onTaskResult?: ((result: TaskResult) => void) | undefined;
 };
 
 /** Public handle returned by {@link createWorker}. */
@@ -333,6 +330,7 @@ export const createWorker = (options: WorkerOptions): WorkerHandle => {
     let attempt = 0;
     while (!stopped) {
       try {
+        // biome-ignore lint/performance/noAwaitInLoops: sequential by design
         await runOnce();
         attempt = 0;
       } catch {

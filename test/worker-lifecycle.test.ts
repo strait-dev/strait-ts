@@ -244,7 +244,14 @@ describe("createWorker — lifecycle", () => {
       queues: ["default"],
       slotsTotal: 1,
       jobs: [{ slug: "noop", run: () => ({}) }],
-      transportFactory: () => transports[factoryCalls++].transport,
+      transportFactory: () => {
+        // biome-ignore lint/style/noIncrementDecrement: counter in an expression
+        const next = transports[factoryCalls++];
+        if (!next) {
+          throw new Error("no more transports");
+        }
+        return next.transport;
+      },
       clientFactory: () => buildClient([]),
       heartbeatIntervalMs: null,
       sleep: () => Promise.resolve(),
@@ -256,14 +263,14 @@ describe("createWorker — lifecycle", () => {
     await worker.start();
     await new Promise((r) => setTimeout(r, 5));
 
-    expect(transports[0].sent[0]?.kind).toBe("registration");
+    expect(transports[0]?.sent[0]?.kind).toBe("registration");
 
-    transports[0].endStream();
+    transports[0]?.endStream();
     await new Promise((r) => setTimeout(r, 20));
 
     expect(reconnects.length).toBeGreaterThanOrEqual(1);
-    expect(reconnects[0].attempt).toBe(0);
-    expect(transports[1].sent[0]?.kind).toBe("registration");
+    expect(reconnects[0]?.attempt).toBe(0);
+    expect(transports[1]?.sent[0]?.kind).toBe("registration");
 
     await worker.stop();
   });

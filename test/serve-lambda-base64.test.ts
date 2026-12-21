@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { computeWebhookSignatureWithTimestamp } from "../src/node/webhooks";
-import { type LambdaEvent, toLambdaHandler } from "../src/serve/lambda";
+import type { LambdaEvent } from "../src/serve/lambda";
+import { toLambdaHandler } from "../src/serve/lambda";
 
 const SECRET = "lambda-b64-secret";
 

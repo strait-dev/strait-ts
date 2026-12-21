@@ -48,7 +48,8 @@ describe("createClient", () => {
     expect(result).toEqual(mockRunEvent);
     expect(capturedUrl).toBe("https://strait.dev/sdk/v1/runs/run-123/log");
     expect(
-      (capturedRequest?.headers as Record<string, string>).Authorization
+      (capturedRequest?.headers as Record<string, string> | undefined)
+        ?.Authorization
     ).toBe("Bearer rt_123");
   });
 

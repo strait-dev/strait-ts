@@ -8,8 +8,8 @@ export type RunStreamEvent = {
   readonly type: string;
   readonly created_at: string;
   readonly run_id: string;
-  readonly message?: string;
-  readonly data?: unknown;
+  readonly message?: string | undefined;
+  readonly data?: unknown | undefined;
   readonly [key: string]: unknown;
 };
 
@@ -22,33 +22,33 @@ export type SubscribeToRunOptions = {
    *
    * @default 500
    */
-  readonly initialDelayMs?: number;
+  readonly initialDelayMs?: number | undefined;
   /**
    * Maximum polling delay in milliseconds. The delay backs off
    * exponentially when no new events are received.
    *
    * @default 5000
    */
-  readonly maxDelayMs?: number;
+  readonly maxDelayMs?: number | undefined;
   /**
    * Backoff multiplier applied after an empty poll.
    *
    * @default 1.5
    */
-  readonly factor?: number;
+  readonly factor?: number | undefined;
   /** Optional AbortSignal to cancel the subscription. */
-  readonly signal?: AbortSignal;
+  readonly signal?: AbortSignal | undefined;
   /** When provided, only events matching these types are yielded. */
-  readonly eventTypes?: readonly string[];
+  readonly eventTypes?: readonly string[] | undefined;
   /** When provided, only events at this log level are fetched. */
-  readonly level?: string;
+  readonly level?: string | undefined;
 };
 
 type EventListResponse = {
-  readonly data?: readonly RunStreamEvent[];
-  readonly items?: readonly RunStreamEvent[];
-  readonly next_cursor?: string;
-  readonly nextCursor?: string;
+  readonly data?: readonly RunStreamEvent[] | undefined;
+  readonly items?: readonly RunStreamEvent[] | undefined;
+  readonly next_cursor?: string | undefined;
+  readonly nextCursor?: string | undefined;
 };
 
 type EventListFetcher = (input: {
@@ -58,7 +58,10 @@ type EventListFetcher = (input: {
 
 type RunStatusFetcher = (input: {
   readonly pathParams: { readonly runID: string };
-}) => Promise<{ readonly status?: string; readonly [key: string]: unknown }>;
+}) => Promise<{
+  readonly status?: string | undefined;
+  readonly [key: string]: unknown;
+}>;
 
 /**
  * Opens a live event stream (SSE) for a run. Yields {@link RunStreamEvent}
@@ -67,9 +70,9 @@ type RunStatusFetcher = (input: {
  */
 export type RunStreamOpener = (params: {
   readonly runID: string;
-  readonly signal?: AbortSignal;
-  readonly eventTypes?: readonly string[];
-  readonly level?: string;
+  readonly signal?: AbortSignal | undefined;
+  readonly eventTypes?: readonly string[] | undefined;
+  readonly level?: string | undefined;
 }) => AsyncIterable<RunStreamEvent>;
 
 const sleep = (ms: number): Promise<void> =>
@@ -126,11 +129,12 @@ export async function* subscribeToRun(
     ...(options?.level ? { level: options.level } : {}),
   });
 
-  for (;;) {
+  while (true) {
     if (options?.signal?.aborted) {
       return;
     }
 
+    // biome-ignore lint/performance/noAwaitInLoops: sequential by design
     const response = await listEvents({
       pathParams: { runID },
       query: buildQuery(),
@@ -227,7 +231,8 @@ async function* drainCatchUp(
   state: CursorState,
   seen: Set<string>
 ): AsyncGenerator<RunStreamEvent> {
-  for (;;) {
+  while (true) {
+    // biome-ignore lint/performance/noAwaitInLoops: sequential by design
     const response = await listEvents({
       pathParams: { runID },
       query: buildEventQuery(state, options),
@@ -300,12 +305,13 @@ export async function* subscribeToRunStreaming(
   const state: CursorState = { cursor: undefined };
   const reconnectDelay = options?.initialDelayMs ?? 500;
 
-  for (;;) {
+  while (true) {
     if (options?.signal?.aborted) {
       return;
     }
     // Backfill the gap before/between streams, then stop if already terminal.
     yield* drainCatchUp(listEvents, runID, options, state, seen);
+    // biome-ignore lint/performance/noAwaitInLoops: sequential by design
     if (await isRunTerminal(getRun, runID)) {
       yield* drainCatchUp(listEvents, runID, options, state, seen);
       return;

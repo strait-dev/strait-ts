@@ -15,12 +15,14 @@ export type QueryPrimitive = boolean | number | string;
 export type HttpRequestOptions<ReqBody = unknown, RespBody = unknown> = {
   readonly method: HttpMethod;
   readonly path: string;
-  readonly query?: Readonly<Record<string, QueryPrimitive | null | undefined>>;
-  readonly headers?: Readonly<Record<string, string>>;
-  readonly body?: ReqBody;
-  readonly successStatus?: readonly number[];
-  readonly requestSchema?: Schema.Schema<ReqBody>;
-  readonly responseSchema?: Schema.Schema<RespBody>;
-  readonly signal?: AbortSignal;
-  readonly timeoutMs?: number;
+  readonly query?:
+    | Readonly<Record<string, QueryPrimitive | null | undefined>>
+    | undefined;
+  readonly headers?: Readonly<Record<string, string>> | undefined;
+  readonly body?: ReqBody | undefined;
+  readonly successStatus?: readonly number[] | undefined;
+  readonly requestSchema?: Schema.Codec<ReqBody, unknown> | undefined;
+  readonly responseSchema?: Schema.Codec<RespBody, unknown> | undefined;
+  readonly signal?: AbortSignal | undefined;
+  readonly timeoutMs?: number | undefined;
 };

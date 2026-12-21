@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import { computeWebhookSignatureWithTimestamp } from "../src/node/webhooks";
 import { toBunHandler } from "../src/serve/bun";
-import {
-  type FastifyLikeReply,
-  type FastifyLikeRequest,
-  toFastifyHandler,
+import type {
+  FastifyLikeReply,
+  FastifyLikeRequest,
 } from "../src/serve/fastify";
+import { toFastifyHandler } from "../src/serve/fastify";
 import { toHonoHandler } from "../src/serve/hono";
 import { toSvelteKitHandler } from "../src/serve/sveltekit";
 

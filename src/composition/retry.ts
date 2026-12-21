@@ -1,17 +1,17 @@
-import { Effect, Either, Schedule } from "effect";
+import { Effect, Result, Schedule } from "effect";
 
 /**
  * Retry policy for {@link withRetry}.
  */
 export type RetryOptions<TError = unknown> = {
   /** Number of total attempts including the first call. */
-  readonly attempts?: number;
+  readonly attempts?: number | undefined;
   /** Initial retry delay in milliseconds. */
-  readonly delayMs?: number;
+  readonly delayMs?: number | undefined;
   /** Exponential backoff multiplier applied after each failed attempt. */
-  readonly factor?: number;
+  readonly factor?: number | undefined;
   /** Upper bound for backoff delay in milliseconds. */
-  readonly maxDelayMs?: number;
+  readonly maxDelayMs?: number | undefined;
   /**
    * Jitter strategy applied to retry delays.
    *
@@ -21,14 +21,14 @@ export type RetryOptions<TError = unknown> = {
    *
    * @default "full"
    */
-  readonly jitter?: "full" | "none";
+  readonly jitter?: "full" | "none" | undefined;
   /** Predicate to decide whether a failure should be retried. */
   readonly shouldRetry?: (
     error: TError,
     context: { readonly attempt: number; readonly maxAttempts: number }
   ) => boolean;
   /** Optional AbortSignal to cancel retries. */
-  readonly signal?: AbortSignal;
+  readonly signal?: AbortSignal | undefined;
 };
 
 /**
@@ -51,27 +51,26 @@ export const buildRetrySchedule = <TError>(
   const maxDelayMs = options?.maxDelayMs ?? 30_000;
   const jitter = options?.jitter ?? "full";
 
-  const baseSchedule = Schedule.exponential(`${delayMs} millis`, factor).pipe(
-    Schedule.either(Schedule.spaced(`${maxDelayMs} millis`)),
-    Schedule.map(() => 0 as number)
-  );
+  const baseSchedule = Schedule.min([
+    Schedule.exponential(`${delayMs} millis`, factor),
+    Schedule.spaced(`${maxDelayMs} millis`),
+  ]);
 
-  const cappedSchedule = Schedule.intersect(
+  const cappedSchedule = Schedule.max([
     baseSchedule,
-    Schedule.recurs(retries)
-  ).pipe(Schedule.map(([, n]) => n));
+    Schedule.recurs(retries),
+  ]).pipe(Schedule.map(({ attempt }) => attempt));
 
-  const jitteredSchedule =
-    jitter === "full" ? Schedule.jittered(cappedSchedule) : cappedSchedule;
+  const jitteredSchedule = (
+    jitter === "full" ? Schedule.jittered(cappedSchedule) : cappedSchedule
+  ).pipe(Schedule.setInputType<TError>());
 
   if (options?.shouldRetry) {
     const predicate = options.shouldRetry;
-    let attempt = 0;
     return jitteredSchedule.pipe(
-      Schedule.whileInput((error: TError) => {
-        attempt++;
-        return predicate(error, { attempt, maxAttempts });
-      })
+      Schedule.while(({ input, attempt }) =>
+        predicate(input, { attempt, maxAttempts })
+      )
     );
   }
 
@@ -84,7 +83,7 @@ export const buildRetrySchedule = <TError>(
  *
  * The Effect-based internal uses `Schedule.exponential` for backoff,
  * `Schedule.jittered` for thundering-herd prevention, and
- * `Schedule.whileInput` for the `shouldRetry` predicate.
+ * `Schedule.while` for the `shouldRetry` predicate.
  */
 const retryEffect = <TOutput, TError>(
   operation: () => Promise<TOutput>,
@@ -93,7 +92,10 @@ const retryEffect = <TOutput, TError>(
   const attempt = Effect.tryPromise({
     try: () => {
       if (options?.signal?.aborted) {
-        throw (options.signal.reason as Error) ?? new Error("retry aborted");
+        throw (
+          (options.signal.reason as Error | undefined) ??
+          new Error("retry aborted")
+        );
       }
       return operation();
     },
@@ -126,10 +128,10 @@ export const withRetry = async <TOutput, TError = unknown>(
   options?: RetryOptions<TError>
 ): Promise<TOutput> => {
   const result = await Effect.runPromise(
-    Effect.either(retryEffect(operation, options))
+    Effect.result(retryEffect(operation, options))
   );
-  if (Either.isLeft(result)) {
-    throw result.left;
+  if (Result.isFailure(result)) {
+    throw result.failure;
   }
-  return result.right;
+  return result.success;
 };

@@ -1,5 +1,6 @@
 import type { RunContext } from "./job";
-import { createRunContext, type RunContextClient } from "./run-context";
+import type { RunContextClient } from "./run-context";
+import { createRunContext } from "./run-context";
 
 /**
  * In-memory record of all run-lifecycle events captured during testing.
@@ -12,49 +13,52 @@ export type TestRunRecord = {
   readonly logs: {
     level: string;
     message: string;
-    data?: Record<string, unknown>;
+    data?: Record<string, unknown> | undefined;
   }[];
   readonly usageReports: {
     provider: string;
     model: string;
-    promptTokens?: number;
-    completionTokens?: number;
-    totalTokens?: number;
-    costMicrousd?: number;
+    promptTokens?: number | undefined;
+    completionTokens?: number | undefined;
+    totalTokens?: number | undefined;
+    costMicrousd?: number | undefined;
   }[];
   readonly toolCalls: {
     toolName: string;
-    input?: Record<string, unknown>;
-    output?: Record<string, unknown>;
-    durationMs?: number;
-    status?: string;
+    input?: Record<string, unknown> | undefined;
+    output?: Record<string, unknown> | undefined;
+    durationMs?: number | undefined;
+    status?: string | undefined;
   }[];
   readonly outputs: { key: string; value: Record<string, unknown> }[];
-  readonly progressUpdates: { percent: number; message?: string }[];
+  readonly progressUpdates: { percent: number; message?: string | undefined }[];
   readonly stateStore: Map<string, unknown>;
-  readonly memoryStore: Map<string, { value: unknown; ttlSecs?: number }>;
+  readonly memoryStore: Map<
+    string,
+    { value: unknown; ttlSecs?: number | undefined }
+  >;
   readonly streamChunks: {
     chunk: string;
-    streamId?: string;
-    done?: boolean;
+    streamId?: string | undefined;
+    done?: boolean | undefined;
   }[];
   heartbeats: number;
   readonly spawns: {
     jobSlug: string;
     projectId: string;
-    payload?: Record<string, unknown>;
+    payload?: Record<string, unknown> | undefined;
   }[];
   readonly events: {
     eventKey: string;
-    timeoutSecs?: number;
-    notifyUrl?: string;
+    timeoutSecs?: number | undefined;
+    notifyUrl?: string | undefined;
   }[];
   readonly annotations: Record<string, string>[];
-  readonly continuations: { payload?: Record<string, unknown> }[];
+  readonly continuations: { payload?: Record<string, unknown> | undefined }[];
   completed: boolean;
   failed: boolean;
-  failError?: string;
-  result?: Record<string, unknown>;
+  failError?: string | undefined;
+  result?: Record<string, unknown> | undefined;
 };
 
 /**
@@ -74,7 +78,7 @@ export type TestRunRecord = {
  */
 export const createTestContext = (
   runId = "test-run",
-  options?: { attempt?: number; signal?: AbortSignal }
+  options?: { attempt?: number | undefined; signal?: AbortSignal | undefined }
 ): { ctx: RunContext; record: TestRunRecord } => {
   const record: TestRunRecord = {
     checkpoints: [],
@@ -101,7 +105,7 @@ export const createTestContext = (
       return Promise.resolve();
     },
     heartbeatRun: () => {
-      record.heartbeats++;
+      record.heartbeats += 1;
       return Promise.resolve();
     },
     progressRun: ({ body }) => {

@@ -11,7 +11,7 @@ import { withSpan } from "../src/worker/tracing";
 type SpanRecord = {
   name: string;
   attributes: SpanAttributes;
-  status?: { code: number; message?: string };
+  status?: { code: number; message?: string | undefined };
   exceptions: unknown[];
   ended: boolean;
 };
@@ -24,7 +24,9 @@ const createFakeTracer = (): {
   const tracer: Tracer = {
     startActiveSpan: ((
       name: string,
-      arg2: ((span: Span) => unknown) | { attributes?: SpanAttributes },
+      arg2:
+        | ((span: Span) => unknown)
+        | { attributes?: SpanAttributes | undefined },
       arg3?: (span: Span) => unknown
     ) => {
       const opts = typeof arg2 === "function" ? {} : arg2;
@@ -84,14 +86,14 @@ describe("withSpan", () => {
 
     expect(result).toBe("ok");
     expect(spans).toHaveLength(1);
-    expect(spans[0].name).toBe("strait.worker.task");
-    expect(spans[0].attributes).toMatchObject({
+    expect(spans[0]?.name).toBe("strait.worker.task");
+    expect(spans[0]?.attributes).toMatchObject({
       "service.name": "wkr",
       "worker.run_id": "r1",
     });
-    expect(spans[0].status?.code).toBe(1);
-    expect(spans[0].ended).toBe(true);
-    expect(spans[0].exceptions).toEqual([]);
+    expect(spans[0]?.status?.code).toBe(1);
+    expect(spans[0]?.ended).toBe(true);
+    expect(spans[0]?.exceptions).toEqual([]);
   });
 
   test("records exception and rethrows on failure", async () => {
@@ -106,10 +108,10 @@ describe("withSpan", () => {
     ).rejects.toBe(boom);
 
     expect(spans).toHaveLength(1);
-    expect(spans[0].exceptions).toEqual([{ name: "Error", message: "boom" }]);
-    expect(spans[0].status?.code).toBe(2);
-    expect(spans[0].status?.message).toBe("boom");
-    expect(spans[0].ended).toBe(true);
+    expect(spans[0]?.exceptions).toEqual([{ name: "Error", message: "boom" }]);
+    expect(spans[0]?.status?.code).toBe(2);
+    expect(spans[0]?.status?.message).toBe("boom");
+    expect(spans[0]?.ended).toBe(true);
   });
 
   test("merges hook-level attributes with per-call attributes", async () => {
@@ -126,7 +128,7 @@ describe("withSpan", () => {
       () => undefined
     );
 
-    expect(spans[0].attributes).toMatchObject({
+    expect(spans[0]?.attributes).toMatchObject({
       "service.name": "wkr",
       "worker.id": "override",
     });

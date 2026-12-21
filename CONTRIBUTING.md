@@ -9,9 +9,9 @@ contributor workflow specifics.
 | Tool | Version | Notes |
 | -- | -- | -- |
 | [Bun](https://bun.sh) | 1.3+ | Test runner, package manager, scripts. |
-| [tsgo](https://github.com/microsoft/typescript-go) | bundled via `@typescript/native-preview` | Native TypeScript compiler. |
+| [TypeScript 7](https://github.com/microsoft/typescript-go) | run through `@effect/tsgo` (`effect-tsgo tsc`) | Native compiler with the Effect language service diagnostics. |
 | [buf](https://buf.build/docs/installation) | 1.50+ | Required only when editing proto stubs. |
-| Node | 20+ | Consumers run on Node; we smoke-test ESM resolution against it. |
+| Node | 22+ | Consumers run on Node; we smoke-test ESM resolution against it. |
 
 ## Getting started
 
@@ -77,7 +77,7 @@ bun run check:proto       # verifies committed _generated/ matches the proto
 
 - Biome + ultracite handle formatting and linting (`bun run lint`).
 - Never edit files in `_generated/` directories — change the generator.
-- Effect is used internally only; public surfaces are Promise-based.
+- Two public APIs: `@strait/ts` (Promise) and `@strait/ts/effect` (Effect). Write Effect as [`docs/effect.md`](./docs/effect.md) says.
 - Prefer `readonly` on every type field.
 - No emojis in code, comments, logs, docs, or commits.
 

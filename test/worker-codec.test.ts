@@ -121,7 +121,7 @@ describe("toWireWorkerMessage / fromWireWorkerMessage round-trip", () => {
     if (reg?.kind !== "registration") {
       throw new Error("expected registration");
     }
-    const inFlight = reg.value.inFlightTasks[0];
+    const [inFlight] = reg.value.inFlightTasks;
     expect(inFlight?.assignmentId).toBe("asn_a");
     expect(inFlight?.attempt).toBe(3);
 
@@ -199,13 +199,16 @@ describe("fromWireWorkerMessage", () => {
     if (wire.payload.case !== "registration") {
       throw new Error("expected registration");
     }
-    wire.payload.value.inFlightTasks[0].status = "weird";
+    const [firstTask] = wire.payload.value.inFlightTasks;
+    if (firstTask) {
+      firstTask.status = "weird";
+    }
     const decoded = fromWireWorkerMessage(wire);
     if (decoded?.kind !== "registration") {
       throw new Error("expected registration kind");
     }
     expect(decoded.value.inFlightTasks).toHaveLength(1);
-    expect(decoded.value.inFlightTasks[0].runId).toBe("run_b");
+    expect(decoded.value.inFlightTasks[0]?.runId).toBe("run_b");
   });
 
   it("returns undefined for task_result with unknown status", () => {

@@ -129,10 +129,13 @@ describe("deployment SDK support", () => {
         ) => {
           recorded.push("finalize");
           const pathParams = input?.pathParams as
-            | { readonly deploymentID?: string }
+            | { readonly deploymentID?: string | undefined }
             | undefined;
           const body = input?.body as
-            | { readonly project_id?: string; readonly environment?: string }
+            | {
+                readonly project_id?: string | undefined;
+                readonly environment?: string | undefined;
+              }
             | undefined;
 
           expect(pathParams?.deploymentID).toBe("dep_42");
@@ -210,7 +213,7 @@ describe("deployment SDK support", () => {
           input?: Readonly<Record<string, unknown>>
         ) => {
           const pathParams = input?.pathParams as
-            | { readonly deploymentID?: string }
+            | { readonly deploymentID?: string | undefined }
             | undefined;
           inputs.push({
             action: "promote",
@@ -222,7 +225,7 @@ describe("deployment SDK support", () => {
           input?: Readonly<Record<string, unknown>>
         ) => {
           const pathParams = input?.pathParams as
-            | { readonly deploymentID?: string }
+            | { readonly deploymentID?: string | undefined }
             | undefined;
           inputs.push({
             action: "rollback",
@@ -270,10 +273,13 @@ describe("deployment SDK support", () => {
         ) => {
           recorded.push("finalize");
           const pathParams = input?.pathParams as
-            | { readonly deploymentID?: string }
+            | { readonly deploymentID?: string | undefined }
             | undefined;
           const body = input?.body as
-            | { readonly project_id?: string; readonly environment?: string }
+            | {
+                readonly project_id?: string | undefined;
+                readonly environment?: string | undefined;
+              }
             | undefined;
 
           expect(pathParams?.deploymentID).toBe("dep_71");
@@ -288,10 +294,13 @@ describe("deployment SDK support", () => {
         ) => {
           recorded.push("promote");
           const pathParams = input?.pathParams as
-            | { readonly deploymentID?: string }
+            | { readonly deploymentID?: string | undefined }
             | undefined;
           const body = input?.body as
-            | { readonly project_id?: string; readonly environment?: string }
+            | {
+                readonly project_id?: string | undefined;
+                readonly environment?: string | undefined;
+              }
             | undefined;
 
           expect(pathParams?.deploymentID).toBe("dep_71");

@@ -12,7 +12,7 @@ export type RunContextClient = {
     readonly pathParams: { readonly runID: string };
     readonly body: {
       readonly state: Record<string, unknown>;
-      readonly source?: string;
+      readonly source?: string | undefined;
     };
   }) => Promise<unknown>;
   readonly heartbeatRun: (input: {
@@ -20,14 +20,17 @@ export type RunContextClient = {
   }) => Promise<unknown>;
   readonly progressRun: (input: {
     readonly pathParams: { readonly runID: string };
-    readonly body: { readonly percent: number; readonly message?: string };
+    readonly body: {
+      readonly percent: number;
+      readonly message?: string | undefined;
+    };
   }) => Promise<unknown>;
   readonly logRun: (input: {
     readonly pathParams: { readonly runID: string };
     readonly body: {
       readonly level: string;
       readonly message: string;
-      readonly data?: Record<string, unknown>;
+      readonly data?: Record<string, unknown> | undefined;
     };
   }) => Promise<unknown>;
   readonly usageRun: (input: {
@@ -35,20 +38,20 @@ export type RunContextClient = {
     readonly body: {
       readonly provider: string;
       readonly model: string;
-      readonly prompt_tokens?: number;
-      readonly completion_tokens?: number;
-      readonly total_tokens?: number;
-      readonly cost_microusd?: number;
+      readonly prompt_tokens?: number | undefined;
+      readonly completion_tokens?: number | undefined;
+      readonly total_tokens?: number | undefined;
+      readonly cost_microusd?: number | undefined;
     };
   }) => Promise<unknown>;
   readonly toolCallRun: (input: {
     readonly pathParams: { readonly runID: string };
     readonly body: {
       readonly tool_name: string;
-      readonly input?: Record<string, unknown>;
-      readonly output?: Record<string, unknown>;
-      readonly duration_ms?: number;
-      readonly status?: string;
+      readonly input?: Record<string, unknown> | undefined;
+      readonly output?: Record<string, unknown> | undefined;
+      readonly duration_ms?: number | undefined;
+      readonly status?: string | undefined;
     };
   }) => Promise<unknown>;
   readonly outputRun: (input: {
@@ -56,15 +59,15 @@ export type RunContextClient = {
     readonly body: {
       readonly key: string;
       readonly value: Record<string, unknown>;
-      readonly schema?: Record<string, unknown>;
+      readonly schema?: Record<string, unknown> | undefined;
     };
   }) => Promise<unknown>;
   readonly waitForEventRun: (input: {
     readonly pathParams: { readonly runID: string };
     readonly body: {
       readonly event_key: string;
-      readonly timeout_secs?: number;
-      readonly notify_url?: string;
+      readonly timeout_secs?: number | undefined;
+      readonly notify_url?: string | undefined;
     };
   }) => Promise<unknown>;
   readonly spawnRun: (input: {
@@ -72,13 +75,15 @@ export type RunContextClient = {
     readonly body: {
       readonly job_slug: string;
       readonly project_id: string;
-      readonly payload?: Record<string, unknown>;
-      readonly priority?: number;
+      readonly payload?: Record<string, unknown> | undefined;
+      readonly priority?: number | undefined;
     };
   }) => Promise<unknown>;
   readonly continueRun: (input: {
     readonly pathParams: { readonly runID: string };
-    readonly body?: { readonly payload?: Record<string, unknown> };
+    readonly body?:
+      | { readonly payload?: Record<string, unknown> | undefined }
+      | undefined;
   }) => Promise<unknown>;
   readonly annotateRun: (input: {
     readonly pathParams: { readonly runID: string };
@@ -86,7 +91,9 @@ export type RunContextClient = {
   }) => Promise<unknown>;
   readonly completeRun: (input: {
     readonly pathParams: { readonly runID: string };
-    readonly body?: { readonly result?: Record<string, unknown> };
+    readonly body?:
+      | { readonly result?: Record<string, unknown> | undefined }
+      | undefined;
   }) => Promise<unknown>;
   readonly failRun: (input: {
     readonly pathParams: { readonly runID: string };
@@ -111,7 +118,10 @@ export type RunContextClient = {
   // Job-scoped memory (STR-401)
   readonly memoryRun: (input: {
     readonly pathParams: { readonly runID: string; readonly key: string };
-    readonly body: { readonly value: unknown; readonly ttl_secs?: number };
+    readonly body: {
+      readonly value: unknown;
+      readonly ttl_secs?: number | undefined;
+    };
   }) => Promise<unknown>;
   readonly getMemory: (input: {
     readonly pathParams: { readonly runID: string };
@@ -128,26 +138,26 @@ export type RunContextClient = {
     readonly pathParams: { readonly runID: string };
     readonly body: {
       readonly chunk: string;
-      readonly stream_id?: string;
-      readonly done?: boolean;
+      readonly stream_id?: string | undefined;
+      readonly done?: boolean | undefined;
     };
   }) => Promise<unknown>;
 };
 
 /** Options for constructing a {@link RunContext}. */
 export type CreateRunContextOptions = {
-  readonly attempt?: number;
-  readonly signal?: AbortSignal;
+  readonly attempt?: number | undefined;
+  readonly signal?: AbortSignal | undefined;
   /** Server-injected secrets for this run (from `X-Secret-*` headers). */
-  readonly secrets?: Readonly<Record<string, string>>;
+  readonly secrets?: Readonly<Record<string, string>> | undefined;
   /** Previous attempt's error message (from `X-Previous-Error`). */
-  readonly previousError?: string;
+  readonly previousError?: string | undefined;
   /** Last saved checkpoint state for resume (from `X-Last-Checkpoint`). */
-  readonly lastCheckpoint?: Record<string, unknown>;
+  readonly lastCheckpoint?: Record<string, unknown> | undefined;
   /** ISO timestamp of the last checkpoint (from `X-Checkpoint-At`). */
-  readonly lastCheckpointAt?: string;
+  readonly lastCheckpointAt?: string | undefined;
   /** Inbound distributed-tracing context (from W3C/Sentry trace headers). */
-  readonly trace?: RunContext["trace"];
+  readonly trace?: RunContext["trace"] | undefined;
 };
 
 const fireAndForget = (promise: Promise<unknown>) => {
@@ -164,7 +174,7 @@ const isRunTerminatedError = (err: unknown): boolean => {
   if (!err || typeof err !== "object") {
     return false;
   }
-  const status = (err as { status?: unknown }).status;
+  const { status } = err as { status?: unknown | undefined };
   return status === 410;
 };
 
@@ -245,7 +255,7 @@ export const createRunContext = (
       );
     }
   }
-  const signal = cancelController.signal;
+  const { signal } = cancelController;
   const sdkClient = wrapWithCancelDetection(rawClient, cancelController);
 
   return {
@@ -397,7 +407,7 @@ export const createRunContext = (
       get: async (key) => {
         const result = (await sdkClient.getStateByRunIdAndKey({
           pathParams: { runID: runId, key },
-        })) as { value?: unknown } | null | undefined;
+        })) as { value?: unknown | undefined } | null | undefined;
         return result?.value;
       },
       set: async (key, value) => {
@@ -411,11 +421,11 @@ export const createRunContext = (
       list: async () => {
         const result = (await sdkClient.getStateByRunId({ pathParams })) as
           | ReadonlyArray<{
-              state_key?: string;
-              key?: string;
+              state_key?: string | undefined;
+              key?: string | undefined;
               value: unknown;
-              updated_at?: string;
-              updatedAt?: string;
+              updated_at?: string | undefined;
+              updatedAt?: string | undefined;
             }>
           | null
           | undefined;
@@ -432,7 +442,7 @@ export const createRunContext = (
       get: async (key) => {
         const result = (await sdkClient.getMemoryByRunIdAndKey({
           pathParams: { runID: runId, key },
-        })) as { value?: unknown } | null | undefined;
+        })) as { value?: unknown | undefined } | null | undefined;
         return result?.value;
       },
       set: async (key, value, ttlSecs) => {
@@ -449,11 +459,11 @@ export const createRunContext = (
       list: async () => {
         const result = (await sdkClient.getMemory({ pathParams })) as
           | ReadonlyArray<{
-              memory_key?: string;
-              key?: string;
+              memory_key?: string | undefined;
+              key?: string | undefined;
               value: unknown;
-              updated_at?: string;
-              updatedAt?: string;
+              updated_at?: string | undefined;
+              updatedAt?: string | undefined;
             }>
           | null
           | undefined;

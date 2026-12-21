@@ -1207,7 +1207,7 @@ export const generatedOperationMetadataById = {
     readonly domainName: string;
     readonly domainMethodName: string;
     readonly pathParamNames: readonly string[];
-    readonly summary?: string;
+    readonly summary?: string | undefined;
   };
 };
 

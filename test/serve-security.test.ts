@@ -1,22 +1,19 @@
 import { describe, expect, test } from "bun:test";
 
 import { computeWebhookSignatureWithTimestamp } from "../src/node/webhooks";
-import {
-  createServeHandler,
-  type ServeJob,
-  type ServeRequest,
-} from "../src/serve";
+import type { ServeJob, ServeRequest } from "../src/serve";
+import { createServeHandler } from "../src/serve";
 import { DEFAULT_MAX_BODY_BYTES } from "../src/serve/internal/read-body";
 
 const SECRET = "FAKE_TEST_SECRET_security";
-const SIGNING_SECRET_REQUIRED_RE = /signingSecret is required/;
-const RUN_TOKEN_RE = /Run-Token/i;
+const SIGNING_SECRET_REQUIRED_RE = /signingSecret is required/u;
+const RUN_TOKEN_RE = /Run-Token/iu;
 
 const currentTimestamp = (): string => Math.floor(Date.now() / 1000).toString();
 
 const signedRequest = (
   payload: unknown,
-  options: { jobSlug?: string; runId?: string } = {}
+  options: { jobSlug?: string | undefined; runId?: string | undefined } = {}
 ): ServeRequest => {
   const raw = payload === undefined ? "" : JSON.stringify(payload);
   const timestamp = currentTimestamp();
@@ -94,7 +91,9 @@ describe("createServeHandler security hardening", () => {
       schema: {
         parse: () => {
           const err = new Error("bad");
-          (err as { issues?: unknown }).issues = [{ path: ["secret_field"] }];
+          (err as { issues?: unknown | undefined }).issues = [
+            { path: ["secret_field"] },
+          ];
           throw err;
         },
       } as never,

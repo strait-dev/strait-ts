@@ -8,7 +8,8 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { generatedOperations } from "../src/internal/contracts/_generated/contracts";
-import { type Method, resolveAllNames } from "./_naming";
+import type { Method } from "./_naming";
+import { resolveAllNames } from "./_naming";
 
 const scriptDir = fileURLToPath(new URL(".", import.meta.url));
 const repoRoot = resolve(scriptDir, "..");
@@ -47,6 +48,7 @@ const patchFile = (path: string): void => {
       const idLiteral = JSON.stringify(operation.id);
       const fromLiteral = `functionName: ${JSON.stringify(operation.functionName)}`;
       const toLiteral = `functionName: ${JSON.stringify(next.functionName)}`;
+      // biome-ignore lint/style/useUnicodeRegex: built from a string
       const linePattern = new RegExp(
         `(${idLiteral}[^\\n]*?)${fromLiteral}`,
         "g"
@@ -70,6 +72,7 @@ const patchFile = (path: string): void => {
       const idLiteral = JSON.stringify(operation.id);
       const fromLiteral = `domainMethodName: ${JSON.stringify(operation.domainMethodName)}`;
       const toLiteral = `domainMethodName: ${JSON.stringify(next.domainMethodName)}`;
+      // biome-ignore lint/style/useUnicodeRegex: built from a string
       const linePattern = new RegExp(
         `(${idLiteral}[^\\n]*?)${fromLiteral}`,
         "g"

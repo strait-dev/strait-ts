@@ -1,15 +1,14 @@
 import type { Schema } from "effect";
 
 import { paginate } from "../composition/paginate";
-import { fromPromise, type SdkResult } from "../composition/result";
+import type { SdkResult } from "../composition/result";
+import { fromPromise } from "../composition/result";
 
-const listPrefixPattern = /^list/;
-
-import {
-  type GeneratedOperationFunctionName,
-  type GeneratedOperationId,
-  generatedOperations,
+import type {
+  GeneratedOperationFunctionName,
+  GeneratedOperationId,
 } from "../internal/contracts/_generated/contracts";
+import { generatedOperations } from "../internal/contracts/_generated/contracts";
 import type {
   OperationRequestBodyById,
   OperationResponseBodyById,
@@ -19,6 +18,8 @@ import type {
   OperationPathParamsById,
   OperationQueryParamsById,
 } from "../internal/types/_generated/operations";
+
+const listPrefixPattern = /^list/u;
 
 type GeneratedOperationRecord = (typeof generatedOperations)[number];
 
@@ -45,17 +46,17 @@ export type HighLevelOperationInput<TOperationId extends GeneratedOperationId> =
     MaybeOptionalField<"headers", OperationHeaderParamsById[TOperationId]> &
     MaybeOptionalField<"body", OperationRequestBodyById[TOperationId]> & {
       /** Accept additional success status codes for this call. */
-      readonly successStatus?: readonly number[];
+      readonly successStatus?: readonly number[] | undefined;
       /** Optional request runtime schema override. */
-      readonly requestSchema?: Schema.Schema<
-        OperationRequestBodyById[TOperationId]
-      >;
+      readonly requestSchema?:
+        | Schema.Codec<OperationRequestBodyById[TOperationId], unknown>
+        | undefined;
       /** Optional response runtime schema override. */
-      readonly responseSchema?: Schema.Schema<
-        OperationResponseBodyById[TOperationId]
-      >;
-      readonly signal?: AbortSignal;
-      readonly timeoutMs?: number;
+      readonly responseSchema?:
+        | Schema.Codec<OperationResponseBodyById[TOperationId], unknown>
+        | undefined;
+      readonly signal?: AbortSignal | undefined;
+      readonly timeoutMs?: number | undefined;
     };
 
 type OperationIdByFunctionName<

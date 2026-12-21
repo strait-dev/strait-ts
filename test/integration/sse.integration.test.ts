@@ -14,7 +14,7 @@ import { streamSse } from "../../src/internal/http/stream-fetch";
  */
 const BASE_URL = process.env.STRAIT_BASE_URL ?? "http://localhost:8080";
 const API_KEY = process.env.STRAIT_API_KEY ?? "sk_test_smoke";
-const AUTH_GATED = /HTTP (401|403|404)/;
+const AUTH_GATED = /HTTP (?:401|403|404)/u;
 const run =
   process.env.STRAIT_TEST_INTEGRATION === "1" ? describe : describe.skip;
 

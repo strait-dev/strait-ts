@@ -1,7 +1,6 @@
 # Authoring DSL
 
-The authoring DSL turns local code into Strait-registered jobs,
-workflows, DAGs, and AI agents. Everything is type-safe end-to-end —
+The authoring DSL turns local code into Strait-registered jobs. Everything is type-safe end-to-end:
 the schema you supply drives both the registration body and the
 `run(payload, ctx)` payload type.
 
@@ -48,55 +47,6 @@ const sendEmailJob = defineJob({
 
 If `executionMode` is omitted, it is derived from whether `endpointUrl`
 is set.
-
-## defineWorkflow
-
-```ts
-const w = defineWorkflow({
-  slug: "onboard-user",
-  projectId: "proj_123",
-  steps: ({ step }) => [
-    step.job("verify", verifyEmailJob),
-    step.subWorkflow("provision", { workflow: provisionWorkflow }),
-    step.approval("review", { approvers: ["lead@example.com"] }),
-    step.waitForEvent("welcome", { event: "user.welcomed" }),
-    step.sleep("delay", { ms: 60_000 }),
-    step.ai("summarize", { agent: summarizerAgent }),
-  ],
-});
-```
-
-Workflow steps form a DAG — `defineWorkflow` validates it via Kahn's
-topological sort and reports cycles or unreachable refs as
-`DagValidationError`.
-
-## defineDag
-
-`defineDag` is a thin alias over `defineWorkflow` that adds a `kind: "dag"`
-tag for tooling / observability.
-
-## defineAgent
-
-`defineAgent` extends `defineJob` with agent-specific defaults:
-
-- Cost tracking via `accumulatedCostMicrousd` — pairs with
-  `composition/cost-budget.ts` to enforce a budget.
-- Iteration counter for tool-loop agents.
-- Automatic checkpointing every N iterations.
-- `strait.kind: agent` tag for the dashboard.
-
-```ts
-const summarizer = defineAgent({
-  name: "Summarizer",
-  slug: "summarizer",
-  projectId: "proj_123",
-  executionMode: "worker",
-  schema: ...,
-  run: async (payload, ctx) => {
-    /* tool loop using @strait/ts/ai */
-  },
-});
-```
 
 ## RunContext
 

@@ -1,14 +1,13 @@
 import { Duration, Effect, Metric, Schema } from "effect";
-import { isParseError, TreeFormatter } from "effect/ParseResult";
 
 import type { CircuitBreakerOpenError } from "../../composition/circuit-breaker";
 import { buildRetrySchedule } from "../../composition/retry";
 import { getAuthorizationHeader } from "../../config";
+import type { StraitSdkError } from "../../errors";
 import {
   DecodeError,
   mapHttpError,
   RateLimitedError,
-  type StraitSdkError,
   TransportError,
 } from "../../errors";
 import { StraitRuntimeTag } from "../../runtime";
@@ -128,7 +127,7 @@ const buildUrl = (
  * When no schema is provided the raw body is returned as-is (type-cast).
  */
 const decodeResponse = <A>(
-  schema: Schema.Schema<A> | undefined,
+  schema: Schema.Codec<A, unknown> | undefined,
   body: unknown
 ): Effect.Effect<A, DecodeError> => {
   if (!schema) {
@@ -138,8 +137,8 @@ const decodeResponse = <A>(
   return Effect.try({
     try: () => Schema.decodeUnknownSync(schema)(body),
     catch: (cause) => {
-      const message = isParseError(cause)
-        ? TreeFormatter.formatErrorSync(cause)
+      const message = Schema.isSchemaError(cause)
+        ? cause.message
         : "response schema validation failed";
       return new DecodeError({ message, body, cause });
     },
@@ -153,7 +152,7 @@ const decodeResponse = <A>(
  * When no schema is provided the raw body is passed through unchanged.
  */
 const decodeRequestBody = <A>(
-  schema: Schema.Schema<A> | undefined,
+  schema: Schema.Codec<A, unknown> | undefined,
   body: A
 ): Effect.Effect<unknown, DecodeError> => {
   if (!schema) {
@@ -163,8 +162,8 @@ const decodeRequestBody = <A>(
   return Effect.try({
     try: () => Schema.encodeSync(schema)(body),
     catch: (cause) => {
-      const message = isParseError(cause)
-        ? TreeFormatter.formatErrorSync(cause)
+      const message = Schema.isSchemaError(cause)
+        ? cause.message
         : "request schema encoding failed";
       return new DecodeError({ message, body, cause });
     },
@@ -187,7 +186,7 @@ const tryParseJson = (text: string): unknown => {
 const readErrorBody = (response: Response): Effect.Effect<unknown, never> =>
   Effect.tryPromise({
     try: () => response.text(),
-    catch: () => undefined as unknown,
+    catch: () => new TransportError({ message: "failed to read error body" }),
   }).pipe(
     Effect.map((text) =>
       typeof text === "string" && text.length > 0
@@ -231,13 +230,17 @@ const extractErrorMessage = (errorBody: unknown, fallback: string): string => {
       "error" in errorBody &&
       typeof (errorBody as Record<string, unknown>).error === "string"
     ) {
-      return (errorBody as Record<string, string>).error;
+      return (
+        (errorBody as Record<string, string | undefined>).error ?? fallback
+      );
     }
     if (
       "message" in errorBody &&
       typeof (errorBody as Record<string, unknown>).message === "string"
     ) {
-      return (errorBody as Record<string, string>).message;
+      return (
+        (errorBody as Record<string, string | undefined>).message ?? fallback
+      );
     }
   }
 
@@ -264,8 +267,6 @@ const parseRetryAfter = (header: string | null): number | undefined => {
   if (!Number.isNaN(date)) {
     return Math.max(0, date - Date.now());
   }
-
-  return;
 };
 
 /**
@@ -303,7 +304,7 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
       encodedBody = undefined;
     } else if (shouldValidate) {
       encodedBody = yield* decodeRequestBody(
-        options.requestSchema as Schema.Schema<ReqBody> | undefined,
+        options.requestSchema,
         options.body
       );
     } else {
@@ -340,8 +341,7 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
       runtime.fetch(url, {
         method: options.method,
         headers,
-        body:
-          encodedBody === undefined ? undefined : JSON.stringify(encodedBody),
+        body: encodedBody === undefined ? null : JSON.stringify(encodedBody),
         // Surface redirects as transport errors rather than silently
         // following them — cross-origin redirects strip the Authorization
         // header in some runtimes but not others, and a same-origin
@@ -378,7 +378,8 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
         if (
           cause !== null &&
           typeof cause === "object" &&
-          (cause as { _tag?: unknown })._tag === "CircuitBreakerOpenError"
+          (cause as { _tag?: unknown | undefined })._tag ===
+            "CircuitBreakerOpenError"
         ) {
           return cause as CircuitBreakerOpenError;
         }
@@ -392,19 +393,23 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
     yield* Effect.annotateCurrentSpan("http.status", response.status);
 
     const taggedRequests = httpRequestsTotal.pipe(
-      Metric.tagged("method", options.method),
-      Metric.tagged("status", String(response.status))
+      Metric.withAttributes({
+        method: options.method,
+        status: String(response.status),
+      })
     );
-    yield* Metric.increment(taggedRequests);
+    yield* Metric.update(taggedRequests, 1);
 
     const successStatuses = options.successStatus ?? successStatusesDefault;
 
     if (!successStatuses.includes(response.status)) {
       const taggedErrors = httpErrorsTotal.pipe(
-        Metric.tagged("method", options.method),
-        Metric.tagged("status", String(response.status))
+        Metric.withAttributes({
+          method: options.method,
+          status: String(response.status),
+        })
       );
-      yield* Metric.increment(taggedErrors);
+      yield* Metric.update(taggedErrors, 1);
       const errorBody = yield* readErrorBody(response);
       yield* logDebugEvent(runtime.config.debug, {
         event: "response",
@@ -448,10 +453,7 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
     if (response.status === 204 || !shouldValidate) {
       return rawBody;
     }
-    return yield* decodeResponse(
-      options.responseSchema as Schema.Schema<RespBody> | undefined,
-      rawBody
-    );
+    return yield* decodeResponse(options.responseSchema, rawBody);
   }).pipe(
     Effect.withSpan("HttpClient.request", {
       attributes: { method: options.method, path: options.path },
@@ -466,7 +468,7 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
         Effect.catchTag(effect, "RateLimitedError", (err) =>
           Effect.gen(function* () {
             const runtime = yield* StraitRuntimeTag;
-            const autoRetry = runtime.config.autoRetry;
+            const { autoRetry } = runtime.config;
 
             if (!autoRetry?.enabled) {
               return yield* Effect.fail(err as StraitSdkError);
@@ -481,7 +483,7 @@ export const request = <ReqBody = unknown, RespBody = unknown>(
 
             const delayMs = Math.min(err.retryAfterMs ?? 1000, maxRetryAfterMs);
 
-            retryCount++;
+            retryCount += 1;
             yield* Effect.sleep(Duration.millis(delayMs));
             return yield* withAutoRetry(baseEffect);
           })

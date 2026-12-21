@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
-
-import {
-  type RunStreamEvent,
-  subscribeToRun,
-} from "../src/composition/subscribe";
+import type { RunStreamEvent } from "../src/composition/subscribe";
+import { subscribeToRun } from "../src/composition/subscribe";
 
 type MockEvent = RunStreamEvent;
 
@@ -21,7 +18,7 @@ describe("subscribeToRun", () => {
     let callCount = 0;
 
     const listEvents = () => {
-      callCount++;
+      callCount += 1;
       if (callCount === 1) {
         return Promise.resolve({ data: events });
       }
@@ -36,21 +33,21 @@ describe("subscribeToRun", () => {
     }
 
     expect(received.length).toBeGreaterThanOrEqual(2);
-    expect(received[0].id).toBe("e1");
-    expect(received[1].id).toBe("e2");
+    expect(received[0]?.id).toBe("e1");
+    expect(received[1]?.id).toBe("e2");
   });
 
   test("stops when run reaches terminal status", async () => {
     let pollCount = 0;
 
     const listEvents = () => {
-      pollCount++;
+      pollCount += 1;
       return Promise.resolve({ data: [makeEvent(`e${pollCount}`)] });
     };
 
     let statusCallCount = 0;
     const getRun = () => {
-      statusCallCount++;
+      statusCallCount += 1;
       return Promise.resolve({
         status: statusCallCount >= 2 ? "completed" : "executing",
       });
@@ -74,7 +71,7 @@ describe("subscribeToRun", () => {
     let pollCount = 0;
 
     const listEvents = () => {
-      pollCount++;
+      pollCount += 1;
       if (pollCount >= 2) {
         controller.abort();
       }

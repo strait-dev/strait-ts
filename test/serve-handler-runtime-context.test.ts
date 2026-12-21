@@ -1,16 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import type { StraitClientLike } from "../src/authoring/create-run-context-from-client";
-import {
-  createServeHandler,
-  type ServeJob,
-  type ServeRequest,
-} from "../src/serve";
+import type { ServeJob, ServeRequest } from "../src/serve";
+import { createServeHandler } from "../src/serve";
 
 type LogCapture = {
   readonly level: string;
   readonly message: string;
-  readonly data?: Record<string, unknown>;
+  readonly data?: Record<string, unknown> | undefined;
 };
 
 const stubResolved = () => Promise.resolve(undefined);

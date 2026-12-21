@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { generatedOperations } from "../src/internal/contracts/_generated/contracts";
 
-const MANUAL_PRUNE_HEADER_PATTERN = /^[\s\S]*?\n\nimport/;
+const MANUAL_PRUNE_HEADER_PATTERN = /^[\s\S]*?\n\nimport/u;
 
 const schemaSource = readFileSync(
   join(import.meta.dir, "..", "src/internal/schema/_generated/schema.ts"),

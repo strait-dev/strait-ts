@@ -1,10 +1,10 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { parseDocument } from "yaml";
-
-import { type Method, resolveAllNames, sanitizeToken } from "./_naming";
+import type { Method } from "./_naming";
+import { resolveAllNames, sanitizeToken } from "./_naming";
 import { PRUNED_TAGS as PRUNED_TAG_SET } from "./pruned-tags";
 
 // Defaults to production. Override with STRAIT_OPENAPI_URL to regenerate from
@@ -19,62 +19,66 @@ type ParameterLocation = "cookie" | "header" | "path" | "query";
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 type OpenApiSchema = {
-  readonly $ref?: string;
-  readonly type?: string;
-  readonly enum?: readonly Json[];
-  readonly oneOf?: readonly OpenApiSchema[];
-  readonly anyOf?: readonly OpenApiSchema[];
-  readonly allOf?: readonly OpenApiSchema[];
-  readonly items?: OpenApiSchema;
-  readonly properties?: Readonly<Record<string, OpenApiSchema>>;
-  readonly required?: readonly string[];
-  readonly nullable?: boolean;
-  readonly additionalProperties?: boolean | OpenApiSchema;
+  readonly $ref?: string | undefined;
+  readonly type?: string | undefined;
+  readonly enum?: readonly Json[] | undefined;
+  readonly oneOf?: readonly OpenApiSchema[] | undefined;
+  readonly anyOf?: readonly OpenApiSchema[] | undefined;
+  readonly allOf?: readonly OpenApiSchema[] | undefined;
+  readonly items?: OpenApiSchema | undefined;
+  readonly properties?: Readonly<Record<string, OpenApiSchema>> | undefined;
+  readonly required?: readonly string[] | undefined;
+  readonly nullable?: boolean | undefined;
+  readonly additionalProperties?: boolean | OpenApiSchema | undefined;
 };
 
 type OpenApiMedia = {
-  readonly schema?: OpenApiSchema;
+  readonly schema?: OpenApiSchema | undefined;
 };
 
 type OpenApiRequestBody = {
-  readonly $ref?: string;
-  readonly content?: Readonly<Record<string, OpenApiMedia>>;
+  readonly $ref?: string | undefined;
+  readonly content?: Readonly<Record<string, OpenApiMedia>> | undefined;
 };
 
 type OpenApiResponse = {
-  readonly $ref?: string;
-  readonly content?: Readonly<Record<string, OpenApiMedia>>;
+  readonly $ref?: string | undefined;
+  readonly content?: Readonly<Record<string, OpenApiMedia>> | undefined;
 };
 
 type OpenApiParameter = {
-  readonly $ref?: string;
-  readonly name?: string;
-  readonly in?: ParameterLocation;
-  readonly required?: boolean;
-  readonly schema?: OpenApiSchema;
+  readonly $ref?: string | undefined;
+  readonly name?: string | undefined;
+  readonly in?: ParameterLocation | undefined;
+  readonly required?: boolean | undefined;
+  readonly schema?: OpenApiSchema | undefined;
 };
 
 type OpenApiOperation = {
-  readonly tags?: readonly string[];
-  readonly summary?: string;
-  readonly requestBody?: OpenApiRequestBody;
-  readonly responses?: Readonly<Record<string, OpenApiResponse>>;
-  readonly parameters?: readonly OpenApiParameter[];
+  readonly tags?: readonly string[] | undefined;
+  readonly summary?: string | undefined;
+  readonly requestBody?: OpenApiRequestBody | undefined;
+  readonly responses?: Readonly<Record<string, OpenApiResponse>> | undefined;
+  readonly parameters?: readonly OpenApiParameter[] | undefined;
 };
 
 type OpenApiPathItem = Readonly<
   Partial<Record<Lowercase<Method>, OpenApiOperation>> & {
-    readonly parameters?: readonly OpenApiParameter[];
+    readonly parameters?: readonly OpenApiParameter[] | undefined;
   }
 >;
 
 type OpenApiDocument = {
-  readonly paths?: Readonly<Record<string, OpenApiPathItem>>;
+  readonly paths?: Readonly<Record<string, OpenApiPathItem>> | undefined;
   readonly components?: {
-    readonly schemas?: Readonly<Record<string, OpenApiSchema>>;
-    readonly requestBodies?: Readonly<Record<string, OpenApiRequestBody>>;
-    readonly responses?: Readonly<Record<string, OpenApiResponse>>;
-    readonly parameters?: Readonly<Record<string, OpenApiParameter>>;
+    readonly schemas?: Readonly<Record<string, OpenApiSchema>> | undefined;
+    readonly requestBodies?:
+      | Readonly<Record<string, OpenApiRequestBody>>
+      | undefined;
+    readonly responses?: Readonly<Record<string, OpenApiResponse>> | undefined;
+    readonly parameters?:
+      | Readonly<Record<string, OpenApiParameter>>
+      | undefined;
   };
 };
 
@@ -83,9 +87,9 @@ type ParsedOperation = {
   readonly tag: string;
   readonly method: Method;
   readonly path: string;
-  readonly summary?: string;
-  readonly requestSchemaExpr?: string;
-  readonly responseSchemaExpr?: string;
+  readonly summary?: string | undefined;
+  readonly requestSchemaExpr?: string | undefined;
+  readonly responseSchemaExpr?: string | undefined;
   readonly pathParamsTypeExpr: string;
   readonly queryTypeExpr: string;
   readonly headersTypeExpr: string;
@@ -104,9 +108,9 @@ const methodOrder: Record<Method, number> = {
 };
 
 const supportedMethods = ["delete", "get", "patch", "post", "put"] as const;
-const refPrefixPattern = /^#\//;
-const successStatusPattern = /^2\d\d$/;
-const leadingSummaryFieldPrefixPattern = /^,\s*/;
+const refPrefixPattern = /^#\//u;
+const successStatusPattern = /^2\d\d$/u;
+const leadingSummaryFieldPrefixPattern = /^,\s*/u;
 
 const toMethod = (value: string): Method => value.toUpperCase() as Method;
 
@@ -199,8 +203,9 @@ const getJsonSchemaFromMedia = (
     return;
   }
 
-  if (content["application/json"]?.schema) {
-    return content["application/json"]?.schema;
+  const jsonMedia = content["application/json"] as OpenApiMedia | undefined;
+  if (jsonMedia?.schema) {
+    return jsonMedia.schema;
   }
 
   for (const [contentType, media] of Object.entries(content)) {
@@ -208,8 +213,6 @@ const getJsonSchemaFromMedia = (
       return media.schema;
     }
   }
-
-  return;
 };
 
 const schemaExprFromRef = (ref: string): string => {
@@ -237,7 +240,7 @@ const scalarEnumExpr = (values: readonly Json[]): string | undefined => {
     return;
   }
 
-  return `Schema.Literal(${scalarEnum.map((value) => JSON.stringify(value)).join(", ")})`;
+  return `Schema.Literals([${scalarEnum.map((value) => JSON.stringify(value)).join(", ")}])`;
 };
 
 const objectSchemaExpr = (
@@ -251,9 +254,12 @@ const objectSchemaExpr = (
     const fields = Object.entries(properties).map(
       ([propertyName, propertySchema]) => {
         const propertyExpr = schemaExpr(doc, propertySchema);
-        const expr = required.has(propertyName)
-          ? propertyExpr
-          : `Schema.optional(${propertyExpr})`;
+        // Effect 3 accepted a missing key for a required Unknown field;
+        // Effect 4 does not, so such fields are emitted as optional.
+        const expr =
+          required.has(propertyName) && propertyExpr !== "Schema.Unknown"
+            ? propertyExpr
+            : `Schema.optional(${propertyExpr})`;
         return `${JSON.stringify(propertyName)}: ${expr}`;
       }
     );
@@ -265,10 +271,10 @@ const objectSchemaExpr = (
     schema.additionalProperties &&
     typeof schema.additionalProperties === "object"
   ) {
-    return `Schema.Record({ key: Schema.String, value: ${schemaExpr(doc, schema.additionalProperties)} })`;
+    return `Schema.Record(Schema.String, ${schemaExpr(doc, schema.additionalProperties)})`;
   }
 
-  return "Schema.Record({ key: Schema.String, value: Schema.Unknown })";
+  return "Schema.Record(Schema.String, Schema.Unknown)";
 };
 
 const primitiveSchemaExpr = (
@@ -280,7 +286,7 @@ const primitiveSchemaExpr = (
     case "boolean":
       return "Schema.Boolean";
     case "integer":
-      return "Schema.Number.pipe(Schema.int())";
+      return "Schema.Int";
     case "number":
       return "Schema.Number";
     case "string":
@@ -304,7 +310,7 @@ const schemaExpr = (
 
   const unionSchemas = schema.oneOf ?? schema.anyOf;
   if (unionSchemas && unionSchemas.length > 0) {
-    return `Schema.Union(${unionSchemas.map((item) => schemaExpr(doc, item)).join(", ")})`;
+    return `Schema.Union([${unionSchemas.map((item) => schemaExpr(doc, item)).join(", ")}])`;
   }
 
   if (schema.allOf && schema.allOf.length > 0) {
@@ -514,14 +520,14 @@ const pickResponseSchemaExpr = (
   doc: OpenApiDocument,
   operation: OpenApiOperation
 ): string | undefined => {
-  const responses = operation.responses;
+  const { responses } = operation;
   if (!responses) {
     return;
   }
 
-  const successStatusCode = Object.keys(responses)
+  const [successStatusCode] = Object.keys(responses)
     .filter((code) => successStatusPattern.test(code))
-    .sort((a, b) => Number(a) - Number(b))[0];
+    .sort((a, b) => Number(a) - Number(b));
 
   if (!successStatusCode) {
     return;
@@ -664,9 +670,9 @@ const parseOpenApiOperations = (doc: OpenApiDocument): ParsedOperation[] => {
 };
 
 const renderOperationsFile = (
-  operations: readonly ParsedOperation[]
+  parsedOperations: readonly ParsedOperation[]
 ): string => {
-  const operationsLiteral = operations
+  const operationsLiteral = parsedOperations
     .map((operation) => {
       const summaryField = operation.summary
         ? `, summary: ${JSON.stringify(operation.summary)}`
@@ -699,7 +705,7 @@ export type GeneratedOperation = {
   readonly tag: string;
   readonly method: "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
   readonly path: string;
-  readonly summary?: string;
+  readonly summary?: string | undefined;
   readonly functionName: string;
   readonly domainName: string;
   readonly domainMethodName: string;
@@ -748,7 +754,7 @@ export const generatedOperationsByFunctionName = Object.fromEntries(
 
 const renderSchemaFile = (
   doc: OpenApiDocument,
-  operations: readonly ParsedOperation[]
+  parsedOperations: readonly ParsedOperation[]
 ): string => {
   const componentAssignments = Object.entries(doc.components?.schemas ?? {})
     .map(
@@ -757,7 +763,7 @@ const renderSchemaFile = (
     )
     .join("\n");
 
-  const operationSchemaEntries = operations
+  const operationSchemaEntries = parsedOperations
     .map((operation) => {
       const fields: string[] = [];
       if (operation.requestSchemaExpr) {
@@ -783,12 +789,18 @@ import { Schema } from "effect";
 
 import type { GeneratedOperationId } from "../../contracts/_generated/contracts";
 
+// Component schemas are typed \`any\` (as Effect 3's Schema.Schema.AnyNoContext
+// was), so a $ref keeps a permissive type. PR 2 regenerates this from v2 with
+// precise types.
+// biome-ignore lint/suspicious/noExplicitAny: see above
+type AnyCodec = Schema.Codec<any, any>;
+
 export type GeneratedOperationSchema = {
-  readonly request?: Schema.Schema.AnyNoContext;
-  readonly response?: Schema.Schema.AnyNoContext;
+  readonly request?: AnyCodec | undefined;
+  readonly response?: AnyCodec | undefined;
 };
 
-const componentSchemas: Record<string, Schema.Schema.AnyNoContext> = {};
+const componentSchemas: Record<string, AnyCodec> = {};
 ${componentAssignments}
 
 export const generatedOperationSchemas = {
@@ -799,14 +811,14 @@ ${operationSchemaEntries}
 
 type InferRequestBody<TOperationSchema extends GeneratedOperationSchema> =
   TOperationSchema extends { readonly request: infer TRequestSchema }
-    ? TRequestSchema extends Schema.Schema.AnyNoContext
+    ? TRequestSchema extends AnyCodec
       ? Schema.Schema.Type<TRequestSchema>
       : undefined
     : undefined;
 
 type InferResponseBody<TOperationSchema extends GeneratedOperationSchema> =
   TOperationSchema extends { readonly response: infer TResponseSchema }
-    ? TResponseSchema extends Schema.Schema.AnyNoContext
+    ? TResponseSchema extends AnyCodec
       ? Schema.Schema.Type<TResponseSchema>
       : unknown
     : unknown;
@@ -832,30 +844,30 @@ export type OperationResponseBody<TOperationId extends GeneratedOperationId> =
 };
 
 const renderOperationTypesFile = (
-  operations: readonly ParsedOperation[]
+  parsedOperations: readonly ParsedOperation[]
 ): string => {
-  const pathMap = operations
+  const pathMap = parsedOperations
     .map(
       (operation) =>
         `  ${JSON.stringify(operation.id)}: ${operation.pathParamsTypeExpr};`
     )
     .join("\n");
 
-  const queryMap = operations
+  const queryMap = parsedOperations
     .map(
       (operation) =>
         `  ${JSON.stringify(operation.id)}: ${operation.queryTypeExpr};`
     )
     .join("\n");
 
-  const headerMap = operations
+  const headerMap = parsedOperations
     .map(
       (operation) =>
         `  ${JSON.stringify(operation.id)}: ${operation.headersTypeExpr};`
     )
     .join("\n");
 
-  const metadataMap = operations
+  const metadataMap = parsedOperations
     .map((operation) => {
       const summaryField = operation.summary
         ? `, summary: ${JSON.stringify(operation.summary)}`
@@ -953,7 +965,7 @@ ${metadataMap}
     readonly domainName: string;
     readonly domainMethodName: string;
     readonly pathParamNames: readonly string[];
-    readonly summary?: string;
+    readonly summary?: string | undefined;
   };
 };
 
@@ -972,18 +984,32 @@ mkdirSync(resolve(contractsDir, "_generated"), { recursive: true });
 mkdirSync(resolve(schemaDir, "_generated"), { recursive: true });
 mkdirSync(resolve(typesDir, "_generated"), { recursive: true });
 
-console.log(`Fetching OpenAPI spec from ${OPENAPI_SPEC_URL}...`);
-const response = await fetch(OPENAPI_SPEC_URL);
-if (!response.ok) {
-  throw new Error(
-    `Failed to fetch OpenAPI spec: ${response.status} ${response.statusText}`
-  );
-}
-const source = await response.text();
-
-const isJson =
-  OPENAPI_SPEC_URL.endsWith(".json") ||
-  response.headers.get("content-type")?.includes("json");
+// STRAIT_OPENAPI_FILE reads a local spec (for example openapi-snapshot.json)
+// instead of fetching STRAIT_OPENAPI_URL.
+const OPENAPI_SPEC_FILE = process.env.STRAIT_OPENAPI_FILE;
+const loadSpec = async (): Promise<{ source: string; isJson: boolean }> => {
+  if (OPENAPI_SPEC_FILE) {
+    console.log(`Reading OpenAPI spec from ${OPENAPI_SPEC_FILE}...`);
+    return {
+      source: readFileSync(resolve(OPENAPI_SPEC_FILE), "utf8"),
+      isJson: OPENAPI_SPEC_FILE.endsWith(".json"),
+    };
+  }
+  console.log(`Fetching OpenAPI spec from ${OPENAPI_SPEC_URL}...`);
+  const response = await fetch(OPENAPI_SPEC_URL);
+  if (!response.ok) {
+    throw new Error(
+      `Failed to fetch OpenAPI spec: ${response.status} ${response.statusText}`
+    );
+  }
+  return {
+    source: await response.text(),
+    isJson:
+      OPENAPI_SPEC_URL.endsWith(".json") ||
+      (response.headers.get("content-type")?.includes("json") ?? false),
+  };
+};
+const { source, isJson } = await loadSpec();
 const openApiDocument = isJson
   ? (JSON.parse(source) as OpenApiDocument)
   : (parseDocument(source, { uniqueKeys: false }).toJS() as OpenApiDocument);
@@ -1005,8 +1031,8 @@ const PRUNED_SCHEMA_FIELDS: Readonly<Record<string, readonly string[]>> = {
 };
 
 type MutableSchema = {
-  properties?: Record<string, unknown>;
-  required?: string[];
+  properties?: Record<string, unknown> | undefined;
+  required?: string[] | undefined;
 };
 
 const prunePathOperations = (doc: OpenApiDocument): string[] => {

@@ -1,14 +1,13 @@
 import { describe, expect, test } from "bun:test";
-
-import {
-  type RunStreamEvent,
-  type RunStreamOpener,
-  subscribeToRunStreaming,
+import type {
+  RunStreamEvent,
+  RunStreamOpener,
 } from "../src/composition/subscribe";
+import { subscribeToRunStreaming } from "../src/composition/subscribe";
 import { streamSse } from "../src/internal/http/stream-fetch";
 import type { FetchLike } from "../src/runtime";
 
-const HTTP_503 = /HTTP 503/;
+const HTTP_503 = /HTTP 503/u;
 
 const ev = (
   id: string,
@@ -49,7 +48,7 @@ const fetchReturning =
  */
 const liveStream = (
   events: readonly RunStreamEvent[],
-  opts?: { readonly throwAfter?: boolean }
+  opts?: { readonly throwAfter?: boolean | undefined }
 ): AsyncIterable<RunStreamEvent> => {
   let i = 0;
   return {
@@ -194,7 +193,7 @@ describe("subscribeToRunStreaming", () => {
     // closes and the run is terminal, final drain returns one more event.
     const eventPages: Array<{
       data: RunStreamEvent[];
-      next_cursor?: string;
+      next_cursor?: string | undefined;
     }> = [
       { data: [ev("b1")], next_cursor: "c1" },
       { data: [], next_cursor: "c1" },
@@ -203,11 +202,13 @@ describe("subscribeToRunStreaming", () => {
     ];
     let listCalls = 0;
     const listEvents = () =>
+      // biome-ignore lint/style/noIncrementDecrement: counter in an expression
       Promise.resolve(eventPages[listCalls++] ?? { data: [] });
 
     // running on the first check, completed after the stream closes.
     let runCalls = 0;
     const getRun = () =>
+      // biome-ignore lint/style/noIncrementDecrement: counter in an expression
       Promise.resolve({ status: runCalls++ === 0 ? "running" : "completed" });
 
     // Live stream yields two new events and re-sends b1 (must be de-duped).
@@ -241,6 +242,7 @@ describe("subscribeToRunStreaming", () => {
     // stay running until after stream #2 delivers s2, then complete.
     const statuses = ["running", "running", "running", "completed"];
     const getRun = () =>
+      // biome-ignore lint/style/noIncrementDecrement: counter in an expression
       Promise.resolve({ status: statuses[runCalls++] ?? "completed" });
 
     let streamCalls = 0;
@@ -297,10 +299,12 @@ describe("subscribeToRunStreaming", () => {
     ];
     let listCalls = 0;
     const listEvents = () =>
+      // biome-ignore lint/style/noIncrementDecrement: counter in an expression
       Promise.resolve(pages[listCalls++] ?? { data: [] });
     const statuses = ["running", "running", "completed"];
     let runCalls = 0;
     const getRun = () =>
+      // biome-ignore lint/style/noIncrementDecrement: counter in an expression
       Promise.resolve({ status: statuses[runCalls++] ?? "completed" });
     let streamCalls = 0;
     const openStream: RunStreamOpener = () => {
@@ -331,10 +335,12 @@ describe("subscribeToRunStreaming", () => {
     ];
     let listCalls = 0;
     const listEvents = () =>
+      // biome-ignore lint/style/noIncrementDecrement: counter in an expression
       Promise.resolve(pages[listCalls++] ?? { data: [] });
     const statuses = ["running", "completed"];
     let runCalls = 0;
     const getRun = () =>
+      // biome-ignore lint/style/noIncrementDecrement: counter in an expression
       Promise.resolve({ status: statuses[runCalls++] ?? "completed" });
     const openStream: RunStreamOpener = () => liveStream([ev("s1")]);
 
@@ -359,10 +365,12 @@ describe("subscribeToRunStreaming", () => {
     ];
     let listCalls = 0;
     const listEvents = () =>
+      // biome-ignore lint/style/noIncrementDecrement: counter in an expression
       Promise.resolve(pages[listCalls++] ?? { data: [] });
     const statuses = ["running", "completed"];
     let runCalls = 0;
     const getRun = () =>
+      // biome-ignore lint/style/noIncrementDecrement: counter in an expression
       Promise.resolve({ status: statuses[runCalls++] ?? "completed" });
     // SSE never works — throws on open every time.
     const openStream: RunStreamOpener = () =>

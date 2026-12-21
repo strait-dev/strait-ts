@@ -1,15 +1,12 @@
 import { constants } from "node:fs";
 import { access, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { Effect, type Logger, Schema } from "effect";
-
-import { createClient, type StraitClient } from "../client";
-import {
-  normalizeBaseUrl,
-  type StraitClientConfig,
-  type StraitClientConfigInput,
-  StraitClientConfigSchema,
-} from "../config";
+import type { Logger } from "effect";
+import { Effect, Schema } from "effect";
+import type { StraitClient } from "../client";
+import { createClient } from "../client";
+import type { StraitClientConfig, StraitClientConfigInput } from "../config";
+import { normalizeBaseUrl, StraitClientConfigSchema } from "../config";
 import type { FetchLike } from "../runtime";
 
 const defaultConfigCandidate = "strait.json" as const;
@@ -19,9 +16,9 @@ const defaultConfigCandidate = "strait.json" as const;
  */
 export type StraitConfigFileOptions = {
   /** Working directory where discovery begins. Defaults to `process.cwd()`. */
-  readonly cwd?: string;
+  readonly cwd?: string | undefined;
   /** Explicit config file path. Overrides candidate discovery. */
-  readonly configPath?: string;
+  readonly configPath?: string | undefined;
   /**
    * Whether to apply environment variable overrides on top of the config file.
    *
@@ -34,7 +31,7 @@ export type StraitConfigFileOptions = {
    *
    * @default true
    */
-  readonly envOverrides?: boolean;
+  readonly envOverrides?: boolean | undefined;
 };
 
 const fileExists = async (path: string): Promise<boolean> => {
@@ -71,7 +68,7 @@ export const findStraitConfigFile = async (
   return (await fileExists(absolutePath)) ? absolutePath : undefined;
 };
 
-const decodeConfig = Schema.decodeUnknown(StraitClientConfigSchema);
+const decodeConfig = Schema.decodeUnknownEffect(StraitClientConfigSchema);
 
 /**
  * Applies environment variable overrides to a raw config object.
@@ -154,8 +151,8 @@ const mapJsonConfigToClientInput = (json: Record<string, unknown>): unknown => {
       ? (json.sdk as Record<string, unknown>)
       : {};
 
-  const baseUrl = (sdk.base_url as string) ?? "";
-  const authType = (sdk.auth_type as string) ?? "apiKey";
+  const baseUrl = (sdk.base_url as string | undefined) ?? "";
+  const authType = (sdk.auth_type as string | undefined) ?? "apiKey";
   const timeoutMs = sdk.timeout_ms as number | undefined;
   const debug = sdk.debug as boolean | undefined;
 
@@ -229,8 +226,8 @@ export const loadStraitConfig = async (
  */
 export const createClientFromConfigFile = async (
   options?: StraitConfigFileOptions & {
-    readonly fetch?: FetchLike;
-    readonly logger?: Logger.Logger<unknown, unknown>;
+    readonly fetch?: FetchLike | undefined;
+    readonly logger?: Logger.Logger<unknown, unknown> | undefined;
   }
 ): Promise<StraitClient> => {
   const config = await loadStraitConfig(options);
@@ -257,8 +254,8 @@ export const createClientFromConfigFile = async (
  * ```
  */
 export const createClientFromEnv = (options?: {
-  readonly fetch?: FetchLike;
-  readonly logger?: Logger.Logger<unknown, unknown>;
+  readonly fetch?: FetchLike | undefined;
+  readonly logger?: Logger.Logger<unknown, unknown> | undefined;
 }): StraitClient => {
   const baseUrl = process.env.STRAIT_BASE_URL;
   const apiKey = process.env.STRAIT_API_KEY;

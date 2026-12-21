@@ -2,7 +2,10 @@ import { Match, Schema } from "effect";
 
 import { parseSafeUrl } from "./internal/url/validate";
 
-const trailingSlashPattern = /\/+$/;
+const trailingSlashPattern = /\/+$/u;
+
+const PositiveNumber = Schema.Number.check(Schema.isGreaterThan(0));
+const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0));
 
 /**
  * Schema describing the supported authentication modes for the Strait API.
@@ -11,7 +14,7 @@ const trailingSlashPattern = /\/+$/;
  * - `apiKey` -- project-scoped API key (sent as `Bearer`)
  * - `runToken` -- short-lived token scoped to a single run
  */
-export const AuthModeSchema = Schema.Union(
+export const AuthModeSchema = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("bearer"),
     token: Schema.String,
@@ -23,8 +26,8 @@ export const AuthModeSchema = Schema.Union(
   Schema.Struct({
     type: Schema.Literal("runToken"),
     token: Schema.String,
-  })
-);
+  }),
+]);
 
 /**
  * Schema for the top-level SDK client configuration object.
@@ -33,19 +36,15 @@ export const AuthModeSchema = Schema.Union(
  * `debug` transport logging.
  */
 export const StraitClientConfigSchema = Schema.Struct({
-  baseUrl: Schema.String.pipe(
-    Schema.filter((s) => parseSafeUrl(s).ok, {
-      message: () =>
+  baseUrl: Schema.String.check(
+    Schema.makeFilter((s) => parseSafeUrl(s).ok, {
+      message:
         "baseUrl must be an https:// URL (http:// is only allowed for localhost)",
     })
   ),
   auth: AuthModeSchema,
-  defaultHeaders: Schema.optional(
-    Schema.Record({ key: Schema.String, value: Schema.String })
-  ),
-  timeoutMs: Schema.optional(
-    Schema.Number.pipe(Schema.int(), Schema.positive())
-  ),
+  defaultHeaders: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  timeoutMs: Schema.optional(PositiveInt),
   debug: Schema.optional(Schema.Boolean),
   validateSchemas: Schema.optional(Schema.Boolean),
   deduplicateGets: Schema.optional(Schema.Boolean),
@@ -59,33 +58,23 @@ export const StraitClientConfigSchema = Schema.Struct({
   autoRetry: Schema.optional(
     Schema.Struct({
       enabled: Schema.optional(Schema.Boolean),
-      maxRetries: Schema.optional(
-        Schema.Number.pipe(Schema.int(), Schema.positive())
-      ),
-      maxRetryAfterMs: Schema.optional(Schema.Number.pipe(Schema.positive())),
+      maxRetries: Schema.optional(PositiveInt),
+      maxRetryAfterMs: Schema.optional(PositiveNumber),
       transport: Schema.optional(
         Schema.Struct({
           enabled: Schema.optional(Schema.Boolean),
-          maxAttempts: Schema.optional(
-            Schema.Number.pipe(Schema.int(), Schema.positive())
-          ),
-          initialDelayMs: Schema.optional(
-            Schema.Number.pipe(Schema.positive())
-          ),
-          maxDelayMs: Schema.optional(Schema.Number.pipe(Schema.positive())),
+          maxAttempts: Schema.optional(PositiveInt),
+          initialDelayMs: Schema.optional(PositiveNumber),
+          maxDelayMs: Schema.optional(PositiveNumber),
         })
       ),
     })
   ),
   circuitBreaker: Schema.optional(
     Schema.Struct({
-      failureThreshold: Schema.optional(
-        Schema.Number.pipe(Schema.int(), Schema.positive())
-      ),
-      resetTimeoutMs: Schema.optional(Schema.Number.pipe(Schema.positive())),
-      halfOpenMaxAttempts: Schema.optional(
-        Schema.Number.pipe(Schema.int(), Schema.positive())
-      ),
+      failureThreshold: Schema.optional(PositiveInt),
+      resetTimeoutMs: Schema.optional(PositiveNumber),
+      halfOpenMaxAttempts: Schema.optional(PositiveInt),
     })
   ),
 });
@@ -94,7 +83,7 @@ export const StraitClientConfigSchema = Schema.Struct({
 export type AuthMode = Schema.Schema.Type<typeof AuthModeSchema>;
 
 /** Raw (encoded) input accepted by {@link createClient}. */
-export type StraitClientConfigInput = Schema.Schema.Encoded<
+export type StraitClientConfigInput = Schema.Codec.Encoded<
   typeof StraitClientConfigSchema
 >;
 

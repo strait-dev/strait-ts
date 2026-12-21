@@ -1,16 +1,8 @@
-import { Context, Effect, Layer, Logger, LogLevel, Schema } from "effect";
-import { TreeFormatter } from "effect/ParseResult";
-
-import {
-  type CircuitBreaker,
-  createCircuitBreaker,
-} from "./composition/circuit-breaker";
-import {
-  normalizeBaseUrl,
-  type StraitClientConfig,
-  type StraitClientConfigInput,
-  StraitClientConfigSchema,
-} from "./config";
+import { Context, Effect, Layer, Logger, References, Schema } from "effect";
+import type { CircuitBreaker } from "./composition/circuit-breaker";
+import { createCircuitBreaker } from "./composition/circuit-breaker";
+import type { StraitClientConfig, StraitClientConfigInput } from "./config";
+import { normalizeBaseUrl, StraitClientConfigSchema } from "./config";
 import { ValidationError } from "./errors";
 
 /**
@@ -38,22 +30,26 @@ export type StraitRuntime = {
    * Per-runtime circuit breaker. Built once at runtime construction
    * when `config.circuitBreaker` is set; `undefined` means no breaker.
    */
-  readonly circuitBreaker?: CircuitBreaker;
+  readonly circuitBreaker?: CircuitBreaker | undefined;
 };
 
 /**
  * Effect context tag for the SDK runtime.
  *
- * This is a `Context.Tag` (not `Effect.Service`) because the runtime is
- * pure infrastructure injected at the application boundary -- it has no
- * business logic and no dependencies of its own.
+ * The runtime is pure infrastructure injected at the application boundary:
+ * it has no business logic and no dependencies of its own.
  */
-export class StraitRuntimeTag extends Context.Tag("StraitRuntime")<
+export class StraitRuntimeTag extends Context.Service<
   StraitRuntimeTag,
   StraitRuntime
->() {}
+>()("StraitRuntime") {}
 
-const decodeConfig = Schema.decodeUnknown(StraitClientConfigSchema);
+const decodeConfig = Schema.decodeUnknownEffect(StraitClientConfigSchema);
+
+const withCircuitBreaker = (
+  circuitBreaker: CircuitBreaker | undefined
+): { readonly circuitBreaker?: CircuitBreaker | undefined } =>
+  circuitBreaker ? { circuitBreaker } : {};
 
 /**
  * Validates raw configuration input and produces a fully resolved
@@ -65,8 +61,8 @@ const decodeConfig = Schema.decodeUnknown(StraitClientConfigSchema);
 export const createRuntime = (
   input: StraitClientConfigInput,
   options?: {
-    readonly fetch?: FetchLike;
-    readonly circuitBreaker?: CircuitBreaker;
+    readonly fetch?: FetchLike | undefined;
+    readonly circuitBreaker?: CircuitBreaker | undefined;
   }
 ): Effect.Effect<StraitRuntime, ValidationError, never> =>
   decodeConfig(input).pipe(
@@ -76,14 +72,15 @@ export const createRuntime = (
         baseUrl: normalizeBaseUrl(decoded.baseUrl),
       },
       fetch: options?.fetch ?? globalThis.fetch,
-      circuitBreaker:
+      ...withCircuitBreaker(
         options?.circuitBreaker ??
-        (decoded.circuitBreaker
-          ? createCircuitBreaker(decoded.circuitBreaker)
-          : undefined),
+          (decoded.circuitBreaker
+            ? createCircuitBreaker(decoded.circuitBreaker)
+            : undefined)
+      ),
     })),
-    Effect.catchTag("ParseError", (cause) => {
-      const formatted = TreeFormatter.formatErrorSync(cause);
+    Effect.catchTag("SchemaError", (cause) => {
+      const formatted = cause.message;
       return Effect.fail(
         new ValidationError({
           message: formatted,
@@ -100,8 +97,8 @@ export const createRuntime = (
 export const runtimeLayer = (
   input: StraitClientConfigInput,
   options?: {
-    readonly fetch?: FetchLike;
-    readonly circuitBreaker?: CircuitBreaker;
+    readonly fetch?: FetchLike | undefined;
+    readonly circuitBreaker?: CircuitBreaker | undefined;
   }
 ): Layer.Layer<StraitRuntimeTag, ValidationError, never> =>
   Layer.effect(StraitRuntimeTag, createRuntime(input, options));
@@ -117,9 +114,9 @@ export const provideRuntime = <A, E, R>(
   effect: Effect.Effect<A, E, R | StraitRuntimeTag>,
   input: StraitClientConfigInput,
   options?: {
-    readonly fetch?: FetchLike;
-    readonly logger?: Logger.Logger<unknown, unknown>;
-    readonly circuitBreaker?: CircuitBreaker;
+    readonly fetch?: FetchLike | undefined;
+    readonly logger?: Logger.Logger<unknown, unknown> | undefined;
+    readonly circuitBreaker?: CircuitBreaker | undefined;
   }
 ): Effect.Effect<A, E | ValidationError, Exclude<R, StraitRuntimeTag>> => {
   const runtimeProvided = Effect.provide(effect, runtimeLayer(input, options));
@@ -127,15 +124,11 @@ export const provideRuntime = <A, E, R>(
     options?.logger || input.debug
       ? Effect.provide(
           runtimeProvided,
-          Logger.replace(
-            Logger.defaultLogger,
-            options?.logger ??
-              Logger.withLeveledConsole(Logger.structuredLogger)
-          )
+          Logger.layer([options?.logger ?? Logger.consoleStructured])
         )
       : runtimeProvided;
 
   return input.debug
-    ? Logger.withMinimumLogLevel(withLogger, LogLevel.Debug)
+    ? Effect.provideService(withLogger, References.MinimumLogLevel, "Debug")
     : withLogger;
 };

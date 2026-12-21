@@ -7,7 +7,7 @@ describe("HTTP circuit breaker", () => {
   test("opens after consecutive 5xx and rejects subsequent calls without hitting fetch", async () => {
     let callCount = 0;
     const fetchImpl: FetchLike = () => {
-      callCount++;
+      callCount += 1;
       return Promise.resolve(
         new Response(JSON.stringify({ error: "boom" }), { status: 500 })
       );
@@ -24,7 +24,8 @@ describe("HTTP circuit breaker", () => {
     );
 
     // Trip the breaker: 3 consecutive 5xx responses.
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 3; i += 1) {
+      // biome-ignore lint/performance/noAwaitInLoops: sequential by design
       await expect(
         client.operationsPromise.getHealth({})
       ).rejects.toBeDefined();
@@ -41,7 +42,7 @@ describe("HTTP circuit breaker", () => {
   test("does not open on 4xx responses", async () => {
     let callCount = 0;
     const fetchImpl: FetchLike = () => {
-      callCount++;
+      callCount += 1;
       return Promise.resolve(
         new Response(JSON.stringify({ error: "nope" }), { status: 404 })
       );
@@ -57,7 +58,8 @@ describe("HTTP circuit breaker", () => {
       { fetch: fetchImpl }
     );
 
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 4; i += 1) {
+      // biome-ignore lint/performance/noAwaitInLoops: sequential by design
       await expect(
         client.operationsPromise.getHealth({})
       ).rejects.toBeDefined();
@@ -68,7 +70,7 @@ describe("HTTP circuit breaker", () => {
   test("transport errors count as breaker failures", async () => {
     let callCount = 0;
     const fetchImpl: FetchLike = () => {
-      callCount++;
+      callCount += 1;
       return Promise.reject(new TypeError("fetch failed"));
     };
 
