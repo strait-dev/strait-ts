@@ -88,9 +88,7 @@ describe("useSSE", () => {
       return Promise.resolve(new Response("", { status: 200 }));
     }) as typeof fetch;
 
-    const { result } = renderHook(() =>
-      useSSE(null, { transport: "fetch" })
-    );
+    const { result } = renderHook(() => useSSE(null, { transport: "fetch" }));
 
     expect(fetched).toBe(0);
     expect(result.current.isConnected).toBe(false);

@@ -6,99 +6,89 @@ import { useTriggerJob } from "../src/data/use-trigger-job";
 import { makeMockClient, makeWrapper } from "./helpers";
 
 describe("useTriggerJob", () => {
-  test("calls postV1JobsByJobIDTrigger with payload + idempotency key", async () => {
-    let received: unknown;
+  test("posts the payload to POST /v2/jobs/{job_id}/trigger and gives the run id", async () => {
     const client = makeMockClient({
-      postV1JobsByJobIDTrigger: (input: unknown) => {
-        received = input;
-        return Promise.resolve({ id: "run_1" });
-      },
+      "jobs.trigger": () =>
+        Promise.resolve({ id: "run_1", idempotency_hit: false }),
     });
-
     const { result } = renderHook(() => useTriggerJob(), {
       wrapper: makeWrapper({ client }),
     });
 
-    await act(async () => {
-      result.current.mutate({
-        jobId: "process-data",
-        payload: { sku: "ABC" },
-        idempotencyKey: "idem_1",
-      });
+    act(() => {
+      result.current.mutate({ jobId: "job_1", payload: { sku: "ABC" } });
     });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(received).toEqual({
-      pathParams: { jobID: "process-data" },
-      body: { payload: { sku: "ABC" }, idempotency_key: "idem_1" },
-    });
-    expect(result.current.data).toEqual({ id: "run_1" });
+    expect(result.current.data?.id).toBe("run_1" as never);
+    expect(client.calls).toEqual([
+      {
+        method: "jobs.trigger",
+        input: { path: { job_id: "job_1" }, body: { payload: { sku: "ABC" } } },
+      },
+    ]);
   });
 
-  test("invalidates the runs query cache on success", async () => {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-    queryClient.setQueryData(["strait", "runs"], [{ id: "old" }]);
-
-    const invalidations: unknown[] = [];
-    const original = queryClient.invalidateQueries.bind(queryClient);
-    queryClient.invalidateQueries = (filter?: unknown) => {
-      invalidations.push(filter);
-      return original(filter as never);
-    };
-
+  test("sends the idempotency key as the Idempotency-Key header", async () => {
     const client = makeMockClient({
-      postV1JobsByJobIDTrigger: () => Promise.resolve({ id: "run_1" }),
+      "jobs.trigger": () =>
+        Promise.resolve({ id: "run_1", idempotency_hit: true }),
+    });
+    const { result } = renderHook(() => useTriggerJob(), {
+      wrapper: makeWrapper({ client }),
     });
 
+    act(() => {
+      result.current.mutate({ jobId: "job_1", idempotencyKey: "idem_1" });
+    });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(client.calls[0]?.input).toEqual({
+      path: { job_id: "job_1" },
+      body: { payload: undefined },
+      headers: { "Idempotency-Key": "idem_1" },
+    });
+  });
+
+  test("invalidates the runs cache on success", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+    const invalidated: unknown[] = [];
+    const original = queryClient.invalidateQueries.bind(queryClient);
+    queryClient.invalidateQueries = ((filters?: unknown) => {
+      invalidated.push(filters);
+      return original(filters as never);
+    }) as typeof queryClient.invalidateQueries;
+    const client = makeMockClient({
+      "jobs.trigger": () =>
+        Promise.resolve({ id: "run_1", idempotency_hit: false }),
+    });
     const { result } = renderHook(() => useTriggerJob(), {
       wrapper: makeWrapper({ client, queryClient }),
     });
 
-    await act(async () => {
-      result.current.mutate({ jobId: "j" });
+    act(() => {
+      result.current.mutate({ jobId: "job_1" });
     });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-    expect(invalidations).toContainEqual({ queryKey: ["strait", "runs"] });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(invalidated).toContainEqual({ queryKey: ["strait", "runs"] });
   });
 
-  test("error state on operation rejection", async () => {
+  test("surfaces the error of a refused trigger", async () => {
     const client = makeMockClient({
-      postV1JobsByJobIDTrigger: () => Promise.reject(new Error("nope")),
+      "jobs.trigger": () => Promise.reject(new Error("job_paused")),
     });
-
     const { result } = renderHook(() => useTriggerJob(), {
       wrapper: makeWrapper({ client }),
     });
 
-    await act(async () => {
-      result.current.mutate({ jobId: "j" });
+    act(() => {
+      result.current.mutate({ jobId: "job_1" });
     });
+
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect((result.current.error as Error).message).toBe("nope");
-  });
-
-  test("omits idempotency_key when not provided", async () => {
-    let received: { body?: Record<string, unknown> } | undefined;
-    const client = makeMockClient({
-      postV1JobsByJobIDTrigger: (input: { body?: Record<string, unknown> }) => {
-        received = input;
-        return Promise.resolve({ id: "run_2" });
-      },
-    });
-
-    const { result } = renderHook(() => useTriggerJob(), {
-      wrapper: makeWrapper({ client }),
-    });
-
-    await act(async () => {
-      result.current.mutate({ jobId: "j", payload: { foo: "bar" } });
-    });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-    expect(received?.body).toEqual({ payload: { foo: "bar" } });
-    expect(received?.body).not.toHaveProperty("idempotency_key");
+    expect((result.current.error as Error).message).toBe("job_paused");
   });
 });

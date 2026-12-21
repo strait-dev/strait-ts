@@ -1,5 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+
 import { useStraitClient } from "../context";
-import { useSSE } from "../sse/use-sse";
 
 /**
  * Result from {@link useStraitConnection}.
@@ -9,13 +10,17 @@ export type UseStraitConnectionResult = {
   readonly error: unknown;
 };
 
+/** Options for {@link useStraitConnection}. */
+export type UseStraitConnectionOptions = {
+  /** How often to check, in milliseconds. Default: 30000. */
+  readonly intervalMs?: number;
+};
+
 /**
- * Monitors the SSE connection health to the Strait API.
+ * Checks that the Strait API answers, with `GET /health` through the client, again every `intervalMs`. Useful for
+ * a connection indicator in dashboards.
  *
- * Connects to the health stream endpoint and reports connection status.
- * Useful for showing a connection indicator in dashboards.
- *
- * @returns Connection status and any errors.
+ * @returns Whether the last check succeeded, and its error.
  *
  * @example
  * ```tsx
@@ -25,18 +30,15 @@ export type UseStraitConnectionResult = {
  * }
  * ```
  */
-export const useStraitConnection = (): UseStraitConnectionResult => {
+export const useStraitConnection = (
+  options?: UseStraitConnectionOptions
+): UseStraitConnectionResult => {
   const client = useStraitClient();
-  const { baseUrl } = client.config;
-  const authHeaders = client.getAuthHeaders();
-
-  const sseUrl = baseUrl ? `${baseUrl}/health` : null;
-
-  const { isConnected, error } = useSSE(sseUrl, {
-    transport: "fetch",
-    headers:
-      Object.keys(authHeaders).length > 0 ? authHeaders : undefined,
+  const query = useQuery({
+    queryKey: ["strait", "health"],
+    queryFn: () => client.health.check(),
+    refetchInterval: options?.intervalMs ?? 30_000,
+    retry: false,
   });
-
-  return { isConnected, error };
+  return { isConnected: query.isSuccess, error: query.error };
 };

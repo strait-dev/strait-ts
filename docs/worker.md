@@ -49,6 +49,13 @@ worker stops cleanly and rejects with a `WorkerError` when it stops on an error.
 A missing key, a missing address, bad `slots`, two jobs with one slug or a long
 worker id fail `start()` with `worker_config_invalid`.
 
+Set `STRAIT_CODE_VERSION` to the build a worker runs, such as the git commit
+(`STRAIT_CODE_VERSION=$(git rev-parse HEAD)`), unless the host gives its commit
+(`GITHUB_SHA`, `RENDER_GIT_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`, ...). Without
+either, the version is the hash of the job definitions. The worker only knows
+a job's slug and, for a `defineJob` job, its schemas: the hash does not change
+when only the code inside a job does, so two builds can report one version.
+
 ## The stream
 
 1. The worker sends its registration: protocol version `1.0`, SDK language and

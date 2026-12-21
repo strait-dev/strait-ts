@@ -1,91 +1,82 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { renderHook, waitFor } from "@testing-library/react";
 
 import { useRunStatus } from "../src/sse/use-run-status";
-import { makeMockClient, makeSseStream, makeWrapper } from "./helpers";
-
-const originalFetch = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = originalFetch;
-});
+import { makeMockClient, makeWrapper } from "./helpers";
 
 describe("useRunStatus", () => {
-  test("seeds from query and merges SSE updates", async () => {
-    globalThis.fetch = ((_url: string) =>
-      Promise.resolve(
-        new Response(
-          makeSseStream([
-            { status: "running", progress: 25 },
-            { status: "completed", progress: 100, output: { ok: true } },
-          ]),
-          { status: 200 }
-        )
-      )) as typeof fetch;
-
+  test("seeds from GET /v2/runs/{run_id} and follows the run's stream through the client to its result", async () => {
+    let reads = 0;
     const client = makeMockClient(
       {
-        getV1RunsByRunID: () =>
-          Promise.resolve({ status: "queued", progress: 0 }),
+        "runs.get": () => {
+          reads += 1;
+          return Promise.resolve(
+            reads === 1
+              ? { id: "run_1", status: "queued" }
+              : { id: "run_1", status: "completed", result: { ok: true } }
+          );
+        },
       },
-      { baseUrl: "https://api.test" }
+      {
+        messages: {
+          run_1: [
+            { type: "status_change", status: "running" },
+            {
+              type: "status_change",
+              status: "completed",
+              result: { ok: true },
+            },
+          ],
+        },
+      }
     );
 
     const { result } = renderHook(() => useRunStatus("run_1"), {
       wrapper: makeWrapper({ client }),
     });
 
-    await waitFor(() => expect(result.current.status).toBe("completed"), {
-      timeout: 2000,
-    });
-    expect(result.current.progress).toBe(100);
-    expect(result.current.output).toEqual({ ok: true });
+    await waitFor(() => expect(result.current.status).toBe("completed"));
+    expect(result.current.result).toEqual({ ok: true });
+    expect(client.subscribed).toEqual(["run_1"]);
+    // The run is read again once it ended, for its result.
+    await waitFor(() =>
+      expect(result.current.run?.result).toEqual({ ok: true })
+    );
+    await waitFor(() => expect(result.current.isStreaming).toBe(false));
   });
 
-  test("isStreaming mirrors SSE isConnected", async () => {
-    globalThis.fetch = ((_url: string) =>
-      Promise.resolve(
-        new Response(makeSseStream([{ status: "running" }]), { status: 200 })
-      )) as typeof fetch;
-
+  test("gives the run's error once it failed", async () => {
     const client = makeMockClient(
       {
-        getV1RunsByRunID: () => Promise.resolve({ status: "queued" }),
+        "runs.get": () =>
+          Promise.resolve({ id: "run_1", status: "failed", error: "boom" }),
       },
-      { baseUrl: "https://api.test" }
+      {
+        messages: {
+          run_1: [{ type: "status_change", status: "failed", error: "boom" }],
+        },
+      }
     );
-
     const { result } = renderHook(() => useRunStatus("run_1"), {
       wrapper: makeWrapper({ client }),
     });
 
-    await waitFor(() => expect(result.current.isStreaming).toBe(true));
+    await waitFor(() => expect(result.current.runError).toBe("boom"));
+    expect(result.current.status).toBe("failed");
   });
 
-  test("falls back to query data when SSE has not produced anything yet", async () => {
-    let resolveStream: ((stream: ReadableStream<Uint8Array>) => void) | null =
-      null;
-    globalThis.fetch = ((_url: string) =>
-      new Promise((resolve) => {
-        resolveStream = (stream) =>
-          resolve(new Response(stream, { status: 200 }));
-      })) as typeof fetch;
-
-    const client = makeMockClient(
-      {
-        getV1RunsByRunID: () =>
-          Promise.resolve({ status: "queued", progress: 5 }),
-      },
-      { baseUrl: "https://api.test" }
-    );
-
-    const { result } = renderHook(() => useRunStatus("run_1"), {
+  test("streams while the run goes on, falls back to the read run, and lets the stream go on unmount", async () => {
+    const client = makeMockClient({
+      "runs.get": () => Promise.resolve({ id: "run_1", status: "queued" }),
+    });
+    const { result, unmount } = renderHook(() => useRunStatus("run_1"), {
       wrapper: makeWrapper({ client }),
     });
 
     await waitFor(() => expect(result.current.status).toBe("queued"));
-    expect(result.current.progress).toBe(5);
-
-    // resolve the stream so unmount cleans up cleanly
-    resolveStream?.(makeSseStream([]));
+    expect(result.current.isStreaming).toBe(true);
+    unmount();
+    expect(client.released).toEqual(["run_1"]);
   });
 });

@@ -4,12 +4,7 @@ import { useFetchSSE } from "./use-fetch-sse";
 
 /** Granular SSE connection state. */
 export type SSEConnectionState =
-  | "idle"
-  | "connecting"
-  | "connected"
-  | "reconnecting"
-  | "error"
-  | "closed";
+  "idle" | "connecting" | "connected" | "reconnecting" | "error" | "closed";
 
 /**
  * Result from the internal SSE hook.
@@ -103,7 +98,7 @@ const BACKOFF_MULTIPLIER = 2;
  */
 export const useSSE = <T = unknown>(
   url: string | null,
-  options?: UseSSEOptions,
+  options?: UseSSEOptions
 ): UseSSEResult<T> => {
   const transport = options?.transport ?? "eventsource";
 
@@ -118,7 +113,7 @@ export const useSSE = <T = unknown>(
           initialRetryDelay: options?.initialRetryDelay,
           maxRetryDelay: options?.maxRetryDelay,
         }
-      : undefined,
+      : undefined
   );
 
   // EventSource transport: use the implementation below
@@ -153,12 +148,12 @@ export const useSSE = <T = unknown>(
     (attempt: number): number => {
       const delay = Math.min(
         initialRetryDelay * BACKOFF_MULTIPLIER ** attempt,
-        maxRetryDelay,
+        maxRetryDelay
       );
       const jitter = delay * 0.3 * Math.random();
       return delay + jitter;
     },
-    [initialRetryDelay, maxRetryDelay],
+    [initialRetryDelay, maxRetryDelay]
   );
 
   const cleanup = useCallback(() => {
@@ -179,7 +174,7 @@ export const useSSE = <T = unknown>(
 
     cleanup();
     setConnectionState(
-      retryCountRef.current > 0 ? "reconnecting" : "connecting",
+      retryCountRef.current > 0 ? "reconnecting" : "connecting"
     );
 
     const separator = esUrl.includes("?") ? "&" : "?";
@@ -226,7 +221,7 @@ export const useSSE = <T = unknown>(
 
     es.onerror = () => {
       setConnectionState(
-        es.readyState === EventSource.CLOSED ? "error" : "reconnecting",
+        es.readyState === EventSource.CLOSED ? "error" : "reconnecting"
       );
 
       // Only manually reconnect if EventSource is fully closed
@@ -245,9 +240,7 @@ export const useSSE = <T = unknown>(
         } else {
           setConnectionState("error");
           setError(
-            new Error(
-              `SSE connection failed after ${maxRetries} attempts`,
-            ),
+            new Error(`SSE connection failed after ${maxRetries} attempts`)
           );
         }
       }

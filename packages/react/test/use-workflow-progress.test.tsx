@@ -1,105 +1,65 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { renderHook, waitFor } from "@testing-library/react";
 
 import { useWorkflowProgress } from "../src/sse/use-workflow-progress";
-import { makeMockClient, makeSseStream, makeWrapper } from "./helpers";
+import { makeMockClient, makeWrapper, page } from "./helpers";
 
-const originalFetch = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = originalFetch;
+const step = (ref: string, status: string) => ({
+  id: `step_${ref}`,
+  run_id: "run_1",
+  step_ref: ref,
+  status,
+  attempt: 1,
 });
 
 describe("useWorkflowProgress", () => {
-  test("computes completedCount/totalCount/isComplete from streamed steps", async () => {
-    globalThis.fetch = ((_url: string) =>
-      Promise.resolve(
-        new Response(
-          makeSseStream([
-            {
-              steps: [
-                { id: "s1", status: "completed" },
-                { id: "s2", status: "completed" },
-                { id: "s3", status: "completed" },
-              ],
-            },
-          ]),
-          { status: 200 }
-        )
-      )) as typeof fetch;
-
+  test("reads the steps of GET /v2/runs/{run_id}/steps and reads them again on each change of the run", async () => {
+    let reads = 0;
     const client = makeMockClient(
       {
-        getV1WorkflowRunsByWorkflowRunID: () => Promise.resolve({ steps: [] }),
+        "runs.listSteps": () => {
+          reads += 1;
+          return Promise.resolve(
+            page(
+              reads === 1
+                ? [step("charge", "completed"), step("ship", "running")]
+                : [step("charge", "completed"), step("ship", "completed")]
+            )
+          );
+        },
       },
-      { baseUrl: "https://api.test" }
+      {
+        messages: {
+          run_1: [{ type: "status_change", status: "completed" }],
+        },
+      }
     );
 
-    const { result } = renderHook(() => useWorkflowProgress("wfr_1"), {
+    const { result } = renderHook(() => useWorkflowProgress("run_1"), {
       wrapper: makeWrapper({ client }),
     });
 
-    await waitFor(() => expect(result.current.totalCount).toBe(3));
-    expect(result.current.completedCount).toBe(3);
-    expect(result.current.isComplete).toBe(true);
-  });
-
-  test("partial completion is not isComplete", async () => {
-    globalThis.fetch = ((_url: string) =>
-      Promise.resolve(
-        new Response(
-          makeSseStream([
-            {
-              steps: [
-                { id: "s1", status: "completed" },
-                { id: "s2", status: "running" },
-              ],
-            },
-          ]),
-          { status: 200 }
-        )
-      )) as typeof fetch;
-
-    const client = makeMockClient(
-      {
-        getV1WorkflowRunsByWorkflowRunID: () => Promise.resolve({ steps: [] }),
-      },
-      { baseUrl: "https://api.test" }
-    );
-
-    const { result } = renderHook(() => useWorkflowProgress("wfr_1"), {
-      wrapper: makeWrapper({ client }),
+    await waitFor(() => expect(result.current.isComplete).toBe(true));
+    expect(result.current.completedCount).toBe(2);
+    expect(result.current.totalCount).toBe(2);
+    expect(result.current.status).toBe("completed");
+    expect(client.calls[0]).toEqual({
+      method: "runs.listSteps",
+      input: { path: { run_id: "run_1" } },
     });
-
-    await waitFor(() => expect(result.current.totalCount).toBe(2));
-    expect(result.current.completedCount).toBe(1);
-    expect(result.current.isComplete).toBe(false);
   });
 
-  test("empty steps means isComplete is false", async () => {
-    let resolveStream: ((stream: ReadableStream<Uint8Array>) => void) | null =
-      null;
-    globalThis.fetch = ((_url: string) =>
-      new Promise((resolve) => {
-        resolveStream = (stream) =>
-          resolve(new Response(stream, { status: 200 }));
-      })) as typeof fetch;
-
-    const client = makeMockClient(
-      {
-        getV1WorkflowRunsByWorkflowRunID: () => Promise.resolve({ steps: [] }),
-      },
-      { baseUrl: "https://api.test" }
-    );
-
-    const { result } = renderHook(() => useWorkflowProgress("wfr_1"), {
+  test("is not complete without steps", async () => {
+    const client = makeMockClient({
+      "runs.listSteps": () => Promise.resolve(page([])),
+    });
+    const { result } = renderHook(() => useWorkflowProgress("run_1"), {
       wrapper: makeWrapper({ client }),
     });
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.totalCount).toBe(0);
-    expect(result.current.completedCount).toBe(0);
     expect(result.current.isComplete).toBe(false);
-
-    resolveStream?.(makeSseStream([]));
+    expect(result.current.isConnected).toBe(true);
   });
 });

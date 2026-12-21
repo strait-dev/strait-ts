@@ -1,94 +1,105 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-
-import { useStraitClient } from "../context";
+import { streamUrl, useStraitStreams } from "../context";
 import { useSSE } from "./use-sse";
 
 /**
  * Result from {@link useLLMStream}.
  */
 export type UseLLMStreamResult = {
+  /** The chunks so far, joined. */
   readonly text: string;
+  /** Each chunk as it came. */
   readonly chunks: readonly string[];
+  /** Whether the stream sent its last chunk (`done`). */
   readonly isDone: boolean;
-  readonly tokenCount: number;
   readonly isConnected: boolean;
   readonly error: unknown;
 };
 
-type LLMChunkEvent = {
+/** Options for {@link useLLMStream}. */
+export type UseLLMStreamOptions = {
+  /** Only the chunks of this stream of the run. Default: `"default"`, the stream a job writes to without a name. */
+  readonly streamId?: string;
+};
+
+/** One event of `GET /v2/runs/{run_id}/chunk-stream`. */
+type ChunkEvent = {
+  readonly type?: string;
   readonly chunk?: string;
+  readonly stream_id?: string;
   readonly done?: boolean;
-  readonly token_count?: number;
 };
 
 /**
- * Subscribes to LLM text streaming chunks for a run via SSE.
+ * Streams the text chunks a run publishes, such as the tokens of a model, from
+ * `GET /v2/runs/{run_id}/chunk-stream`. Chunks are not stored or replayed: the hook shows those sent while it is
+ * open. It needs the `streams` setting of {@link StraitProvider}; without it, it stays idle.
  *
- * Accumulates text chunks into a complete string as they arrive.
- * Uses a callback ref pattern to avoid setting state during render.
- *
- * @param runId - The run identifier to stream from.
- * @returns Accumulated text, individual chunks, completion status, and token count.
+ * @param runId - The run id (`run_...`).
+ * @param options - Which stream of the run to show.
+ * @returns The text so far, each chunk, and whether the stream is done.
  *
  * @example
  * ```tsx
- * function LLMOutput({ runId }: { runId: string }) {
- *   const { text, isDone, tokenCount } = useLLMStream(runId);
- *   return (
- *     <div>
- *       <pre>{text}{!isDone && "..."}</pre>
- *       <small>{tokenCount} tokens</small>
- *     </div>
- *   );
+ * function Answer({ runId }: { runId: string }) {
+ *   const { text, isDone } = useLLMStream(runId);
+ *   return <pre>{text}{isDone ? "" : "..."}</pre>;
  * }
  * ```
  */
-export const useLLMStream = (runId: string): UseLLMStreamResult => {
-  const client = useStraitClient();
-  const { baseUrl } = client.config;
-  const authHeaders = client.getAuthHeaders();
+export const useLLMStream = (
+  runId: string,
+  options?: UseLLMStreamOptions
+): UseLLMStreamResult => {
+  const streams = useStraitStreams();
+  const streamId = options?.streamId ?? "default";
 
-  // Chunks are appended to a stable array stored in a ref to avoid the
-  // O(n^2) `[...prev, chunk]` copy on every token. A monotonic `version`
-  // counter forces a re-render whenever new chunks are pushed.
+  // Chunks are appended to a stable array in a ref to avoid an O(n^2) copy on every token. A version counter forces
+  // a render whenever chunks are pushed.
   const chunksRef = useRef<string[]>([]);
+  const textRef = useRef("");
   const [, setVersion] = useState(0);
   const [isDone, setIsDone] = useState(false);
-  const [tokenCount, setTokenCount] = useState(0);
-  const textRef = useRef("");
 
-  const handleMessage = useCallback((data: unknown) => {
-    const event = data as LLMChunkEvent;
-    if (event.chunk) {
-      textRef.current += event.chunk;
-      chunksRef.current.push(event.chunk);
-      setVersion((v) => v + 1);
-    }
-    if (event.done) {
-      setIsDone(true);
-    }
-    if (event.token_count !== undefined) {
-      setTokenCount(event.token_count);
-    }
-  }, []);
+  useEffect(() => {
+    chunksRef.current = [];
+    textRef.current = "";
+    setIsDone(false);
+    setVersion((version) => version + 1);
+  }, [runId, streamId]);
 
-  const sseUrl = baseUrl
-    ? `${baseUrl}/v1/runs/${runId}/stream/chunks`
-    : null;
+  const handleMessage = useCallback(
+    (data: unknown) => {
+      const event = data as ChunkEvent;
+      if ((event.stream_id ?? "default") !== streamId) {
+        return;
+      }
+      if (event.chunk) {
+        textRef.current += event.chunk;
+        chunksRef.current.push(event.chunk);
+        setVersion((version) => version + 1);
+      }
+      if (event.done === true) {
+        setIsDone(true);
+      }
+    },
+    [streamId]
+  );
 
-  const sse = useSSE<LLMChunkEvent>(sseUrl, {
-    transport: "fetch",
-    headers:
-      Object.keys(authHeaders).length > 0 ? authHeaders : undefined,
-    onMessage: handleMessage,
-  });
+  const sse = useSSE<ChunkEvent>(
+    streamUrl(streams, `/v2/runs/${encodeURIComponent(runId)}/chunk-stream`),
+    {
+      transport: "fetch",
+      headers: streams?.headers,
+      onMessage: handleMessage,
+    }
+  );
 
   return {
     text: textRef.current,
     chunks: chunksRef.current,
     isDone,
-    tokenCount,
     isConnected: sse.isConnected,
     error: sse.error,
   };

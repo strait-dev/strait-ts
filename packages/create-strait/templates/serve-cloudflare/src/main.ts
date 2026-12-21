@@ -1,24 +1,14 @@
-import { defineJob, zodSchema } from "@strait/ts";
 import { toCloudflareHandler } from "@strait/ts/serve/cloudflare";
+
+import { jobs } from "./jobs";
 
 type Env = {
   readonly STRAIT_SIGNING_SECRET: string;
-  readonly STRAIT_PROJECT_ID?: string;
 };
 
-// Workers get their secrets as bindings, so toCloudflareHandler builds serve() from env.
-export default toCloudflareHandler((env: Env) => {
-  const summarizeJob = defineJob({
-    name: "Summarize",
-    slug: "summarize",
-    projectId: env.STRAIT_PROJECT_ID ?? "proj_default",
-    executionMode: "http",
-    schema: zodSchema({
-      parse: (input: unknown) => input as { text: string },
-      toJSON: () => ({ type: "object" }),
-    }),
-    run: (payload) => ({ summary: payload.text.slice(0, 80) }),
-  });
-
-  return { jobs: [summarizeJob], secret: env.STRAIT_SIGNING_SECRET };
-});
+// Workers get their secrets as bindings: toCloudflareHandler builds serve() from env, which is also where it reads
+// STRAIT_CODE_VERSION, CF_PAGES_COMMIT_SHA and CF_PAGES_URL. Route POST /api/strait to this Worker.
+export default toCloudflareHandler((env: Env) => ({
+  jobs,
+  secret: env.STRAIT_SIGNING_SECRET,
+}));

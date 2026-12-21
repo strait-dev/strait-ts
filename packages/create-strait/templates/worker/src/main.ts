@@ -1,50 +1,22 @@
-import { defineJob, zodSchema } from "@strait/ts";
-import { createConnectWorkerTransport } from "@strait/ts/worker/transport";
 import { createWorker } from "@strait/ts/worker";
-import { createClient } from "@strait/ts";
 
-const apiKey = process.env.STRAIT_API_KEY;
-if (!apiKey) {
-  throw new Error("STRAIT_API_KEY is required");
-}
+import { jobs } from "./jobs";
 
-const sendEmailJob = defineJob({
-  name: "Send Email",
-  slug: "send-email",
-  projectId: process.env.STRAIT_PROJECT_ID ?? "proj_default",
-  executionMode: "worker",
-  schema: zodSchema({
-    parse: (input: unknown) => input as { to: string; subject: string },
-    toJSON: () => ({ type: "object" }),
-  }),
-  run: async (payload) => {
-    console.log(`sending email to ${payload.to}: ${payload.subject}`);
-    return { delivered: true };
-  },
-});
-
-const worker = createWorker({
-  workerId: `wkr_${process.pid}`,
-  name: "starter-worker",
-  queues: ["default"],
-  slotsTotal: 4,
-  jobs: [sendEmailJob],
-  transportFactory: () =>
-    createConnectWorkerTransport({
-      baseUrl: "https://api.strait.dev",
-      apiKey,
-    }),
-  clientFactory: (jwt) => createClient({ apiKey: jwt }),
-});
+// Reads STRAIT_API_KEY (with the workers:connect scope) and STRAIT_WORKER_ADDR, the worker gateway.
+// Set STRAIT_CODE_VERSION to the build you deploy, such as the git commit, unless your host gives one
+// (GITHUB_SHA, RENDER_GIT_COMMIT, RAILWAY_GIT_COMMIT_SHA, ...). Without either, the version is a hash of the job
+// definitions (slugs and schemas), which does not change when only the code inside a job does.
+const worker = createWorker({ jobs, queues: ["default"], slots: 4 });
 
 await worker.start();
-console.log("worker started");
+console.log("worker connected");
 
-const shutdown = async (): Promise<void> => {
+// Finish the runs in flight, then stop.
+const drain = (): void => {
   console.log("draining...");
-  await worker.drain();
-  await worker.stop();
-  process.exit(0);
+  void worker.drain();
 };
-process.on("SIGTERM", shutdown);
-process.on("SIGINT", shutdown);
+process.on("SIGTERM", drain);
+process.on("SIGINT", drain);
+
+await worker.closed;

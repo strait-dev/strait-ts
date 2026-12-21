@@ -1,22 +1,42 @@
-# Strait Serve · Bun
+# Strait Serve on Bun
 
-A single-file `Bun.serve` app that handles Strait HTTPS push deliveries
-with `serve()`, a Web `(Request) => Promise<Response>` handler.
+A `Bun.serve` app that answers Strait at `POST /api/strait`. Made with `create-strait` for `@strait/ts` 0.7.
 
-## Run
+## Run locally
 
 ```bash
 bun install
 export STRAIT_SIGNING_SECRET=...
-export STRAIT_PROJECT_ID=...
 bun run dev
 ```
 
-The handler listens on `http://localhost:3000` and verifies each
-incoming request's HMAC signature before dispatching to the matching
-job.
-
 ## Deploy
 
-Bun runs anywhere Node 20+ does (Fly, Railway, Render, raw VPS). Build a
-container with a single `CMD ["bun", "run", "src/main.ts"]`.
+Run `bun run start` on any host that runs Bun, behind HTTPS.
+
+Then register the jobs with Strait, once per deploy:
+
+```bash
+export STRAIT_API_URL=https://api.strait.dev
+export STRAIT_API_KEY=...            # an API key of the project
+export STRAIT_HANDLER_URL=https://<your-domain>/api/strait
+bun run register
+```
+
+Each job is registered at the handler URL with `?strait_job=<slug>`. The same code a second time changes nothing.
+
+## Code version
+
+Set `STRAIT_CODE_VERSION` to the build you deploy (such as the git commit) unless the host gives one (`RENDER_GIT_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`, `GITHUB_SHA`, ...). Without one, `serve()` reports a hash of the job definitions.
+
+## Files
+
+- `src/jobs.ts`: the jobs, made with `defineJob`, and the `jobs` list.
+- `src/main.ts`: mounts `serve()` with the jobs.
+- `scripts/register.ts`: registers the jobs after a deploy.
+- `AGENTS.md`: how to work on this project, for coding agents.
+
+## Docs
+
+- Serve: <https://docs.strait.dev/sdk/typescript/serve>
+- Jobs: <https://docs.strait.dev/sdk/typescript/jobs>

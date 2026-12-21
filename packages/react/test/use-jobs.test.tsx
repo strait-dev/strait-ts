@@ -4,24 +4,47 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { useJobs } from "../src/data/use-jobs";
 import { useRun } from "../src/data/use-run";
 import { useRuns } from "../src/data/use-runs";
-import { makeMockClient, makeWrapper } from "./helpers";
+import { makeMockClient, makeWrapper, page } from "./helpers";
 
 describe("useJobs", () => {
-  test("returns data after a successful query", async () => {
+  test("gives the v2 page envelope of GET /v2/jobs", async () => {
     const client = makeMockClient({
-      getV1Jobs: () => Promise.resolve([{ id: "job_1" }, { id: "job_2" }]),
+      "jobs.list": () =>
+        Promise.resolve(page([{ id: "job_1" }, { id: "job_2" }], "c_2")),
     });
     const { result } = renderHook(() => useJobs(), {
       wrapper: makeWrapper({ client }),
     });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual([{ id: "job_1" }, { id: "job_2" }]);
+    expect(result.current.data).toEqual({
+      data: [{ id: "job_1" }, { id: "job_2" }],
+      has_more: true,
+      next_cursor: "c_2",
+    } as never);
   });
 
-  test("surfaces errors when the operation rejects", async () => {
+  test("forwards the query, with the cursor of the next page", async () => {
     const client = makeMockClient({
-      getV1Jobs: () => Promise.reject(new Error("boom")),
+      "jobs.list": () => Promise.resolve(page([])),
+    });
+    const { result } = renderHook(
+      () => useJobs({ query: { slug: "send-email", cursor: "c_2" } }),
+      { wrapper: makeWrapper({ client }) }
+    );
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(client.calls).toEqual([
+      {
+        method: "jobs.list",
+        input: { query: { slug: "send-email", cursor: "c_2" } },
+      },
+    ]);
+  });
+
+  test("surfaces errors when the call rejects", async () => {
+    const client = makeMockClient({
+      "jobs.list": () => Promise.reject(new Error("boom")),
     });
     const { result } = renderHook(() => useJobs(), {
       wrapper: makeWrapper({ client }),
@@ -31,89 +54,62 @@ describe("useJobs", () => {
     expect((result.current.error as Error).message).toBe("boom");
   });
 
-  test("does not run when enabled is false", async () => {
-    let calls = 0;
+  test("does not run when enabled is false", () => {
     const client = makeMockClient({
-      getV1Jobs: () => {
-        calls++;
-        return Promise.resolve([]);
-      },
+      "jobs.list": () => Promise.resolve(page([])),
     });
     const { result } = renderHook(() => useJobs({ enabled: false }), {
       wrapper: makeWrapper({ client }),
     });
 
     expect(result.current.fetchStatus).toBe("idle");
-    expect(calls).toBe(0);
-  });
-
-  test("forwards query params to the operation", async () => {
-    let received: unknown;
-    const client = makeMockClient({
-      getV1Jobs: (input?: { query?: Record<string, string> }) => {
-        received = input;
-        return Promise.resolve([]);
-      },
-    });
-    const { result } = renderHook(
-      () => useJobs({ query: { project_id: "proj_1" } }),
-      { wrapper: makeWrapper({ client }) }
-    );
-
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(received).toEqual({ query: { project_id: "proj_1" } });
+    expect(client.calls).toEqual([]);
   });
 });
 
 describe("useRuns", () => {
-  test("fetches runs with query params", async () => {
-    let received: unknown;
+  test("gives the page of GET /v2/runs for the query", async () => {
     const client = makeMockClient({
-      getV1Runs: (input?: { query?: Record<string, string> }) => {
-        received = input;
-        return Promise.resolve([{ id: "run_1" }]);
-      },
+      "runs.list": () => Promise.resolve(page([{ id: "run_1" }])),
     });
     const { result } = renderHook(
-      () => useRuns({ query: { status: "failed" } }),
+      () => useRuns({ query: { status: "failed", kind: "job" } }),
       { wrapper: makeWrapper({ client }) }
     );
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(received).toEqual({ query: { status: "failed" } });
-    expect(result.current.data).toEqual([{ id: "run_1" }]);
+    expect(result.current.data?.data).toEqual([{ id: "run_1" }] as never);
+    expect(result.current.data?.has_more).toBe(false);
+    expect(client.calls[0]).toEqual({
+      method: "runs.list",
+      input: { query: { status: "failed", kind: "job" } },
+    });
   });
 });
 
 describe("useRun", () => {
-  test("fetches a single run by id", async () => {
-    let received: unknown;
+  test("reads GET /v2/runs/{run_id}", async () => {
     const client = makeMockClient({
-      getV1RunsByRunID: (input?: { pathParams?: { runID: string } }) => {
-        received = input;
-        return Promise.resolve({ id: "run_42", status: "completed" });
-      },
+      "runs.get": () => Promise.resolve({ id: "run_1", status: "running" }),
     });
-    const { result } = renderHook(() => useRun("run_42"), {
+    const { result } = renderHook(() => useRun("run_1"), {
       wrapper: makeWrapper({ client }),
     });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(received).toEqual({ pathParams: { runID: "run_42" } });
-    expect(result.current.data).toEqual({ id: "run_42", status: "completed" });
+    expect(result.current.data?.status).toBe("running");
+    expect(client.calls[0]).toEqual({
+      method: "runs.get",
+      input: { path: { run_id: "run_1" } },
+    });
   });
 
-  test("respects enabled:false", () => {
-    let calls = 0;
-    const client = makeMockClient({
-      getV1RunsByRunID: () => {
-        calls++;
-        return Promise.resolve({});
-      },
-    });
-    renderHook(() => useRun("run_1", { enabled: false }), {
+  test("does not run when enabled is false", () => {
+    const client = makeMockClient();
+    const { result } = renderHook(() => useRun("run_1", { enabled: false }), {
       wrapper: makeWrapper({ client }),
     });
-    expect(calls).toBe(0);
+    expect(result.current.fetchStatus).toBe("idle");
+    expect(client.calls).toEqual([]);
   });
 });
