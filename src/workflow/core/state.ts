@@ -1,0 +1,668 @@
+import type { Fiber } from "effect";
+import { Clock, Deferred, Effect } from "effect";
+import { Digest } from "effect/crypto";
+import { Hex } from "effect/encoding";
+import type { WorkflowFailure } from "../errors";
+import { clientError, errorFromBody } from "../errors";
+import type { LinkError } from "../ports/link-error";
+import type { StepsQuery } from "../ports/run-link";
+import { RunLink } from "../ports/run-link";
+import { ValueStore } from "../ports/value-store";
+import { ErrorType } from "../protocol/errors";
+import type { Json } from "../protocol/json";
+import { jsonSize, jsonText, parseJson } from "../protocol/json";
+import type { StepId } from "../protocol/key";
+import { groupPath, idString, stepKey, utf8Bytes } from "../protocol/key";
+import { Limits, PROTOCOL_VERSION } from "../protocol/limits";
+import type { Call, Outcome, Row, ValueRef } from "../protocol/wire";
+import type { Control } from "./control";
+import { aborted, ended, halt, suspend } from "./control";
+
+/** The services one call needs. @internal */
+export type CallServices = RunLink | ValueStore | Digest.Digest;
+
+/** Why a sleeping branch woke. @internal */
+export type Wake =
+  | { readonly _tag: "Row"; readonly row: Row }
+  | { readonly _tag: "Open" }
+  | { readonly _tag: "Quiet" }
+  | { readonly _tag: "Ended" };
+
+/** A branch as the call state sees it: whether it runs code. @internal */
+export interface Worker {
+  working: boolean;
+}
+
+interface Sleeper {
+  readonly branch: Worker;
+  readonly id: string | undefined;
+  readonly signal: Deferred.Deferred<Wake>;
+}
+
+/** The id of a row. @internal */
+export const rowId = (row: {
+  readonly branch?: string;
+  readonly name: string;
+  readonly counter?: number;
+}): StepId => ({
+  branch: row.branch ?? "",
+  name: row.name,
+  counter: row.counter ?? 0,
+});
+
+const isFinal = (row: Row): boolean =>
+  row.state === "completed" || row.state === "failed";
+
+/** A JSON value kept inline, or a reference to it in object storage. @internal */
+export type Stored =
+  | { readonly _tag: "None" }
+  | { readonly _tag: "Inline"; readonly value: Json }
+  | { readonly _tag: "Ref"; readonly ref: ValueRef };
+
+/**
+ * One call of a workflow run: its journal, the check before new work, the branches that work, and the waits. Every
+ * change of state happens in one synchronous section, so two fibers never see half of a change.
+ *
+ * @internal
+ */
+export class CallState {
+  readonly call: Call;
+  readonly received: number;
+  readonly budgetEnd: number;
+  readonly timeoutEnd: number;
+  cleanupRun: boolean;
+
+  readonly rows = new Map<string, Row>();
+  readonly retryAt = new Map<string, number>();
+  readonly values = new Map<string, string>();
+
+  journalSize: number;
+  readonly met = new Set<string>();
+  decided: boolean;
+  private gateWaiters: Sleeper[] = [];
+  working: number;
+  quiet: boolean;
+  readonly blocked = new Map<string, { readonly id: StepId; count: number }>();
+  private readonly sleepers = new Set<Sleeper>();
+  halted: boolean;
+  pause: boolean;
+  end: Outcome | undefined;
+  /** Done when the call has its outcome. */
+  readonly endSignal: Deferred.Deferred<void> = Deferred.makeUnsafe<void>();
+  private readonly onEnd: Array<() => void> = [];
+  readonly fibers = new Set<Fiber.Fiber<unknown, unknown>>();
+
+  seen: number;
+
+  constructor(call: Call, received: number) {
+    this.cleanupRun = false;
+    this.journalSize = 0;
+    this.decided = false;
+    this.working = 0;
+    this.quiet = false;
+    this.halted = false;
+    this.pause = false;
+    this.call = call;
+    this.received = received;
+    this.budgetEnd = received + call.budget_ms;
+    this.timeoutEnd = received + call.timeout_ms;
+    this.seen = call.seen ?? 0;
+  }
+
+  /** The idempotency key that customer code gets for a step. */
+  readonly idempotencyKey = (key: string): string =>
+    `${this.call.idempotency_key}_${key}`;
+
+  // The journal.
+
+  /** Adds a row: a final row replaces one that is not, never the other way. `at` is when it came. */
+  mergeRow(row: Row, at: number): Row {
+    const key = idString(rowId(row));
+    const old = this.rows.get(key);
+    if (old !== undefined && isFinal(old) && !isFinal(row)) {
+      return old;
+    }
+    this.rows.set(key, row);
+    if (row.retry_in_ms !== undefined) {
+      this.retryAt.set(key, at + row.retry_in_ms);
+    }
+    return row;
+  }
+
+  /** Reads the rows of a journal and its further pages, before the function starts. */
+  readonly loadJournal = (
+    rows: readonly Row[],
+    next: string | undefined,
+    of: "parent" | undefined
+  ): Effect.Effect<void, LinkError, RunLink> => {
+    const state = this;
+    return Effect.gen(function* () {
+      for (const row of rows) {
+        state.mergeRow(row, state.received);
+      }
+      const link = yield* RunLink;
+      let after = next;
+      while (after !== undefined) {
+        const query: StepsQuery = of === undefined ? { after } : { after, of };
+        const page = yield* link.steps(query);
+        for (const row of page.steps) {
+          state.mergeRow(row, state.received);
+        }
+        if (page.next === after) {
+          return yield* Effect.die(new Error("the journal did not move on"));
+        }
+        after = page.next;
+      }
+      state.journalSize = state.rows.size;
+    });
+  };
+
+  /**
+   * Finds the row of a step and counts it as met. A row of another type means that the code changed: the call ends at
+   * once.
+   */
+  readonly lookup = (
+    id: StepId,
+    type: string
+  ): Effect.Effect<Row | undefined, Control, Digest.Digest> => {
+    const state = this;
+    return Effect.gen(function* () {
+      if (state.end !== undefined) {
+        return yield* ended;
+      }
+      const key = idString(id);
+      const row = state.rows.get(key);
+      if (row === undefined) {
+        return;
+      }
+      if (row.type !== type) {
+        const hex = yield* stepKey(id);
+        state.endWith(
+          codeChanged(
+            `the step ${hex} is a ${row.type} in the journal and a ${type} in the code`
+          )
+        );
+        return yield* ended;
+      }
+      state.met.add(key);
+      return row;
+    });
+  };
+
+  /** Counts the rows under a decided group as met with it. */
+  markGroupMet(group: StepId): void {
+    const prefix = groupPath(group);
+    for (const [key, row] of this.rows) {
+      if ((row.branch ?? "").startsWith(prefix)) {
+        this.met.add(key);
+      }
+    }
+  }
+
+  /** Whether the journal has a row in this branch, or below it, that the code has not met. */
+  unmetUnder(branch: string): boolean {
+    for (const [key, row] of this.rows) {
+      if (this.met.has(key)) {
+        continue;
+      }
+      const path = row.branch ?? "";
+      if (branch === "" || path === branch || path.startsWith(`${branch}/`)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // The branches that work.
+
+  /** A branch runs code from now on. */
+  setWorking(branch: Worker): void {
+    if (!branch.working) {
+      branch.working = true;
+      this.working += 1;
+    }
+  }
+
+  /** A branch stops running code: it waits, or it ended. */
+  setIdle(branch: Worker): void {
+    if (branch.working) {
+      branch.working = false;
+      this.working -= 1;
+      this.zero();
+    }
+  }
+
+  /**
+   * Acts when no branch works. The first time it decides the check before new work; after that it wakes every
+   * sleeping branch, because nothing can resolve their waits in this call.
+   */
+  private zero(): void {
+    if (this.working > 0 || this.end !== undefined) {
+      return;
+    }
+    if (!(this.decided || this.cleanupRun)) {
+      this.decided = true;
+      if (this.met.size !== this.journalSize) {
+        this.endWith(
+          codeChanged(
+            `the code met ${this.met.size} of the ${this.journalSize} rows of the journal`
+          )
+        );
+        return;
+      }
+      const waiting = this.gateWaiters;
+      this.gateWaiters = [];
+      for (const sleeper of waiting) {
+        this.setWorking(sleeper.branch);
+        this.wake(sleeper, { _tag: "Open" });
+      }
+      if (this.working > 0) {
+        return;
+      }
+    }
+    if (!this.quiet) {
+      this.quiet = true;
+      for (const sleeper of [...this.sleepers]) {
+        this.wake(sleeper, { _tag: "Quiet" });
+      }
+    }
+  }
+
+  private wake(sleeper: Sleeper, wake: Wake): void {
+    this.sleepers.delete(sleeper);
+    Deferred.doneUnsafe(sleeper.signal, Effect.succeed(wake));
+  }
+
+  /** A new sleeper. After the call went quiet, or after its end, it is woken at once. */
+  private sleeper(id: string | undefined, branch: Worker): Sleeper {
+    const sleeper: Sleeper = {
+      id,
+      branch,
+      signal: Deferred.makeUnsafe<Wake>(),
+    };
+    if (this.end !== undefined) {
+      Deferred.doneUnsafe(
+        sleeper.signal,
+        Effect.succeed<Wake>({ _tag: "Ended" })
+      );
+    } else if (this.quiet) {
+      Deferred.doneUnsafe(
+        sleeper.signal,
+        Effect.succeed<Wake>({ _tag: "Quiet" })
+      );
+    } else {
+      this.sleepers.add(sleeper);
+    }
+    return sleeper;
+  }
+
+  /** Runs an effect on a fiber of its own, which the call waits for, or stops, before it answers. */
+  readonly fork = <A, E, R>(
+    effect: Effect.Effect<A, E, R>
+  ): Effect.Effect<Fiber.Fiber<A, E>, never, R> =>
+    Effect.forkDetach(effect).pipe(
+      Effect.tap((fiber) =>
+        Effect.sync(() => {
+          this.fibers.add(fiber);
+          fiber.addObserver(() => this.fibers.delete(fiber));
+          if (fiber.pollUnsafe() !== undefined) {
+            this.fibers.delete(fiber);
+          }
+        })
+      )
+    );
+
+  /**
+   * The check before a branch's first new work. Until every branch has walked over the journal it waits; then the
+   * numbers are compared once, and new work starts or the call ends with `code_changed`.
+   */
+  readonly passGate = (branch: Worker): Effect.Effect<void, Control> => {
+    if (this.end !== undefined) {
+      return Effect.fail(ended);
+    }
+    if (this.decided) {
+      return Effect.void;
+    }
+    if (this.cleanupRun) {
+      return Effect.fail(suspend);
+    }
+    const sleeper: Sleeper = {
+      id: undefined,
+      branch,
+      signal: Deferred.makeUnsafe<Wake>(),
+    };
+    this.gateWaiters.push(sleeper);
+    this.setIdle(branch);
+    return Deferred.await(sleeper.signal).pipe(
+      Effect.flatMap((wake) =>
+        wake._tag === "Ended" ? Effect.fail(ended) : Effect.void
+      )
+    );
+  };
+
+  /** The check before a new step: not after the end, not in a branch that lost, and not after the budget or a pause. */
+  readonly mayStart = (branch: {
+    readonly aborted: boolean;
+  }): Effect.Effect<void, Control> => {
+    const state = this;
+    return Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis;
+      if (state.end !== undefined) {
+        return yield* ended;
+      }
+      if (branch.aborted) {
+        return yield* aborted;
+      }
+      if (state.pause || now >= state.budgetEnd) {
+        state.halted = true;
+        return yield* halt;
+      }
+    });
+  };
+
+  private block(key: string, id: StepId): void {
+    const entry = this.blocked.get(key);
+    if (entry === undefined) {
+      this.blocked.set(key, { id, count: 1 });
+    } else {
+      entry.count += 1;
+    }
+  }
+
+  private unblock(key: string): void {
+    const entry = this.blocked.get(key);
+    if (entry !== undefined) {
+      entry.count -= 1;
+      if (entry.count <= 0) {
+        this.blocked.delete(key);
+      }
+    }
+  }
+
+  /**
+   * Waits until the row of a wait is final. The answer to a save of another branch can resolve it. If no branch works
+   * any more, the branch gives up and its key stays blocked.
+   */
+  readonly waitRow = (
+    branch: Worker,
+    id: StepId
+  ): Effect.Effect<Row, Control> => {
+    const key = idString(id);
+    const row = this.rows.get(key);
+    if (row !== undefined && isFinal(row)) {
+      return Effect.succeed(row);
+    }
+    if (this.end !== undefined) {
+      return Effect.fail(ended);
+    }
+    const sleeper = this.sleeper(key, branch);
+    this.block(key, id);
+    this.setIdle(branch);
+    return Deferred.await(sleeper.signal).pipe(
+      Effect.flatMap((wake): Effect.Effect<Row, Control> => {
+        switch (wake._tag) {
+          case "Row":
+            return Effect.succeed(wake.row);
+          case "Quiet":
+            return Effect.fail(suspend);
+          default:
+            return Effect.fail(ended);
+        }
+      }),
+      Effect.onInterrupt(() =>
+        Effect.sync(() => {
+          if (this.sleepers.delete(sleeper)) {
+            this.unblock(key);
+          }
+        })
+      )
+    );
+  };
+
+  /** Takes a row that a save answer or a page brought, and wakes the branches that wait for it. */
+  resolveRow(row: Row, at: number): void {
+    const stored = this.mergeRow(row, at);
+    if (!isFinal(stored)) {
+      return;
+    }
+    const key = idString(rowId(stored));
+    for (const sleeper of [...this.sleepers]) {
+      if (sleeper.id === key) {
+        this.setWorking(sleeper.branch);
+        this.unblock(key);
+        this.wake(sleeper, { _tag: "Row", row: stored });
+      }
+    }
+  }
+
+  /**
+   * Waits until a step that failed may be tried again. While it waits, its key counts as blocked; if all branches
+   * block, the call ends with `waiting`.
+   */
+  readonly waitRetry = (
+    branch: Worker,
+    id: StepId
+  ): Effect.Effect<void, Control> => {
+    const state = this;
+    const key = idString(id);
+    return Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis;
+      const delay = (state.retryAt.get(key) ?? 0) - now;
+      if (delay <= 0) {
+        return;
+      }
+      const sleeper = state.sleeper(undefined, branch);
+      state.block(key, id);
+      state.setIdle(branch);
+      const timer = Effect.sleep(delay).pipe(
+        Effect.as<Wake | "timer">("timer")
+      );
+      const wake = yield* Effect.race(
+        timer,
+        Deferred.await(sleeper.signal)
+      ).pipe(
+        Effect.onInterrupt(() =>
+          Effect.sync(() => {
+            if (state.sleepers.delete(sleeper)) {
+              state.unblock(key);
+            }
+          })
+        )
+      );
+      if (wake === "timer") {
+        if (state.quiet || state.end !== undefined) {
+          return yield* state.end === undefined ? suspend : ended;
+        }
+        state.sleepers.delete(sleeper);
+        state.unblock(key);
+        state.setWorking(branch);
+        return;
+      }
+      return yield* wake._tag === "Ended" ? ended : suspend;
+    });
+  };
+
+  /** Waits for a place of a group with a limit. */
+  readonly waitPlace = (
+    branch: Worker,
+    granted: Deferred.Deferred<void>
+  ): Effect.Effect<void, Control> => {
+    const sleeper = this.sleeper(undefined, branch);
+    this.setIdle(branch);
+    return Effect.race(
+      Deferred.await(granted).pipe(Effect.as<Wake | "granted">("granted")),
+      Deferred.await(sleeper.signal)
+    ).pipe(
+      Effect.flatMap((wake) => {
+        this.sleepers.delete(sleeper);
+        if (wake === "granted") {
+          return Effect.void;
+        }
+        return Effect.fail(wake._tag === "Ended" ? ended : suspend);
+      }),
+      Effect.onInterrupt(() => Effect.sync(() => this.sleepers.delete(sleeper)))
+    );
+  };
+
+  // The end of the call.
+
+  /** Runs `f` when the call ends. */
+  whenEnded(f: () => void): void {
+    this.onEnd.push(f);
+  }
+
+  /** Gives the call its outcome and stops every branch. The first outcome counts. */
+  endWith(out: Outcome): void {
+    if (this.end !== undefined) {
+      return;
+    }
+    this.end = out;
+    Deferred.doneUnsafe(this.endSignal, Effect.void);
+    for (const sleeper of [...this.sleepers]) {
+      this.wake(sleeper, { _tag: "Ended" });
+    }
+    for (const sleeper of this.gateWaiters) {
+      this.wake(sleeper, { _tag: "Ended" });
+    }
+    this.gateWaiters = [];
+    for (const f of this.onEnd) {
+      f();
+    }
+  }
+
+  /** The outcome of a call that stops before its end: `waiting` when steps are blocked, else `continue`. */
+  readonly pausedOutcome = (
+    met: number
+  ): Effect.Effect<Outcome, never, Digest.Digest> => {
+    const state = this;
+    return Effect.gen(function* () {
+      if (state.halted || state.pause || state.blocked.size === 0) {
+        return {
+          protocol: PROTOCOL_VERSION,
+          outcome: "continue",
+          met,
+        } satisfies Outcome;
+      }
+      const keys: string[] = [];
+      for (const { id } of state.blocked.values()) {
+        keys.push(yield* stepKey(id));
+      }
+      keys.sort();
+      return {
+        protocol: PROTOCOL_VERSION,
+        outcome: "waiting",
+        met,
+        blocked: keys,
+      } satisfies Outcome;
+    });
+  };
+
+  // Large values.
+
+  /** Keeps a value inline up to the limit of the project, and uploads a larger one. */
+  readonly storeValue = (
+    value: Json | undefined
+  ): Effect.Effect<Stored, WorkflowFailure, ValueStore> => {
+    const state = this;
+    return Effect.gen(function* () {
+      if (value === undefined) {
+        return { _tag: "None" } as const;
+      }
+      const text = yield* jsonText(value);
+      const size = jsonSize(text);
+      const inline = Math.min(
+        state.call.limits.inline_bytes,
+        Limits.inlineBytesMax
+      );
+      if (size > Limits.valueBytes) {
+        return yield* clientError(
+          ErrorType.valueTooLarge,
+          `The value is ${size} bytes as JSON, larger than the 10 MiB a value of a workflow may have. Keep large data in your own storage and return a reference to it.`
+        );
+      }
+      if (size <= inline) {
+        return { _tag: "Inline", value } as const;
+      }
+      const store = yield* ValueStore;
+      const ref = yield* store
+        .upload(utf8Bytes(text))
+        .pipe(
+          Effect.mapError(() =>
+            clientError(
+              ErrorType.valueUnavailable,
+              "The value could not be uploaded to the object storage of Strait."
+            )
+          )
+        );
+      state.values.set(ref.key, text);
+      return { _tag: "Ref", ref } as const;
+    });
+  };
+
+  /** Fetches a large value once, checks its size and hash, and keeps it for the call. */
+  readonly readValue = (
+    ref: ValueRef
+  ): Effect.Effect<unknown, WorkflowFailure, ValueStore | Digest.Digest> => {
+    const state = this;
+    const unavailable = clientError(
+      ErrorType.valueUnavailable,
+      "A large value of the run could not be read: it is gone or does not have the size and hash of its reference."
+    );
+    return Effect.gen(function* () {
+      const known = state.values.get(ref.key);
+      let text = known;
+      if (text === undefined) {
+        const store = yield* ValueStore;
+        const bytes = yield* store
+          .download(ref)
+          .pipe(Effect.mapError(() => unavailable));
+        const digest = yield* Digest.Digest;
+        const sum = Hex.encode(yield* digest.digest(Digest.sha256, bytes));
+        if (bytes.length !== ref.size || sum !== ref.sha256) {
+          return yield* unavailable;
+        }
+        text = yield* Effect.try({
+          try: () => new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+          catch: () => unavailable,
+        });
+        state.values.set(ref.key, text);
+      }
+      return yield* parseJson(text).pipe(Effect.mapError(() => unavailable));
+    });
+  };
+
+  /** What customer code gets for a final row: the result, or the error. */
+  readonly rowResult = (
+    row: Row,
+    key: string
+  ): Effect.Effect<unknown, WorkflowFailure, ValueStore | Digest.Digest> => {
+    if (row.state === "failed") {
+      return Effect.fail(errorFromBody(row.error, key, row.child?.run_id));
+    }
+    if (row.result_ref !== undefined) {
+      return this.readValue(row.result_ref);
+    }
+    return Effect.succeed(row.result);
+  };
+}
+
+/** The outcome `code_changed`. @internal */
+export const codeChanged = (message: string): Outcome => ({
+  protocol: PROTOCOL_VERSION,
+  outcome: "code_changed",
+  message,
+});
+
+/** A failed outcome with an error of the client. @internal */
+export const failedWith = (type: string, message: string): Outcome => ({
+  protocol: PROTOCOL_VERSION,
+  outcome: "failed",
+  error: { type, message, retry: false },
+});
+
+/** The outcome `stopped`. @internal */
+export const stopped = (message: string): Outcome => ({
+  protocol: PROTOCOL_VERSION,
+  outcome: "stopped",
+  message,
+});
