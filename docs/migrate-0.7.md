@@ -63,7 +63,8 @@ export const summarize = defineJob(
 
 - The handler is the second argument. `run` is gone.
 - `input` takes the schema itself: an Effect Schema or any Standard Schema (Zod 3.24+, Valibot 1+, ArkType 2+).
-  Remove `zodSchema(...)`, `effectSchema(...)`, `standardSchema(...)` and `customSchema(...)` around it.
+  The wrappers `zodSchema(...)`, `effectSchema(...)`, `standardSchema(...)` and `customSchema(...)` still work but
+  are no longer needed: remove them.
 - `projectId` is gone: the API key or the signed call says which project.
 - `executionMode` is gone: a job served by `serve()` runs over HTTPS, a job given to `createWorker` runs on a worker.
 - `name` and `description` stay, and are optional.
@@ -163,8 +164,9 @@ export const worker = createWorker({ queues: ["billing"], slots: 4, jobs: [charg
 - `transportFactory`, `clientFactory` and `@strait/ts/worker/transport` are gone. The worker opens its own stream and
   its own run API client.
 - `workerId` and `name` are optional; Strait gives the worker an id.
-- The worker reconnects on its own. It stops with a `WorkerError` only for `auth_failed`, `upgrade_required`,
-  `worker_config_invalid` and `reconnects_exhausted`.
+- The worker reconnects on its own. It stops with a `WorkerError` only for what reconnecting cannot fix: a bad or
+  ended key, a protocol version or worker id the gateway refuses, a quota, a broken option, or reconnects used up.
+  `error.code` says which, such as `auth_failed` or `upgrade_required`.
 - `taskSigningSecret` is `signingSecret`. `backoff` is `reconnect`.
 - `onPermanentFailure`, `onReconnect`, `onTaskResult`, `onError` and `logger` are gone. Use the `WorkerError` from
   `start()`, `onNotice`, and the OpenTelemetry spans from `@strait/ts/otel`.
@@ -231,7 +233,7 @@ export const fulfilOrder = definePipeline({
 `defineWorkflow` is new: a durable function made of steps, which sleeps, waits for events and calls other runs. See
 `docs/workflows.md` and the "A workflow" section of `AGENTS.md`.
 
-## Removed
+## Removed or no longer needed
 
 | Before 0.7 | 0.7 |
 |---|---|
@@ -240,7 +242,7 @@ export const fulfilOrder = definePipeline({
 | `@strait/ts/admin` | Removed. Its operations are on the client. |
 | `@strait/ts/worker/transport` | Removed. The worker opens its own stream. |
 | `@strait/ts/serve/vercel`, `/netlify`, `/hono`, `/bun` | Removed. `serve()` is already a fetch handler. |
-| `zodSchema`, `effectSchema`, `standardSchema`, `customSchema` wrappers | Pass the schema itself. |
+| `zodSchema`, `effectSchema`, `standardSchema`, `customSchema` wrappers | Still exported, no longer needed. Pass the schema itself. |
 | `strait.json` | Removed. Use code and environment variables. |
 | `projectId`, `executionMode` | Removed. |
 
