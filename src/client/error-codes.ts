@@ -109,7 +109,10 @@ const FIXES: Readonly<Record<string, string>> = {
     "The SDK retried with backoff and stopped at its bound. Send fewer requests, or raise retry.attempts.",
   limit_exceeded:
     "A plan limit was reached. Wait for the reset or raise the limit.",
-  enqueue_throttled: "Too many runs are queued. Retry later.",
+  enqueue_throttled:
+    "The project triggers runs faster than its enqueue rate allows. Retry later, or spread the triggers out.",
+  run_cost_cap_exceeded:
+    "The run reported more cost than the project allows per run (its max_reported_cost_per_run_microusd setting). Raise the setting or report less.",
   internal_error:
     "The server failed. Retry; if it keeps failing, contact support with the request id.",
   service_unavailable:
