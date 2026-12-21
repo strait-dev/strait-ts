@@ -382,8 +382,6 @@
               "scripts/validate-contracts.ts",
               "scripts/validate-contracts.shared.ts",
               "scripts/vendor-openapi.ts",
-              // PR 1 (pinned contracts) replaces the proto pin script
-              "scripts/check-proto-sync.ts",
               // PR 4 (verifier and serve) rewrites serve() and the webhook verifier
               "src/serve/index.ts",
               "src/serve/internal/**/*.ts",

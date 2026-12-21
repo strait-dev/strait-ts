@@ -1,8 +1,6 @@
-# Optional codegen for users who want to regenerate the TS stubs.
-# The SDK ships hand-written wire types in src/worker/types.ts that
-# match the proto exactly, so codegen is not required to consume the
-# worker package. Run `buf generate` if you want native protobuf-es
-# message classes instead.
+# Codegen for the worker proto pinned in contracts/proto (bun run generate:proto).
+# The SDK ships hand-written wire types in src/worker/types.ts, so codegen is
+# not required to consume the worker package.
 version: v2
 plugins:
   - remote: buf.build/bufbuild/es
@@ -11,4 +9,4 @@ plugins:
       - target=ts
       - import_extension=js
 inputs:
-  - directory: .
+  - directory: ../contracts/proto
