@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import type { StandardSchemaV1 } from "effect/StandardSchema";
 import { standardSchema } from "../src/index";
 import {
   isStandardSchema,
   StandardSchemaValidationError,
 } from "../src/schema-adapters/standard";
 import { zodSchema } from "../src/schema-adapters/zod";
+import type { StandardSchemaV1 } from "../src/standard-schema";
 
 /** Helper: create a mock Standard Schema v1 string validator. */
 const mockStringSchema = (): StandardSchemaV1<string, string> => ({

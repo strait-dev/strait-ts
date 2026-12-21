@@ -12,7 +12,7 @@ import type {
 import { straitError } from "../client/errors";
 import type { JobId } from "../client/ids";
 import type { StraitClient } from "../client/promise";
-import type { AnyJob } from "../job/job";
+import type { AnyJob } from "../job/types";
 
 /**
  * One step of a pipeline: a job to run, the steps it waits for, and the other settings of the server.
@@ -20,6 +20,7 @@ import type { AnyJob } from "../job/job";
  * @example
  * ```ts
  * import type { PipelineStep } from "@strait/ts";
+ * import { chargeOrder } from "./jobs";
  *
  * const step: PipelineStep = { job: chargeOrder, dependsOn: ["reserve"], settings: { retry_max_attempts: 3 } };
  * ```
@@ -41,6 +42,7 @@ export interface PipelineStep {
  * @example
  * ```ts
  * import type { PipelineDefinition } from "@strait/ts";
+ * import { reserveStock } from "./jobs";
  *
  * const definition: PipelineDefinition = { slug: "fulfil-order", steps: { reserve: { job: reserveStock } } };
  * ```
@@ -66,6 +68,7 @@ export interface PipelineDefinition {
  * @example
  * ```ts
  * import { definePipeline, type PipelineSpec } from "@strait/ts";
+ * import { reserveStock } from "./jobs";
  *
  * const pipeline: PipelineSpec = definePipeline({ slug: "fulfil-order", steps: { reserve: { job: reserveStock } } });
  * ```
@@ -117,6 +120,7 @@ const topologicalOrder = (
  * @example
  * ```ts
  * import { definePipeline } from "@strait/ts";
+ * import { chargeOrder, reserveStock, shipOrder } from "./jobs";
  *
  * export const fulfilOrder = definePipeline({
  *   slug: "fulfil-order",
@@ -164,8 +168,10 @@ export const definePipeline = (
  *
  * @example
  * ```ts
- * import { createPipelineRequest, JobId } from "@strait/ts";
+ * import { createPipelineRequest, definePipeline, JobId } from "@strait/ts";
+ * import { reserveStock } from "./jobs";
  *
+ * const fulfilOrder = definePipeline({ slug: "fulfil-order", steps: { reserve: { job: reserveStock } } });
  * const body = createPipelineRequest(fulfilOrder, { "reserve-stock": JobId("job_1") });
  * ```
  */
@@ -211,10 +217,12 @@ export const createPipelineRequest = (
  *
  * @example
  * ```ts
- * import { createClient, registerPipeline } from "@strait/ts";
+ * import { createClient, definePipeline, JobId, registerPipeline } from "@strait/ts";
+ * import { reserveStock } from "./jobs";
  *
+ * const fulfilOrder = definePipeline({ slug: "fulfil-order", steps: { reserve: { job: reserveStock } } });
  * const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: "strait_..." });
- * const created = await registerPipeline(client, fulfilOrder, { "reserve-stock": reserveStockId });
+ * const created = await registerPipeline(client, fulfilOrder, { "reserve-stock": JobId("job_1") });
  * ```
  */
 export const registerPipeline = (

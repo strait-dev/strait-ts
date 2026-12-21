@@ -68,7 +68,17 @@ import type {
 } from "./workflow";
 import { WorkflowCalls } from "./workflow";
 
-/** The reconnect curve: exponential from `initialDelayMs` to `maxDelayMs`, with symmetric jitter. */
+/**
+ * The reconnect curve: exponential from `initialDelayMs` to `maxDelayMs`, with symmetric jitter.
+ *
+ * @example
+ * ```ts
+ * import { createWorker, type ReconnectConfig } from "@strait/ts/worker";
+ *
+ * const reconnect: ReconnectConfig = { initialDelayMs: 500, maxDelayMs: 60_000, jitter: 0.25, maxAttempts: 20 };
+ * const worker = createWorker({ jobs: [], reconnect });
+ * ```
+ */
 export interface ReconnectConfig {
   readonly initialDelayMs: number;
   /** 0.25 spreads each delay by up to 25% both ways. */
@@ -98,7 +108,17 @@ export const reconnectDelayMs = (
   return Math.max(0, Math.round(capped + offset));
 };
 
-/** Something the person who runs the worker should know; the worker goes on. */
+/**
+ * Something the person who runs the worker should know; the worker goes on.
+ *
+ * @example
+ * ```ts
+ * import { createWorker, type WorkerNotice } from "@strait/ts/worker";
+ *
+ * const onNotice = (notice: WorkerNotice) => console.warn(notice.kind, notice.message);
+ * const worker = createWorker({ jobs: [], onNotice });
+ * ```
+ */
 export interface WorkerNotice {
   /** The error code of a refusal, such as `invalid_message`. */
   readonly code?: string | undefined;

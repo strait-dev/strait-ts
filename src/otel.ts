@@ -26,6 +26,14 @@
 
 /**
  * Configuration for the Strait OpenTelemetry integration.
+ *
+ * @example
+ * ```ts
+ * import { createOtelConfig, type StraitOtelConfig } from "@strait/ts/otel";
+ *
+ * const options: StraitOtelConfig = { traceEndpoint: "http://localhost:4318/v1/traces", serviceName: "billing" };
+ * const otel = createOtelConfig(options);
+ * ```
  */
 export type StraitOtelConfig = {
   /** OTLP trace collector endpoint. */
@@ -56,24 +64,14 @@ export type StraitOtelConfig = {
  *
  * @example
  * ```ts
- * import { NodeSdk } from "@effect/opentelemetry";
- * import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
- * import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
  * import { createOtelConfig } from "@strait/ts/otel";
  *
  * const config = createOtelConfig({
  *   serviceName: "my-worker",
  *   traceEndpoint: "http://localhost:4318/v1/traces",
  * });
- *
- * const OtelLive = NodeSdk.layer(() => ({
- *   resource: { serviceName: config.serviceName },
- *   spanProcessor: new BatchSpanProcessor(
- *     new OTLPTraceExporter({ url: config.traceEndpoint }),
- *   ),
- * }));
- *
- * // Provide OtelLive to your Effect runtime to enable tracing
+ * // Give config.serviceName and config.traceEndpoint to the OpenTelemetry SDK of the app, such as the
+ * // NodeSdk.layer of @effect/opentelemetry with an OTLPTraceExporter.
  * ```
  */
 export const createOtelConfig = (

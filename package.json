@@ -20,7 +20,8 @@
     "biome:fix:unsafe": "biome check --fix --unsafe src test scripts",
     "lint": "bun run biome:lint",
     "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",
-    "build": "tsdown",
+    "build": "tsdown && bun run check:docs",
+    "check:docs": "bun run ./scripts/check-docs.ts",
     "pretest": "bun install",
     "test": "bun test",
     "bench": "bun run bench/worker-throughput.ts && bun run bench/sse-throughput.ts",
@@ -38,6 +39,11 @@
       "types": "./dist/index.d.ts",
       "bun": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./effect": {
+      "types": "./dist/effect/index.d.ts",
+      "bun": "./src/effect/index.ts",
+      "import": "./dist/effect/index.js"
     },
     "./node": {
       "types": "./dist/node/index.d.ts",

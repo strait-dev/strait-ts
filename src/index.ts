@@ -1,6 +1,7 @@
 /**
  * `@strait/ts`: the TypeScript SDK of Strait. The client of the v2 REST API, jobs and their run context, and
- * pipelines.
+ * pipelines. Every function returns a Promise and no public type names an Effect type; the same SDK in Effect
+ * is `@strait/ts/effect`.
  *
  * @module
  */
@@ -8,15 +9,12 @@
  * The types of the v2 REST API, generated from its OpenAPI document: `Api.Run`, `Api.Job`, `Api.Operations`, ...
  */
 export type * as Api from "./client/_generated/types";
-export type { ClientOptions } from "./client/config";
 export {
   errorLink,
   SDK_ERROR_CODES,
   SERVER_ERROR_CODES,
-  StraitError,
   type StraitErrorCode,
-  straitError,
-} from "./client/errors";
+} from "./client/error-codes";
 export * from "./client/ids";
 export {
   type CreateClientOptions,
@@ -24,29 +22,25 @@ export {
   type FetchLike,
   type StraitClient,
 } from "./client/promise";
-export type { RunStreamMessage } from "./client/sse";
 export {
   ENDED_RUN_STATUSES,
   isRunEnded,
   RUN_STATUSES,
   type RunStatus,
 } from "./client/status";
-export type { Page, PagedInput } from "./composition/paginate";
-export type { WaitOptions } from "./composition/wait";
 export type {
-  ChunkOptions,
-  KeyValue,
-  LogLevel,
-  MemorySetOptions,
-  OutputOptions,
-  ProgressOptions,
-  RunMeta,
-  SpawnOptions,
-  TraceContext,
-  WaitForEventOptions,
-} from "./job/context";
+  ClientOptions,
+  Page,
+  PagedInput,
+  RunStreamMessage,
+  WaitOptions,
+} from "./client/types";
+export {
+  StandardSchemaValidationError,
+  StraitError,
+  straitError,
+} from "./errors";
 export { defineJob } from "./job/define";
-export type { AnyJob, Job, JobDefinition, JobOutcome } from "./job/job";
 export {
   type CreateRunContextOptions,
   createRunContextFromClient,
@@ -61,10 +55,31 @@ export type {
   SchemaAdapter,
   SchemaInput,
   SchemaType,
-  StandardIssue,
-  StandardResult,
-  StandardSchemaLike,
 } from "./job/schema";
+export type {
+  AnyJob,
+  ChunkOptions,
+  Job,
+  JobDefinition,
+  KeyValue,
+  LogLevel,
+  MemorySetOptions,
+  OutputOptions,
+  ProgressOptions,
+  RunMeta,
+  SpawnOptions,
+  TraceContext,
+  WaitForEventOptions,
+} from "./job/types";
 export * from "./pipeline/index";
-export * from "./schema-adapters/index";
+export { customSchema } from "./schema-adapters/custom";
+export { isStandardSchema, standardSchema } from "./schema-adapters/standard";
+export { valibotSchema } from "./schema-adapters/valibot";
+export { type ZodSchemaLike, zodSchema } from "./schema-adapters/zod";
 export * from "./serve";
+export type {
+  StandardIssue,
+  StandardPathSegment,
+  StandardResult,
+  StandardSchemaV1,
+} from "./standard-schema";

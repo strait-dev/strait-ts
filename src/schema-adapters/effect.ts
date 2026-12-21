@@ -12,7 +12,7 @@ import { standardSchema } from "./standard";
  * @example
  * ```ts
  * import { Schema } from "effect";
- * import { effectSchema } from "@strait/ts";
+ * import { effectSchema } from "@strait/ts/effect";
  *
  * const schema = effectSchema(Schema.Struct({ sku: Schema.String, quantity: Schema.Int }));
  * ```

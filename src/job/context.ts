@@ -15,67 +15,49 @@ import type {
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import type { RunId } from "../client/ids";
+import { decodeWith } from "./codec";
 import type { RunApiShape } from "./run-api";
 import type { SchemaInput } from "./schema";
-import { decodeWith } from "./schema";
+import type {
+  ChunkOptions,
+  KeyValue,
+  LogLevel,
+  MemorySetOptions,
+  OutputOptions,
+  ProgressOptions,
+  RunMeta,
+  SpawnOptions,
+  TraceContext,
+  WaitForEventOptions,
+} from "./types";
 
 /**
- * The trace headers of the call that started the run, to join its trace.
+ * Whether a value is a {@link StraitError}.
  *
  * @example
  * ```ts
- * import type { TraceContext } from "@strait/ts";
+ * import { Effect } from "effect";
+ * import { isStraitError } from "@strait/ts/effect";
  *
- * const trace: TraceContext = { traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" };
+ * const code = (error: unknown) => (isStraitError(error) ? error.code : "unknown");
  * ```
  */
-export interface TraceContext {
-  readonly baggage?: string | undefined;
-  readonly sentryTrace?: string | undefined;
-  readonly traceparent?: string | undefined;
-  readonly tracestate?: string | undefined;
-}
-
-/**
- * What the server says about the attempt, given to the run context.
- *
- * @example
- * ```ts
- * import { RunId, type RunMeta } from "@strait/ts";
- *
- * const meta: RunMeta = { runId: RunId("run_1"), attempt: 1 };
- * ```
- */
-export interface RunMeta {
-  /** The attempt, from 1. */
-  readonly attempt: number;
-  /** The last checkpoint the run saved, when there is one. */
-  readonly lastCheckpoint?: unknown;
-  /** When the last checkpoint was saved. */
-  readonly lastCheckpointAt?: string | undefined;
-  /** The error of the previous attempt, when this one is a retry. */
-  readonly previousError?: string | undefined;
-  /** The run. */
-  readonly runId: RunId;
-  /** The secrets of the job, by name. */
-  readonly secrets?: Readonly<Record<string, string>> | undefined;
-  /** The trace headers of the call. */
-  readonly trace?: TraceContext | undefined;
-}
-
-/** Whether a value is a {@link StraitError}. */
 export const isStraitError = (value: unknown): value is StraitError =>
   Predicate.isTagged(value, "StraitError");
 
-/** The codes that end an attempt: another attempt holds the run, or the run has ended. */
+/**
+ * The codes that end an attempt: another attempt holds the run, the run has ended, or a signed call came without
+ * its run token, so nothing the job saves would reach the run.
+ */
 export const ENDING_CODES: readonly string[] = [
   "claim_lost",
   "run_ended",
   "gone",
+  "strait.missing_run_token",
 ];
 
 /**
- * Whether an error ends the attempt (`claim_lost`, `run_ended`, or `gone`).
+ * Whether an error ends the attempt (`claim_lost`, `run_ended`, `gone` or `strait.missing_run_token`).
  *
  * @example
  * ```ts
@@ -86,9 +68,6 @@ export const ENDING_CODES: readonly string[] = [
  */
 export const isEnding = (error: unknown): error is StraitError =>
   isStraitError(error) && ENDING_CODES.includes(error.code);
-
-/** The level of a log line. */
-export type LogLevel = "debug" | "info" | "warn" | "error";
 
 /** The largest number of events one call to `POST /events` takes. */
 export const EVENTS_PER_CALL = 500;
@@ -145,59 +124,22 @@ export const makeLogBuffer = (
   };
 };
 
-/** Options of `progress`. */
-export interface ProgressOptions {
-  /** Seconds until the job expects to end. */
-  readonly etaSecs?: number | undefined;
-  /** The step the job is at. */
-  readonly step?: string | undefined;
-}
-
-/** Options of `output`. */
-export interface OutputOptions {
-  /** The JSON Schema the server checks the value against. */
-  readonly schema?: Readonly<Record<string, unknown>> | undefined;
-}
-
-/** Options of `spawn`. */
-export interface SpawnOptions {
-  /** Wait for the child to end before this run goes on. */
-  readonly awaitCompletion?: boolean | undefined;
-  /** Seconds to wait for the child, with `awaitCompletion`. */
-  readonly awaitTimeoutSecs?: number | undefined;
-}
-
-/** Options of `waitForEvent`. */
-export interface WaitForEventOptions {
-  /** An expression the event must match. */
-  readonly filter?: unknown;
-  /** A URL the server calls when the event arrives. */
-  readonly notifyUrl?: string | undefined;
-  /** Seconds before the wait expires. The server refuses more than its maximum. */
-  readonly timeoutSecs?: number | undefined;
-}
-
-/** Options of `memory.set`. */
-export interface MemorySetOptions {
-  /** Seconds the key lives. */
-  readonly ttlSecs?: number | undefined;
-}
-
-/** Options of `chunk`. */
-export interface ChunkOptions {
-  /** Whether this is the last chunk of the stream. */
-  readonly done?: boolean | undefined;
-  /** The stream the chunk belongs to. */
-  readonly streamId?: string | undefined;
-}
-
-/** A key and its value, as `data.list` and `memory.list` give them. */
-export interface KeyValue {
-  readonly key: string;
-  readonly value: unknown;
-}
-
-/** A store of keys: the run data, or the job memory. */
+/**
+ * A store of keys: the run data, or the job memory.
+ *
+ * @example
+ * ```ts
+ * import { Effect, Schema } from "effect";
+ * import { defineJob } from "@strait/ts/effect";
+ *
+ * export const counter = defineJob({ slug: "counter", input: Schema.Struct({}) }, (_input, ctx) =>
+ *   Effect.gen(function* () {
+ *     const seen = yield* ctx.memory.get("seen", Schema.Number);
+ *     yield* ctx.memory.set("seen", (seen._tag === "Some" ? seen.value : 0) + 1);
+ *   }),
+ * );
+ * ```
+ */
 export interface EffectStore<SetOptions> {
   /** Deletes a key. */
   readonly delete: (key: string) => Effect.Effect<void, StraitError>;
@@ -219,7 +161,18 @@ export interface EffectStore<SetOptions> {
   ) => Effect.Effect<void, StraitError>;
 }
 
-/** The run context in its Effect flavor. */
+/**
+ * The run context in its Effect flavor.
+ *
+ * @example
+ * ```ts
+ * import { Effect, Schema } from "effect";
+ * import { defineJob, type RunContext } from "@strait/ts/effect";
+ *
+ * const step = (ctx: RunContext) => Effect.andThen(ctx.progress(50, "half way"), ctx.heartbeat);
+ * export const report = defineJob({ slug: "report", input: Schema.Struct({}) }, (_input, ctx) => step(ctx));
+ * ```
+ */
 export interface EffectRunContext {
   /** Adds annotations: an event of the run whose keys join its metadata. */
   readonly annotate: (

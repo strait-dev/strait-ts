@@ -9,37 +9,7 @@ import type { StraitError } from "./errors";
 import { straitError } from "./errors";
 import type { ClientSettings } from "./http";
 import * as Ids from "./id-schemas";
-
-/**
- * One message of the stream of a run: a change of its status, with the run's attempt, error and result when it ended.
- *
- * @example
- * ```ts
- * import type { RunStreamMessage } from "@strait/ts";
- *
- * const ended = (message: RunStreamMessage) => message.status === "completed";
- * ```
- */
-export interface RunStreamMessage {
-  /** The attempt of the run. */
-  readonly attempt?: number | undefined;
-  /** The error of the run, when it failed. */
-  readonly error?: string | undefined;
-  /** The public id of the event (`evt_...`). */
-  readonly event_id?: string | undefined;
-  /** The result of the run, when it completed. */
-  readonly result?: unknown;
-  /** The run the message is about. */
-  readonly run_id?: Ids.RunIdType | undefined;
-  /** The order of the message among those of the run. */
-  readonly seq?: number | undefined;
-  /** The status of the run now. */
-  readonly status?: string | undefined;
-  /** When the change happened. */
-  readonly timestamp?: string | undefined;
-  /** The kind of message, such as `run.completed`. */
-  readonly type: string;
-}
+import type { RunStreamMessage } from "./types";
 
 const LEADING_SPACE = /^ /u;
 

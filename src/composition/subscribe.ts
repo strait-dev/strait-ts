@@ -10,9 +10,9 @@ import type { Run } from "../client/_generated/types";
 import type { StraitError } from "../client/errors";
 import type { ClientSettings } from "../client/http";
 import type { RunId } from "../client/ids";
-import type { RunStreamMessage } from "../client/sse";
 import { openRunStream } from "../client/sse";
 import { isRunEnded } from "../client/status";
+import type { RunStreamMessage } from "../client/types";
 
 /**
  * Gives the messages of a run's stream until the run has ended. The server sends no message twice and replays none

@@ -2,13 +2,14 @@
  * The run API of job code (`/v2/sdk/runs/{run_id}/...`), through `defineJob`, the run context and `runJob`, against a
  * scripted API on the wire and against the in-memory run API.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { Effect, Schema } from "effect";
 import type { StraitError } from "../src/client/errors";
 import { RunId } from "../src/client/ids";
 import { createClient } from "../src/client/promise";
 import { isStraitError } from "../src/job/context";
-import { defineEffectJob, defineJob } from "../src/job/define";
+import { defineJob } from "../src/job/define";
+import { defineEffectJob } from "../src/job/define-effect";
 import type { JobOutcome } from "../src/job/job";
 import { makeFinisher, runJob } from "../src/job/job";
 import { createRunContextFromClient } from "../src/job/promise";
@@ -193,12 +194,13 @@ describe("run API", () => {
     ]);
   });
 
-  test("SDK-085: a job of defineJob is a ServeJob, and serve() gives its context the run token of the call", async () => {
+  test("SDK-085: a job of defineJob is a ServeJob, and serve() gives its context the run token of the call and serve({ apiUrl })", async () => {
     const api = fakeApi(routes());
     const realFetch = globalThis.fetch;
     const realUrl = process.env.STRAIT_API_URL;
     globalThis.fetch = api.fetch as typeof globalThis.fetch;
-    process.env.STRAIT_API_URL = BASE_URL;
+    // serve({ apiUrl }) comes before the environment.
+    process.env.STRAIT_API_URL = "https://env.strait.invalid";
     try {
       const sendEmail = defineJob(
         { slug: "send-email", input: Schema.Struct({ to: Schema.String }) },
@@ -215,7 +217,11 @@ describe("run API", () => {
       const any: AnyServeJob = sendEmail;
       expect(typed.slug).toBe(any.slug);
 
-      const response = await serve({ jobs: [sendEmail], secret: SECRET })(
+      const response = await serve({
+        jobs: [sendEmail],
+        secret: SECRET,
+        apiUrl: BASE_URL,
+      })(
         await signedRequest({
           job: "send-email",
           runId: RUN_ID,
@@ -244,6 +250,98 @@ describe("run API", () => {
         delete process.env.STRAIT_API_URL;
       } else {
         process.env.STRAIT_API_URL = realUrl;
+      }
+    }
+  });
+
+  test("a signed call without X-Run-Token fails with strait.missing_run_token, declared and not retried, even when the handler catches it", async () => {
+    const api = fakeApi(routes());
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = api.fetch as typeof globalThis.fetch;
+    try {
+      // The handler catches the error and returns: its result is dropped, the call still fails.
+      const sendEmail = defineJob(
+        { slug: "send-email", input: Schema.Struct({ to: Schema.String }) },
+        async (input, ctx) => {
+          await ctx.checkpoint({ to: input.to }).catch(() => undefined);
+          return { sent: true };
+        }
+      );
+
+      const response = await serve({
+        jobs: [sendEmail],
+        secret: SECRET,
+        apiUrl: BASE_URL,
+      })(
+        await signedRequest({
+          job: "send-email",
+          runId: RUN_ID,
+          runToken: undefined,
+        })
+      );
+
+      expect(response.status).toBe(422);
+      expect(response.headers.get("content-type")).toContain(
+        "application/vnd.strait.error+json"
+      );
+      const body = (await response.json()) as {
+        readonly type: string;
+        readonly retry: boolean;
+        readonly message: string;
+      };
+      expect(body.type).toBe("strait.missing_run_token");
+      expect(body.retry).toBe(false);
+      expect(body.message).toContain("X-Run-Token");
+      expect(body.message).toContain("Forward every X-* and Strait-* header");
+      expect(api.seen).toEqual([]);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  test("an unsigned local call without a run token runs on the in-memory run API", async () => {
+    const api = fakeApi(routes());
+    const realFetch = globalThis.fetch;
+    const realEnv = process.env.NODE_ENV;
+    const realSecret = process.env.STRAIT_SIGNING_SECRET;
+    globalThis.fetch = api.fetch as typeof globalThis.fetch;
+    process.env.NODE_ENV = "development";
+    delete process.env.STRAIT_SIGNING_SECRET;
+    const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+    const log = spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      const sendEmail = defineJob(
+        { slug: "send-email", input: Schema.Struct({ to: Schema.String }) },
+        async (input, ctx) => {
+          await ctx.checkpoint({ to: input.to });
+          await ctx.data.set("to", input.to);
+          return { sent: await ctx.data.get("to") };
+        }
+      );
+
+      const response = await serve({ jobs: [sendEmail] })(
+        await signedRequest({
+          job: "send-email",
+          runId: RUN_ID,
+          runToken: undefined,
+          signature: null,
+        })
+      );
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ sent: "ada@example.com" });
+      expect(api.seen).toEqual([]);
+    } finally {
+      warn.mockRestore();
+      log.mockRestore();
+      globalThis.fetch = realFetch;
+      if (realEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = realEnv;
+      }
+      if (realSecret !== undefined) {
+        process.env.STRAIT_SIGNING_SECRET = realSecret;
       }
     }
   });

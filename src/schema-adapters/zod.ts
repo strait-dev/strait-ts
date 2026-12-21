@@ -1,11 +1,19 @@
-import type { StandardSchemaV1 } from "effect/StandardSchema";
-
 import type { JsonSchemaLike, SchemaAdapter } from "../job/schema";
+import type { StandardSchemaV1 } from "../standard-schema";
 import { isStandardSchema, standardSchema } from "./standard";
 
 /**
  * A schema `zodSchema` takes: a Zod schema, which implements Standard Schema (and from Zod 4.2
  * Standard JSON Schema), or any object with a `parse` method and an optional `toJSON`.
+ *
+ * @example
+ * ```ts
+ * import { zodSchema, type ZodSchemaLike } from "@strait/ts";
+ * import { z } from "zod";
+ *
+ * const order: ZodSchemaLike<{ orderId: string }> = z.object({ orderId: z.string() });
+ * const schema = zodSchema(order);
+ * ```
  */
 export type ZodSchemaLike<TInput> =
   | StandardSchemaV1<unknown, TInput>

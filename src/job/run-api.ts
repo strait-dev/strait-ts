@@ -5,10 +5,10 @@
  *
  * @module
  */
-import { Context, Effect, Layer, Option, Ref } from "effect";
+import { Effect, Option, Ref } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { HttpClient } from "effect/http";
-import type { EffectDomains } from "../client/_generated/domains";
+import type { EffectDomains } from "../client/_generated/effect-domains";
 import type {
   JobMemory,
   JobRun,
@@ -31,7 +31,21 @@ import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import type { RunId } from "../client/ids";
 
-/** The calls of the run API, on one run. Each fails with a {@link StraitError}. */
+/**
+ * The calls of the run API, on one run. Each fails with a {@link StraitError}.
+ *
+ * @example
+ * ```ts
+ * import { Effect } from "effect";
+ * import { RunApi, type RunApiShape } from "@strait/ts/effect";
+ *
+ * const beat = (api: RunApiShape) => api.heartbeat;
+ * const program = Effect.gen(function* () {
+ *   const api = yield* RunApi;
+ *   yield* beat(api);
+ * });
+ * ```
+ */
 export interface RunApiShape {
   /** Saves a checkpoint. */
   readonly checkpoint: (
@@ -105,24 +119,16 @@ export interface RunApiShape {
 }
 
 /**
- * The run API of the current run, as an Effect service.
+ * What the HTTP adapter of the run API needs.
  *
  * @example
  * ```ts
- * import { Effect } from "effect";
- * import { RunApi } from "@strait/ts/effect";
+ * import { makeHttpRunApi, RunId, type HttpRunApiOptions } from "@strait/ts/effect";
  *
- * const beat = Effect.gen(function* () {
- *   const api = yield* RunApi;
- *   yield* api.heartbeat;
- * });
+ * const options: HttpRunApiOptions = { baseUrl: "https://api.strait.dev", runId: RunId("run_1"), runToken };
+ * const api = makeHttpRunApi(options);
  * ```
  */
-export class RunApi extends Context.Service<RunApi, RunApiShape>()(
-  "@strait/ts/job/run-api/RunApi"
-) {}
-
-/** What the HTTP adapter of the run API needs. */
 export interface HttpRunApiOptions {
   /** The base URL of the Strait API. */
   readonly baseUrl: string;
@@ -198,7 +204,13 @@ export const runApiFromSdk = (
  *
  * @example
  * ```ts
- * const api = yield* makeHttpRunApi({ baseUrl, runToken, runId });
+ * import { Effect } from "effect";
+ * import { makeHttpRunApi } from "@strait/ts/effect";
+ *
+ * const program = Effect.gen(function* () {
+ *   const api = yield* makeHttpRunApi({ baseUrl: "https://api.strait.dev", runToken, runId });
+ *   yield* api.heartbeat;
+ * });
  * ```
  */
 export const makeHttpRunApi = Effect.fn("makeHttpRunApi")(function* (
@@ -216,25 +228,20 @@ export const makeHttpRunApi = Effect.fn("makeHttpRunApi")(function* (
 });
 
 /**
- * A layer of the HTTP run API of one attempt.
+ * One call the in-memory run API received.
  *
  * @example
  * ```ts
- * import { FetchHttpClient } from "effect/http";
- * import { Layer } from "effect";
- * import { httpRunApiLayer } from "@strait/ts/effect";
+ * import { Effect } from "effect";
+ * import { makeMemoryRunApi, type RunApiCall } from "@strait/ts/effect";
  *
- * const live = httpRunApiLayer({ baseUrl, runToken, runId }).pipe(Layer.provide(FetchHttpClient.layer));
+ * const beats = Effect.gen(function* () {
+ *   const memory = yield* makeMemoryRunApi();
+ *   const calls: readonly RunApiCall[] = yield* memory.calls;
+ *   return calls.filter((call) => call.name === "heartbeat").length;
+ * });
  * ```
  */
-export const httpRunApiLayer = (
-  options: HttpRunApiOptions
-): Layer.Layer<RunApi, StraitError, HttpClient.HttpClient> =>
-  Layer.effect(RunApi, makeHttpRunApi(options)).pipe(
-    Layer.provide(SecureRandom.layerWebCrypto)
-  );
-
-/** One call the in-memory run API received. */
 export interface RunApiCall {
   /** What the call was given. */
   readonly input: unknown;
@@ -242,7 +249,18 @@ export interface RunApiCall {
   readonly name: keyof Omit<RunApiShape, "runId">;
 }
 
-/** The in-memory run API and what it saw. */
+/**
+ * The in-memory run API and what it saw.
+ *
+ * @example
+ * ```ts
+ * import { Effect } from "effect";
+ * import { makeMemoryRunApi, type MemoryRunApi } from "@strait/ts/effect";
+ *
+ * const memory: MemoryRunApi = await Effect.runPromise(makeMemoryRunApi());
+ * await Effect.runPromise(memory.api.heartbeat);
+ * ```
+ */
 export interface MemoryRunApi {
   /** The run API. */
   readonly api: RunApiShape;
@@ -250,7 +268,19 @@ export interface MemoryRunApi {
   readonly calls: Effect.Effect<readonly RunApiCall[]>;
 }
 
-/** Options of {@link makeMemoryRunApi}. */
+/**
+ * Options of {@link makeMemoryRunApi}.
+ *
+ * @example
+ * ```ts
+ * import { makeMemoryRunApi, straitError, type MemoryRunApiOptions } from "@strait/ts/effect";
+ *
+ * const options: MemoryRunApiOptions = {
+ *   failWith: (call) => (call.name === "heartbeat" ? straitError("claim_lost", "Another attempt holds the run") : undefined),
+ * };
+ * const memory = makeMemoryRunApi(options);
+ * ```
+ */
 export interface MemoryRunApiOptions {
   /** Makes a call fail: return an error to fail it, or nothing to let it through. */
   readonly failWith?:
@@ -268,9 +298,14 @@ const now = () => EPOCH;
  *
  * @example
  * ```ts
- * const { api, calls } = yield* makeMemoryRunApi();
- * yield* api.heartbeat;
- * const seen = yield* calls; // [{ name: "heartbeat", input: undefined }]
+ * import { Effect } from "effect";
+ * import { makeMemoryRunApi } from "@strait/ts/effect";
+ *
+ * const program = Effect.gen(function* () {
+ *   const { api, calls } = yield* makeMemoryRunApi();
+ *   yield* api.heartbeat;
+ *   return yield* calls; // [{ name: "heartbeat", input: undefined }]
+ * });
  * ```
  */
 export const makeMemoryRunApi = Effect.fn("makeMemoryRunApi")(function* (

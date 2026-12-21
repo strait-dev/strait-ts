@@ -24,7 +24,16 @@ export interface StraitProviderOptions {
   readonly streamToStrait?: boolean | undefined;
 }
 
-/** The tokens of one model call. */
+/**
+ * The tokens of one model call.
+ *
+ * @example
+ * ```ts
+ * import type { TokenUsage } from "@strait/ts/ai";
+ *
+ * const total = (usage: TokenUsage) => usage.inputTokens + usage.outputTokens;
+ * ```
+ */
 export interface TokenUsage {
   readonly inputTokens: number;
   readonly outputTokens: number;

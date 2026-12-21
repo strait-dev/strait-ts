@@ -3,13 +3,14 @@
  *
  *   bun run generate:contracts
  *
- * It writes four files to `src/client/_generated/`:
+ * It writes five files to `src/client/_generated/`:
  *
  * - `types.ts`: a plain TypeScript type for every component schema, and `Operations`, the input and output of every
  *   operation. It imports nothing from Effect, so the Promise API can name these types.
  * - `schemas.ts`: an Effect Schema for every component, typed by `types.ts`.
  * - `operations.ts`: the operation table: method, path, domain, method name, and the schemas of each part.
- * - `domains.ts`: the `PromiseDomains` and `EffectDomains` interfaces, one method per operation, with its summary.
+ * - `domains.ts` and `effect-domains.ts`: the `PromiseDomains` and `EffectDomains` interfaces, one method per operation,
+ *   with its summary. They are two files so that the Promise entry carries no Effect type.
  *
  * Names come from the spec: a domain from the first tag, a method from the `operationId` with the domain's noun taken
  * out (`list-run-events` in Runs is `runs.listEvents`). Path, query and body fields that hold a public id get the
@@ -1005,7 +1006,9 @@ const methodDoc = (operation: ParsedOperation): string =>
     "    "
   );
 
-const renderDomains = (operations: readonly ParsedOperation[]): string => {
+const renderDomains = (
+  operations: readonly ParsedOperation[]
+): { readonly promise: string; readonly effect: string } => {
   const domains = Arr.groupBy(
     operations.filter((operation) => !operation.stream),
     (operation) => operation.domain
@@ -1027,31 +1030,38 @@ const renderDomains = (operations: readonly ParsedOperation[]): string => {
         return `${docComment([`The ${tag} operations.`], "  ")}  readonly ${propertyKey(domain)}: {\n${members.join("\n")}\n  };`;
       })
       .join("\n");
-  return `${HEADER("The domains of the client: one method per operation, for the Promise API and the Effect API.")}
-import type { Effect } from "effect";
-import type { StraitError } from "../errors";
+  return {
+    promise: `${HEADER("The domains of the Promise client: one method per operation.")}
 import type { Operations } from "./types";
 
 /** The domains of the Promise client: every method returns a Promise. */
 export interface PromiseDomains {
 ${block("promise")}
 }
+`,
+    effect: `${HEADER("The domains of the Effect client: one method per operation.")}
+import type { Effect } from "effect";
+import type { StraitError } from "../errors";
+import type { Operations } from "./types";
 
 /** The domains of the Effect client: every method returns an Effect that fails with a {@link StraitError}. */
 export interface EffectDomains {
 ${block("effect")}
 }
-`;
+`,
+  } as const;
 };
 
 /** The generated files, by path relative to the repository root. */
 export const render = Effect.fn("render")(function* (doc: OpenApiDocument) {
   const operations = yield* parseOperations(doc);
+  const domains = renderDomains(operations);
   return {
     [`${OUTPUT_DIR}/types.ts`]: renderTypes(doc, operations),
     [`${OUTPUT_DIR}/schemas.ts`]: renderSchemas(doc),
     [`${OUTPUT_DIR}/operations.ts`]: renderOperations(operations),
-    [`${OUTPUT_DIR}/domains.ts`]: renderDomains(operations),
+    [`${OUTPUT_DIR}/domains.ts`]: domains.promise,
+    [`${OUTPUT_DIR}/effect-domains.ts`]: domains.effect,
   } as const;
 });
 

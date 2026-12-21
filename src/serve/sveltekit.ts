@@ -6,7 +6,17 @@
 import type { ServeOptions } from "./index";
 import { serve } from "./index";
 
-/** The part of SvelteKit's `RequestEvent` the adapter reads. */
+/**
+ * The part of SvelteKit's `RequestEvent` the adapter reads.
+ *
+ * @example
+ * ```ts
+ * import { toSvelteKitHandler, type SvelteKitRequestEvent } from "@strait/ts/serve/sveltekit";
+ *
+ * const handle = toSvelteKitHandler({ jobs: [] });
+ * export const POST = (event: SvelteKitRequestEvent) => handle(event);
+ * ```
+ */
 export type SvelteKitRequestEvent = { readonly request: Request };
 
 /**

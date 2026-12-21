@@ -8,7 +8,16 @@
 import type { ServeOptions } from "./index";
 import { serve } from "./index";
 
-/** The part of an API Gateway REST event (payload format 1.0) the adapter reads. */
+/**
+ * The part of an API Gateway REST event (payload format 1.0) the adapter reads.
+ *
+ * @example
+ * ```ts
+ * import type { LambdaEventV1 } from "@strait/ts/serve/lambda";
+ *
+ * const pathOf = (event: LambdaEventV1) => event.path;
+ * ```
+ */
 export type LambdaEventV1 = {
   readonly httpMethod: string;
   readonly path: string;
@@ -32,7 +41,16 @@ export type LambdaEventV1 = {
   readonly isBase64Encoded?: boolean | undefined;
 };
 
-/** The part of an HTTP API event (payload format 2.0) or a function URL event the adapter reads. */
+/**
+ * The part of an HTTP API event (payload format 2.0) or a function URL event the adapter reads.
+ *
+ * @example
+ * ```ts
+ * import type { LambdaEventV2 } from "@strait/ts/serve/lambda";
+ *
+ * const pathOf = (event: LambdaEventV2) => event.rawPath;
+ * ```
+ */
 export type LambdaEventV2 = {
   readonly rawPath: string;
   readonly rawQueryString?: string | undefined;
@@ -45,10 +63,30 @@ export type LambdaEventV2 = {
   readonly isBase64Encoded?: boolean | undefined;
 };
 
-/** Any event the adapter takes. */
+/**
+ * Any event the adapter takes.
+ *
+ * @example
+ * ```ts
+ * import { toLambdaHandler, type LambdaEvent } from "@strait/ts/serve/lambda";
+ *
+ * const handle = toLambdaHandler({ jobs: [] });
+ * export const handler = (event: LambdaEvent) => handle(event);
+ * ```
+ */
 export type LambdaEvent = LambdaEventV1 | LambdaEventV2;
 
-/** The result the adapter returns; every Lambda HTTP integration reads it. */
+/**
+ * The result the adapter returns; every Lambda HTTP integration reads it.
+ *
+ * @example
+ * ```ts
+ * import { toLambdaHandler, type LambdaResult } from "@strait/ts/serve/lambda";
+ *
+ * const handle = toLambdaHandler({ jobs: [] });
+ * export const handler = async (event: Parameters<typeof handle>[0]): Promise<LambdaResult> => handle(event);
+ * ```
+ */
 export type LambdaResult = {
   readonly statusCode: number;
   readonly headers: Record<string, string>;

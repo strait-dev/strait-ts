@@ -6,6 +6,14 @@ const SDK_VERSION = "0.1.2";
 
 /**
  * A single recorded HTTP request/response pair.
+ *
+ * @example
+ * ```ts
+ * import { createRecordingFetch, type RecordedInteraction } from "@strait/ts/node";
+ *
+ * const recorder = createRecordingFetch(globalThis.fetch);
+ * const slow: readonly RecordedInteraction[] = recorder.getRecording().interactions.filter((i) => i.durationMs > 1000);
+ * ```
  */
 export type RecordedInteraction = {
   readonly request: {
@@ -24,6 +32,15 @@ export type RecordedInteraction = {
 
 /**
  * A full recording containing one or more HTTP interactions.
+ *
+ * @example
+ * ```ts
+ * import { readFile } from "node:fs/promises";
+ * import { createReplayFetch, type Recording } from "@strait/ts/node";
+ *
+ * const recording = JSON.parse(await readFile("fixtures/runs.json", "utf8")) as Recording;
+ * const fetch = createReplayFetch(recording);
+ * ```
  */
 export type Recording = {
   readonly interactions: readonly RecordedInteraction[];
@@ -35,6 +52,14 @@ export type Recording = {
 
 /**
  * Options for {@link createReplayFetch}.
+ *
+ * @example
+ * ```ts
+ * import { createReplayFetch, type CreateReplayOptions } from "@strait/ts/node";
+ *
+ * const options: CreateReplayOptions = { strict: true };
+ * const fetch = createReplayFetch(recording, options);
+ * ```
  */
 export type CreateReplayOptions = {
   /**
@@ -59,12 +84,13 @@ export type CreateReplayOptions = {
  *
  * @example
  * ```ts
+ * import { createClient } from "@strait/ts";
  * import { createRecordingFetch } from "@strait/ts/node";
  *
  * const { fetch, saveToFile } = createRecordingFetch(globalThis.fetch);
- * const client = createClient(config, { fetch });
+ * const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: "strait_...", fetch });
  *
- * await client.listJobs({ query: { project_id: "proj_1" } });
+ * await client.jobs.list();
  * await saveToFile("fixtures/list-jobs.json");
  * ```
  */
@@ -149,13 +175,15 @@ export const createRecordingFetch = (
  *
  * @example
  * ```ts
- * import { createReplayFetch } from "@strait/ts/node";
- * import recording from "./fixtures/list-jobs.json";
+ * import { readFile } from "node:fs/promises";
+ * import { createClient } from "@strait/ts";
+ * import { createReplayFetch, type Recording } from "@strait/ts/node";
  *
+ * const recording = JSON.parse(await readFile("fixtures/list-jobs.json", "utf8")) as Recording;
  * const replayFetch = createReplayFetch(recording, { strict: true });
- * const client = createClient(config, { fetch: replayFetch });
+ * const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: "strait_...", fetch: replayFetch });
  *
- * const jobs = await client.listJobs({ query: { project_id: "proj_1" } });
+ * const jobs = await client.jobs.list();
  * ```
  */
 export const createReplayFetch = (

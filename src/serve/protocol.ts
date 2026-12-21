@@ -82,7 +82,17 @@ export const DeclaredErrorTypeId: unique symbol = Symbol.for(
   "@strait/ts/DeclaredError"
 );
 
-/** The body of a declared error, as Strait reads it (`domain.DeclaredError`). */
+/**
+ * The body of a declared error, as Strait reads it (`domain.DeclaredError`).
+ *
+ * @example
+ * ```ts
+ * import { DeclaredErrorTypeId, type DeclaredError } from "@strait/ts";
+ *
+ * const declined: DeclaredError = { type: "card_declined", message: "The card was declined", retry: false };
+ * throw Object.assign(new Error(declined.message), { [DeclaredErrorTypeId]: declined });
+ * ```
+ */
 export type DeclaredError = {
   /** The name of this class of error, such as `card_declined`: a letter, then letters, digits or `_ . : -`. */
   readonly type: string;

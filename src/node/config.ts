@@ -12,6 +12,14 @@ const defaultConfigCandidate = "strait.json" as const;
 
 /**
  * Options used by config-file discovery and loading helpers.
+ *
+ * @example
+ * ```ts
+ * import { loadStraitConfig, type StraitConfigFileOptions } from "@strait/ts/node";
+ *
+ * const options: StraitConfigFileOptions = { cwd: "apps/api", envOverrides: false };
+ * const config = await loadStraitConfig(options);
+ * ```
  */
 export type StraitConfigFileOptions = {
   /** Working directory where discovery begins. Defaults to `process.cwd()`. */
@@ -45,6 +53,16 @@ const fileExists = async (path: string): Promise<boolean> => {
  *
  * @param options - Discovery options.
  * @returns The absolute path to the config file, or `undefined`.
+ *
+ * @example
+ * ```ts
+ * import { findStraitConfigFile } from "@strait/ts/node";
+ *
+ * const path = await findStraitConfigFile({ cwd: process.cwd() });
+ * if (path === undefined) {
+ *   console.log("no strait.json here");
+ * }
+ * ```
  */
 export const findStraitConfigFile = async (
   options?: StraitConfigFileOptions

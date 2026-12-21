@@ -93,7 +93,18 @@ export interface WorkerOptions {
   readonly workerId?: string | undefined;
 }
 
-/** A worker started by {@link createWorker}. */
+/**
+ * A worker started by {@link createWorker}.
+ *
+ * @example
+ * ```ts
+ * import { createWorker, type WorkerHandle } from "@strait/ts/worker";
+ *
+ * const worker: WorkerHandle = createWorker({ jobs: [] });
+ * await worker.start();
+ * process.on("SIGTERM", () => void worker.drain());
+ * ```
+ */
 export interface WorkerHandle {
   /** Resolves when the worker stopped by `drain` or `stop`; rejects with the {@link WorkerError} that stopped it. */
   readonly closed: Promise<void>;

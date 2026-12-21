@@ -4,13 +4,13 @@
 import { Effect } from "effect";
 import type { SDKRunEvent } from "../../src/client/_generated/types";
 import { RunId } from "../../src/client/ids";
+import { toPromiseContext } from "../../src/job/bridge";
 import {
   makeAttemptGuard,
   makeLogBuffer,
   makeRunContext,
 } from "../../src/job/context";
 import type { RunContext } from "../../src/job/promise";
-import { toPromiseContext } from "../../src/job/promise";
 import type { RunApiCall } from "../../src/job/run-api";
 import { makeMemoryRunApi } from "../../src/job/run-api";
 

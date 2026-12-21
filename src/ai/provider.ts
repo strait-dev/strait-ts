@@ -3,7 +3,16 @@ import { Option, Schema } from "effect";
 import type { RunContext } from "../job/promise";
 import type { StraitProviderOptions } from "./types";
 
-/** AI SDK v6 language model middleware, extended to avoid tsgo portability issues. */
+/**
+ * AI SDK v6 language model middleware, extended to avoid tsgo portability issues.
+ *
+ * @example
+ * ```ts
+ * import { createStraitProvider, type StraitMiddleware } from "@strait/ts/ai";
+ *
+ * const middleware: StraitMiddleware = createStraitProvider(ctx);
+ * ```
+ */
 export interface StraitMiddleware extends LanguageModelMiddleware {}
 
 const fireAndForget = (promise: Promise<unknown>) => {
@@ -63,6 +72,29 @@ const handleToolCallLogging = (
   }
 };
 
+/**
+ * An AI SDK language model middleware that reports each call of the model to the run: its token usage and cost,
+ * its tool calls as log lines, and the text of a streamed answer as chunks. Each report is sent in the background
+ * and never fails the call.
+ *
+ * @example
+ * ```ts
+ * import { openai } from "@ai-sdk/openai";
+ * import { generateText, wrapLanguageModel } from "ai";
+ * import { Schema } from "effect";
+ * import { defineJob } from "@strait/ts";
+ * import { createStraitProvider } from "@strait/ts/ai";
+ *
+ * export const summarize = defineJob(
+ *   { slug: "summarize", input: Schema.Struct({ text: Schema.String }) },
+ *   async (input, ctx) => {
+ *     const model = wrapLanguageModel({ model: openai("gpt-4o-mini"), middleware: createStraitProvider(ctx) });
+ *     const { text } = await generateText({ model, prompt: `Summarize: ${input.text}` });
+ *     return { summary: text };
+ *   },
+ * );
+ * ```
+ */
 export const createStraitProvider = (
   ctx: RunContext,
   options?: StraitProviderOptions

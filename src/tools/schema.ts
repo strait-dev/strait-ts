@@ -24,14 +24,36 @@ import type {
  */
 export type ToolSchema = StandardSchemaV1 | Schema.Top;
 
-/** The value a schema gives after it checked one: what the tool function receives. */
+/**
+ * The value a schema gives after it checked one: what the tool function receives.
+ *
+ * @example
+ * ```ts
+ * import { Schema } from "effect";
+ * import type { SchemaOutput } from "@strait/ts/worker";
+ *
+ * const Order = Schema.Struct({ placedAt: Schema.DateFromString });
+ * type Order = SchemaOutput<typeof Order>; // { readonly placedAt: Date }
+ * ```
+ */
 export type SchemaOutput<S> = S extends Schema.Top
   ? S["Type"]
   : S extends StandardSchemaV1
     ? StandardSchemaV1.InferOutput<S>
     : never;
 
-/** The value a schema checks: what the tool function returns for an output schema. */
+/**
+ * The value a schema checks: what the tool function returns for an output schema.
+ *
+ * @example
+ * ```ts
+ * import { Schema } from "effect";
+ * import type { SchemaInput } from "@strait/ts/worker";
+ *
+ * const Order = Schema.Struct({ placedAt: Schema.DateFromString });
+ * type OrderJson = SchemaInput<typeof Order>; // { readonly placedAt: string }
+ * ```
+ */
 export type SchemaInput<S> = S extends Schema.Top
   ? S["Encoded"]
   : S extends StandardSchemaV1

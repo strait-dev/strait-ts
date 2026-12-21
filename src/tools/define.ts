@@ -6,7 +6,18 @@
  */
 import type { SchemaInput, SchemaOutput, ToolSchema } from "./schema";
 
-/** What a tool function gets besides its input. */
+/**
+ * What a tool function gets besides its input.
+ *
+ * @example
+ * ```ts
+ * import { Schema } from "effect";
+ * import { defineTool, type ToolContext } from "@strait/ts/worker";
+ *
+ * const fetchOrder = async (input: { orderId: string }, ctx: ToolContext) =>
+ *   (await fetch(`https://shop.example/orders/${input.orderId}`, { signal: ctx.signal })).json();
+ * ```
+ */
 export interface ToolContext {
   /** The call: one attempt of the run. */
   readonly assignmentId: string;
@@ -20,7 +31,20 @@ export interface ToolContext {
   readonly signal: AbortSignal;
 }
 
-/** How a tool is described: its name, its schemas and its limits. */
+/**
+ * How a tool is described: its name, its schemas and its limits.
+ *
+ * @example
+ * ```ts
+ * import { Schema } from "effect";
+ * import { defineTool } from "@strait/ts/worker";
+ *
+ * export const lookupOrder = defineTool(
+ *   { name: "lookup_order", describe: "Finds an order by id", input: Schema.Struct({ orderId: Schema.String }), output: Schema.Unknown, timeoutMs: 10_000 },
+ *   async (input) => ({ id: input.orderId }),
+ * );
+ * ```
+ */
 export interface ToolOptions<I extends ToolSchema, O extends ToolSchema> {
   /** A plain sentence about what the tool does, at most 4 KiB. */
   readonly describe?: string | undefined;

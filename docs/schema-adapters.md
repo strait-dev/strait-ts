@@ -21,10 +21,11 @@ type SchemaAdapter<T> = {
 ## Built-in adapters
 
 ```ts
-import { customSchema, effectSchema, standardSchema, valibotSchema, zodSchema } from "@strait/ts";
+import { customSchema, standardSchema, valibotSchema, zodSchema } from "@strait/ts";
+import { effectSchema } from "@strait/ts/effect";
 
 zodSchema(z.object({ topic: z.string() }))            // Zod
-effectSchema(Schema.Struct({ topic: Schema.String }))  // Effect Schema
+effectSchema(Schema.Struct({ topic: Schema.String }))  // Effect Schema, from @strait/ts/effect
 valibotSchema(toStandardJsonSchema(v.object({ topic: v.string() }))) // Valibot
 standardSchema(type({ topic: "string" }))             // any Standard Schema, here ArkType
 customSchema((input) => /* return T or throw */)      // hand-rolled

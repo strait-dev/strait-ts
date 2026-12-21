@@ -7,7 +7,17 @@
 
 declare const brand: unique symbol;
 
-/** A `string` that the type system knows to be an id of kind `K`. */
+/**
+ * A `string` that the type system knows to be an id of kind `K`.
+ *
+ * @example
+ * ```ts
+ * import type { Id } from "@strait/ts";
+ *
+ * type InvoiceId = Id<"InvoiceId">;
+ * const invoice = "inv_1" as InvoiceId;
+ * ```
+ */
 export type Id<K extends string> = string & { readonly [brand]: K };
 
 /**

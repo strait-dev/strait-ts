@@ -10,7 +10,16 @@ import { serve } from "./index";
 import type { NodeRequest, NodeResponse } from "./node-http";
 import { nodeRequest, rawBodyGone, writeNodeResponse } from "./node-http";
 
-/** The part of Express's `next` the adapter calls on an unexpected error. */
+/**
+ * The part of Express's `next` the adapter calls on an unexpected error.
+ *
+ * @example
+ * ```ts
+ * import type { ExpressNext } from "@strait/ts/serve/express";
+ *
+ * const skip = (_request: unknown, _response: unknown, next: ExpressNext) => next();
+ * ```
+ */
 export type ExpressNext = (error?: unknown) => void;
 
 /**
