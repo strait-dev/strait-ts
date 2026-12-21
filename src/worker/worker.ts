@@ -110,6 +110,19 @@ export const reconnectDelayMs = (
 };
 
 /**
+ * The wait after the gateway asked for `retryAfterMs`: never less than it asked, plus up to `jitter` of it, so workers
+ * refused at once do not all come back at once. `random` is in [0, 1): with a jitter of 0.25, a 10 s wait is 10 to
+ * 12.5 s.
+ *
+ * @internal
+ */
+export const retryAfterDelayMs = (
+  retryAfterMs: number,
+  jitter: number,
+  random: number
+): number => Math.round(retryAfterMs + random * retryAfterMs * jitter);
+
+/**
  * Something the person who runs the worker should know; the worker goes on.
  *
  * @example
@@ -936,9 +949,11 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
         return;
       }
       yield* checkAttempts(failures);
+      const random = yield* Random.next;
       const wait =
-        delay ??
-        reconnectDelayMs(failures, config.reconnect, yield* Random.next);
+        delay === undefined
+          ? reconnectDelayMs(failures, config.reconnect, random)
+          : retryAfterDelayMs(delay, config.reconnect.jitter, random);
       failures += 1;
       yield* Effect.sleep(Duration.millis(wait));
     }
