@@ -3,17 +3,20 @@
 ## Description
 
 `serve()` execution mode running inside an Express app. `server.ts`
-mounts the strait handler at `POST /api/strait`, verifies the HMAC
-signature on each delivery, and dispatches to the matching `defineJob`.
-Demonstrates the `toExpressHandler` adapter from
-`@strait/ts/serve/express`.
+mounts `toExpressHandler` from `@strait/ts/serve/express` at
+`POST /api/strait`.
+
+Each delivery is a signed POST: `serve()` checks the `X-Strait-Signature`
+HMAC over the exact body bytes (300 seconds either way), routes to the job
+by `?strait_job=<slug>` in the endpoint URL or by `X-Job-Id`, and answers
+with the job's output.
 
 ## Prerequisites
 
 - Node 20+
 - `STRAIT_SIGNING_SECRET` exported in the environment
-- Do **not** register `express.json()` ahead of `/api/strait` — the
-  adapter needs the raw body bytes for HMAC verification
+- Mount the Strait route before `express.json()`, or give it
+  `express.raw({ type: "*/*" })`: the signature covers the raw body bytes
 
 ## Run locally
 

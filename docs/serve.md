@@ -1,157 +1,177 @@
-# Serve handler
+# Serve
 
-`createServeHandler({ signingSecret, jobs })` returns a framework-agnostic
-handler that processes Strait HTTPS push deliveries.
+`serve({ jobs })` from `@strait/ts/serve` turns your jobs into one Web
+handler, `(request: Request) => Promise<Response>`. Strait calls it with a
+signed POST for each run attempt; the handler checks the signature, routes
+to the job, runs it, and answers with the job's output.
 
 ```
-Strait API ──HTTPS POST──► your handler
-                                │
-                                │  1. extract HMAC + timestamp headers
-                                │  2. verify HMAC-SHA256(`${ts}.${rawBody}`, secret)
-                                │  3. enforce 5-minute replay window
-                                │  4. match job slug → call run(payload, ctx)
-                                ▼
-                          { result | error } → 200 / 400 / 401
+Strait ──signed POST──► serve({ jobs })
+                          1. verify X-Strait-Signature (300 s either way)
+                          2. route: ?strait_job=<slug>, then X-Job-Id
+                          3. decode and validate the input
+                          4. run(input, ctx) until Strait-Deadline
+                          ▼
+                   200 output | declared error | 401 / 400 / 404 / 413
 ```
 
-The core handler is wire-shape agnostic: it accepts a `ServeRequest`
-(method, url, headers, raw body) and returns a `ServeResponse` (status,
-body, headers). Adapters do nothing more than translate the
-framework-native request/response into that shape and back.
+The handler uses WebCrypto and the Fetch API only, so the same code runs on
+Node 22 or newer, Bun, Deno, Cloudflare Workers, Vercel Edge and Netlify.
 
-## HMAC signing
+## Mounting
 
-Per delivery the API sends:
+Hosts that speak Web `Request` and `Response` mount `serve()` directly:
+
+```ts
+import { serve } from "@strait/ts/serve";
+import { sendEmail } from "./jobs";
+
+const strait = serve({ jobs: [sendEmail] });
+
+// Next.js App Router (Node or Edge runtime), Netlify Functions 2.0:
+export const POST = strait;
+
+// Bun:
+Bun.serve({ routes: { "/api/strait": { POST: strait } } });
+
+// Deno:
+Deno.serve(strait);
+
+// Hono, on any runtime:
+app.post("/api/strait", (c) => strait(c.req.raw));
+```
+
+Hosts with their own request shape get a small adapter:
+
+| Host | Import | Usage |
+| -- | -- | -- |
+| Cloudflare Workers | `@strait/ts/serve/cloudflare` | `export default toCloudflareHandler((env) => ({ jobs, secret: env.STRAIT_SIGNING_SECRET }))` |
+| AWS Lambda | `@strait/ts/serve/lambda` | `export const handler = toLambdaHandler({ jobs })`: API Gateway REST and HTTP APIs, function URLs, base64 bodies |
+| Express | `@strait/ts/serve/express` | `app.post("/api/strait", toExpressHandler({ jobs }))`, mounted before `express.json()` |
+| Next.js Pages Router | `@strait/ts/serve/next-pages` | `export default toNextPagesHandler({ jobs })` with `export const config = { api: { bodyParser: false } }` |
+| Fastify | `@strait/ts/serve/fastify` | `app.register(toFastifyPlugin({ jobs }), { prefix: "/api/strait" })` |
+| SvelteKit | `@strait/ts/serve/sveltekit` | `export const POST = toSvelteKitHandler({ jobs })` |
+
+The signature covers the exact bytes Strait sent. When a Node framework
+parsed the body before the adapter saw it, the adapter does not serialize
+it again (that would not match the signature): it answers 500
+`strait.raw_body_missing` and logs the fix for that host.
+
+## Signing
+
+Every call carries:
 
 | Header | Value |
 | -- | -- |
-| `Strait-Signature` | `sha256=<hex digest>` |
-| `Strait-Timestamp` | `<unix epoch seconds>` |
+| `X-Strait-Timestamp` | Unix seconds when Strait signed the call |
+| `X-Run-Id` | The run id, which the signature covers |
+| `X-Strait-Signature` | `v1=<64 lowercase hex>`: HMAC-SHA256 of `timestamp.run_id.body` |
+| `X-Strait-Signature-Previous` | A second signature while Strait rotates its secret |
 
-The handler computes:
+The handler accepts a call when any secret matches any signature and the
+timestamp is within 300 seconds of now, either way. The compare is
+WebCrypto's constant-time `verify`. There is no nonce store: a call sent
+twice inside the window verifies twice, and both runs get the same
+`ctx.idempotencyKey`, which is what a job uses to make its side effects
+safe to repeat.
 
+The secret is `options.secret`, or `STRAIT_SIGNING_SECRET` from the
+environment. Pass a list to rotate on your side:
+
+```ts
+serve({ jobs, secret: [process.env.STRAIT_SIGNING_SECRET_NEW!, process.env.STRAIT_SIGNING_SECRET_OLD!] });
 ```
-HMAC-SHA256(signingSecret, `${timestamp}.${rawBody}`)
+
+With no secret, `serve()` throws `ServeConfigError` (`strait.missing_secret`)
+at startup, except with `NODE_ENV=development`, where it logs a warning and
+skips the check. An explicit empty secret or empty list always throws.
+
+A refused call answers 401 with `{ error: { code, message } }`, where the
+code is one of `strait.missing_signature`, `strait.malformed_signature`,
+`strait.stale_signature`, `strait.bad_signature` or `strait.missing_run_id`.
+No job code runs.
+
+To check a signature outside `serve()`, use `verifyRequest`:
+
+```ts
+import { verifyRequest } from "@strait/ts/serve";
+
+const verified = await verifyRequest(request, process.env.STRAIT_SIGNING_SECRET!);
+// { runId, timestamp }, or throws SignatureRefusal
 ```
-
-and rejects mismatches (401) and timestamps older than 5 minutes (400).
-Use a constant-time comparison; `createServeHandler` already does.
-
-## Run context from push headers
-
-Beyond `runId`/`attempt`, the server stamps additional headers that the
-handler surfaces on `ctx` so a `run(payload, ctx)` handler can use them:
-
-| Header(s) | `ctx` field | Notes |
-| -- | -- | -- |
-| `X-Secret-*` | `ctx.secrets` | One header per job secret, surfaced as a `{ name: value }` map (names are lowercased — HTTP header names are case-insensitive). |
-| `X-Previous-Error` | `ctx.previousError` | The prior attempt's error message (retries only). |
-| `X-Last-Checkpoint` / `X-Checkpoint-At` | `ctx.lastCheckpoint` / `ctx.lastCheckpointAt` | The last checkpoint state + ISO timestamp, so a retry can resume instead of restarting. Malformed JSON is ignored. |
-| `traceparent` / `tracestate` / `sentry-trace` / `baggage` | `ctx.trace` | Inbound distributed-tracing context. |
-
-When `@opentelemetry/api` is installed, the handler also runs inside the
-extracted trace context, so spans created in `run` link back to the
-server trace automatically.
 
 ## Routing
 
-Routing precedence:
+1. `?strait_job=<slug>` in the endpoint URL. Register one endpoint URL per
+   job, each with its slug, and serve them all from one route.
+2. `X-Job-Id`, matched against `job.id`.
+3. A single job, when the handler serves one.
 
-1. `X-Job-Slug` → look up the registered job by slug (the long-term contract).
-2. `X-Job-ID` → match a job that was `register()`-ed in this process (so its
-   server id is known). This unblocks multi-job endpoints before the server
-   ships `X-Job-Slug`; `defineJob(...).jobId` exposes the id after registration.
-3. Single registered job → dispatch to it.
-4. Otherwise → `400`.
+Otherwise the handler answers 404 `strait.unknown_job` and lists the slugs
+it serves. Two jobs with one slug throw `ServeConfigError`
+(`strait.duplicate_job`) at startup.
 
-For multi-process deployments (jobs registered in a separate process from the
-one serving), pass an explicit `jobIds` map so `X-Job-ID` can still route:
+## The job context
 
-```ts
-createServeHandler({
-  jobs: [jobA, jobB],
-  jobIds: { job_aaa: "job-a-slug", job_bbb: "job-b-slug" },
-  signingSecret,
-});
-```
+`run(input, ctx)` gets:
+
+| `ctx` field | From |
+| -- | -- |
+| `runId`, `jobId`, `attempt` | `X-Run-Id`, `X-Job-Id`, `X-Attempt` |
+| `idempotencyKey` | `Strait-Idempotency-Key`, the same on every attempt of a run |
+| `deadline`, `signal` | `Strait-Deadline`; `signal` aborts when the deadline passes |
+| `runToken` | `X-Run-Token`, for calls back to Strait as this run |
+| `secrets` | `X-Secret-<name>` headers, as a `{ name: value }` map |
+| `previousError`, `lastCheckpoint`, `lastCheckpointAt` | `X-Previous-Error`, `X-Last-Checkpoint`, `X-Checkpoint-At` on retries |
+| `trace` | `traceparent`, `tracestate`, `sentry-trace`, `baggage` |
+
+When the deadline has already passed, no job code runs. When it passes
+while the job runs, `signal` aborts and the handler answers
+`strait.deadline_exceeded`, which Strait retries.
+
+## Answers
+
+| The job | The answer |
+| -- | -- |
+| returns a JSON value up to 1 MiB | 200 `application/json` with the value |
+| returns `undefined` | 200 with an empty body |
+| returns more than 1 MiB | the value is uploaded to Strait and the answer is a value ref (`application/vnd.strait.value-ref+json`); above 10 MiB it is refused |
+| returns something that is not JSON | declared error `strait.not_json`, not retried |
+| throws a declared error | `application/vnd.strait.error+json` with `{ type, message, retry, retry_after_ms, data }`: 422 when `retry: false`, 503 otherwise |
+| throws anything else | 500 `strait.job_failed`, which Strait retries |
+| gets input its schema rejects | declared error `strait.invalid_input`, not retried, with the failing paths (not the values) |
+
+A payload over the inline limit arrives as a value ref; the handler reads
+it from Strait with the run token and checks its size and SHA-256 before
+the job sees it.
+
+## Workflow calls
+
+A call with content type `application/vnd.strait.workflow-call+json` is a
+workflow step call, not a job call. It goes through a separate path in
+`serve()`; until workflows are served it answers with a typed refusal
+(`Strait-Refusal: unknown_workflow`).
 
 ## Notification webhooks
 
-The serve handler above is for the orchestration/push path (2-part HMAC,
-routes to jobs). Strait *notification* webhooks (subscription deliveries) use
-a distinct 3-part signing scheme — `HMAC-SHA256(secret,
-"${timestamp}.${deliveryId}.${body}")` with header
-`X-Strait-Signature: t=<ts>,d=<id>,v1=<hex>`. Verify them with
+Strait notification webhooks (subscription deliveries) are not job calls
+and use their own signing scheme. Verify them with
 `verifyNotificationWebhook` from `@strait/ts/node`:
 
 ```ts
 import { verifyNotificationWebhook } from "@strait/ts/node";
 
 const ok = verifyNotificationWebhook({
-  payload: rawBody, // raw bytes — do NOT re-serialise
+  payload: rawBody, // the raw bytes, not a parsed and serialized object
   signatureHeader: req.headers["x-strait-signature"],
   timestamp: req.headers["x-strait-timestamp"],
-  deliveryId: req.headers["x-strait-delivery-id"], // optional; falls back to d=
+  deliveryId: req.headers["x-strait-delivery-id"],
   secret: process.env.WEBHOOK_SECRET,
 });
 ```
 
-## Adapters
-
-```ts
-import { createServeHandler } from "@strait/ts/serve";
-
-const handler = createServeHandler({ signingSecret, jobs: [job1, job2] });
-
-// Pick the adapter for your framework:
-import { toVercelHandler }     from "@strait/ts/serve/vercel";
-import { toCloudflareHandler } from "@strait/ts/serve/cloudflare";
-import { toLambdaHandler }     from "@strait/ts/serve/lambda";
-import { toNetlifyHandler }    from "@strait/ts/serve/netlify";
-import { toExpressHandler }    from "@strait/ts/serve/express";
-import { toHonoHandler }       from "@strait/ts/serve/hono";
-import { toBunHandler }        from "@strait/ts/serve/bun";
-import { toSvelteKitHandler }  from "@strait/ts/serve/sveltekit";
-import { toFastifyHandler }    from "@strait/ts/serve/fastify";
-```
-
-Each adapter is < 30 lines: it decodes the request body, calls
-`handler(serveRequest)`, and re-encodes the response.
-
-### Authoring a new adapter
-
-The shape is always:
-
-```ts
-import type { ServeHandler } from "@strait/ts/serve";
-
-export const toMyFrameworkHandler =
-  (opts: { handler: ServeHandler }) =>
-  async (frameworkRequest: MyReq): Promise<MyRes> => {
-    const rawBody = /* read raw bytes; do NOT JSON.parse */;
-    const response = await opts.handler({
-      method: frameworkRequest.method,
-      url: frameworkRequest.url,
-      headers: extractHeaders(frameworkRequest),
-      body: rawBody,
-    });
-    return /* convert ServeResponse → MyRes */;
-  };
-```
-
-The raw body is critical — HMAC verification fails if the body is
-re-serialised by the framework (different whitespace, key order,
-escape sequences). Adapters that go through `JSON.parse` then
-`JSON.stringify` will break signing.
-
-## Replay window
-
-Default: 300 seconds. Configurable via
-`createServeHandler({ replayWindowSec })`. Test deliveries from the
-dashboard "send test" button are within this window in practice; CI
-fixtures usually need a stub clock.
-
 ## See also
 
-- `examples/serve-{vercel,cloudflare,lambda,netlify,express,hono,bun,sveltekit,fastify}/` — runnable starters.
-- `test/serve-adapters*.test.ts` — wire-shape coverage per adapter.
+- `examples/serve-{vercel,cloudflare,lambda,netlify,express,hono,bun,sveltekit,fastify}/`: runnable starters.
+- `test/serve/`: one suite per host, plus `edges.test.ts` for host quirks.
+- `test/verify.test.ts`: the shared signing vectors in `contracts/testdata/signing-vectors.json`.

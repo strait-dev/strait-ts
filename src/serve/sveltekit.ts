@@ -1,74 +1,29 @@
-import type { ServeHandlerOptions, ServeRequest } from "./index";
-import { createServeHandler } from "./index";
-import {
-  BodyTooLargeError,
-  bodyTooLargeResponse,
-  DEFAULT_MAX_BODY_BYTES,
-  readRequestBodyWithLimit,
-} from "./internal/read-body";
-
 /**
- * Minimal SvelteKit `RequestEvent` shape consumed by the adapter.
- * Matches the subset of `@sveltejs/kit`'s `RequestEvent` we need so we
- * don't take a hard dependency on `@sveltejs/kit`.
+ * SvelteKit host adapter for {@link serve}: a `RequestHandler` that passes the event's Web `Request` on.
+ *
+ * @module
  */
-export type SvelteKitRequestEvent = {
-  readonly request: Request;
-};
+import type { ServeOptions } from "./index";
+import { serve } from "./index";
+
+/** The part of SvelteKit's `RequestEvent` the adapter reads. */
+export type SvelteKitRequestEvent = { readonly request: Request };
 
 /**
- * SvelteKit adapter for {@link createServeHandler}. Returns a function
- * compatible with the `+server.ts` `POST` export.
+ * Wraps {@link serve} as a SvelteKit `POST` handler.
  *
  * @example
  * ```ts
  * // src/routes/api/strait/+server.ts
  * import { toSvelteKitHandler } from "@strait/ts/serve/sveltekit";
+ * import { sendEmail } from "$lib/jobs";
  *
- * export const POST = toSvelteKitHandler({
- *   jobs: [syncJob],
- *   signingSecret: process.env.STRAIT_SIGNING_SECRET,
- * });
+ * export const POST = toSvelteKitHandler({ jobs: [sendEmail] });
  * ```
  */
 export const toSvelteKitHandler = (
-  options: ServeHandlerOptions
+  options: ServeOptions
 ): ((event: SvelteKitRequestEvent) => Promise<Response>) => {
-  const handler = createServeHandler(options);
-  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
-
-  return async (event: SvelteKitRequestEvent): Promise<Response> => {
-    const { request } = event;
-    let body: string;
-    try {
-      body = await readRequestBodyWithLimit(request, maxBodyBytes);
-    } catch (err) {
-      if (err instanceof BodyTooLargeError) {
-        const res = bodyTooLargeResponse(err);
-        return new Response(res.body, {
-          status: res.status,
-          headers: res.headers,
-        });
-      }
-      throw err;
-    }
-
-    const headers: Record<string, string> = {};
-    request.headers.forEach((value, key) => {
-      headers[key.toLowerCase()] = value;
-    });
-
-    const serveRequest: ServeRequest = {
-      method: request.method,
-      url: request.url,
-      headers,
-      body,
-    };
-
-    const response = await handler(serveRequest);
-    return new Response(response.body, {
-      status: response.status,
-      headers: response.headers,
-    });
-  };
+  const handler = serve(options);
+  return (event) => handler(event.request);
 };

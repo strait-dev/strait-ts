@@ -2,11 +2,15 @@
 
 ## Description
 
-`serve()` execution mode running inside a Hono app. `server.ts` mounts
-the strait handler at `POST /api/strait`, verifies the HMAC signature on
-each delivery, and dispatches to the matching `defineJob`. Demonstrates
-the `toHonoHandler` adapter from `@strait/ts/serve/hono`. Works on Bun,
-Node, Deno, Cloudflare Workers, or any runtime Hono targets.
+`serve()` execution mode running inside a Hono app. `server.ts` passes
+`c.req.raw` to `serve()` from `@strait/ts/serve`, which is a Web
+`(Request) => Promise<Response>` handler: Hono needs no adapter. Works on
+Bun, Node, Deno, Cloudflare Workers, or any runtime Hono targets.
+
+Each delivery is a signed POST: `serve()` checks the `X-Strait-Signature`
+HMAC over the exact body bytes (300 seconds either way), routes to the job
+by `?strait_job=<slug>` in the endpoint URL or by `X-Job-Id`, and answers
+with the job's output.
 
 ## Prerequisites
 

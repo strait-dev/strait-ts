@@ -1,27 +1,14 @@
 import { Hono } from "hono";
-import { createClient } from "@strait/ts";
-import { toHonoHandler } from "@strait/ts/serve/hono";
+import { serve } from "@strait/ts/serve";
 
 import { syncInventory } from "../_shared/sync-inventory";
 
-const STRAIT_SIGNING_SECRET = process.env.STRAIT_SIGNING_SECRET;
-if (!STRAIT_SIGNING_SECRET) {
-  throw new Error("STRAIT_SIGNING_SECRET env var is required");
-}
+// serve() reads STRAIT_SIGNING_SECRET from the environment and refuses to start without it.
+const strait = serve({ jobs: [syncInventory] });
 
 const app = new Hono();
 
-app.post(
-  "/api/strait",
-  toHonoHandler({
-    signingSecret: STRAIT_SIGNING_SECRET,
-    jobs: [syncInventory],
-    clientFactory: (jwt) =>
-      createClient({
-        baseUrl: "https://api.strait.dev",
-        auth: { type: "runToken", token: jwt },
-      }),
-  })
-);
+// c.req.raw is the Web Request, with the body bytes Strait signed.
+app.post("/api/strait", (c) => strait(c.req.raw));
 
 export default app;

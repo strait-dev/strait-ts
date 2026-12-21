@@ -1,7 +1,7 @@
 # Strait Serve · Bun
 
 A single-file `Bun.serve` app that handles Strait HTTPS push deliveries
-via `toBunHandler`.
+with `serve()`, a Web `(Request) => Promise<Response>` handler.
 
 ## Run
 

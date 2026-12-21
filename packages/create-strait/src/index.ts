@@ -45,12 +45,12 @@ const TEMPLATES = [
   {
     value: "serve-bun",
     label: "Serve · Bun.serve",
-    hint: "Single-file Bun.serve({ fetch }) using toBunHandler",
+    hint: "Single-file Bun.serve app that routes POST /api/strait to serve()",
   },
   {
     value: "serve-hono",
     label: "Serve · Hono",
-    hint: "Minimal Hono app with toHonoHandler",
+    hint: "Minimal Hono app that passes c.req.raw to serve()",
   },
 ] as const;
 

@@ -38,36 +38,19 @@ bunx create-strait@latest
 <summary><strong>Serve mode</strong> — HTTPS push (Vercel, Cloudflare, Lambda, Bun, …)</summary>
 
 ```ts
-import { defineJob, zodSchema } from "@strait/ts";
-import { createServeHandler } from "@strait/ts/serve";
-import { toVercelHandler } from "@strait/ts/serve/vercel";
+// app/api/strait/route.ts
+import { serve } from "@strait/ts/serve";
+import { summarize } from "./jobs";
 
-const summarize = defineJob({
-  name: "Summarize",
-  slug: "summarize",
-  projectId: "proj_123",
-  executionMode: "http",
-  schema: zodSchema({
-    parse: (input) => input as { text: string },
-    toJSON: () => ({ type: "object" }),
-  }),
-  run: async (payload, ctx) => {
-    await ctx.heartbeat();
-    return { summary: payload.text.slice(0, 80) };
-  },
-});
-
-export const POST = toVercelHandler({
-  handler: createServeHandler({
-    signingSecret: process.env.STRAIT_SIGNING_SECRET!,
-    jobs: [summarize],
-  }),
-});
+// A Web (Request) => Promise<Response> handler: mount it as is on Next.js,
+// Bun, Deno, Hono, Netlify or Vercel Edge. It reads STRAIT_SIGNING_SECRET.
+export const POST = serve({ jobs: [summarize] });
 ```
 
-The handler verifies the HMAC signature
-(`HMAC-SHA256(secret, "${ts}.${rawBody}")`), enforces a 5-minute replay
-window, matches the job slug, and calls `run`. See [`docs/serve.md`](./docs/serve.md).
+The handler verifies the `X-Strait-Signature` HMAC over the exact body bytes
+(300 seconds either way), routes by `?strait_job=<slug>` or `X-Job-Id`, and
+calls `run(input, ctx)`. Cloudflare, Lambda, Express, Fastify, SvelteKit and
+the Next.js Pages Router have small adapters. See [`docs/serve.md`](./docs/serve.md).
 
 </details>
 
@@ -216,8 +199,8 @@ domain has both Promise (`client.jobs.create(...)`) and Result
 | `@strait/ts/admin` | Opt-in operator surface: `createAdminClient` (dead-letter queue). |
 | `@strait/ts/ai` | AI SDK middleware (`withStrait`, `createStraitProvider`). |
 | `@strait/ts/otel` | OpenTelemetry trace exporter helpers. |
-| `@strait/ts/serve` | `createServeHandler` core. |
-| `@strait/ts/serve/{vercel,cloudflare,lambda,netlify,express,hono,bun,sveltekit,fastify}` | Framework adapters. |
+| `@strait/ts/serve` | `serve()`, a Web handler for job calls, and `verifyRequest`. |
+| `@strait/ts/serve/{cloudflare,lambda,express,next-pages,fastify,sveltekit}` | Adapters for hosts without Web `Request`. |
 | `@strait/ts/worker` | `createWorker` + dispatch + reconnect. |
 | `@strait/ts/worker/transport` | `createConnectWorkerTransport`. |
 
@@ -283,8 +266,9 @@ guide: [`AGENTS.md`](./AGENTS.md).
 | Symptom | Likely cause | Fix |
 | -- | -- | -- |
 | `ERR_MODULE_NOT_FOUND` running raw Node ESM | Pre-0.4.0 `dist/` used extensionless imports. | Upgrade to `@strait/ts >= 0.4.0` (ESM only, Node 22 or newer). |
-| Serve handler 401 | Wrong `STRAIT_SIGNING_SECRET`, or framework re-serialised the body. | Confirm secret; pass the raw body bytes to `createServeHandler` (don't `JSON.parse` first). |
-| Serve handler 400 "stale" | Timestamp older than 5 min — clock skew or replayed delivery. | Sync clocks; re-trigger from the dashboard. |
+| Serve handler 401 `strait.bad_signature` | Wrong `STRAIT_SIGNING_SECRET`. | Copy the endpoint's signing secret again. |
+| Serve handler 500 `strait.raw_body_missing` | A body parser ran before the adapter. | Mount the Strait route before `express.json()`, or set `bodyParser: false`. |
+| Serve handler 401 `strait.stale_signature` | The clock is more than 300 seconds off. | Sync the host clock. |
 | Worker reconnects in tight loop | `transportFactory` throws. | Inspect `onReconnect` events; verify `apiKey` + `baseUrl`. |
 | `Schema adapter required` | Passed a plain object as `schema`. | Wrap with `zodSchema(...)`, `effectSchema(...)`, or supply a Standard Schema. |
 | Generated types stale | OpenAPI changed; `_generated/` is out of date. | `bun run generate:contracts` then `bun run typecheck`. |

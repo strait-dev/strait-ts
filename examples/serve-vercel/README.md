@@ -3,9 +3,14 @@
 ## Description
 
 `serve()` execution mode running on Vercel via the Next.js App Router.
-The handler at `app/api/strait/route.ts` verifies the HMAC signature on
-each delivery and dispatches to the matching `defineJob`. Demonstrates
-the `toVercelHandler` adapter from `@strait/ts/serve/vercel`.
+The route at `app/api/strait/route.ts` exports `serve()` from
+`@strait/ts/serve` as `POST`: a route handler takes a Web `Request`, so
+Vercel needs no adapter, on the Node and the Edge runtime alike.
+
+Each delivery is a signed POST: `serve()` checks the `X-Strait-Signature`
+HMAC over the exact body bytes (300 seconds either way), routes to the job
+by `?strait_job=<slug>` in the endpoint URL or by `X-Job-Id`, and answers
+with the job's output.
 
 ## Prerequisites
 

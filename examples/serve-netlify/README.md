@@ -2,10 +2,15 @@
 
 ## Description
 
-`serve()` execution mode running on Netlify Functions. `strait.ts`
-verifies the HMAC signature on each delivery and dispatches to the
-matching `defineJob`. Demonstrates the `toNetlifyHandler` adapter from
-`@strait/ts/serve/netlify`.
+`serve()` execution mode running on Netlify Functions. Functions 2.0
+take a Web `Request` and return a `Response`, so `strait.ts` exports
+`serve()` from `@strait/ts/serve` as the function: Netlify needs no
+adapter.
+
+Each delivery is a signed POST: `serve()` checks the `X-Strait-Signature`
+HMAC over the exact body bytes (300 seconds either way), routes to the job
+by `?strait_job=<slug>` in the endpoint URL or by `X-Job-Id`, and answers
+with the job's output.
 
 ## Prerequisites
 

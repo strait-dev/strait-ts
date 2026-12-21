@@ -92,10 +92,10 @@ Worker-side spans are opt-in; see [`docs/worker.md`](./worker.md).
 @strait/ts/node            Config discovery, createClientFromEnv, createRecordingFetch / createReplayFetch
 @strait/ts/ai              AI SDK middleware (withStrait, createStraitProvider)
 @strait/ts/otel            OpenTelemetry helpers
-@strait/ts/serve           HTTPS push handler core (createServeHandler)
-@strait/ts/serve/{vercel,cloudflare,lambda,netlify,express,
-                  hono,bun,sveltekit,fastify}
-                           Framework adapters
+@strait/ts/serve           serve(): Web handler for job calls; verifyRequest
+@strait/ts/serve/{cloudflare,lambda,express,next-pages,
+                  fastify,sveltekit}
+                           Adapters for hosts without Web Request
 @strait/ts/worker          createWorker + dispatch + reconnect
 @strait/ts/worker/transport  Connect/gRPC transport adapter
 ```

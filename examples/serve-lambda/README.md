@@ -2,10 +2,14 @@
 
 ## Description
 
-`serve()` execution mode running on AWS Lambda behind API Gateway HTTP
-API. `handler.ts` verifies the HMAC signature on each delivery and
-dispatches to the matching `defineJob`. Demonstrates the
-`toLambdaHandler` adapter from `@strait/ts/serve/lambda`.
+`serve()` execution mode running on AWS Lambda behind API Gateway
+(REST or HTTP API) or a function URL. `handler.ts` uses
+`toLambdaHandler` from `@strait/ts/serve/lambda`.
+
+Each delivery is a signed POST: `serve()` checks the `X-Strait-Signature`
+HMAC over the exact body bytes (300 seconds either way), routes to the job
+by `?strait_job=<slug>` in the endpoint URL or by `X-Job-Id`, and answers
+with the job's output.
 
 ## Prerequisites
 

@@ -1,20 +1,8 @@
 // app/api/strait/route.ts
-import { createClient } from "@strait/ts";
-import { toVercelHandler } from "@strait/ts/serve/vercel";
+import { serve } from "@strait/ts/serve";
 
 import { syncInventory } from "../_shared/sync-inventory";
 
-const STRAIT_SIGNING_SECRET = process.env.STRAIT_SIGNING_SECRET;
-if (!STRAIT_SIGNING_SECRET) {
-  throw new Error("STRAIT_SIGNING_SECRET env var is required");
-}
-
-export const POST = toVercelHandler({
-  signingSecret: STRAIT_SIGNING_SECRET,
-  jobs: [syncInventory],
-  clientFactory: (jwt) =>
-    createClient({
-      baseUrl: "https://api.strait.dev",
-      auth: { type: "runToken", token: jwt },
-    }),
-});
+// A Next.js App Router route takes a Web Request, so serve() is the handler, on the Node
+// and the Edge runtime alike. It reads STRAIT_SIGNING_SECRET from the environment.
+export const POST = serve({ jobs: [syncInventory] });

@@ -1,20 +1,10 @@
 // netlify/functions/strait.ts
-import { createClient } from "@strait/ts";
-import { toNetlifyHandler } from "@strait/ts/serve/netlify";
+import { serve } from "@strait/ts/serve";
 
 import { syncInventory } from "../_shared/sync-inventory";
 
-const STRAIT_SIGNING_SECRET = process.env.STRAIT_SIGNING_SECRET;
-if (!STRAIT_SIGNING_SECRET) {
-  throw new Error("STRAIT_SIGNING_SECRET env var is required");
-}
+// Netlify Functions 2.0 take a Web Request and return a Response, so serve() is the function.
+// It reads STRAIT_SIGNING_SECRET from the environment and refuses to start without it.
+export default serve({ jobs: [syncInventory] });
 
-export const handler = toNetlifyHandler({
-  signingSecret: STRAIT_SIGNING_SECRET,
-  jobs: [syncInventory],
-  clientFactory: (jwt) =>
-    createClient({
-      baseUrl: "https://api.strait.dev",
-      auth: { type: "runToken", token: jwt },
-    }),
-});
+export const config = { path: "/api/strait" };

@@ -18,8 +18,8 @@ you pick:
 | `worker` | Long-lived gRPC worker + one `defineJob` example |
 | `serve-vercel` | Next.js App Router app with `app/api/strait/route.ts` |
 | `serve-cloudflare` | Cloudflare Worker + `wrangler.toml` |
-| `serve-bun` | Single-file `Bun.serve` app using `toBunHandler` |
-| `serve-hono` | Minimal Hono app using `toHonoHandler` |
+| `serve-bun` | Single-file `Bun.serve` app that routes `POST /api/strait` to `serve()` |
+| `serve-hono` | Minimal Hono app that passes `c.req.raw` to `serve()` |
 
 ## CLI
 
