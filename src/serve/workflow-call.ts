@@ -1,7 +1,8 @@
 /**
  * The seam for the workflow call. A call with the content type `application/vnd.strait.workflow-call+json`
- * comes here instead of the job call. The workflow core (`src/workflow`) provides the handler that runs
- * it; until then {@link refuseWorkflowCall} verifies the call and refuses it, so no customer code runs.
+ * comes here instead of the job call. The workflow module (`src/workflow/intake/http.ts`) provides the
+ * handler that runs it; a `serve()` without workflows uses {@link refuseWorkflowCall}, which verifies the
+ * call and refuses it, so no customer code runs.
  *
  * Every answer here is a workflow protocol answer: an outcome, or a 4xx with the header `Strait-Refusal`
  * and a body of `protocol/workflow/v1/schemas/refusal.json`.
@@ -59,6 +60,8 @@ const RefusalBody = Schema.fromJsonString(
     refusal: Schema.String,
     message: Schema.optionalKey(Schema.String),
     code_version: Schema.optionalKey(Schema.String),
+    minimum_version: Schema.optionalKey(Schema.String),
+    maximum_version: Schema.optionalKey(Schema.String),
   })
 );
 
@@ -69,17 +72,28 @@ const CallVersion = Schema.fromJsonString(
 
 const decodeCallVersion = Schema.decodeUnknownEffect(CallVersion);
 
+/** The fields a refusal may carry besides its message: the code version of `version_gone`, and the versions of the protocol this client speaks. */
+export type RefusalFields = {
+  readonly code_version?: string;
+  readonly minimum_version?: string;
+  readonly maximum_version?: string;
+};
+
 const encodeRefusal = Schema.encodeEffect(RefusalBody);
 
 /** The answer of a refusal, as `protocol/workflow/v1/schemas/refusal.json` gives it. */
 export const refusalResponse = Effect.fn("strait.serve.refusalResponse")(
-  function* (refusal: WorkflowRefusal, message?: string, codeVersion?: string) {
+  function* (
+    refusal: WorkflowRefusal,
+    message?: string,
+    fields: RefusalFields = {}
+  ) {
     const body = yield* Effect.orDie(
       encodeRefusal({
         protocol: WORKFLOW_PROTOCOL,
         refusal,
         ...(message === undefined ? {} : { message: message.slice(0, 1024) }),
-        ...(codeVersion === undefined ? {} : { code_version: codeVersion }),
+        ...fields,
       })
     );
     return new Response(body, {
@@ -148,7 +162,7 @@ export const refuseWorkflowCallFor = (
       return yield* refusalResponse(
         "version_gone",
         `This deploy runs code version ${running}, not ${asked}.`,
-        running
+        { code_version: running }
       );
     }
     return yield* refusalResponse(

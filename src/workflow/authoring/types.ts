@@ -350,10 +350,14 @@ export type InvokeTarget =
  * ```
  */
 export type InputOf<T> = T extends {
-  readonly handler: (input: infer I, step: Step) => unknown;
+  readonly run: (input: infer I, ...rest: never[]) => unknown;
 }
   ? I
-  : T extends { readonly run: (input: infer I, ...rest: never[]) => unknown }
+  : T extends {
+        readonly "~types"?:
+          | { readonly input: (input: infer I) => void }
+          | undefined;
+      }
     ? I
     : never;
 
@@ -368,11 +372,13 @@ export type InputOf<T> = T extends {
  * ```
  */
 export type OutputOf<T> = T extends {
-  readonly handler: (input: never, step: Step) => infer R;
+  readonly run: (input: never, ...rest: never[]) => infer R;
 }
   ? Awaited<R>
-  : T extends { readonly run: (input: never, ...rest: never[]) => infer R }
-    ? Awaited<R>
+  : T extends {
+        readonly "~types"?: { readonly output: infer O } | undefined;
+      }
+    ? O
     : never;
 
 /**
@@ -564,8 +570,8 @@ export interface WorkflowOptions<
 }
 
 /**
- * A workflow: its name, its declared errors and its function. `serve()` and `createWorker()` run it;
- * `@strait/ts/testing` drives it.
+ * A workflow of either API flavor: its name and its declared errors. `serve()` and `createWorker()` run it;
+ * `step.invoke` starts it as a child; `@strait/ts/testing` drives it.
  *
  * @example
  * ```ts
@@ -582,10 +588,34 @@ export interface WorkflowDefinition<
   Output,
   Errors extends readonly AnyDeclaredError[] = readonly [],
 > {
+  /** The types of the input and the output, for the compiler only. It is never set. */
+  readonly "~types"?:
+    | {
+        readonly input: (input: Input) => void;
+        readonly output: Output;
+      }
+    | undefined;
   /** The errors the workflow declares. */
   readonly errors: Errors;
-  /** The function of the workflow. */
-  readonly handler: (input: Input, step: Step) => Output | PromiseLike<Output>;
   /** The name of the workflow. */
   readonly name: string;
 }
+
+/**
+ * Any workflow of either API flavor, whatever its input, output and errors: what `serve({ workflows })` and
+ * `createWorker({ workflows })` take.
+ *
+ * @example
+ * ```ts
+ * import { defineWorkflow, type AnyWorkflow } from "@strait/ts";
+ *
+ * export const workflows: readonly AnyWorkflow[] = [
+ *   defineWorkflow({ name: "hello" }, async (input: { name: string }, step) => step.run("greet", () => input.name)),
+ * ];
+ * ```
+ */
+export type AnyWorkflow = WorkflowDefinition<
+  never,
+  unknown,
+  readonly AnyDeclaredError[]
+>;

@@ -1,0 +1,221 @@
+/**
+ * The Effect API of workflows, `@strait/ts/effect`: the step engine with each step as an `Effect`. The code of a
+ * workflow is an effect; its failures are its errors, a declared error with its type and data.
+ *
+ * Each step captures the services its code needs when it starts and gives them to that code, so the engine, which
+ * needs only the services of the core, runs the customer's effects with the customer's services.
+ *
+ * @module
+ */
+import type { Context } from "effect";
+import { Effect, Option } from "effect";
+import type {
+  Branch,
+  CodeFailure,
+  CoreServices,
+  StepCode,
+} from "../core/branch";
+import type { WorkflowCode } from "../core/call";
+import type { AnyDeclaredError } from "./declared";
+import type {
+  EffectBranches,
+  EffectBranchFunction,
+  EffectStep,
+  EffectStepCode,
+} from "./effect-types";
+import type { BranchCode, EngineError, LabeledBranches } from "./engine";
+import {
+  asCodeFailure,
+  checkDefinition,
+  labeled,
+  makeEngine,
+  registerCode,
+} from "./engine";
+import type { WorkflowDefinition, WorkflowOptions } from "./types";
+import type { WorkflowError } from "./workflow-error";
+
+/** An effect of the customer, with its services, as the core runs it: what it fails with is the error of the code. */
+const asCode = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+  context: Context.Context<R>
+): Effect.Effect<A, CodeFailure> =>
+  effect.pipe(
+    Effect.provideContext(context),
+    Effect.catch((error: E) => asCodeFailure(error))
+  );
+
+/** The code of a run step or a cleanup: the effect of the customer, or the function that gives it. */
+const stepCodeOf = <A, E, R>(
+  code: EffectStepCode<A, E, R>,
+  context: Context.Context<R>
+): StepCode | undefined => {
+  if (Effect.isEffect(code)) {
+    return () => asCode(code, context);
+  }
+  if (typeof code === "function") {
+    return (info) =>
+      Effect.suspend(() =>
+        asCode(
+          code({
+            key: info.key,
+            idempotencyKey: info.idempotencyKey,
+            attempt: info.attempt,
+          }),
+          context
+        )
+      );
+  }
+  return undefined;
+};
+
+/**
+ * The `step` of one branch in the Effect API. `core` holds the services of the core, which the engine needs and the
+ * customer does not see.
+ */
+const makeEffectStep = (
+  branch: Branch,
+  errors: readonly AnyDeclaredError[],
+  core: Context.Context<CoreServices>
+): EffectStep => {
+  const engine = makeEngine(branch, errors);
+
+  /** The effect of the engine as the code gets it: the value a branch failed with is failed with again. */
+  const forCode = <A, F>(
+    effect: Effect.Effect<A, EngineError, CoreServices>
+  ): Effect.Effect<A, WorkflowError | F> =>
+    effect.pipe(
+      Effect.provideContext(core),
+      Effect.catchTag("StraitThrown", (thrown) =>
+        Effect.fail(thrown.thrown as F)
+      )
+    );
+
+  const branchesOf = <R>(
+    branches: EffectBranches,
+    context: Context.Context<R>
+  ): LabeledBranches =>
+    labeled(
+      branches,
+      (fn: EffectBranchFunction): BranchCode =>
+        (child) =>
+          Effect.suspend(() =>
+            // A branch may fail with anything and need any service: its failure is the error of the branch, and its
+            // services are those the group captured.
+            // @effect-diagnostics-next-line anyUnknownInErrorContext:off
+            asCode(fn(makeEffectStep(child, errors, core)), context as never)
+          )
+    );
+
+  const step: EffectStep = {
+    all: (name, branches, options) =>
+      Effect.gen(function* () {
+        const context = yield* Effect.context<never>();
+        return yield* forCode<unknown, never>(
+          engine.all(name, branchesOf(branches, context), options)
+        );
+      }) as never,
+    defer: <E, R>(name: string, cleanup: EffectStepCode<unknown, E, R>) =>
+      Effect.gen(function* () {
+        const context = yield* Effect.context<R>();
+        return yield* forCode<void, never>(
+          engine.defer(name, stepCodeOf(cleanup, context))
+        );
+      }),
+    invoke: (name, target, input, options) =>
+      forCode<unknown, never>(
+        engine.invoke(name, target, input, options)
+      ) as never,
+    patched: (id) => forCode<boolean, never>(engine.patched(id)),
+    race: (name, branches) =>
+      Effect.gen(function* () {
+        const context = yield* Effect.context<never>();
+        return yield* forCode<unknown, never>(
+          engine.race(name, branchesOf(branches, context))
+        );
+      }) as never,
+    run: (<A, E, R>(
+      name: string,
+      code: EffectStepCode<A, E, R>,
+      options?: Parameters<typeof engine.run>[2]
+    ) =>
+      Effect.gen(function* () {
+        const context = yield* Effect.context<R>();
+        return yield* forCode<unknown, never>(
+          engine.run(name, stepCodeOf(code, context), options)
+        );
+      })) as EffectStep["run"],
+    select: (name, waits) =>
+      forCode<unknown, never>(engine.select(name, waits)) as never,
+    sleep: (name, duration) =>
+      forCode<void, never>(engine.sleep(name, duration)),
+    sleepUntil: (name, time) =>
+      forCode<void, never>(engine.sleepUntil(name, time)),
+    waitForEvent: ((
+      name: string,
+      wait: Parameters<typeof engine.waitForEvent>[1]
+    ) =>
+      forCode<unknown, never>(engine.waitForEvent(name, wait)).pipe(
+        Effect.map((payload) => Option.fromNullishOr(payload))
+      )) as EffectStep["waitForEvent"],
+  };
+  return step;
+};
+
+/** The code of a workflow written with Effect, as the core runs it. */
+const effectCode =
+  <Input, Output, E>(
+    handler: (input: Input, step: EffectStep) => Effect.Effect<Output, E>,
+    errors: readonly AnyDeclaredError[]
+  ): WorkflowCode =>
+  (input, root) =>
+    Effect.gen(function* () {
+      const core = yield* Effect.context<CoreServices>();
+      return yield* asCode(
+        Effect.suspend(() =>
+          handler(input as Input, makeEffectStep(root, errors, core))
+        ),
+        core
+      );
+    });
+
+/**
+ * Defines a workflow whose code is an `Effect`. It is the same workflow as one of the Promise API: `serve()`,
+ * `createWorker()` and `step.invoke` take either. The effect must need no service: provide them inside, with
+ * `Effect.provide`.
+ *
+ * @example
+ * ```ts
+ * import { Effect } from "effect";
+ * import { defineError, defineWorkflow } from "@strait/ts/effect";
+ *
+ * const CardDeclined = defineError("card_declined", { retry: false });
+ *
+ * export const charge = defineWorkflow({ name: "charge", errors: [CardDeclined] }, (order: { total: number }, step) =>
+ *   Effect.gen(function* () {
+ *     const score = yield* step.run("score", Effect.succeed(0.2));
+ *     if (score > 0.9) {
+ *       return yield* Effect.fail(new CardDeclined());
+ *     }
+ *     yield* step.sleep("cool-off", "10m");
+ *     return yield* step.run("charge", (info) => Effect.succeed({ total: order.total, key: info.idempotencyKey }));
+ *   })
+ * );
+ * ```
+ */
+export const defineWorkflow = <
+  Input,
+  Output,
+  E,
+  const Errors extends readonly AnyDeclaredError[] = readonly [],
+>(
+  options: WorkflowOptions<Errors>,
+  handler: (input: Input, step: EffectStep) => Effect.Effect<Output, E>
+): WorkflowDefinition<Input, Output, Errors> => {
+  const errors = checkDefinition(options.name, options.errors) as Errors;
+  const definition: WorkflowDefinition<Input, Output, Errors> = {
+    name: options.name,
+    errors,
+  };
+  registerCode(definition, effectCode(handler, errors));
+  return definition;
+};

@@ -15,6 +15,7 @@ export { defineWorkflow } from "./authoring/promise";
 export type {
   AllOptions,
   AllResult,
+  AnyWorkflow,
   Branches,
   BranchFunction,
   Duration,
