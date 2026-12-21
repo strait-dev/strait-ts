@@ -2,10 +2,15 @@
 
 ## Description
 
-`serve()` execution mode running on Cloudflare Workers. The `fetch`
-handler in `worker.ts` verifies the HMAC signature on each delivery and
-dispatches to the matching `defineJob`. Demonstrates the
-`toCloudflareHandler` adapter from `@strait/ts/serve/cloudflare`.
+`serve()` execution mode running on Cloudflare Workers. `worker.ts`
+exports `toCloudflareHandler` from `@strait/ts/serve/cloudflare`, which
+builds `serve()` from the Worker's bindings, so the signing secret comes
+from `env` rather than `process.env`.
+
+Each delivery is a signed POST: `serve()` checks the `X-Strait-Signature`
+HMAC over the exact body bytes (300 seconds either way), routes to the job
+by `?strait_job=<slug>` in the endpoint URL or by `X-Job-Id`, and answers
+with the job's output.
 
 ## Prerequisites
 

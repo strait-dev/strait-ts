@@ -3,9 +3,13 @@
 ## Description
 
 `serve()` execution mode running directly on `Bun.serve`. `server.ts`
-mounts the strait handler at `POST /api/strait`, verifies the HMAC
-signature on each delivery, and dispatches to the matching `defineJob`.
-Demonstrates the `toBunHandler` adapter from `@strait/ts/serve/bun`.
+routes `POST /api/strait` to `serve()` from `@strait/ts/serve`, which is a
+Web `(Request) => Promise<Response>` handler: Bun needs no adapter.
+
+Each delivery is a signed POST: `serve()` checks the `X-Strait-Signature`
+HMAC over the exact body bytes (300 seconds either way), routes to the job
+by `?strait_job=<slug>` in the endpoint URL or by `X-Job-Id`, and answers
+with the job's output.
 
 ## Prerequisites
 

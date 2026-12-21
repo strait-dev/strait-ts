@@ -1,11 +1,5 @@
 import { defineJob, zodSchema } from "@strait/ts";
-import { createServeHandler } from "@strait/ts/serve";
-import { toVercelHandler } from "@strait/ts/serve/vercel";
-
-const signingSecret = process.env.STRAIT_SIGNING_SECRET;
-if (!signingSecret) {
-  throw new Error("STRAIT_SIGNING_SECRET is required");
-}
+import { serve } from "@strait/ts/serve";
 
 const summarizeJob = defineJob({
   name: "Summarize",
@@ -19,9 +13,6 @@ const summarizeJob = defineJob({
   run: (payload) => ({ summary: payload.text.slice(0, 80) }),
 });
 
-const handler = createServeHandler({
-  signingSecret,
-  jobs: [summarizeJob],
-});
-
-export const POST = toVercelHandler({ handler });
+// A route handler takes a Web Request, so serve() is the handler. It reads
+// STRAIT_SIGNING_SECRET from the environment and refuses to start without it.
+export const POST = serve({ jobs: [summarizeJob] });

@@ -20,6 +20,7 @@ const SURFACE: Record<
       "CircuitBreakerOpenError",
       "ConflictError",
       "CostBudgetExceededError",
+      "DeclaredErrorTypeId",
       "DecodeError",
       "DeploymentId",
       "EnvironmentId",
@@ -30,7 +31,10 @@ const SURFACE: Record<
       "RateLimitedError",
       "ReplayWindowError",
       "RunId",
+      "SIGNATURE_TOLERANCE_SECONDS",
+      "ServeConfigError",
       "SignatureError",
+      "SignatureRefusal",
       "StandardSchemaValidationError",
       "StepRunId",
       "StraitClientConfigSchema",
@@ -64,7 +68,6 @@ const SURFACE: Record<
       "createRunContext",
       "createRunContextFromClient",
       "createRuntime",
-      "createServeHandler",
       "createTestContext",
       "customSchema",
       "dataExport",
@@ -112,6 +115,7 @@ const SURFACE: Record<
       "sdk",
       "sdkRuns",
       "secrets",
+      "serve",
       "standardSchema",
       "stats",
       "subscribeToRun",
@@ -119,6 +123,7 @@ const SURFACE: Record<
       "terminalRunStatuses",
       "triggerAndWait",
       "valibotSchema",
+      "verifyRequest",
       "waitForRun",
       "webhooks",
       "withCheckpointResume",
@@ -152,11 +157,14 @@ const SURFACE: Record<
   },
   "@strait/ts/serve": {
     path: "../src/serve/index.ts",
-    exports: ["createServeHandler"],
-  },
-  "@strait/ts/serve/vercel": {
-    path: "../src/serve/vercel.ts",
-    exports: ["toVercelHandler"],
+    exports: [
+      "DeclaredErrorTypeId",
+      "SIGNATURE_TOLERANCE_SECONDS",
+      "ServeConfigError",
+      "SignatureRefusal",
+      "serve",
+      "verifyRequest",
+    ],
   },
   "@strait/ts/serve/cloudflare": {
     path: "../src/serve/cloudflare.ts",
@@ -166,21 +174,13 @@ const SURFACE: Record<
     path: "../src/serve/lambda.ts",
     exports: ["toLambdaHandler"],
   },
-  "@strait/ts/serve/netlify": {
-    path: "../src/serve/netlify.ts",
-    exports: ["toNetlifyHandler"],
-  },
   "@strait/ts/serve/express": {
     path: "../src/serve/express.ts",
     exports: ["toExpressHandler"],
   },
-  "@strait/ts/serve/hono": {
-    path: "../src/serve/hono.ts",
-    exports: ["toHonoHandler"],
-  },
-  "@strait/ts/serve/bun": {
-    path: "../src/serve/bun.ts",
-    exports: ["toBunHandler"],
+  "@strait/ts/serve/next-pages": {
+    path: "../src/serve/next-pages.ts",
+    exports: ["toNextPagesHandler"],
   },
   "@strait/ts/serve/sveltekit": {
     path: "../src/serve/sveltekit.ts",
@@ -188,7 +188,7 @@ const SURFACE: Record<
   },
   "@strait/ts/serve/fastify": {
     path: "../src/serve/fastify.ts",
-    exports: ["toFastifyHandler"],
+    exports: ["toFastifyPlugin"],
   },
   "@strait/ts/worker": {
     path: "../src/worker/index.ts",

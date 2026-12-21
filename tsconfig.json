@@ -211,15 +211,13 @@
             // request object and may use its Promise API. The Promise API edge joins this
             // list in PR 3.
             "include": [
-              "src/serve/bun.ts",
               "src/serve/cloudflare.ts",
               "src/serve/express.ts",
               "src/serve/fastify.ts",
-              "src/serve/hono.ts",
               "src/serve/lambda.ts",
-              "src/serve/netlify.ts",
-              "src/serve/sveltekit.ts",
-              "src/serve/vercel.ts"
+              "src/serve/next-pages.ts",
+              "src/serve/node-http.ts",
+              "src/serve/sveltekit.ts"
             ],
             "options": {
               "diagnosticSeverity": {
@@ -382,9 +380,8 @@
               "scripts/validate-contracts.ts",
               "scripts/validate-contracts.shared.ts",
               "scripts/vendor-openapi.ts",
-              // PR 4 (verifier and serve) rewrites serve() and the webhook verifier
-              "src/serve/index.ts",
-              "src/serve/internal/**/*.ts",
+              // PR 6 (worker on v2) moves the worker to the WebCrypto verifier of src/verify and deletes
+              // this v1 node:crypto verifier with it; serve() no longer uses it
               "src/node/webhooks.ts",
               // PR 6 (worker on v2) rewrites the worker
               "src/worker/**/*.ts",
@@ -443,18 +440,6 @@
               "test/run-context.test.ts",
               "test/schema-toggle.test.ts",
               "test/secret-redaction.test.ts",
-              "test/serve-adapters-extra.test.ts",
-              "test/serve-adapters.test.ts",
-              "test/serve-effect-timeout.test.ts",
-              "test/serve-express-chunked.test.ts",
-              "test/serve-fastify-chunked.test.ts",
-              "test/serve-handler-runtime-context.test.ts",
-              "test/serve-job-types.test.ts",
-              "test/serve-lambda-base64.test.ts",
-              "test/serve-push-context.test.ts",
-              "test/serve-runtoken.test.ts",
-              "test/serve-security.test.ts",
-              "test/serve.test.ts",
               "test/standard-schema.test.ts",
               "test/subscribe-sse.test.ts",
               "test/subscribe.test.ts",

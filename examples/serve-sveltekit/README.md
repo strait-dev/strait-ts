@@ -3,9 +3,13 @@
 ## Description
 
 `serve()` execution mode running on SvelteKit. The endpoint at
-`src/routes/api/strait/+server.ts` verifies the HMAC signature on each
-delivery and dispatches to the matching `defineJob`. Demonstrates the
-`toSvelteKitHandler` adapter from `@strait/ts/serve/sveltekit`.
+`src/routes/api/strait/+server.ts` uses `toSvelteKitHandler` from
+`@strait/ts/serve/sveltekit`.
+
+Each delivery is a signed POST: `serve()` checks the `X-Strait-Signature`
+HMAC over the exact body bytes (300 seconds either way), routes to the job
+by `?strait_job=<slug>` in the endpoint URL or by `X-Job-Id`, and answers
+with the job's output.
 
 ## Prerequisites
 

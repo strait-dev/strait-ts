@@ -1,68 +1,42 @@
-import type { ServeHandlerOptions, ServeRequest } from "./index";
-import { createServeHandler } from "./index";
-import {
-  BodyTooLargeError,
-  bodyTooLargeResponse,
-  DEFAULT_MAX_BODY_BYTES,
-  readRequestBodyWithLimit,
-} from "./internal/read-body";
+/**
+ * Cloudflare Workers host adapter for {@link serve}. A Worker's secrets live in `env`, which the Worker
+ * only gets with a request, so the options are a function of `env`; the handler is built once per `env`.
+ * When the secret comes from `import { env } from "cloudflare:workers"`, `{ fetch: serve(options) }` works
+ * too.
+ *
+ * @module
+ */
+import type { ServeOptions } from "./index";
+import { serve } from "./index";
 
 /**
- * Cloudflare Workers adapter for {@link createServeHandler}.
- *
- * Returns a handler suitable for `fetch(request, env, ctx)`.
+ * Wraps {@link serve} as the default export of a Worker.
  *
  * @example
  * ```ts
  * import { toCloudflareHandler } from "@strait/ts/serve/cloudflare";
+ * import { sendEmail } from "./jobs";
  *
- * const handler = toCloudflareHandler({
- *   jobs: [syncJob],
- *   signingSecret: env.STRAIT_SIGNING_SECRET,
- * });
+ * type Env = { readonly STRAIT_SIGNING_SECRET: string };
  *
- * export default {
- *   fetch: handler,
- * };
+ * export default toCloudflareHandler((env: Env) => ({ jobs: [sendEmail], secret: env.STRAIT_SIGNING_SECRET }));
  * ```
  */
-export const toCloudflareHandler = (
-  options: ServeHandlerOptions
-): ((request: Request) => Promise<Response>) => {
-  const handler = createServeHandler(options);
-  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
-
-  return async (request: Request): Promise<Response> => {
-    let body: string;
-    try {
-      body = await readRequestBodyWithLimit(request, maxBodyBytes);
-    } catch (err) {
-      if (err instanceof BodyTooLargeError) {
-        const res = bodyTooLargeResponse(err);
-        return new Response(res.body, {
-          status: res.status,
-          headers: res.headers,
-        });
+export const toCloudflareHandler = <Env>(
+  options: (env: Env) => ServeOptions
+): { readonly fetch: (request: Request, env: Env) => Promise<Response> } => {
+  let built:
+    | {
+        readonly env: Env;
+        readonly handler: (request: Request) => Promise<Response>;
       }
-      throw err;
-    }
-
-    const headers: Record<string, string> = {};
-    request.headers.forEach((value, key) => {
-      headers[key.toLowerCase()] = value;
-    });
-
-    const serveRequest: ServeRequest = {
-      method: request.method,
-      url: request.url,
-      headers,
-      body,
-    };
-
-    const response = await handler(serveRequest);
-    return new Response(response.body, {
-      status: response.status,
-      headers: response.headers,
-    });
+    | undefined;
+  return {
+    fetch: (request, env) => {
+      if (built === undefined || built.env !== env) {
+        built = { env, handler: serve(options(env)) };
+      }
+      return built.handler(request);
+    },
   };
 };

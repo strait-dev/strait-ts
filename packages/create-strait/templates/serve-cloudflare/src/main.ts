@@ -1,13 +1,13 @@
 import { defineJob, zodSchema } from "@strait/ts";
-import { createServeHandler } from "@strait/ts/serve";
 import { toCloudflareHandler } from "@strait/ts/serve/cloudflare";
 
 type Env = {
-  STRAIT_SIGNING_SECRET: string;
-  STRAIT_PROJECT_ID?: string;
+  readonly STRAIT_SIGNING_SECRET: string;
+  readonly STRAIT_PROJECT_ID?: string;
 };
 
-const buildHandler = (env: Env) => {
+// Workers get their secrets as bindings, so toCloudflareHandler builds serve() from env.
+export default toCloudflareHandler((env: Env) => {
   const summarizeJob = defineJob({
     name: "Summarize",
     slug: "summarize",
@@ -20,16 +20,5 @@ const buildHandler = (env: Env) => {
     run: (payload) => ({ summary: payload.text.slice(0, 80) }),
   });
 
-  return toCloudflareHandler({
-    handler: createServeHandler({
-      signingSecret: env.STRAIT_SIGNING_SECRET,
-      jobs: [summarizeJob],
-    }),
-  });
-};
-
-export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
-    return buildHandler(env)(req);
-  },
-};
+  return { jobs: [summarizeJob], secret: env.STRAIT_SIGNING_SECRET };
+});

@@ -85,22 +85,20 @@ Strait runs your code on your infrastructure. Two modes, picked per job:
 
 ## Serve Handler (HTTP push mode)
 
-- `createServeHandler({ jobs, signingSecret?, signatureHeader?, timestampHeader?, replayWindowSecs?, client?, clientFactory?, onError? })`: Framework-agnostic webhook handler. Verifies `HMAC-SHA256(${timestamp}.${body})` and rejects requests where `|now - timestamp| > replayWindowSecs` (default 5 min).
-- Webhook body: `{ job_slug, run_id, payload, attempt?, run_token_jwt? }`. When `run_token_jwt` is present and `clientFactory` is set, the handler builds a per-run, JWT-scoped Strait client so `ctx.checkpoint`/`heartbeat`/`reportProgress` authorise as the run.
-- Returns ServeResponse with structured JSON (200/400/401/404/405/500).
-- `ServeJob<TPayload, TOutput>` is generic — typed schemas flow through to `run`/`onSuccess`/`onFailure`. Use `AnyServeJob` for heterogeneous job arrays.
+- `serve({ jobs, secret?, apiUrl? })`: a Web `(Request) => Promise<Response>` handler. Verifies `X-Strait-Signature: v1=<hex>` (HMAC-SHA256 of `timestamp.run_id.body`, 300 seconds either way, one secret or a list, WebCrypto constant-time compare, no nonce store), routes by `?strait_job=<slug>` then `X-Job-Id`, validates input with the job's Standard Schema, and calls `run(input, ctx)`. The secret defaults to `STRAIT_SIGNING_SECRET`; without one `serve()` throws `ServeConfigError` unless `NODE_ENV=development`.
+- A job is `{ slug, id?, input?, run(input, ctx) }`. `ctx` has `runId`, `jobId`, `attempt`, `idempotencyKey`, `deadline`, `signal`, `runToken`, `secrets`, `previousError`, `lastCheckpoint`, `lastCheckpointAt`, `trace`.
+- Answers: JSON output up to 1 MiB inline, larger output uploaded as a value ref (10 MiB cap), declared errors as `application/vnd.strait.error+json` (422 when not retried, 503 otherwise), other throws as 500 `strait.job_failed`.
+- `verifyRequest(request, secret)`: checks a signed request outside `serve()`; resolves `{ runId, timestamp }` or throws `SignatureRefusal`.
 
-### Platform sub-paths
+### Mounting
 
-- `@strait/ts/serve/vercel` — `toVercelHandler(handler)` for Next.js app-router `route.ts`
-- `@strait/ts/serve/cloudflare` — `toCloudflareHandler(handler)` for Workers `fetch(request, env, ctx)`
-- `@strait/ts/serve/lambda` — `toLambdaHandler(handler)` for AWS Lambda APIGatewayProxyEventV2
-- `@strait/ts/serve/netlify` — `toNetlifyHandler(handler)` for Netlify Functions
-- `@strait/ts/serve/express` — `toExpressHandler(handler)` for Express `(req, res, next)`
-- `@strait/ts/serve/hono` — `toHonoHandler(handler)` for Hono (Bun/Node/Workers/Deno)
-- `@strait/ts/serve/bun` — `toBunHandler(handler)` for raw `Bun.serve`
-- `@strait/ts/serve/sveltekit` — `toSvelteKitHandler(handler)` for SvelteKit `+server.ts`
-- `@strait/ts/serve/fastify` — `toFastifyHandler(handler)` for Fastify (raw body)
+- Web hosts mount `serve()` directly: Next.js App Router and Vercel Edge (`export const POST = serve({ jobs })`), Netlify Functions 2.0, `Bun.serve`, `Deno.serve`, Hono (`(c) => handler(c.req.raw)`).
+- `@strait/ts/serve/cloudflare`: `toCloudflareHandler((env) => options)` for Workers
+- `@strait/ts/serve/lambda`: `toLambdaHandler(options)` for API Gateway REST and HTTP APIs and function URLs
+- `@strait/ts/serve/express`: `toExpressHandler(options)`, mounted before `express.json()`
+- `@strait/ts/serve/next-pages`: `toNextPagesHandler(options)` with `bodyParser: false`
+- `@strait/ts/serve/fastify`: `toFastifyPlugin(options)`, registered with a prefix
+- `@strait/ts/serve/sveltekit`: `toSvelteKitHandler(options)` for `+server.ts`
 
 ## Admin (operator-only, import from `@strait/ts/admin`)
 
@@ -187,7 +185,7 @@ Strait runs your code on your infrastructure. Two modes, picked per job:
 - `verifyWebhookSignature(payload, signature, secret, options)`: Constant-time signature verification (body-only, kept for compatibility)
 - `computeWebhookSignatureWithTimestamp(timestamp, body, secret)`: HMAC-SHA256 over `${timestamp}.${body}` (the 0.3.0 scheme used by `serve`)
 - `verifyWebhookSignatureWithTimestamp(timestamp, body, signature, secret)`: Constant-time verification of the timestamped scheme
-- `verifyNotificationWebhook({ payload, signatureHeader, timestamp, deliveryId?, secret, options? })`: Verifies NOTIFICATION webhooks (3-part scheme `${timestamp}.${deliveryId}.${body}`, header `t=,d=,v1=`). Distinct from the orchestration/push path handled by `createServeHandler`.
+- `verifyNotificationWebhook({ payload, signatureHeader, timestamp, deliveryId?, secret, options? })`: Verifies NOTIFICATION webhooks (3-part scheme `${timestamp}.${deliveryId}.${body}`, header `t=,d=,v1=`). Distinct from the job calls handled by `serve()`.
 - `computeNotificationWebhookSignature(timestamp, deliveryId, body, secret, options?)` / `parseStraitSignatureHeader(header)`: helpers for the notification scheme.
 
 ## OpenTelemetry (import from `@strait/ts/otel`)

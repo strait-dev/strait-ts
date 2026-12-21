@@ -67,11 +67,6 @@
       "bun": "./src/serve/index.ts",
       "import": "./dist/serve/index.js"
     },
-    "./serve/vercel": {
-      "types": "./dist/serve/vercel.d.ts",
-      "bun": "./src/serve/vercel.ts",
-      "import": "./dist/serve/vercel.js"
-    },
     "./serve/cloudflare": {
       "types": "./dist/serve/cloudflare.d.ts",
       "bun": "./src/serve/cloudflare.ts",
@@ -82,25 +77,15 @@
       "bun": "./src/serve/lambda.ts",
       "import": "./dist/serve/lambda.js"
     },
-    "./serve/netlify": {
-      "types": "./dist/serve/netlify.d.ts",
-      "bun": "./src/serve/netlify.ts",
-      "import": "./dist/serve/netlify.js"
-    },
     "./serve/express": {
       "types": "./dist/serve/express.d.ts",
       "bun": "./src/serve/express.ts",
       "import": "./dist/serve/express.js"
     },
-    "./serve/hono": {
-      "types": "./dist/serve/hono.d.ts",
-      "bun": "./src/serve/hono.ts",
-      "import": "./dist/serve/hono.js"
-    },
-    "./serve/bun": {
-      "types": "./dist/serve/bun.d.ts",
-      "bun": "./src/serve/bun.ts",
-      "import": "./dist/serve/bun.js"
+    "./serve/next-pages": {
+      "types": "./dist/serve/next-pages.d.ts",
+      "bun": "./src/serve/next-pages.ts",
+      "import": "./dist/serve/next-pages.js"
     },
     "./serve/sveltekit": {
       "types": "./dist/serve/sveltekit.d.ts",
@@ -178,8 +163,10 @@
     "@effect/vitest": "4.2.1",
     "@opentelemetry/api": "^1.10.0",
     "@types/bun": "^1.5.0",
+    "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
     "ai": "^7.1.16",
+    "express": "^5.3.0",
     "fastify": "^5.12.10",
     "hono": "^5.0.4",
     "tsdown": "^0.23.11",

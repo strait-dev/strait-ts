@@ -2,23 +2,24 @@
 
 ## Description
 
-`serve()` execution mode running inside a Fastify app. `server.ts` mounts
-the strait handler at `POST /api/strait`, verifies the HMAC signature on
-each delivery, and dispatches to the matching `defineJob`. Demonstrates
-the `toFastifyHandler` adapter from `@strait/ts/serve/fastify`.
+`serve()` execution mode running inside a Fastify app. `server.ts`
+registers `toFastifyPlugin` from `@strait/ts/serve/fastify` under the
+`/api/strait` prefix.
+
+Each delivery is a signed POST: `serve()` checks the `X-Strait-Signature`
+HMAC over the exact body bytes (300 seconds either way), routes to the job
+by `?strait_job=<slug>` in the endpoint URL or by `X-Job-Id`, and answers
+with the job's output.
 
 ## Prerequisites
 
 - Node 20+
 - `STRAIT_SIGNING_SECRET` exported in the environment
-- `fastify-raw-body` registered with `runFirst: true` so the adapter
-  sees the unmodified body bytes (Fastify's default JSON parser would
-  otherwise re-serialise the payload and break the HMAC check)
 
 ## Run locally
 
 ```bash
-bun install fastify fastify-raw-body @strait/ts
+bun install fastify @strait/ts
 bun run server.ts
 ```
 
