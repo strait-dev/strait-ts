@@ -1,0 +1,18 @@
+{
+  "$comment": "Which protocol versions each release of @strait/ts speaks, and the server contracts it was tested against. bun run check:compat checks it against the code, contracts/pin.json and docs/compatibility.md. Add a row when a release changes a protocol version or the contracts pin; never edit an old row.",
+  "sdk": "@strait/ts",
+  "releases": [
+    {
+      "sdk_version": "0.7.0",
+      "worker_protocol": "1.0",
+      "workflow_protocol": "1.0",
+      "contracts_commit": "59240787e6abcb1cbe8c46654045403445d905ee",
+      "tests": [
+        "test/worker/golden.test.ts",
+        "test/worker/transport.test.ts",
+        "test/serve/core.test.ts",
+        "test/register.test.ts"
+      ]
+    }
+  ]
+}

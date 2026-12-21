@@ -4,7 +4,7 @@
  *
  * @module
  */
-import { Schema } from "effect";
+import { Predicate, Schema } from "effect";
 import type { StandardResult, StandardSchemaV1 } from "../standard-schema";
 import { isStandard, issuesError } from "./codec";
 
@@ -140,9 +140,71 @@ export const toStandardSchema = <A>(
   return adapterAsStandard(schema as SchemaAdapter<A>);
 };
 
+/** The side of a schema a JSON Schema describes: what it takes, or what it gives. */
+type JsonSide = "input" | "output";
+
+/** A Standard JSON Schema converter, as Zod 4, ArkType, Valibot (through its converter) and Effect 4 give one. */
+type Converter = (options: {
+  readonly target: string;
+}) => Record<string, unknown>;
+
+const converterOf = (value: unknown, side: JsonSide): Converter | undefined => {
+  if (!Predicate.hasProperty(value, "~standard")) {
+    return;
+  }
+  const props = value["~standard"];
+  if (!Predicate.hasProperty(props, "jsonSchema")) {
+    return;
+  }
+  const { jsonSchema } = props;
+  if (!Predicate.hasProperty(jsonSchema, side)) {
+    return;
+  }
+  const convert = jsonSchema[side];
+  return Predicate.isFunction(convert) ? (convert as Converter) : undefined;
+};
+
+/**
+ * The JSON Schema (draft 2020-12) of a schema, as registration sends it. For an input it describes what a caller
+ * sends. For an output it describes the JSON the job answers with: the encoded side of an Effect Schema, which the
+ * SDK encodes before it sends, and the output side of a Standard Schema, which is sent as it is. An adapter gives its
+ * own `toJsonSchema`. `undefined` when the schema has no JSON Schema form, such as a Standard Schema without
+ * Standard JSON Schema or a type JSON Schema cannot describe.
+ */
+export const jsonSchemaOf = (
+  schema: SchemaInput<unknown> | undefined,
+  side: JsonSide
+): JsonSchemaLike | undefined => {
+  if (schema === undefined) {
+    return;
+  }
+  let convert: Converter | undefined;
+  if (Schema.isSchema(schema)) {
+    const standard = Schema.toStandardJSONSchemaV1(
+      Schema.toStandardSchemaV1(
+        schema as unknown as Schema.Codec<unknown, unknown>
+      )
+    );
+    convert = converterOf(standard, "input");
+  } else if (isStandard(schema)) {
+    convert = converterOf(schema, side);
+  } else {
+    return (schema as SchemaAdapter<unknown>).toJsonSchema?.();
+  }
+  if (convert === undefined) {
+    return;
+  }
+  try {
+    return convert({ target: "draft-2020-12" });
+  } catch {
+    // A type JSON Schema cannot describe, such as a transform: registration sends no schema for it.
+  }
+};
+
 /**
  * The schema as a {@link SchemaAdapter}, the form `createWorker()` checks an input with: an adapter is kept, and
- * any other schema is checked through {@link toStandardSchema}. A value that does not match rejects with a
+ * any other schema is checked through {@link toStandardSchema}. Its `toJsonSchema` gives the JSON Schema of an Effect
+ * Schema, and of a Standard Schema that implements Standard JSON Schema; registration sends it. A value that does not match rejects with a
  * `StraitError` of code `strait.invalid_input`.
  *
  * @example
@@ -160,6 +222,7 @@ export const toSchemaAdapter = <A>(
   const standard = toStandardSchema<A>(schema);
   return {
     kind: Schema.isSchema(schema) ? "effect" : "standard",
+    toJsonSchema: () => jsonSchemaOf(schema as SchemaInput<unknown>, "input"),
     parse: (input) =>
       Promise.resolve(standard["~standard"].validate(input)).then(
         (result: StandardResult<A>): A => {

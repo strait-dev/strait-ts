@@ -106,6 +106,7 @@ Frequent commands:
 | Regen contracts | `bun run generate:contracts` |
 | Regen proto stubs | `bun run generate:proto` (from `contracts/proto`) |
 | Check pinned server contracts | `bun run check:contracts` |
+| Check the compatibility table | `bun run check:compat` (`--write` writes `docs/compatibility.md`) |
 | Move the contracts pin | `bun run sync:contracts --update <sha>` |
 | Bench | `bun run bench` |
 | API docs | `bun run docs` (TypeDoc → `docs/api/`) |

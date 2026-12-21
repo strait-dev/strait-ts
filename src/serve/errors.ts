@@ -24,6 +24,10 @@ export class ServeConfigError extends Schema.TaggedError<
   ServeConfigError,
   { readonly brand: unique symbol }
 >()("ServeConfigError", {
-  code: Schema.Literals(["strait.missing_secret", "strait.duplicate_job"]),
+  code: Schema.Literals([
+    "strait.missing_secret",
+    "strait.duplicate_job",
+    "strait.invalid_code_version",
+  ]),
   message: Schema.String,
 }) {}

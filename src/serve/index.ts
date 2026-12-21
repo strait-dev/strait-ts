@@ -27,7 +27,7 @@ import {
 import { ServeConfigError as ServeConfigErrorClass } from "./errors";
 import type { AnyServeJob, ServeConfig } from "./job-call";
 import { handle } from "./job-call";
-import { refuseWorkflowCall } from "./workflow-call";
+import { refuseWorkflowCallFor } from "./workflow-call";
 
 export { ServeConfigError, SignatureRefusal } from "../errors";
 export {
@@ -63,6 +63,12 @@ export type ServeOptions = {
    * `STRAIT_API_URL` is read, then `STRAIT_BASE_URL`, then `https://api.strait.dev`.
    */
   readonly apiUrl?: string | undefined;
+  /**
+   * The code version of this deploy, such as the one `writeBundle()` gives. Left out, `STRAIT_CODE_VERSION` is
+   * read. A workflow call for another code version is refused as `version_gone` with this one, so Strait moves the
+   * run on or holds it as the workflow's `version_gone_policy` says.
+   */
+  readonly codeVersion?: string | undefined;
 };
 
 /** The services of the core: WebCrypto for the MAC and SHA-256, and fetch for the run API. */
@@ -74,6 +80,28 @@ const ServeLive = Layer.mergeAll(
 
 const secretConfig = Config.option(Config.String("STRAIT_SIGNING_SECRET"));
 const environmentConfig = Config.option(Config.String("NODE_ENV"));
+const codeVersionConfig = Config.option(Config.String("STRAIT_CODE_VERSION"));
+
+/** A code version, as `protocol/workflow/v1/schemas/definitions.json` gives it. */
+const CODE_VERSION = /^[A-Za-z0-9][A-Za-z0-9._:+/@-]{0,127}$/u;
+
+const resolveCodeVersion = Effect.fn("strait.serve.resolveCodeVersion")(
+  function* (given: string | undefined) {
+    const codeVersion =
+      given ??
+      Option.getOrUndefined(
+        Option.filter(yield* codeVersionConfig, (value) => value !== "")
+      );
+    if (codeVersion !== undefined && !CODE_VERSION.test(codeVersion)) {
+      return yield* new ServeConfigErrorClass({
+        code: "strait.invalid_code_version",
+        message: `The code version "${codeVersion.slice(0, 140)}" is not valid. Use 1 to 128 letters, digits and ._:+/@-, starting with a letter or a digit, such as the sha256: hash writeBundle() gives.`,
+      });
+    }
+    return codeVersion;
+  },
+  Effect.catchTag("ConfigError", () => Effect.succeed(undefined))
+);
 
 const resolveSecrets = Effect.fn("strait.serve.resolveSecrets")(
   function* (secret: ServeOptions["secret"]) {
@@ -146,11 +174,12 @@ const configOf = (options: ServeOptions): ServeConfig => {
     Effect.gen(function* () {
       yield* checkJobs(options.jobs);
       const secrets = yield* resolveSecrets(options.secret);
+      const codeVersion = yield* resolveCodeVersion(options.codeVersion);
       return {
         jobs: options.jobs,
         secrets,
         apiUrl: options.apiUrl,
-        workflowCall: refuseWorkflowCall,
+        workflowCall: refuseWorkflowCallFor(codeVersion),
       } satisfies ServeConfig;
     }).pipe(
       // The environment as it is when serve() is built, not as it was when the process first read it.

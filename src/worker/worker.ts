@@ -23,6 +23,7 @@ import {
   Fiber,
   FiberHandle,
   FiberMap,
+  Option,
   Random,
   Result,
   Schedule,
@@ -454,11 +455,35 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
     };
   };
 
+  /** The code version this worker runs: the configured one, else the one of its workflows. */
+  const runningVersion =
+    config.codeVersion === "" ? workflows.codeVersion : config.codeVersion;
+
+  /**
+   * A call for a code version this worker does not run is answered `version_gone` with the version it runs, and
+   * no workflow code runs: Strait moves the run on or holds it, as the workflow's `version_gone_policy` says.
+   */
+  const versionGone = (
+    scope: WorkflowCallScope
+  ): Option.Option<WorkflowAnswer> =>
+    runningVersion === "" ||
+    scope.call.codeVersion === "" ||
+    scope.call.codeVersion === runningVersion
+      ? Option.none()
+      : Option.some({
+          outcome: { outcome: "version_gone", codeVersion: runningVersion },
+        });
+
   const runWorkflowCall = Effect.fn("runWorkflowCall")(function* (
     scope: WorkflowCallScope
   ) {
     const startedMs = yield* Clock.currentTimeMillis;
-    const answer = yield* workflows.run(scope);
+    const answer = yield* versionGone(scope).pipe(
+      Option.match({
+        onNone: () => workflows.run(scope),
+        onSome: Effect.succeed,
+      })
+    );
     const endedMs = yield* Clock.currentTimeMillis;
     const { outcome, output } = answer;
     if (outcome.outcome === "failed" && outcome.error?.message) {
@@ -587,10 +612,7 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
         metadata: { ...config.metadata },
         protocolVersion: PROTOCOL_VERSION,
         workflows: [...workflows.definitions],
-        codeVersion:
-          config.codeVersion === ""
-            ? workflows.codeVersion
-            : config.codeVersion,
+        codeVersion: runningVersion,
       }),
     });
   };

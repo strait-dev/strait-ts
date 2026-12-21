@@ -13,9 +13,9 @@ import type { Digest, Mac } from "effect/crypto";
 import type { HttpClient } from "effect/http";
 import type { SignatureRefusal } from "../verify";
 import { verifyRequest } from "../verify";
+import { WORKFLOW_PROTOCOL } from "./protocol-version";
 
-/** The protocol version `serve()` speaks. */
-export const WORKFLOW_PROTOCOL = "1.0";
+export { WORKFLOW_PROTOCOL } from "./protocol-version";
 
 /** A workflow call as the seam receives it: the verified-or-not request, read once. */
 export type WorkflowCallRequest = {
@@ -58,19 +58,28 @@ const RefusalBody = Schema.fromJsonString(
     protocol: Schema.String,
     refusal: Schema.String,
     message: Schema.optionalKey(Schema.String),
+    code_version: Schema.optionalKey(Schema.String),
   })
 );
+
+/** The one field of a call the refusal reads: the code version Strait asks for. */
+const CallVersion = Schema.fromJsonString(
+  Schema.Struct({ code_version: Schema.optionalKey(Schema.String) })
+);
+
+const decodeCallVersion = Schema.decodeUnknownEffect(CallVersion);
 
 const encodeRefusal = Schema.encodeEffect(RefusalBody);
 
 /** The answer of a refusal, as `protocol/workflow/v1/schemas/refusal.json` gives it. */
 export const refusalResponse = Effect.fn("strait.serve.refusalResponse")(
-  function* (refusal: WorkflowRefusal, message?: string) {
+  function* (refusal: WorkflowRefusal, message?: string, codeVersion?: string) {
     const body = yield* Effect.orDie(
       encodeRefusal({
         protocol: WORKFLOW_PROTOCOL,
         refusal,
         ...(message === undefined ? {} : { message: message.slice(0, 1024) }),
+        ...(codeVersion === undefined ? {} : { code_version: codeVersion }),
       })
     );
     return new Response(body, {
@@ -116,18 +125,41 @@ export const verifyWorkflowCall = Effect.fn("strait.serve.verifyWorkflowCall")(
 );
 
 /**
- * The workflow call handler of a `serve()` that serves no workflows: a call that verifies is refused as
- * `unknown_workflow`.
+ * The workflow call handler of a `serve()` that serves no workflows. A call that verifies is refused: as
+ * `version_gone`, with the code version this deploy runs, when it asks for another code version; else as
+ * `unknown_workflow`. No customer code runs.
  */
-export const refuseWorkflowCall: WorkflowCallHandler = Effect.fn(
-  "strait.serve.refuseWorkflowCall"
-)(function* (call) {
-  const refused = yield* verifyWorkflowCall(call);
-  return (
-    refused ??
-    (yield* refusalResponse(
+export const refuseWorkflowCallFor = (
+  codeVersion: string | undefined
+): WorkflowCallHandler =>
+  Effect.fn("strait.serve.refuseWorkflowCall")(function* (call) {
+    const refused = yield* verifyWorkflowCall(call);
+    if (refused !== undefined) {
+      return refused;
+    }
+    const asked = yield* decodeCallVersion(
+      new TextDecoder().decode(call.body)
+    ).pipe(
+      Effect.map((body) => body.code_version),
+      Effect.orElseSucceed(() => undefined)
+    );
+    if (
+      codeVersion !== undefined &&
+      asked !== undefined &&
+      asked !== codeVersion
+    ) {
+      return yield* refusalResponse(
+        "version_gone",
+        `This deploy runs code version ${codeVersion}, not ${asked}.`,
+        codeVersion
+      );
+    }
+    return yield* refusalResponse(
       "unknown_workflow",
       "This serve() handler serves no workflows. Pass the workflow to serve({ workflows }) and register the code version again."
-    ))
-  );
-});
+    );
+  });
+
+/** {@link refuseWorkflowCallFor} a `serve()` with no code version. */
+export const refuseWorkflowCall: WorkflowCallHandler =
+  refuseWorkflowCallFor(undefined);

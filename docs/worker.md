@@ -44,7 +44,7 @@ worker stops cleanly and rejects with a `WorkerError` when it stops on an error.
 | `reconnect` | 250 ms to 30 s, jitter 0.25, no limit | Reconnect backoff. |
 | `onNotice` | none | Told when the gateway asks for an upgrade or refuses a message. |
 | `tools` | none | Typed tools from `defineTool`; see below. |
-| `codeVersion` | `STRAIT_CODE_VERSION` | The build of the code, registered with the jobs, workflows and tools. |
+| `codeVersion` | `STRAIT_CODE_VERSION`, else the hash of `.strait/bundle.json` | The build of the code, registered with the jobs, workflows and tools. A workflow call for another code version is answered `version_gone`. |
 
 A missing key, a missing address, bad `slots`, two jobs with one slug or a long
 worker id fail `start()` with `worker_config_invalid`.
@@ -135,7 +135,7 @@ createWorker({ tools: [refundOrder], codeVersion: process.env.STRAIT_CODE_VERSIO
   Standard JSON Schema. Wrap a Valibot schema with `toStandardJsonSchema` from
   `@valibot/to-json-schema`.
 - The catalog goes with the worker's code version (`codeVersion`, default
-  `STRAIT_CODE_VERSION`). A new build registers its own version and catalog;
+  `STRAIT_CODE_VERSION`, else `sha256:` and the hex of `.strait/bundle.json`). A new build registers its own version and catalog;
   calls already running on the old build finish there.
 - A call whose job slug is a tool's name runs the tool. The input is checked
   before the function runs: a mismatch fails the call `NON_RETRYABLE` with the

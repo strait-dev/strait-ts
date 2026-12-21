@@ -142,7 +142,10 @@ export const SignatureRefusal: ErrorClass<
  */
 export interface ServeConfigError extends Error {
   readonly _tag: "ServeConfigError";
-  readonly code: "strait.missing_secret" | "strait.duplicate_job";
+  readonly code:
+    | "strait.missing_secret"
+    | "strait.duplicate_job"
+    | "strait.invalid_code_version";
 }
 
 /**

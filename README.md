@@ -137,9 +137,34 @@ for await (const message of client.subscribe(run.id)) {
 Config sources, in precedence order:
 
 1. Inline `createClient({ apiKey, baseUrl, ... })` arguments.
-2. Environment variables (read by `createClientFromEnv()`).
-3. `strait.json` in the cwd or any parent (read by
-   `createClientFromConfigFile()` from `@strait/ts/node`).
+2. Environment variables (read by `createClientFromEnv()` and `readStraitEnv()` from `@strait/ts/node`):
+   `STRAIT_API_URL`, `STRAIT_API_KEY`, `STRAIT_WORKER_ADDR`, `STRAIT_SIGNING_SECRET`, `STRAIT_CODE_VERSION`.
+
+There is no config file.
+
+---
+
+## Registration and code versions
+
+A `serve()` handler is registered after each deploy, with an API key of the project:
+
+```ts
+import { createClient, register } from "@strait/ts";
+import { jobs } from "./jobs";
+
+const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: process.env.STRAIT_API_KEY ?? "" });
+await register(client, { url: "https://shop.example.com/api/strait", codeVersion: process.env.STRAIT_CODE_VERSION, jobs });
+```
+
+`syncJobs` keeps each job on `/v2/jobs` at the handler URL with `?strait_job=<slug>` and the JSON Schema of its input
+and output: it creates, updates or leaves each one alone, so the same code a second time writes nothing.
+`registerWorkflows` sends the workflows and the code version to `/v2/workflows/register`. `register` does both.
+
+The code version of a build is `sha256:` and the hex of `.strait/bundle.json`, which `writeBundle()` from
+`@strait/ts/node` writes in the build. `createWorker()` reads it as its default code version; `serve({ codeVersion })`
+and `STRAIT_CODE_VERSION` set it where there is no file system. A call for a code version a deploy no longer runs is
+answered `version_gone`. [`docs/compatibility.md`](./docs/compatibility.md) lists the protocol versions each release
+speaks.
 
 ---
 
@@ -183,7 +208,7 @@ says the fix. The request and response types are in the `Api` namespace.
 | Import | When to use |
 | -- | -- |
 | `@strait/ts` | Root: `createClient`, `defineJob`, schema adapters, branded ID types. |
-| `@strait/ts/node` | Config file discovery, `createClientFromEnv`, `createRecordingFetch`, `createReplayFetch`. Webhooks are verified with `verifyRequest` from `@strait/ts/serve`. |
+| `@strait/ts/node` | `writeBundle`, `readCodeVersion`, `readStraitEnv`, `createClientFromEnv`, `registerFromEnv`, `createRecordingFetch`, `createReplayFetch`. Webhooks are verified with `verifyRequest` from `@strait/ts/serve`. |
 | `@strait/ts/ai` | AI SDK middleware (`withStrait`, `createStraitProvider`). |
 | `@strait/ts/otel` | OpenTelemetry trace exporter helpers. |
 | `@strait/ts/serve` | `serve()`, a Web handler for job calls, and `verifyRequest`. |

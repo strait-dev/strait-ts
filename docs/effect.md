@@ -59,12 +59,14 @@ Anti-pattern and Effect-native diagnostic is an error and fails the check; Style
 in `tsconfig.json` under `plugins`.
 
 Effect 4 marks some modules unstable. `allowedUnstableApis` in `tsconfig.json` names the ones we use (`effect/http`,
-`effect/crypto`, `effect/FileSystem`, `effect/Path`, `effect/process`, `@effect/platform-bun`); any other unstable API
+`effect/crypto`, `effect/FileSystem`, `effect/Path`, `effect/PlatformError`, `effect/process`, `@effect/platform-bun`); any other unstable API
 fails the check.
 
 Two places may step outside the rules, and both are named in `tsconfig.json`, not in comments: the Promise API adapter
 (it calls `Effect.runPromise` at the edge: `client/promise.ts`, `client/run-promise.ts`, `job/promise.ts`,
-`job/bridge.ts`, `job/define.ts`, `job/serve-call.ts`) and the host adapters in `src/serve/<host>.ts`.
+`job/bridge.ts`, `job/define.ts`, `job/serve-call.ts`), the host adapters in `src/serve/<host>.ts`, and
+`src/node/node-fs.ts`, the Node edge that provides `FileSystem` and `Path` on `node:fs/promises` (the SDK depends on no
+Effect platform package).
 
 `tsconfig.json` also has a legacy list: v1 files that later PRs rewrite. Each entry names the PR that removes it. Never add
 an entry; new code follows every rule.

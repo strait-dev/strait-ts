@@ -29,6 +29,7 @@
     "generate:contracts": "bun run ./scripts/generate-contracts.ts",
     "generate:proto": "cd proto && buf generate",
     "check:contracts": "bun run ./scripts/sync-contracts.ts --check",
+    "check:compat": "bun run ./scripts/check-compat.ts",
     "sync:contracts": "bun run ./scripts/sync-contracts.ts",
     "prepublishOnly": "bun run build",
     "run-all": "bun run biome:format && bun run biome:write && bun run biome:fix:unsafe && bun run biome:lint && bun run typecheck",
@@ -146,6 +147,7 @@
     }
   },
   "devDependencies": {
+    "@ai-sdk/openai": "^4.0.142",
     "@ai-sdk/provider": "^4.0.43",
     "@biomejs/biome": "2.6.11",
     "@bufbuild/protobuf": "^2.17.0",
