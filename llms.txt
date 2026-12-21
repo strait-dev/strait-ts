@@ -12,8 +12,8 @@
 
 - `createClient({ baseUrl, apiKey, timeoutMs?, retry?: { attempts?, maxDelayMs? }, headers?, fetch? })`: the REST client. `baseUrl` and `apiKey` are required; the key is never printed.
 - Retries: 429 is always retried (after `Retry-After` when it is at most `maxDelayMs`); 503, network errors and timeouts only for reads and calls with an `Idempotency-Key`. `attempts` (default 3) counts retries after the first request. An operation that takes an `Idempotency-Key` gets a UUID when none is given, the same on every retry.
-- `createClientFromEnv()`: from `STRAIT_API_URL` (or `STRAIT_BASE_URL`), `STRAIT_API_KEY` and `STRAIT_TIMEOUT_MS` (import from `@strait/ts/node`)
-- `createClientFromConfigFile()`: from `strait.json` and the environment (import from `@strait/ts/node`)
+- `createClientFromEnv({ env?, fetch? })`: from `STRAIT_API_URL` (or `STRAIT_BASE_URL`, default `https://api.strait.dev`), `STRAIT_API_KEY` and `STRAIT_TIMEOUT_MS` (import from `@strait/ts/node`)
+- `readStraitEnv(env?)`: `{ apiUrl, apiKey, workerAddress, signingSecret, codeVersion, timeoutMs }` from `STRAIT_API_URL`, `STRAIT_API_KEY`, `STRAIT_WORKER_ADDR`, `STRAIT_SIGNING_SECRET`, `STRAIT_CODE_VERSION`, `STRAIT_TIMEOUT_MS` (import from `@strait/ts/node`)
 
 ## Domains (35)
 
@@ -38,6 +38,17 @@ Strait runs your code on your infrastructure. Two modes:
 - `defineJob({ slug, input, output?, name?, description? }, async (input, ctx) => result)`: a job. `input` is a Standard Schema, an Effect Schema or a `SchemaAdapter`; an input that does not match fails the run with `strait.invalid_input`, not retried. The job is a `ServeJob` for `serve({ jobs })` and `createWorker({ jobs })`. Retries, timeouts and queues are server settings of the job.
 - `definePipeline({ slug, name?, steps: { ref: { job, dependsOn? } } })`: steps ordered by dependency; unknown dependencies and cycles throw `strait.invalid_input`.
 - `registerPipeline(client, pipeline, jobIds)`: creates it with `POST /v2/pipelines`; `jobIds` maps job slugs to ids. `createPipelineRequest(pipeline, jobIds)` gives the body.
+
+## Registration and code versions
+
+- `syncJobs(client, { url, jobs, signingSecret?, environmentId? })`: each job on `/v2/jobs` at `jobEndpointUrl(url, slug)` (`?strait_job=<slug>`), with `payload_schema` and `result_schema` from the JSON Schema of its input and output. Created, updated (only the changed fields) or `unchanged`; the same code twice writes nothing.
+- `registerWorkflows(client, { url, codeVersion, workflows, signingSecret?, activate? })`: `POST /v2/workflows/register` with protocol `1.0`. Each workflow is `{ slug, name?, description?, input?, retry?, budgetMs?, timeoutMs?, runTimeoutMs?, versionGonePolicy? }`. The same code version with the same workflows answers `unchanged`; with others `code_version_conflict`.
+- `register(client, { url, codeVersion?, jobs?, workflows?, ... })`: both. A bad key rejects with `authentication_required` before anything is written. The same three names in `@strait/ts/effect` take the Effect client and return Effects.
+- `writeBundle({ url, jobs?, workflows?, cwd? })` (`@strait/ts/node`): writes `.strait/bundle.json` (the v2 bundle document with `resources.jobs`, plus `url` and `workflows` in the shape of the register request) and gives `{ path, codeVersion }`, `codeVersion` being `sha256:` and the hex of the file. No time in it: the same code gives the same version. `bundleCodeVersionFor(options)` gives the version without writing.
+- `readCodeVersion({ cwd? })`: `STRAIT_CODE_VERSION`, else the hash of `.strait/bundle.json`, else `undefined`. `createWorker()` uses the same default for `codeVersion`; `serve({ codeVersion })` reads `STRAIT_CODE_VERSION` only.
+- `registerFromEnv({ url, jobs?, workflows? })` (`@strait/ts/node`): dev registration with the client of the environment, `STRAIT_SIGNING_SECRET` and the code version of the definitions. Call it at start; a reload registers again and answers `unchanged`.
+- `version_gone`: a workflow call for a code version the deploy does not run. `serve()` refuses it with 410 and `code_version`; a worker answers the outcome `version_gone` with its code version.
+- `compatibility.json` and `docs/compatibility.md`: the protocol versions of each release and the contracts commit it was tested against. `bun run check:compat` checks them.
 
 ## Schema Adapters
 
@@ -165,9 +176,8 @@ Strait runs your code on your infrastructure. Two modes:
 
 ## Configuration
 
-- `strait.json` is the only config format
-- JSON Schema at `schemas/strait.json.schema.json` for IDE autocomplete
-- Environment variables: `STRAIT_API_URL` (alias `STRAIT_BASE_URL`), `STRAIT_API_KEY`, `STRAIT_TIMEOUT_MS`, `STRAIT_SIGNING_SECRET` (serve)
+- No config file: options and environment variables only
+- Environment variables: `STRAIT_API_URL` (alias `STRAIT_BASE_URL`), `STRAIT_API_KEY`, `STRAIT_WORKER_ADDR` (worker), `STRAIT_SIGNING_SECRET` (serve and worker), `STRAIT_CODE_VERSION`, `STRAIT_TIMEOUT_MS`
 
 ## Pinned server contracts + drift check
 

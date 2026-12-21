@@ -103,7 +103,8 @@ const verified = await verifyRequest(request, process.env.STRAIT_SIGNING_SECRET!
 ## Routing
 
 1. `?strait_job=<slug>` in the endpoint URL. Register one endpoint URL per
-   job, each with its slug, and serve them all from one route.
+   job, each with its slug, and serve them all from one route. `syncJobs` and
+   `register` from `@strait/ts` write these URLs (`jobEndpointUrl(url, slug)`).
 2. `X-Job-Id`, matched against `job.id`.
 3. A single job, when the handler serves one.
 
@@ -162,6 +163,13 @@ A call with content type `application/vnd.strait.workflow-call+json` is a
 workflow step call, not a job call. It goes through a separate path in
 `serve()`; until workflows are served it answers with a typed refusal
 (`Strait-Refusal: unknown_workflow`).
+
+`serve({ codeVersion })`, or `STRAIT_CODE_VERSION`, is the code version of the
+deploy. A workflow call for another code version is refused as
+`version_gone` (410) with `code_version` set to the one this deploy runs, and
+Strait moves the run on or holds it as the workflow's `version_gone_policy`
+says. A code version the protocol refuses throws `ServeConfigError`
+(`strait.invalid_code_version`) at startup.
 
 ## Notification webhooks
 

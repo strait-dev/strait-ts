@@ -61,6 +61,8 @@ jobs:
       # Network-free: the generated client in src/client/_generated must match
       # contracts/openapi.json (regenerate with `bun run generate:contracts`).
       - run: bun run generate:contracts --check
+      # SDK-155: compatibility.json matches the protocol versions of the code, the contracts pin and the docs.
+      - run: bun run check:compat
 
   # SDK-040 to 044: the core suite of test/runtimes on Node 26, Bun, Deno, workerd (Miniflare, no
   # nodejs_compat) and edge-runtime. The runners are installed here only, not as dependencies.

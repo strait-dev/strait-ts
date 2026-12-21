@@ -247,4 +247,5 @@ export interface Job<I, O> {
  * const jobs: readonly AnyJob[] = [noop];
  * ```
  */
+// biome-ignore lint/suspicious/noExplicitAny: the input is read and passed in, so only `any` accepts every job.
 export type AnyJob = Job<any, any>;

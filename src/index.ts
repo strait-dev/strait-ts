@@ -72,6 +72,7 @@ export type {
   WaitForEventOptions,
 } from "./job/types";
 export * from "./pipeline/index";
+export * from "./register/index";
 export { customSchema } from "./schema-adapters/custom";
 export { isStandardSchema, standardSchema } from "./schema-adapters/standard";
 export { valibotSchema } from "./schema-adapters/valibot";

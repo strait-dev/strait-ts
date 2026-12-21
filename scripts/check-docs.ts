@@ -10,8 +10,8 @@
  * Then every example is compiled by tsgo (TypeScript 7, `tsc`) as a module of its own, with `@strait/ts` and its
  * subpaths mapped to the sources and the strict options of the package. An example may use the names of
  * {@link PRELUDE} without declaring them, may import its own jobs from `./jobs` (also written `../../jobs` or
- * `$lib/jobs`), a module of sample jobs, and may import `@ai-sdk/openai`, declared with the one function the
- * examples use. With `--json` it prints every export and its examples instead.
+ * `$lib/jobs`), a module of sample jobs, and may import any package the SDK installs for development, such as
+ * `@ai-sdk/openai`. With `--json` it prints every export and its examples instead.
  *
  * @module
  */
@@ -110,7 +110,7 @@ const AS = /\s+as\s+/u;
 const DOLLAR = /\$/gu;
 const OWN_JOBS = /from "(?:(?:\.\.?\/)+|\$lib\/)jobs"/gu;
 const COMPILER_ERROR =
-  /(?<file>example-\d+\.ts|jobs\.ts|prelude\.d\.ts|ambient\.d\.ts)\((?<at>\d+,\d+)\): (?<message>.*)/u;
+  /(?<file>example-\d+\.ts|jobs\.ts|prelude\.d\.ts)\((?<at>\d+,\d+)\): (?<message>.*)/u;
 
 const unresolved = (message: string) =>
   CheckDocsError.make({ code: "docs.unresolved", message });
@@ -374,12 +374,6 @@ declare global {
 export {};
 `;
 
-/** The packages the examples name that the SDK does not depend on, with the part the examples use. */
-const AMBIENT = `declare module "@ai-sdk/openai" {
-  export const openai: (modelId: string) => import("@ai-sdk/provider").LanguageModelV3;
-}
-`;
-
 const JOBS = `import { Schema } from "effect";
 import { defineJob } from "@strait/ts";
 
@@ -463,7 +457,6 @@ export const compileExamples = Effect.fn("compileExamples")(function* (
   });
   yield* fs.writeFileString(path.join(dir, "tsconfig.json"), tsconfig);
   yield* fs.writeFileString(path.join(dir, "prelude.d.ts"), PRELUDE);
-  yield* fs.writeFileString(path.join(dir, "ambient.d.ts"), AMBIENT);
   yield* fs.writeFileString(path.join(dir, "jobs.ts"), JOBS);
   const output = yield* spawner
     .string(

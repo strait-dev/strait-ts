@@ -203,14 +203,16 @@
           "effect/process",
           "effect/crypto",
           "effect/http",
+          "effect/PlatformError",
           "@effect/platform-bun"
         ],
         "overrides": [
           {
             // Permanent exceptions (docs/effect.md): the host adapters receive the host's
-            // request object and may use its Promise API. The Promise API edge joins this
-            // list in PR 3.
+            // request object and may use its Promise API. src/node/node-fs.ts is the Node edge
+            // of FileSystem: the SDK depends on no Effect platform package.
             "include": [
+              "src/node/node-fs.ts",
               "src/serve/cloudflare.ts",
               "src/serve/express.ts",
               "src/serve/fastify.ts",
@@ -393,8 +395,6 @@
             // LEGACY: v1 code that a later PR rewrites. Correctness rules still apply.
             // Never add an entry; each PR removes its own entries.
             "include": [
-              // PR 7 (registration) rewrites the strait.json config loader
-              "src/node/config.ts",
               // PR 9 (workflow core) moves telemetry to the Telemetry port
               "src/otel.ts",
               // PR 13 (test engine) rewrites the HTTP recorder
@@ -431,7 +431,6 @@
               "test/middleware.test.ts",
               "test/mock-client.test.ts",
               "test/new-operations.test.ts",
-              "test/node-config.test.ts",
               "test/node-recording.test.ts",
               "test/openapi-coverage.test.ts",
               "test/operations-workers.test.ts",
