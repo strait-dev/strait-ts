@@ -1,0 +1,547 @@
+{
+  "$comment": "Written by bun run sync:contracts --update <sha>. Never edit by hand; bun run check:contracts verifies it.",
+  "repository": "strait-dev/strait",
+  "commit": "59240787e6abcb1cbe8c46654045403445d905ee",
+  "files": [
+    {
+      "path": "openapi.json",
+      "upstream": "apps/docs/api-reference/openapi.json",
+      "sha256": "899ea42b3e27ba0729a729dc500b799b089cc06d5b205823902b5049ff8f8843"
+    },
+    {
+      "path": "proto/worker/v1/worker.proto",
+      "upstream": "apps/strait/proto/worker/v1/worker.proto",
+      "sha256": "fd86827195020f826cf677918710a8316e3a064c9913e04992e4e2f6b450a703"
+    },
+    {
+      "path": "protocol/shapes.json",
+      "upstream": "apps/strait/protocol/shapes.json",
+      "sha256": "305eda6786eb630d9d79e1939c886237213f1725d5225adf2393620fa40b1a28"
+    },
+    {
+      "path": "protocol/worker/v1/README.md",
+      "upstream": "apps/strait/protocol/worker/v1/README.md",
+      "sha256": "75d3798ea4d6a9493e4ab61c1f3b5d4d4cd230c263617e99df3018057a7d1e1c"
+    },
+    {
+      "path": "protocol/worker/v1/examples/01-job-run.json",
+      "upstream": "apps/strait/protocol/worker/v1/examples/01-job-run.json",
+      "sha256": "d54547eefa97de84c29ea81061997d4b77818b9a4d8a282dd3c1e7cace9ecb32"
+    },
+    {
+      "path": "protocol/worker/v1/examples/02-errors-of-a-job.json",
+      "upstream": "apps/strait/protocol/worker/v1/examples/02-errors-of-a-job.json",
+      "sha256": "30bc0ec3bdf5baded436b7733e96ffac5c9b76c0afef69f572b170274dec3d9e"
+    },
+    {
+      "path": "protocol/worker/v1/examples/03-reconnect-with-calls.json",
+      "upstream": "apps/strait/protocol/worker/v1/examples/03-reconnect-with-calls.json",
+      "sha256": "468203b0ef44cda88837ca4f179c9658512ade868c18388fffc550ccbe32fac6"
+    },
+    {
+      "path": "protocol/worker/v1/examples/04-workflow-run.json",
+      "upstream": "apps/strait/protocol/worker/v1/examples/04-workflow-run.json",
+      "sha256": "5dcbba07a63c70417bbde979bb1903a3c0f48a9f09b1d676c71ed90b97d41e7c"
+    },
+    {
+      "path": "protocol/worker/v1/examples/05-workflow-cleanup.json",
+      "upstream": "apps/strait/protocol/worker/v1/examples/05-workflow-cleanup.json",
+      "sha256": "7c26db434b06ff862797367d870e4b11d55fafcb8b4e716f0d4e1f449f1737e2"
+    },
+    {
+      "path": "protocol/worker/v1/examples/06-worker-drains.json",
+      "upstream": "apps/strait/protocol/worker/v1/examples/06-worker-drains.json",
+      "sha256": "88e454a4735839f6bc9582d7ebb031b8e10d8abf79296cc55f74625e6739392d"
+    },
+    {
+      "path": "protocol/worker/v1/examples/07-server-drains.json",
+      "upstream": "apps/strait/protocol/worker/v1/examples/07-server-drains.json",
+      "sha256": "5e27f11e3bcf48ff5c746e26720684495857b0ffeded8ca8b60d667b52cb2f11"
+    },
+    {
+      "path": "protocol/worker/v1/examples/08-first-message.json",
+      "upstream": "apps/strait/protocol/worker/v1/examples/08-first-message.json",
+      "sha256": "d489b8a4e5bf340eb579fcd4b5d9cb370d34cad8cce123440fcbe66076209652"
+    },
+    {
+      "path": "protocol/worker/v1/examples/09-version-refused.json",
+      "upstream": "apps/strait/protocol/worker/v1/examples/09-version-refused.json",
+      "sha256": "58b942e6270c2c03ccd25f772b8eedc7e296da8d434e79bcfb01530d834e4706"
+    },
+    {
+      "path": "protocol/worker/v1/examples/10-message-refused.json",
+      "upstream": "apps/strait/protocol/worker/v1/examples/10-message-refused.json",
+      "sha256": "b8c0fdbfce3aef6098aaf0a892f4fbc677bb76f2b05e03cabbd717dff828f047"
+    },
+    {
+      "path": "protocol/worker/v1/examples/11-not-in-use-yet.json",
+      "upstream": "apps/strait/protocol/worker/v1/examples/11-not-in-use-yet.json",
+      "sha256": "69ea4dc4801f11d9aa50f30223d6b55c70cafdf892afe66f92355266db9f3b28"
+    },
+    {
+      "path": "protocol/workflow/v1/README.md",
+      "upstream": "apps/strait/protocol/workflow/v1/README.md",
+      "sha256": "efafca0f689b1d121cd454a1b22a4e08e8a8332f1e0febccc91dfac353ce8d3a"
+    },
+    {
+      "path": "protocol/workflow/v1/errors.json",
+      "upstream": "apps/strait/protocol/workflow/v1/errors.json",
+      "sha256": "463801304e82be949fc657678f766ef9f89eb903f53beb0810e24ecaa59a07c4"
+    },
+    {
+      "path": "protocol/workflow/v1/limits.json",
+      "upstream": "apps/strait/protocol/workflow/v1/limits.json",
+      "sha256": "3142a8838a0949d144c63a79f00d35f535acfeb782ae093865d2329a71e8345c"
+    },
+    {
+      "path": "protocol/workflow/v1/schemas/call.json",
+      "upstream": "apps/strait/protocol/workflow/v1/schemas/call.json",
+      "sha256": "f250ae9e253059ac2abb474a88735cd9a5d7cc9481c1fb9f5976e5ba9c7ff8b0"
+    },
+    {
+      "path": "protocol/workflow/v1/schemas/definitions.json",
+      "upstream": "apps/strait/protocol/workflow/v1/schemas/definitions.json",
+      "sha256": "31c40d674750a7e8394481b2aefff1720b4cda318aa0ef1bd415c287ab8be2b9"
+    },
+    {
+      "path": "protocol/workflow/v1/schemas/error.json",
+      "upstream": "apps/strait/protocol/workflow/v1/schemas/error.json",
+      "sha256": "a17670247d4acef624765743a70de67a62718d941e2b4225ba7a6c50a545132a"
+    },
+    {
+      "path": "protocol/workflow/v1/schemas/outcome.json",
+      "upstream": "apps/strait/protocol/workflow/v1/schemas/outcome.json",
+      "sha256": "58126cc32abc6784fb8346a625d78ca519a2ad90f03936f56be15d43151c85d4"
+    },
+    {
+      "path": "protocol/workflow/v1/schemas/refusal.json",
+      "upstream": "apps/strait/protocol/workflow/v1/schemas/refusal.json",
+      "sha256": "e594f3a55301a2f746a32f4a9467a8951a1b0d52e84b68ce5ec1003d7230dd75"
+    },
+    {
+      "path": "protocol/workflow/v1/schemas/register-reply.json",
+      "upstream": "apps/strait/protocol/workflow/v1/schemas/register-reply.json",
+      "sha256": "a4ef03b892aa85a078e168cebf72b5bb2a5f7921dfff5e019896be70f3a6ad95"
+    },
+    {
+      "path": "protocol/workflow/v1/schemas/register-request.json",
+      "upstream": "apps/strait/protocol/workflow/v1/schemas/register-request.json",
+      "sha256": "c13fbf34e5bd654634d4886888e7b68ed9011f22f247100c61d5e19aa3dcd94f"
+    },
+    {
+      "path": "protocol/workflow/v1/schemas/save-reply.json",
+      "upstream": "apps/strait/protocol/workflow/v1/schemas/save-reply.json",
+      "sha256": "8561c4ce27affceb1f2b60a5c11064c2c86711ffacabdc080f1495105d68ec9b"
+    },
+    {
+      "path": "protocol/workflow/v1/schemas/save-request.json",
+      "upstream": "apps/strait/protocol/workflow/v1/schemas/save-request.json",
+      "sha256": "1e5bc4c01fdba0bbd4bf2034aa92b17050f7c1b4e816c83000fe2b4510b4d57c"
+    },
+    {
+      "path": "protocol/workflow/v1/schemas/steps-page.json",
+      "upstream": "apps/strait/protocol/workflow/v1/schemas/steps-page.json",
+      "sha256": "7df7f0ff5208202b17ef3960b0621271e8532da0ac10df82fd0028fbb3fa5e84"
+    },
+    {
+      "path": "protocol/workflow/v1/testdata/examples/01-full-run.json",
+      "upstream": "apps/strait/protocol/workflow/v1/testdata/examples/01-full-run.json",
+      "sha256": "4c18bc11846887f5303c0e55208a37177e777bebe017330f552acfdf1778c82e"
+    },
+    {
+      "path": "protocol/workflow/v1/testdata/examples/02-late-save-after-a-kill.json",
+      "upstream": "apps/strait/protocol/workflow/v1/testdata/examples/02-late-save-after-a-kill.json",
+      "sha256": "fe6d958feebe4ad9481cb7dc499de725e84218879c0d31a5fb4dd056c77cf75f"
+    },
+    {
+      "path": "protocol/workflow/v1/testdata/examples/03-pause-during-a-call.json",
+      "upstream": "apps/strait/protocol/workflow/v1/testdata/examples/03-pause-during-a-call.json",
+      "sha256": "f8a66daa430e7540aabe18c830b2fc64ce293f62d06b4ae219eccf018ceafe9c"
+    },
+    {
+      "path": "protocol/workflow/v1/testdata/examples/04-repeated-save.json",
+      "upstream": "apps/strait/protocol/workflow/v1/testdata/examples/04-repeated-save.json",
+      "sha256": "e230baa817dfe3004f645c8ed75db659dc98b00f192c3a4c05d5fef4b07fab73"
+    },
+    {
+      "path": "protocol/workflow/v1/testdata/examples/05-event-before-the-wait.json",
+      "upstream": "apps/strait/protocol/workflow/v1/testdata/examples/05-event-before-the-wait.json",
+      "sha256": "176423fdd14a549ddbdf4d1985834aae0e965f0771a1cb027ce2ef9733cec3bd"
+    },
+    {
+      "path": "protocol/workflow/v1/testdata/vectors/flows.json",
+      "upstream": "apps/strait/protocol/workflow/v1/testdata/vectors/flows.json",
+      "sha256": "5181d62c7668cc2fd43b068c1ba3587cc2788dfe55c7111afba67f29269d447e"
+    },
+    {
+      "path": "protocol/workflow/v1/testdata/vectors/messages.json",
+      "upstream": "apps/strait/protocol/workflow/v1/testdata/vectors/messages.json",
+      "sha256": "02421cee5930ab10adf2e890d4ea34631ddc380fed31e50da4be363f79e19cd9"
+    },
+    {
+      "path": "protocol/workflow/v1/testdata/vectors/replay.json",
+      "upstream": "apps/strait/protocol/workflow/v1/testdata/vectors/replay.json",
+      "sha256": "7a0a41101d47d715e0369a51380bc421947ab111e122a5853f22a98413fe0924"
+    },
+    {
+      "path": "protocol/workflow/v1/testdata/vectors/signatures.json",
+      "upstream": "apps/strait/protocol/workflow/v1/testdata/vectors/signatures.json",
+      "sha256": "3fa44ef18aebfe7c556e5303b6a353db66fee2fad5d21a81f3ba560e3407fc39"
+    },
+    {
+      "path": "protocol/workflow/v1/testdata/vectors/step-keys.json",
+      "upstream": "apps/strait/protocol/workflow/v1/testdata/vectors/step-keys.json",
+      "sha256": "c5386a37384c4b1bc8f4463a94ff4d9d081cbfa9bf780015d82d165064ccfd56"
+    },
+    {
+      "path": "schemas/strait.json",
+      "upstream": "apps/strait/schemas/strait.json",
+      "sha256": "f7cb5afbff801a57aa7ac3523efb23f6fb85ca75f07a6245b855b482f2cad7da"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/ack.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/ack.binpb",
+      "sha256": "4341fd5c5d9744e0567a94bc4da5b064054efa7af78e1eb52d5a9510bdd631f8"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/ack.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/ack.json",
+      "sha256": "67f9318a83625505da8fc06e63954c2893519c168762e18f97bb34229b83188c"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/cancel_task.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/cancel_task.binpb",
+      "sha256": "b1292885ee19922e38a99f5e31f7e1ddc9964baec8ef38fd2c2f37814298913a"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/cancel_task.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/cancel_task.json",
+      "sha256": "7acde0c64c9f485c12cb50056e464c133276b672191ed942c41bf477241cdb17"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/connected.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/connected.binpb",
+      "sha256": "b6a8152466a3ec9a9ce59c33833bfcb7ac8e82b82871951fb5644e83b1913883"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/connected.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/connected.json",
+      "sha256": "1c5fcae0a4ea05e83db88950b1f7b5dbf2322cec22dd026a11ab7b5deb2e431b"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/connected_previous.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/connected_previous.binpb",
+      "sha256": "eac98733650e34b8be42a885df17ba01741038f96c68a0ade47bcbd81225330e"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/connected_previous.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/connected_previous.json",
+      "sha256": "6c54abc1f4f83c1b7283e45fc28660537eb12cb1e37e13d996e667eacd5d672a"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/connected_workflows.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/connected_workflows.binpb",
+      "sha256": "872bfe8330ee9b643982dcb210c25f3dcf3c2ff444e106853987930cbc5b7453"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/connected_workflows.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/connected_workflows.json",
+      "sha256": "36ad010b4a2b216c4a19928960eb23cba138b29cd23ec37080ac945cc614f919"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/connection_token.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/connection_token.binpb",
+      "sha256": "f952e62ed60799a5924a4741da70d059abffc8db0eb195c7e00419b7e60f410d"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/connection_token.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/connection_token.json",
+      "sha256": "a92fa2baf681642f4dd94dd91c80a04150df7de1b559a3f7f24ca38e8225b3c5"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/drain.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/drain.binpb",
+      "sha256": "689c25f1304c76014e3b79fc793f8a5fd50d3716b4520026badb7c4f231006ec"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/drain.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/drain.json",
+      "sha256": "629769340bc9a79c2c91da6583a51df1abb24a6c8ed30d097aa0b222e49dd74b"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/drain_confirmed.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/drain_confirmed.binpb",
+      "sha256": "f6c6e57cc3dac1d6a2349701056ff5a3e48134efe4496a8c0f5cb9fc9e6dfc12"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/drain_confirmed.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/drain_confirmed.json",
+      "sha256": "367b6660e4ee80e573e399c2f47ddb7b420ddc7f59841b534fb2aa4173740d85"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/error.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/error.binpb",
+      "sha256": "8fb66932c811924d6c5f9f759b023a5844ec103d1319447d6947c897ef1f3662"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/error.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/error.json",
+      "sha256": "6fbd0cdec3334e699508157f0d3e256b71a6249f256398f36a5bc4fc2d0d978e"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/error_version.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/error_version.binpb",
+      "sha256": "4383d319d8a48f3ad2a3398acf7ddcc2a1d34a0ab2b36e76a4c052cef8cdddd8"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/error_version.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/error_version.json",
+      "sha256": "4e3b9e8aca97e6e13f3389e67de5c92a91ed7f7362814a1cc3a0626eadde05bc"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/step_save_reply.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/step_save_reply.binpb",
+      "sha256": "88f148204d186f7dea1eb120a4b36c51317861b362dda82cf8f76d1f87a10589"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/step_save_reply.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/step_save_reply.json",
+      "sha256": "cd3a87a82a3fa75def1df84af38beeb2d5396892ddf7d4134fb30b88028de1fe"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/step_save_reply_error.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/step_save_reply_error.binpb",
+      "sha256": "5b2b5d48d550660f80312384b2de3d536f7f9fcf7d07d54bfaf67d33db1f6013"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/step_save_reply_error.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/step_save_reply_error.json",
+      "sha256": "ce2c6bfe61ca15f5539400f432c41f66252f3535d12826d3725a6f52ab266386"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/task_assignment_deadline.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/task_assignment_deadline.binpb",
+      "sha256": "8ecfae9bd363ad7f20db50826571bd1b239f2074cc47c809261db241f25457cb"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/task_assignment_deadline.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/task_assignment_deadline.json",
+      "sha256": "4c9d92213e4f3291c9720c40f4fa52da45da42b32dedc43d6e81ea2a3af21e72"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/task_assignment_job.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/task_assignment_job.binpb",
+      "sha256": "737c053db8da6145a9d791323b6ace3fba206035368b63f8264665979a8adf9b"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/task_assignment_job.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/task_assignment_job.json",
+      "sha256": "59e0f55a16c03c9ea3fe2ef9653f813db7a1c127acf233efe21cdba0747e9ce4"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/task_assignment_reference.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/task_assignment_reference.binpb",
+      "sha256": "9748dbf6f309fca866879339e96028055d34803d892d1307d4d46761e0e04ab0"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/task_assignment_reference.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/task_assignment_reference.json",
+      "sha256": "720b8fe99046b8ceeb38f800672222d62bdd27b0c9bc5f34a9014bd6dedda79a"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/task_assignment_workflow.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/task_assignment_workflow.binpb",
+      "sha256": "33acf019ab954a7c348f3f9a1e8f2e1aa844dffd56cb59fa66c4c5b6133e3320"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/task_assignment_workflow.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/task_assignment_workflow.json",
+      "sha256": "5996096a8e0a3666bca25744b7fa03131eb9137bb036f8059eceda829290105c"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/task_assignment_workflow_call.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/task_assignment_workflow_call.binpb",
+      "sha256": "71bc200e4aff916e20c66dae669fc8c8467274e1863f22202fe92ff5984990e8"
+    },
+    {
+      "path": "testdata/protocol/1.0/server/task_assignment_workflow_call.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/server/task_assignment_workflow_call.json",
+      "sha256": "5a643168608af70ca9314821d0a44ebf4a26d85df5d4b28d9ab39c7a3fba4a32"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/ack.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/ack.binpb",
+      "sha256": "c9b67f91f7a3a1bdae46d36e0732ad62cd43d8bf3e3a34ba219251c47c7accc2"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/ack.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/ack.json",
+      "sha256": "82b41eaf72fa24b74d60a71ac14470babaa7f202c1d681a41ca6f47ab9d7d198"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/credits.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/credits.binpb",
+      "sha256": "784326ec26431ab8f840c421851c1928791b9da0df713de7359bc5c47ff1c686"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/credits.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/credits.json",
+      "sha256": "273888bfdb122c2890f049103a1eecd224cf63bc7c501711def90c4002ec3aaa"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/drain.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/drain.binpb",
+      "sha256": "195101ae7a11650b5c78e0c4b9579e76b0c78cbcfd468f7611e259bb03637927"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/drain.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/drain.json",
+      "sha256": "fe8c94769358b0023333bdffbd8751dbc33562ccf55b452a385a1b507eaa64af"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/heartbeat.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/heartbeat.binpb",
+      "sha256": "2303b8abedb6c9ce46a68c5458514c88f134dbfd4533d8a2e0c02b29b9dd311b"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/heartbeat.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/heartbeat.json",
+      "sha256": "328b338196091090e430a9bc3d16c25f4c49e1f52e78cb1d9361a70fcde7dbfa"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/heartbeat_unix.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/heartbeat_unix.binpb",
+      "sha256": "7221ce7fdfce4f447c89b4c2802a1d1ded0e42339c29b0e0a22902536294d4e9"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/heartbeat_unix.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/heartbeat_unix.json",
+      "sha256": "bfcf2a68eb2387b15fda7d4d48c7185bb42b81d2d4dcb37dc5805a320f644f55"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/log_line.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/log_line.binpb",
+      "sha256": "dffee5df0d038f55fabb2a3c7f0b5be3c0e109db160568a33f2e7488d5bc8d4e"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/log_line.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/log_line.json",
+      "sha256": "330de60ec887d910a1607bf47d52f978053ca6e5072b3e9b3cc834c83cb9db39"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/registration.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/registration.binpb",
+      "sha256": "965ea2d0f32d4aa64df5da074575bcaa8ff75795ecf465d8765f5f9e9bcc315b"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/registration.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/registration.json",
+      "sha256": "97c5f2b92611832fd63e654185122c9d1a92e94910d97e87e6bf589e0d21d948"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/registration_workflows.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/registration_workflows.binpb",
+      "sha256": "cfe76178bee85832fbc051b7300b238850d750c3cd7a8b639ff4d90637361df4"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/registration_workflows.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/registration_workflows.json",
+      "sha256": "07674a73f9c3188c1c8bfad3dd75801e9362dedf71f383a91f492df1d5d7e626"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/step_save.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/step_save.binpb",
+      "sha256": "251b4ee91ef739aaa698119a997818b8e0bfbcee466898722dae0ccc872d40ad"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/step_save.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/step_save.json",
+      "sha256": "d4c244d048cb8ffec514a4808eba39427c3e09af104e6b23a3f6afadfc7c0355"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/step_save_waits.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/step_save_waits.binpb",
+      "sha256": "e38f3a0e7e99356839e2c2e6d3292da035ea0843105e64ce56cba35fd215080a"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/step_save_waits.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/step_save_waits.json",
+      "sha256": "e2baf890792d6b0fdc292c2681d4a161e5f39a3e067c466938ea07e83d57a5d4"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/task_result_declared.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/task_result_declared.binpb",
+      "sha256": "df0945605e9a114f31f98bc9923b219f2ce0fe84142643e77539f40e8ae4cc36"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/task_result_declared.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/task_result_declared.json",
+      "sha256": "317aab1f40727fd85bd33321519369f203ecbb62a76eedc37d7d3b00cf5c11fd"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/task_result_failed.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/task_result_failed.binpb",
+      "sha256": "0a5c73ca218857532a525d6e77eebfb1a1b97355ea16b5aa00d3ca6545bd8c7c"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/task_result_failed.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/task_result_failed.json",
+      "sha256": "7a4e5f6a309b4b66cac52286f1c56993755b8f251eed015307f553a194861709"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/task_result_reference.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/task_result_reference.binpb",
+      "sha256": "551228d8ee9b96ed3b87fe64535ee77ffcae26822d1ab33bdaf112cedc9529c5"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/task_result_reference.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/task_result_reference.json",
+      "sha256": "cbe5db6218fcff0bb739cee33bd521be7f198c7e9061307f338e1596bbcd5f9e"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/task_result_success.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/task_result_success.binpb",
+      "sha256": "d2e83c38a6131ebed6615a5a153b306ffa394e2c1c54f39341809f611715e25e"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/task_result_success.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/task_result_success.json",
+      "sha256": "d2b9063a34d72d0dea2e7509542e6607367dfdf5d3175f974cbb626e7758e5c6"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/task_result_workflow.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/task_result_workflow.binpb",
+      "sha256": "ec3e6e4704ed384fd4abedcd23f99a9cdeb35791cb336031345682885c742b38"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/task_result_workflow.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/task_result_workflow.json",
+      "sha256": "83f0cb018a63cedf4219c4b8d672eae3527a4458aa37294d2622383e7b26ac62"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/token_refresh.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/token_refresh.binpb",
+      "sha256": "308ddf160513f303e773c5e041e1b00ce736605543f409edd6d35b107bf8ddb4"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/token_refresh.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/token_refresh.json",
+      "sha256": "eb6b95f847af1f30c8c773f6e1c6d202759f1ef45241264e21bbf3ba597a938d"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/tool_catalog.binpb",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/tool_catalog.binpb",
+      "sha256": "3d7f98b50afe5291055ea052ecb76fcaaef88a8a6f47744fa7c86e699dfce91c"
+    },
+    {
+      "path": "testdata/protocol/1.0/worker/tool_catalog.json",
+      "upstream": "apps/strait/testdata/protocol/1.0/worker/tool_catalog.json",
+      "sha256": "bb41f6b443ad959239d0f11e8afbd0a5a4dcf9bbda2687007132d28c8d771ecb"
+    },
+    {
+      "path": "testdata/signing-vectors.json",
+      "upstream": "apps/strait/testdata/signing-vectors.json",
+      "sha256": "c577651b2e73c9066e3b3da870e5a11548a71e1a4f186b859f83dccb3d70dee7"
+    }
+  ]
+}

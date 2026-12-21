@@ -235,9 +235,9 @@ Strait runs your code on your infrastructure. Two modes, picked per job:
 - Config options: `baseUrl`, `auth`, `defaultHeaders`, `timeoutMs`, `debug`, `validateSchemas`, `autoRetry`, `deduplicateGets`
 - Environment variables: `STRAIT_BASE_URL`, `STRAIT_API_KEY`, `STRAIT_AUTH_TYPE`, `STRAIT_TIMEOUT_MS`, `STRAIT_DEBUG`
 
-## Vendored proto + drift check
+## Pinned server contracts + drift check
 
-- `proto/worker/v1/worker.proto`: vendored from `strait-dev/strait`. Pinned commit + body hash live in `proto/.proto-sync.json`.
-- `bun run check:proto`: verifies vendored body matches the pinned hash. CI runs it on every change.
-- `bun run check:proto --upstream <repo-root>`: also diffs against an upstream checkout for full sync verification.
+- `contracts/`: the server contracts (OpenAPI, worker proto, workflow and worker protocol files, protocol test data, signing vectors, the `strait.json` schema), copied from one `strait-dev/strait` commit. `contracts/pin.json` records the commit and the SHA-256 of each file.
+- `bun run check:contracts`: verifies `contracts/` against the pin and, with a `~/strait` checkout, fails when origin/v2 changed a pinned file.
+- `bun run sync:contracts --update <sha>`: copies strait `<sha>` into `contracts/` and rewrites the pin.
 - `bun run generate:proto`: regenerates `src/worker/_generated/` via `buf` + `protoc-gen-es`.

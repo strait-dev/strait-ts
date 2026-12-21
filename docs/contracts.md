@@ -71,9 +71,35 @@ STRICT_OPENAPI=1 bun run generate:contracts
 5. Add a test in `test/` for new operations that materially change the
    surface (status code mapping, new error class, etc.).
 
+## Pinned server contracts
+
+`contracts/` holds the server files the SDK is written against, copied byte
+for byte from one strait commit:
+
+| File | From strait |
+| -- | -- |
+| `openapi.json` | `apps/docs/api-reference/openapi.json` |
+| `proto/worker/v1/worker.proto` | `apps/strait/proto/worker/v1/worker.proto` |
+| `protocol/**` | `apps/strait/protocol/**` (workflow v1 schemas, vectors, examples, `errors.json`, `limits.json`; worker v1 README and examples; `shapes.json`), without the server's Go tests |
+| `testdata/protocol/1.0/**` | `apps/strait/testdata/protocol/1.0/**` |
+| `testdata/signing-vectors.json` | `apps/strait/testdata/signing-vectors.json` |
+| `schemas/strait.json` | `apps/strait/schemas/strait.json`, served at `GET /schemas/v1/strait.json` |
+
+`contracts/pin.json` records the commit and the SHA-256 of each file. Never
+edit `contracts/` by hand.
+
+```bash
+bun run check:contracts                # verify contracts/ against the pin; with ~/strait, report drift from origin/v2
+bun run sync:contracts --update <sha>  # copy strait <sha> into contracts/ and rewrite the pin
+```
+
+The script reads a local strait checkout (`~/strait`, or `STRAIT_REPO`) with
+`git rev-parse`, `git ls-tree` and `git show` only. When origin/v2 changes a
+pinned file, `check:contracts` fails and names the files: move the pin and
+update the SDK to match.
+
 ## Proto stubs
 
-`@strait/ts/worker/transport` depends on a separate codegen pipeline
-under `proto/`. Run `bun run generate:proto` after editing
-`proto/strait/worker/v1/worker.proto`. `bun run check:proto` verifies
-the committed `_generated/` output matches the proto definitions.
+`src/worker/_generated/` holds the protobuf stubs. `bun run generate:proto`
+(`cd proto && buf generate`) regenerates them from
+`contracts/proto/worker/v1/worker.proto`.

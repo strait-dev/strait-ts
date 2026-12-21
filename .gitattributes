@@ -1,0 +1,2 @@
+# Pinned server contracts: keep the bytes exactly as strait has them (contracts/pin.json hashes them).
+contracts/** -text

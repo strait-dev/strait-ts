@@ -1,9 +1,10 @@
-name: Proto drift
+name: Contracts drift
 
-# Detects when the upstream worker proto has moved ahead of the vendored copy.
-# Runs weekly (and on demand); does not block PRs. Re-vendor + regenerate when
-# this fails: copy the upstream proto, run `bun run generate:proto`, and update
-# proto/.proto-sync.json.
+# Verifies contracts/ against contracts/pin.json (the worker proto, the protocol
+# files and the vectors pinned to one strait commit). Runs weekly and on demand;
+# does not block PRs. The drift check against strait origin/v2 runs where a strait
+# checkout exists (bun run check:contracts on a laptop with ~/strait); move the pin
+# with bun run sync:contracts --update <sha>.
 on:
   schedule:
     - cron: "0 9 * * 1"
@@ -13,13 +14,11 @@ permissions:
   contents: read
 
 jobs:
-  proto-drift:
+  contracts-drift:
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --frozen-lockfile
-      - run: bun run check:proto --upstream-remote
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: bun run check:contracts

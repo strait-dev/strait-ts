@@ -65,12 +65,12 @@ STRICT_OPENAPI=1 bun run generate:contracts
 ## Regenerating proto stubs
 
 The worker package depends on protobuf stubs in
-`src/worker/_generated/`. Regenerate them after editing
-`proto/strait/worker/v1/worker.proto`:
+`src/worker/_generated/`, generated from the proto pinned in `contracts/`
+(see [`docs/contracts.md`](./docs/contracts.md#pinned-server-contracts)):
 
 ```bash
+bun run check:contracts   # verifies contracts/ against contracts/pin.json
 bun run generate:proto    # cd proto && buf generate
-bun run check:proto       # verifies committed _generated/ matches the proto
 ```
 
 ## Code style

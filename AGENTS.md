@@ -73,7 +73,7 @@ For internals, see the topic deep-dives under [`docs/`](./docs/).
 | [`docs/schema-adapters.md`](./docs/schema-adapters.md) | Bringing your own validator (Zod, Effect Schema, Standard Schema, custom). |
 | [`docs/serve.md`](./docs/serve.md) | HTTPS push handler, HMAC verification, framework adapters. |
 | [`docs/worker.md`](./docs/worker.md) | gRPC worker, dispatch, reconnect, OTel hooks. |
-| [`docs/contracts.md`](./docs/contracts.md) | OpenAPI codegen pipeline, regen workflow, strict mode. |
+| [`docs/contracts.md`](./docs/contracts.md) | Pinned server contracts in `contracts/`, OpenAPI codegen pipeline, regen workflow. |
 | [`docs/release.md`](./docs/release.md) | Release process, changesets, versioning policy. |
 
 ---
@@ -103,7 +103,9 @@ Frequent commands:
 | Lint | `bun run lint` (biome) |
 | Test | `bun test` |
 | Regen contracts | `bun run generate:contracts` |
-| Regen proto stubs | `bun run generate:proto` |
+| Regen proto stubs | `bun run generate:proto` (from `contracts/proto`) |
+| Check pinned server contracts | `bun run check:contracts` |
+| Move the contracts pin | `bun run sync:contracts --update <sha>` |
 | Bench | `bun run bench` |
 | API docs | `bun run docs` (TypeDoc → `docs/api/`) |
 

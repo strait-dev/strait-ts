@@ -12,7 +12,8 @@
       "**/*.{ts,js,json}",
       "!node_modules",
       "!dist",
-      "!**/_generated"
+      "!**/_generated",
+      "!contracts"
     ]
   },
   "linter": {
