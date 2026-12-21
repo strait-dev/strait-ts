@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { Schema } from "effect";
 import replayFile from "../../contracts/protocol/workflow/v1/testdata/vectors/replay.json";
 import type { StandardSchema, Step } from "../../src/workflow/index";
 import { defineWorkflow, WorkflowError } from "../../src/workflow/index";
@@ -335,6 +336,74 @@ describe("step schema", () => {
   });
 });
 
+describe("step schema: an Effect Schema as it is", () => {
+  const Total = Schema.Struct({ total: Schema.NumberFromString });
+
+  test("SDK-098: step.run takes an Effect Schema as it is: the result is saved encoded and decoded on the first run and on replay", async () => {
+    const drive = new Drive();
+    const seen: unknown[] = [];
+    const workflow = defineWorkflow(
+      { name: "flow" },
+      async (_input: unknown, step) => {
+        const saved = await step.run("total", () => ({ total: 21 }), {
+          schema: Total,
+        });
+        seen.push(saved);
+        return saved.total * 2;
+      }
+    );
+    expect((await drive.call(workflow)).output).toBe(42);
+    expect(drive.strait.journal()[0]?.result).toEqual({ total: "21" });
+    expect((await drive.call(workflow)).output).toBe(42);
+    expect(seen).toEqual([{ total: 21 }, { total: 21 }]);
+  });
+
+  test("SDK-098: a first run whose result the Effect Schema cannot encode fails the step with strait.invalid_result and is not tried again", async () => {
+    const drive = new Drive({ script: { tries: { total: 3 } } });
+    const ran = new Counter();
+    const outcome = await drive.call(
+      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+        step.run(
+          "total",
+          () => {
+            ran.add("total");
+            return { total: "21" };
+          },
+          { schema: Total }
+        )
+      )
+    );
+    expect(outcome.error).toMatchObject({
+      type: "strait.invalid_result",
+      retry: false,
+    });
+    expect(ran.get("total")).toBe(1);
+    expect(drive.strait.journal().map((row) => row.state)).toEqual(["failed"]);
+  });
+
+  test("SDK-098: a saved result that does not fit an Effect Schema is strait.invalid_result, naming the field", async () => {
+    const drive = new Drive({
+      journal: [
+        {
+          name: "total",
+          type: "run",
+          state: "completed",
+          result: { total: 21 },
+        },
+      ],
+    });
+    const outcome = await drive.call(
+      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+        step.run("total", () => ({ total: 21 }), { schema: Total })
+      )
+    );
+    expect(outcome.outcome).toBe("failed");
+    expect(outcome.error?.type).toBe("strait.invalid_result");
+    expect(outcome.error?.retry).toBe(false);
+    expect(outcome.error?.message).toContain("total:");
+  });
+});
+
 describe("large values", () => {
   const sized = (bytes: number): string => "x".repeat(bytes - 2);
 
@@ -526,6 +595,51 @@ describe("the step API", () => {
     expect(outcome.error?.message).toContain(
       "Use the step that the branch function receives"
     );
+  });
+
+  test("SDK-105: a patch id that is the name of a step of its branch is refused with strait.invalid_step, in either order, before anything is saved", async () => {
+    const orders: Readonly<Record<string, (step: Step) => Promise<unknown>>> = {
+      "patched first": async (step: Step) => {
+        await step.patched("ship");
+        return step.run("ship", () => "v2");
+      },
+      "run first": async (step: Step) => {
+        await step.run("ship", () => "v1");
+        return step.patched("ship");
+      },
+    };
+    for (const [order, code] of Object.entries(orders)) {
+      const drive = new Drive();
+      // biome-ignore lint/performance/noAwaitInLoops: one order at a time, each against its own Strait
+      const outcome = await drive.call(
+        defineWorkflow({ name: "flow" }, (_input: unknown, step) => code(step))
+      );
+      expect(outcome.outcome, order).toBe("failed");
+      expect(outcome.error?.type, order).toBe("strait.invalid_step");
+      expect(outcome.error?.retry, order).toBe(false);
+      expect(outcome.error?.message, order).toContain("one step key");
+      expect(outcome.error?.message, order).toContain('"ship-patch"');
+      // The step before the clash is saved; the clash itself saves nothing.
+      expect(drive.strait.journal(), order).toHaveLength(1);
+    }
+  });
+
+  test("SDK-105: a patch id used by a step of another branch, or a patch asked twice, is not a clash", async () => {
+    const drive = new Drive();
+    const outcome = await drive.call(
+      defineWorkflow({ name: "flow" }, async (_input: unknown, step) => {
+        const first = await step.patched("ship");
+        const again = await step.patched("ship");
+        const all = await step.all("both", {
+          eu: (branch) => branch.run("ship", () => 1),
+        });
+        return { first, again, all };
+      })
+    );
+    expect(outcome).toMatchObject({
+      outcome: "completed",
+      output: { first: true, again: true, all: { eu: 1 } },
+    });
   });
 });
 

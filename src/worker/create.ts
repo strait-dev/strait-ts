@@ -31,7 +31,7 @@ import {
 } from "../register/code-version";
 import { checkTools } from "../tools/catalog";
 import type { AnyTool } from "../tools/define";
-import { registrationOf, workflowsByName } from "../workflow/authoring/engine";
+import { workflowsByName } from "../workflow/authoring/engine";
 import type { AnyWorkflow } from "../workflow/authoring/types";
 import { streamWorkflowCalls } from "../workflow/intake/stream";
 import type { WorkerJob } from "./call";
@@ -286,7 +286,7 @@ const configFromEnv = Effect.fn("configFrom")(function* (
   const workflows = yield* workflowsOf(options.workflows, codeVersion, apiUrl);
   const definitionsVersion = yield* definitionsOf({
     jobs: [...jobs.values()],
-    workflows: (options.workflows ?? []).map(registrationOf),
+    workflows: options.workflows,
   }).pipe(
     Effect.flatMap(definitionsCodeVersion),
     Effect.mapError((error) =>

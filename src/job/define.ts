@@ -15,8 +15,9 @@ import { serveCall } from "./serve-call";
 import type { Job, JobDefinition } from "./types";
 
 /**
- * Defines a job. The input is checked against `input` before the handler runs; the value the handler gives is the
- * result of the run. Give the job to `serve()` or `createWorker()`.
+ * Defines a job. Its `slug` is its slug in Strait, as a workflow's `name` is. The input is checked against `input`
+ * before the handler runs; the value the handler gives is the result of the run. Give the job to `serve()` or
+ * `createWorker()`.
  *
  * @example
  * ```ts

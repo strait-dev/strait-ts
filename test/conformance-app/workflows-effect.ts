@@ -98,14 +98,10 @@ export const makeFlowEffect = (codeVersion: CodeVersion, onSaved: OnSaved) =>
               Effect.fail(new ConformanceDeclined({ reason: "conformance" }))
             ),
         });
-        // With two branches the error type of `all` reduces to WorkflowError, whose `_tag` is no literal, so
-        // `Effect.catchTag("conformance_declined", ...)` cannot narrow it: the class narrows instead.
         const checks = yield* all.pipe(
           Effect.as(noneCaught),
-          Effect.catch((error) =>
-            error instanceof ConformanceDeclined
-              ? Effect.succeed(caughtOf(error))
-              : Effect.fail(error)
+          Effect.catchTag("conformance_declined", (error) =>
+            Effect.succeed(caughtOf(error))
           )
         );
         const patched =

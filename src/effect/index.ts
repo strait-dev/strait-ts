@@ -137,6 +137,7 @@ export type {
   EffectStepCode,
   EffectStepInfo,
   TargetErrors,
+  UndeclaredError,
 } from "../workflow/authoring/effect-types";
 export type {
   AllOptions,

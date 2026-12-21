@@ -17,6 +17,7 @@ import { straitError } from "../client/errors";
 import type { JsonSchemaLike, SchemaInput } from "../job/schema";
 import { jsonSchemaOf } from "../job/schema";
 import { WORKFLOW_PROTOCOL } from "../serve/protocol-version";
+import type { AnyWorkflow } from "../workflow/authoring/types";
 
 /** The most workflows of one registration (`register_workflows` in `limits.json`). */
 const MAX_WORKFLOWS = 100;
@@ -108,6 +109,33 @@ export interface WorkflowRegistration {
    */
   readonly versionGonePolicy?: "move_on" | "hold" | undefined;
 }
+
+/**
+ * A workflow as the describe call, the code version hash and registration read it, with the output schema that only
+ * the describe answer and the hash have a field for (`result_schema`).
+ *
+ * @internal
+ */
+export type WorkflowEntry = WorkflowRegistration & {
+  readonly output?: SchemaInput<unknown> | undefined;
+};
+
+/**
+ * A workflow of `defineWorkflow` as registration reads it: its name is its slug, its input schema gives
+ * `input_schema` and its output schema `result_schema`. A `WorkflowRegistration` is taken as it is.
+ *
+ * @internal
+ */
+export const registrationOf = (
+  workflow: AnyWorkflow | WorkflowRegistration
+): WorkflowEntry =>
+  "slug" in workflow
+    ? workflow
+    : {
+        slug: workflow.name,
+        ...(workflow.input === undefined ? {} : { input: workflow.input }),
+        ...(workflow.output === undefined ? {} : { output: workflow.output }),
+      };
 
 const invalid = (field: string, what: string): StraitError =>
   straitError("strait.invalid_config", what, { field });
@@ -297,7 +325,7 @@ export interface WorkflowsBodyOptions {
   readonly codeVersion: string;
   readonly signingSecret?: string | undefined;
   readonly url: string;
-  readonly workflows: readonly WorkflowRegistration[];
+  readonly workflows: readonly (AnyWorkflow | WorkflowRegistration)[];
 }
 
 /**
@@ -312,11 +340,12 @@ export const registerWorkflowsBody = (
   options: WorkflowsBodyOptions
 ): RegisterWorkflowsRequest => {
   handlerUrl(options.url);
-  checkSlugs(options.workflows, "workflows");
-  if (options.workflows.length > MAX_WORKFLOWS) {
+  const workflows = options.workflows.map(registrationOf);
+  checkSlugs(workflows, "workflows");
+  if (workflows.length > MAX_WORKFLOWS) {
     throw invalid(
       "workflows",
-      `${options.workflows.length} workflows are more than one registration takes (${MAX_WORKFLOWS}). Serve them from more than one handler`
+      `${workflows.length} workflows are more than one registration takes (${MAX_WORKFLOWS}). Serve them from more than one handler`
     );
   }
   if (
@@ -333,7 +362,7 @@ export const registerWorkflowsBody = (
     code_version: checkCodeVersion(options.codeVersion),
     url: options.url,
     sdk: { name: "@strait/ts", version: SDK_VERSION },
-    workflows: options.workflows.map(workflowBody),
+    workflows: workflows.map(workflowBody),
     ...(options.signingSecret === undefined
       ? {}
       : { signing_secret: options.signingSecret }),

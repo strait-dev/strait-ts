@@ -5,6 +5,7 @@
  */
 import type { RegisterWorkflowsResponse } from "../client/_generated/types";
 import type { EnvironmentId, JobId } from "../client/ids";
+import type { AnyWorkflow } from "../workflow/authoring/types";
 import type { RegisteredJobLike, WorkflowRegistration } from "./request";
 
 /**
@@ -72,8 +73,11 @@ export interface RegisterWorkflowsOptions {
   readonly signingSecret?: string | undefined;
   /** The public URL of the `serve()` handler. */
   readonly url: string;
-  /** The workflows the handler serves: 1 to 100. */
-  readonly workflows: readonly WorkflowRegistration[];
+  /**
+   * The workflows the handler serves: 1 to 100. A workflow of `defineWorkflow` is read as `serve()` reads it: its
+   * name is its slug and its input schema gives `input_schema`.
+   */
+  readonly workflows: readonly (AnyWorkflow | WorkflowRegistration)[];
 }
 
 /**
@@ -111,8 +115,13 @@ export interface RegisterOptions {
   readonly signingSecret?: string | undefined;
   /** The public URL of the `serve()` handler. */
   readonly url: string;
-  /** The workflows the handler serves. */
-  readonly workflows?: readonly WorkflowRegistration[] | undefined;
+  /**
+   * The workflows the handler serves, as `serve()` takes them: a workflow of `defineWorkflow` is read as its name
+   * and its schemas, so the code version is the one `serve()` reports.
+   */
+  readonly workflows?:
+    | readonly (AnyWorkflow | WorkflowRegistration)[]
+    | undefined;
 }
 
 /**
@@ -138,8 +147,13 @@ export interface ResolveCodeVersionOptions {
   readonly jobs?:
     | readonly (RegisteredJobLike | { readonly slug: string })[]
     | undefined;
-  /** The workflows the code serves. */
-  readonly workflows?: readonly WorkflowRegistration[] | undefined;
+  /**
+   * The workflows the code serves, as `serve()` takes them: a workflow of `defineWorkflow` is read as its name and
+   * its schemas, which are part of the hash.
+   */
+  readonly workflows?:
+    | readonly (AnyWorkflow | WorkflowRegistration)[]
+    | undefined;
 }
 
 /**

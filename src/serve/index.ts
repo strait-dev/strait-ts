@@ -34,7 +34,7 @@ import {
 import type { DefinitionsDocument } from "../register/definitions";
 import type { WorkflowRegistration } from "../register/request";
 import type { WorkflowCode } from "../workflow/core/call";
-import { registrationOf, workflowsByName } from "../workflow/authoring/engine";
+import { workflowsByName } from "../workflow/authoring/engine";
 import type { AnyWorkflow } from "../workflow/authoring/types";
 import { httpIntake } from "../workflow/intake/http";
 import { hostBuildOrigin } from "./describe";
@@ -161,9 +161,7 @@ const runnableOf = (
 const resolveDefinitions = (options: ServeOptions) =>
   definitionsOf({
     jobs: options.jobs,
-    workflows: (options.workflows ?? []).map((workflow) =>
-      isRegistration(workflow) ? workflow : registrationOf(workflow)
-    ),
+    workflows: options.workflows,
   }).pipe(
     Effect.mapError(
       (error) =>

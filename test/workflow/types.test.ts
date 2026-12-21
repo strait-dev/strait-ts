@@ -1,6 +1,10 @@
 import { describe, expect, expectTypeOf, test } from "bun:test";
+import { Schema } from "effect";
+import { z } from "zod";
 import type {
+  InputOf,
   Jsonified,
+  OutputOf,
   RaceResult,
   StandardSchema,
   WorkflowDefinition,
@@ -214,5 +218,93 @@ describe("workflow types", () => {
       "card_declined",
       "card_declined",
     ]);
+  });
+
+  test("the schemas of a workflow and of its steps give their types: an Effect Schema as it is, or a Standard Schema", () => {
+    const Order = Schema.Struct({
+      orderId: Schema.String,
+      total: Schema.NumberFromString,
+    });
+    const Amount = Schema.Struct({ amount: Schema.Number });
+    const Declined = defineError("card_declined", {
+      data: Schema.Struct({ code: Schema.String }),
+    });
+    const charge = defineWorkflow(
+      { name: "charge", input: Order, output: Amount, errors: [Declined] },
+      async (order, step) => {
+        expectTypeOf(order).toEqualTypeOf<{
+          readonly orderId: string;
+          readonly total: number;
+        }>();
+        const fee = await step.run("fee", () => ({ amount: 1 }), {
+          schema: Amount,
+        });
+        expectTypeOf(fee).toEqualTypeOf<{ readonly amount: number }>();
+        const paid = await step.waitForEvent("paid", {
+          event: "order.paid",
+          schema: Amount,
+        });
+        expectTypeOf(paid).toEqualTypeOf<{ readonly amount: number } | null>();
+        const picked = await step.select("pick", {
+          paid: { event: "order.paid", schema: Amount },
+          late: { sleep: "1d" },
+        });
+        if (picked.label === "paid") {
+          expectTypeOf(picked.value).toEqualTypeOf<{
+            readonly amount: number;
+          } | null>();
+        }
+        return { amount: order.total + fee.amount };
+      }
+    );
+    // A caller sends and gets the encoded side: the total is a string on the wire and a number in the code.
+    expectTypeOf<InputOf<typeof charge>>().toEqualTypeOf<{
+      readonly orderId: string;
+      readonly total: string;
+    }>();
+    expectTypeOf<OutputOf<typeof charge>>().toEqualTypeOf<{
+      readonly amount: number;
+    }>();
+    expectTypeOf(new Declined({ code: "fraud" }).data).toEqualTypeOf<{
+      readonly code: string;
+    }>();
+    const zodFlow = defineWorkflow(
+      { name: "zod", input: z.object({ id: z.string() }) },
+      async (input) => input.id
+    );
+    expectTypeOf<InputOf<typeof zodFlow>>().toEqualTypeOf<{ id: string }>();
+    expectTypeOf<OutputOf<typeof zodFlow>>().toEqualTypeOf<string>();
+  });
+
+  test("misuse of the schemas of a workflow does not compile", () => {
+    const Order = Schema.Struct({ orderId: Schema.String });
+    const Total = Schema.Struct({ total: Schema.Number });
+    const Declined = defineError("card_declined", {
+      data: Schema.Struct({ code: Schema.String }),
+    });
+    const wrongOutput = defineWorkflow(
+      { name: "wrong-output", output: Total },
+      // @ts-expect-error the code returns the type of the output schema
+      async () => ({ total: "1" })
+    );
+    const wrongInput = defineWorkflow(
+      // @ts-expect-error the input of the code is the type of the input schema
+      { name: "wrong-input", input: Order },
+      async (input: { orderId: number }) => input.orderId
+    );
+    const notSchema = () =>
+      defineWorkflow(
+        // @ts-expect-error a schema is an Effect Schema or a Standard Schema
+        { name: "not-a-schema", input: { orderId: "string" } },
+        async () => 1
+      );
+    // @ts-expect-error the data of a declared error is the type of its Effect Schema
+    const wrongData = new Declined({ code: 1 });
+    expect([wrongOutput.name, wrongInput.name, typeof notSchema]).toEqual([
+      "wrong-output",
+      "wrong-input",
+      "function",
+    ]);
+    expect(wrongData.type).toBe("card_declined");
   });
 });

@@ -193,7 +193,10 @@ export interface JobDefinition<I, O> {
   readonly name?: string | undefined;
   /** The schema of the output. The output is checked before it is sent. */
   readonly output?: SchemaInput<O> | undefined;
-  /** The slug, unique in the project: lowercase letters, digits and dashes. */
+  /**
+   * The slug of the job in Strait, unique in the project: lowercase letters, digits and dashes. A workflow's `name`
+   * is the same thing, its slug in Strait.
+   */
   readonly slug: string;
 }
 

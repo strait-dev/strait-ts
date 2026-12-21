@@ -1,7 +1,8 @@
 /**
  * The core suite every runtime runs (SDK-040 to 044, SDK-047, SDK-048, and the code version of SDK-152). It uses only the Web platform and
  * the SDK, never `bun:test` or a Node module, so the same bundle runs on Node, Bun, Deno, workerd and
- * edge-runtime. `runCoreSuite()` runs each case and reports `{ name, ok, error? }`; the runner in each
+ * edge-runtime. The workflow cases run the step API on the production core through `testWorkflow`, with Strait in
+ * memory and a clock that moves only when the case says so. `runCoreSuite()` runs each case and reports `{ name, ok, error? }`; the runner in each
  * `test/runtimes/<runtime>.test.ts` turns the reports into one test per case.
  */
 import { Clock, Duration, Effect, Fiber, ManagedRuntime, Schema } from "effect";
@@ -10,8 +11,10 @@ import vectors from "../../contracts/testdata/signing-vectors.json" with {
 };
 import type { ServeJob } from "../../src/serve";
 import { serve } from "../../src/serve";
+import { testWorkflow } from "../../src/testing/index";
 import type { SignatureInput } from "../../src/verify";
 import { VerifierLive, verifySignature } from "../../src/verify";
+import { defineError, defineWorkflow } from "../../src/workflow/index";
 
 /** What one case reports. */
 export type CaseReport = {
@@ -366,6 +369,108 @@ const cases: readonly {
       );
       const unsigned = await typed(await describeCall({ signed: false }));
       check(unsigned.status === 401, `unsigned status ${unsigned.status}`);
+    },
+  },
+  {
+    name: "workflow steps: step.run runs once and step.sleep waits on the fake clock, with an input of an Effect Schema",
+    run: async () => {
+      let ran = 0;
+      const flow = defineWorkflow(
+        {
+          name: "charge",
+          input: Schema.Struct({ total: Schema.NumberFromString }),
+        },
+        async (order, step) => {
+          const fee = await step.run("fee", () => {
+            ran += 1;
+            return order.total + 1;
+          });
+          await step.sleep("cool-off", "10m");
+          return { fee };
+        }
+      );
+      const run = testWorkflow(flow, { input: { total: "41" } });
+      const first = await run.drive();
+      check(first.status === "waiting", `first call ${first.status}`);
+      const early = await run.advance("9m");
+      check(early.status === "waiting", `after 9m ${early.status}`);
+      const done = await run.advance("1m");
+      check(
+        done.status === "completed" && done.output?.fee === 42,
+        `after 10m ${done.status} ${JSON.stringify(done.output)}`
+      );
+      check(ran === 1, `the step ran ${ran} times`);
+      const bad = await testWorkflow(flow, {
+        input: { total: 41 } as unknown as { readonly total: string },
+      }).drive();
+      check(
+        bad.status === "dead_letter" &&
+          bad.error?.type === "strait.invalid_input",
+        `a bad input ended ${bad.status} ${bad.error?.type}`
+      );
+    },
+  },
+  {
+    name: "workflow steps: step.waitForEvent gives null once the fake clock passes its timeout, and the payload of an event",
+    run: async () => {
+      const flow = defineWorkflow(
+        { name: "wait" },
+        async (_input: unknown, step) => {
+          const paid = await step.waitForEvent("paid", {
+            event: "order.paid:ord_1",
+            schema: Schema.Struct({ amount: Schema.Number }),
+            timeout: "1h",
+          });
+          const shipped = await step.waitForEvent("shipped", {
+            event: "order.shipped:ord_1",
+            timeout: "1h",
+          });
+          return { amount: paid?.amount ?? null, shipped };
+        }
+      );
+      const run = testWorkflow(flow);
+      check((await run.drive()).status === "waiting", "the run did not wait");
+      const paid = await run.sendEvent("order.paid:ord_1", { amount: 5 });
+      check(paid.status === "waiting", `after the event ${paid.status}`);
+      const timedOut = await run.advance("1h");
+      check(
+        timedOut.status === "completed" &&
+          JSON.stringify(timedOut.output) === '{"amount":5,"shipped":null}',
+        `after the timeout ${timedOut.status} ${JSON.stringify(timedOut.output)}`
+      );
+    },
+  },
+  {
+    name: "workflow steps: a branch of step.all that throws a declared error with retry false ends the run failed with its type and data",
+    run: async () => {
+      const Declined = defineError("card_declined", {
+        data: Schema.Struct({ code: Schema.String }),
+        retry: false,
+      });
+      let tries = 0;
+      const flow = defineWorkflow(
+        { name: "checks", errors: [Declined] },
+        async (_input: unknown, step) =>
+          step.all("checks", {
+            ok: (branch) => branch.run("ok", () => true),
+            declined: (branch) =>
+              branch.run("decline", () => {
+                tries += 1;
+                throw new Declined({ code: "fraud" });
+              }),
+          })
+      );
+      const outcome = await testWorkflow(flow).drive();
+      check(
+        outcome.status === "failed" && outcome.reason === "non_retryable",
+        `the run ended ${outcome.status} ${outcome.reason}`
+      );
+      check(
+        outcome.error?.type === "card_declined" &&
+          JSON.stringify(outcome.error.data) === '{"code":"fraud"}',
+        `the error ${JSON.stringify(outcome.error)}`
+      );
+      check(tries === 1, `the branch ran ${tries} times`);
     },
   },
   {

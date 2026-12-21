@@ -22,6 +22,7 @@ import {
 } from "./engine";
 import type {
   BranchFunction,
+  CallerType,
   Step,
   StepInfo,
   WorkflowDefinition,
@@ -133,34 +134,58 @@ const promiseCode =
     });
 
 /**
- * Defines a workflow: a function that calls steps. Strait runs it as many times as the run needs; each time, the
- * steps that are saved return their saved result at once, so the function must call the same steps in the same order
- * for the same journal.
+ * Defines a workflow: a function that calls steps. Its `name` is its slug in Strait, as a job's `slug` is. Strait runs
+ * it as many times as the run needs; each time, the steps that are saved return their saved result at once, so the
+ * function must call the same steps in the same order for the same journal.
+ *
+ * `input` and `output` are optional schemas, an Effect Schema or any Standard Schema, and give the types of the input
+ * and the output. The input is checked at the start of each call, before any step: one that does not fit ends the
+ * run with `strait.invalid_input`, which names the field. The output is checked before the run completes: one that
+ * does not fit ends it with `strait.invalid_output`. Neither is tried again.
  *
  * @example
  * ```ts
+ * import { Schema } from "effect";
  * import { defineWorkflow } from "@strait/ts";
  *
- * export const welcome = defineWorkflow({ name: "welcome" }, async (input: { userId: string }, step) => {
- *   const user = await step.run("load-user", () => ({ id: input.userId, email: "a@example.com" }));
- *   await step.sleep("wait-a-day", "1d");
- *   await step.run("send-tips", () => `sent to ${user.email}`);
- *   return { sent: true };
- * });
+ * export const welcome = defineWorkflow(
+ *   { name: "welcome", input: Schema.Struct({ userId: Schema.String }), output: Schema.Struct({ sent: Schema.Boolean }) },
+ *   async (input, step) => {
+ *     const user = await step.run("load-user", () => ({ id: input.userId, email: "a@example.com" }));
+ *     await step.sleep("wait-a-day", "1d");
+ *     await step.run("send-tips", () => `sent to ${user.email}`);
+ *     return { sent: true };
+ *   }
+ * );
  * ```
  */
 export const defineWorkflow = <
   Input,
   Output,
   const Errors extends readonly AnyDeclaredError[] = readonly [],
+  InputSchema = undefined,
+  OutputSchema = undefined,
 >(
-  options: WorkflowOptions<Errors>,
+  options: WorkflowOptions<Errors, Input, Output> & {
+    readonly input?: InputSchema;
+    readonly output?: OutputSchema;
+  },
   handler: (input: Input, step: Step) => Output | PromiseLike<Output>
-): WorkflowDefinition<Input, Awaited<Output>, Errors> => {
-  const errors = checkDefinition(options.name, options.errors) as Errors;
-  const definition: WorkflowDefinition<Input, Awaited<Output>, Errors> = {
+): WorkflowDefinition<
+  CallerType<InputSchema, Input>,
+  CallerType<OutputSchema, Awaited<Output>>,
+  Errors
+> => {
+  const errors = checkDefinition(options) as Errors;
+  const definition: WorkflowDefinition<
+    CallerType<InputSchema, Input>,
+    CallerType<OutputSchema, Awaited<Output>>,
+    Errors
+  > = {
     name: options.name,
     errors,
+    ...(options.input === undefined ? {} : { input: options.input }),
+    ...(options.output === undefined ? {} : { output: options.output }),
   };
   registerCode(definition, promiseCode(handler, errors));
   return definition;

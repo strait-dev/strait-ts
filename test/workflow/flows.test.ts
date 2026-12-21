@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Effect, Fiber } from "effect";
+import { Effect, Fiber, Schema } from "effect";
 import flowsFile from "../../contracts/protocol/workflow/v1/testdata/vectors/flows.json";
 import type { StraitScript } from "../../src/workflow/adapters/in-memory-strait";
 import type { StandardSchema } from "../../src/workflow/index";
@@ -288,6 +288,58 @@ describe("waits", () => {
     });
     const second = await drive.call(flow);
     expect(second).toMatchObject({ outcome: "completed", output: "t1" });
+  });
+
+  test("SDK-102: step.waitForEvent and an event wait of step.select take an Effect Schema as it is and give what it decodes", async () => {
+    const drive = new Drive();
+    const Paid = Schema.Struct({ amount: Schema.NumberFromString });
+    const flow = defineWorkflow(
+      { name: "flow" },
+      async (_input: unknown, step) => {
+        const paid = await step.waitForEvent("paid", {
+          event: "order.paid:ord_1",
+          schema: Paid,
+        });
+        const picked = await step.select("pick", {
+          approved: { event: "approved:ord_1", schema: Paid },
+          timeout: { sleep: "1d" },
+        });
+        const approved = picked.label === "approved" ? picked.value : null;
+        return { paid: paid?.amount ?? 0, approved: approved?.amount ?? 0 };
+      }
+    );
+    expect((await drive.call(flow)).outcome).toBe("waiting");
+    drive.strait.resolveWait("paid", { result: { amount: "5" } });
+    expect((await drive.call(flow)).outcome).toBe("waiting");
+    drive.strait.resolveWait("pick", {
+      decided_by: "approved",
+      result: { amount: "7" },
+    });
+    expect(await drive.call(flow)).toMatchObject({
+      outcome: "completed",
+      output: { paid: 5, approved: 7 },
+    });
+  });
+
+  test("SDK-102: a payload that does not fit the Effect Schema of the wait is strait.invalid_result", async () => {
+    const drive = new Drive();
+    const flow = defineWorkflow(
+      { name: "flow" },
+      async (_input: unknown, step) =>
+        step.waitForEvent("paid", {
+          event: "order.paid:ord_1",
+          schema: Schema.Struct({ amount: Schema.Number }),
+        })
+    );
+    await drive.call(flow);
+    drive.strait.resolveWait("paid", { result: { amount: "five" } });
+    const outcome = await drive.call(flow);
+    expect(outcome.outcome).toBe("failed");
+    expect(outcome.error).toMatchObject({
+      type: "strait.invalid_result",
+      retry: false,
+    });
+    expect(outcome.error?.message).toContain("amount:");
   });
 
   test("SDK-102: a wait for an event with a timeout gives null when the timeout came first", async () => {

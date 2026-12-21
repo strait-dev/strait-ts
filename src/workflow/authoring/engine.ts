@@ -10,7 +10,7 @@
  *
  * @module
  */
-import type { WorkflowRegistration } from "../../register/request";
+import type { SchemaInput } from "../../job/schema";
 import { DateTime, Deferred, Effect, Option, Result } from "effect";
 import type { Branch, CoreServices, StepCode } from "../core/branch";
 import { keyOf, resultOf, runStep } from "../core/branch";
@@ -49,14 +49,19 @@ import { isThrown } from "../thrown";
 import type { AnyDeclaredError } from "./declared";
 import { errorForCode, failureOf } from "./declared";
 import { durationMs } from "./duration";
-import { checkResult } from "./schema";
+import {
+  checkInput,
+  checkOutput,
+  checkResult,
+  isSchemaInput,
+  resultToSave,
+} from "./schema";
 import type {
   AllOptions,
   AnyWorkflow,
   Duration,
   EventWait,
   InvokeOptions,
-  StandardSchema,
   StepRetryPolicy,
 } from "./types";
 import { WorkflowError } from "./workflow-error";
@@ -82,7 +87,7 @@ export type AnySelectWait =
 /** The options of a run step in the engine. @internal */
 export interface EngineRunOptions {
   readonly retry?: StepRetryPolicy | undefined;
-  readonly schema?: StandardSchema<unknown, unknown> | undefined;
+  readonly schema?: SchemaInput<unknown> | undefined;
 }
 
 /** The value of a race or a select. @internal */
@@ -148,14 +153,50 @@ export interface Engine {
 
 const codes = new WeakMap<object, WorkflowCode>();
 
+/** What `registerCode` reads of a workflow: its name and its schemas. */
+interface CheckedWorkflow {
+  readonly input?: SchemaInput<unknown> | undefined;
+  readonly name: string;
+  readonly output?: SchemaInput<unknown> | undefined;
+}
+
 /**
- * Keeps the code of a workflow that a flavor defined, so that the intakes can run it and `step.invoke` knows it is a
- * workflow.
+ * The code with the schemas of the workflow around it: the input is checked at the start of each call, before any
+ * step, and the code gets what the schema gives; the value the code returns is checked, and encoded by an Effect
+ * Schema, before the run completes.
+ */
+const checkedCode = (
+  workflow: CheckedWorkflow,
+  code: WorkflowCode
+): WorkflowCode => {
+  const { input: inputSchema, name, output: outputSchema } = workflow;
+  if (inputSchema === undefined && outputSchema === undefined) {
+    return code;
+  }
+  return (input, root) =>
+    Effect.gen(function* () {
+      const checked =
+        inputSchema === undefined
+          ? input
+          : yield* checkInput(inputSchema, input, name);
+      const output = yield* code(checked, root);
+      return outputSchema === undefined
+        ? output
+        : yield* checkOutput(outputSchema, output, name);
+    });
+};
+
+/**
+ * Keeps the code of a workflow that a flavor defined, with the checks of its schemas, so that the intakes can run it
+ * and `step.invoke` knows it is a workflow.
  *
  * @internal
  */
-export const registerCode = (definition: object, code: WorkflowCode): void => {
-  codes.set(definition, code);
+export const registerCode = (
+  definition: CheckedWorkflow,
+  code: WorkflowCode
+): void => {
+  codes.set(definition, checkedCode(definition, code));
 };
 
 /**
@@ -173,22 +214,38 @@ export const workflowCode = (definition: object): WorkflowCode => {
   return code;
 };
 
+/** Throws the mistake when a schema of a workflow is given and is not a schema. */
+const checkSchema = (name: unknown, side: string, schema: unknown): void => {
+  if (schema !== undefined && !isSchemaInput(schema)) {
+    throw new WorkflowError(
+      `The ${side} schema of the workflow "${String(name)}" is not a schema: give an Effect Schema or a Standard Schema (Zod, Valibot, ArkType, ...).`,
+      { type: "strait.invalid_step", retry: false }
+    );
+  }
+};
+
 /**
- * Checks the name and the errors of a workflow, as both flavors of `defineWorkflow` do. It throws the mistake.
+ * Checks the name, the schemas and the errors of a workflow, as both flavors of `defineWorkflow` do. It throws the
+ * mistake.
  *
  * @internal
  */
-export const checkDefinition = (
-  name: unknown,
-  errors: unknown
-): readonly AnyDeclaredError[] => {
+export const checkDefinition = (options: {
+  readonly errors?: unknown;
+  readonly input?: unknown;
+  readonly name: unknown;
+  readonly output?: unknown;
+}): readonly AnyDeclaredError[] => {
+  const { name } = options;
   if (!validName(name)) {
     throw new WorkflowError(
       `The workflow name "${String(name)}" is not valid: a name has 1 to 255 characters and no control characters.`,
       { type: "strait.invalid_step", retry: false }
     );
   }
-  const list = errors ?? [];
+  checkSchema(name, "input", options.input);
+  checkSchema(name, "output", options.output);
+  const list = options.errors ?? [];
   if (
     !Array.isArray(list) ||
     list.some(
@@ -524,7 +581,8 @@ export const makeEngine = (
       if (branch.stopped) {
         return Effect.never;
       }
-      const mistake = branch.refuse(kind, name);
+      const mistake =
+        branch.refuse(kind, name) ?? branch.clash(kind, name, shape.counted);
       const refused = mistake === undefined ? check() : invalidStep(mistake);
       if (refused !== undefined) {
         return forCode(Effect.fail(refused), known);
@@ -569,14 +627,11 @@ export const makeEngine = (
         Effect.gen(function* () {
           const schema = options?.schema;
           const checked: StepCode = (info) =>
-            (code as StepCode)(info).pipe(
-              Effect.tap((result) => {
-                const json = toJson(result);
-                return schema === undefined || Result.isFailure(json)
-                  ? Effect.void
-                  : checkResult(schema, json.success, undefined);
-              })
-            );
+            schema === undefined
+              ? (code as StepCode)(info)
+              : (code as StepCode)(info).pipe(
+                  Effect.flatMap((result) => resultToSave(schema, result))
+                );
           const row = yield* runStep(branch, id, "run", checked, {
             retry: options?.retry,
           });
@@ -824,14 +879,3 @@ export const workflowsByName = (
   }
   return Result.succeed(byName);
 };
-
-/**
- * A workflow as the describe call, the code version hash and registration read it: its name is its slug.
- *
- * @internal
- */
-export const registrationOf = (
-  workflow: AnyWorkflow
-): WorkflowRegistration => ({
-  slug: workflow.name,
-});
