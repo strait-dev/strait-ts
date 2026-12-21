@@ -6,7 +6,7 @@ import { ValueStore } from "../ports/value-store";
 import { ErrorType } from "../protocol/errors";
 import { jsonSize, jsonText, parseJson } from "../protocol/json";
 import { idString } from "../protocol/key";
-import { Limits } from "../protocol/limits";
+import { Limits, PROTOCOL_VERSION } from "../protocol/limits";
 import * as Wire from "../protocol/wire";
 import type { Control } from "./control";
 import { ended } from "./control";
@@ -45,10 +45,26 @@ export const saveActionOf = (status: number, answer: unknown): SaveAction => {
   const retryAfterMs = error?.retry_after_ms ?? 0;
   const end = (outcome: Wire.Outcome): SaveAction => ({ _tag: "End", outcome });
   const stop = end(stopped(`Strait refused the save: ${code}`));
+  const range =
+    error?.maximum_version === undefined
+      ? ""
+      : `; Strait speaks protocol ${error.minimum_version ?? "?"} to ${error.maximum_version}`;
   switch (code) {
-    case "bad_request":
     case "upgrade_required":
+      return end(
+        failedWith(
+          ErrorType.protocolError,
+          `Strait needs a newer @strait/ts: this client speaks protocol ${PROTOCOL_VERSION}${range}. Update @strait/ts.`
+        )
+      );
     case "server_older":
+      return end(
+        failedWith(
+          ErrorType.protocolError,
+          `Strait is older than this @strait/ts: this client speaks protocol ${PROTOCOL_VERSION}${range}. Update the Strait server, or use a version of @strait/ts that speaks its protocol.`
+        )
+      );
+    case "bad_request":
     case "too_large":
       return end(
         failedWith(ErrorType.protocolError, `Strait refused the save: ${code}`)
@@ -65,18 +81,13 @@ export const saveActionOf = (status: number, answer: unknown): SaveAction => {
       return end(
         failedWith(ErrorType.tooManySteps, "the journal of the run is full")
       );
-    case "unsupported_step_type": {
-      const range =
-        error?.maximum_version === undefined
-          ? ""
-          : `; the server speaks protocol ${error.minimum_version ?? "?"} to ${error.maximum_version}`;
+    case "unsupported_step_type":
       return end(
         failedWith(
           ErrorType.unsupportedStepType,
           `Strait does not know this type of step${range}`
         )
       );
-    }
     case "value_missing":
       return { _tag: "UploadAgain" };
     case "rate_limited":

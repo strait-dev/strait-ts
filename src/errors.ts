@@ -146,7 +146,9 @@ export interface ServeConfigError extends Error {
     | "strait.missing_secret"
     | "strait.duplicate_job"
     | "strait.invalid_code_version"
-    | "strait.invalid_workflow";
+    | "strait.invalid_workflow"
+    | "strait.duplicate_workflow"
+    | "strait.unreadable_environment";
 }
 
 /**

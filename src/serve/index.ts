@@ -15,6 +15,7 @@ import {
   Layer,
   ManagedRuntime,
   Option,
+  Result,
 } from "effect";
 import { Digest } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
@@ -24,19 +25,23 @@ import {
   VerifierLive,
   verifyRequest as verifyRequestEffect,
 } from "../verify";
-import { ServeConfigError as ServeConfigErrorClass } from "./errors";
-import type { AnyServeJob, ServeConfig } from "./job-call";
-import { handle } from "./job-call";
-import { refuseWorkflowCallFor } from "./workflow-call";
-import { hostBuildOrigin } from "./describe";
-import type { DefinitionsDocument } from "../register/definitions";
 import {
   definitionsCodeVersion,
   definitionsOf,
   environmentOf,
   knownCodeVersion,
 } from "../register/code-version";
+import type { DefinitionsDocument } from "../register/definitions";
 import type { WorkflowRegistration } from "../register/request";
+import type { WorkflowCode } from "../workflow/core/call";
+import { registrationOf, workflowsByName } from "../workflow/authoring/engine";
+import type { AnyWorkflow } from "../workflow/authoring/types";
+import { httpIntake } from "../workflow/intake/http";
+import { hostBuildOrigin } from "./describe";
+import { ServeConfigError as ServeConfigErrorClass } from "./errors";
+import type { AnyServeJob, ServeConfig } from "./job-call";
+import { handle } from "./job-call";
+import { refuseWorkflowCallFor } from "./workflow-call";
 
 export { ServeConfigError, SignatureRefusal } from "../errors";
 export {
@@ -60,7 +65,16 @@ export { type DeclaredError, DeclaredErrorTypeId } from "./protocol";
  */
 export type ServeOptions = {
   /** The jobs this endpoint runs. A call is routed by `?strait_job=<slug>` in the URL, then by `X-Job-Id`. */
-  readonly jobs: readonly AnyServeJob[];
+  readonly jobs?: readonly AnyServeJob[] | undefined;
+  /**
+   * The workflows of this endpoint. One of `defineWorkflow`, of either API flavor, runs here: a workflow call
+   * (content type `application/vnd.strait.workflow-call+json`) is routed by its name, and the describe call and the
+   * code version hash read it as `{ slug: name }`. A `WorkflowRegistration` is only described: a call of it is
+   * refused as `unknown_workflow`, as for a workflow whose code runs on a worker.
+   */
+  readonly workflows?:
+    | readonly (AnyWorkflow | WorkflowRegistration)[]
+    | undefined;
   /**
    * The endpoint signing secret, or a list during a rotation: a call signed with any of them is accepted.
    * Left out, `STRAIT_SIGNING_SECRET` is read. With neither, `serve()` throws, except when `NODE_ENV` is
@@ -81,11 +95,6 @@ export type ServeOptions = {
    */
   readonly codeVersion?: string | undefined;
   /**
-   * The workflows this deploy serves, as the describe call answers them and the code version hash reads them. Until
-   * the workflow core is in `serve()`, a call of one of them is still refused as `unknown_workflow`.
-   */
-  readonly workflows?: readonly WorkflowRegistration[] | undefined;
-  /**
    * The URL of this build, answered as it is by the describe call. Left out: the origin the host gives
    * (`VERCEL_URL`, `CF_PAGES_URL`, `DEPLOY_URL`, `RENDER_EXTERNAL_URL`) with the path the call came to, else `null`.
    */
@@ -105,6 +114,10 @@ const ServeLive = Layer.mergeAll(
 );
 
 const secretConfig = Config.option(Config.String("STRAIT_SIGNING_SECRET"));
+const apiUrlConfig = Config.String("STRAIT_API_URL").pipe(
+  Config.orElse(() => Config.String("STRAIT_BASE_URL")),
+  Config.withDefault("https://api.strait.dev")
+);
 const environmentConfig = Config.option(Config.String("NODE_ENV"));
 /** A code version, as `protocol/workflow/v1/schemas/definitions.json` gives it. */
 const CODE_VERSION = /^[A-Za-z0-9][A-Za-z0-9._:+/@-]{0,127}$/u;
@@ -132,8 +145,26 @@ const resolveCodeVersion = Effect.fn("strait.serve.resolveCodeVersion")(
   }
 );
 
+/** Whether a workflow of `serve()` is a registration, which is only described, and not code that runs here. */
+const isRegistration = (
+  workflow: AnyWorkflow | WorkflowRegistration
+): workflow is WorkflowRegistration => "slug" in workflow;
+
+/** The workflows of `serve()` that run here: those of `defineWorkflow`. */
+const runnableOf = (
+  workflows: ServeOptions["workflows"]
+): readonly AnyWorkflow[] =>
+  (workflows ?? []).filter(
+    (workflow): workflow is AnyWorkflow => !isRegistration(workflow)
+  );
+
 const resolveDefinitions = (options: ServeOptions) =>
-  definitionsOf({ jobs: options.jobs, workflows: options.workflows }).pipe(
+  definitionsOf({
+    jobs: options.jobs,
+    workflows: (options.workflows ?? []).map((workflow) =>
+      isRegistration(workflow) ? workflow : registrationOf(workflow)
+    ),
+  }).pipe(
     Effect.mapError(
       (error) =>
         new ServeConfigErrorClass({
@@ -208,23 +239,70 @@ const checkJobs = (jobs: readonly AnyServeJob[]) => {
   return Effect.void;
 };
 
+/** The code of each workflow by name, or the error of two workflows with one name. */
+const workflowsOf = (workflows: readonly AnyWorkflow[]) => {
+  const codes = workflowsByName(workflows);
+  return Result.isSuccess(codes)
+    ? Effect.succeed(codes.success)
+    : Effect.fail(
+        new ServeConfigErrorClass({
+          code: "strait.duplicate_workflow",
+          message: `serve({ workflows }) has two workflows with the name "${codes.failure}". Give each workflow its own name.`,
+        })
+      );
+};
+
+/** The workflow call of the endpoint: the workflows that run here, or the refusal of a `serve()` without any. */
+const workflowCallOf = Effect.fn("strait.serve.workflowCallOf")(
+  function* (
+    apiUrl: string | undefined,
+    workflows: ReadonlyMap<string, WorkflowCode>,
+    codeVersion: Effect.Effect<string, never, Digest.Digest>
+  ) {
+    if (workflows.size === 0) {
+      return refuseWorkflowCallFor(codeVersion);
+    }
+    return httpIntake({
+      workflows,
+      codeVersion,
+      apiUrl: apiUrl ?? (yield* apiUrlConfig),
+    });
+  },
+  Effect.catchTag("ConfigError", () =>
+    Effect.fail(
+      new ServeConfigErrorClass({
+        code: "strait.unreadable_environment",
+        message:
+          "serve() could not read STRAIT_API_URL or STRAIT_BASE_URL from the environment. Pass serve({ apiUrl }).",
+      })
+    )
+  )
+);
+
 /** Builds the config once, or throws the `ServeConfigError` that stops the host from starting. */
 const configOf = (options: ServeOptions): ServeConfig => {
   const exit = Effect.runSyncExit(
     Effect.gen(function* () {
-      yield* checkJobs(options.jobs);
+      const jobs = options.jobs ?? [];
+      yield* checkJobs(jobs);
       const secrets = yield* resolveSecrets(options.secret);
+      const runnable = yield* workflowsOf(runnableOf(options.workflows));
       const definitions = yield* resolveDefinitions(options);
       const codeVersion = yield* resolveCodeVersion(
         options.codeVersion,
         definitions
       );
       const hostOrigin = yield* hostBuildOrigin();
+      const workflowCall = yield* workflowCallOf(
+        options.apiUrl,
+        runnable,
+        codeVersion
+      );
       return {
-        jobs: options.jobs,
+        jobs,
         secrets,
         apiUrl: options.apiUrl,
-        workflowCall: refuseWorkflowCallFor(codeVersion),
+        workflowCall,
         codeVersion,
         definitions,
         url: options.url,
@@ -252,12 +330,13 @@ const configOf = (options: ServeOptions): ServeConfig => {
 };
 
 /**
- * Builds the handler of an HTTP endpoint that runs `jobs` when Strait calls it. Each call is verified
+ * Builds the handler of an HTTP endpoint that runs `jobs` and `workflows` when Strait calls it. Each call is verified
  * (HMAC-SHA256 on WebCrypto, within 300 seconds) before any job code runs; a call that does not verify
  * gets 401 and its body is never echoed. The job gets the decoded input and a {@link JobContext} with the
  * run's idempotency key; its return value is the answer, as is. The job is stopped at `Strait-Deadline`.
  * A thrown declared error is answered as `application/vnd.strait.error+json`, so Strait records its type
- * and its retry choice.
+ * and its retry choice. A workflow call runs the steps of the workflow that are not saved yet, saves them, and
+ * answers with the outcome of the call.
  *
  * @example
  * ```ts

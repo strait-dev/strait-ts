@@ -160,9 +160,40 @@ the job sees it.
 ## Workflow calls
 
 A call with content type `application/vnd.strait.workflow-call+json` is a
-workflow step call, not a job call. It goes through a separate path in
-`serve()`; until workflows are served it answers with a typed refusal
-(`Strait-Refusal: unknown_workflow`).
+call of a [workflow](./workflows.md) run, not a job call. Pass the workflows of
+`defineWorkflow`, of either API flavor, in `workflows`. A `WorkflowRegistration`
+there (a slug, as `registerWorkflows` takes it) is only described: a call of it
+is refused with `unknown_workflow`, as for a workflow whose code runs on a
+worker.
+
+```ts
+import { serve } from "@strait/ts/serve";
+
+export const POST = serve({
+  jobs: [sendEmail],
+  workflows: [checkout],
+  codeVersion: process.env.GIT_SHA,
+});
+```
+
+Before any customer code runs, `serve()` checks the call in the order of the
+protocol, and refuses it with `Strait-Refusal` and a JSON body
+`{ protocol, refusal, message }`:
+
+| Check | Refusal |
+| -- | -- |
+| the signature and its time window | 401 `invalid_signature`, `stale_signature` |
+| the body is UTF-8 and a call; `X-Run-Id`, `Strait-Deadline` and `Strait-Idempotency-Key` are copies of its fields | 400 `invalid_call`, 401 `invalid_signature` |
+| the protocol version is 1.0 | 400 `protocol_unsupported`, with `minimum_version` and `maximum_version` |
+| the same claim of the run came within 10 minutes | 409 `duplicate_call` |
+| the workflow is one of `workflows` | 404 `unknown_workflow` |
+| the code version is the one of this deploy (below) | 410 `version_gone`, with the `code_version` that is there |
+
+A call that passes runs against the Strait API (`apiUrl`, then
+`STRAIT_API_URL`, then `STRAIT_BASE_URL`) with the run token of
+`X-Run-Token`, and the answer is 200 with content type
+`application/vnd.strait.workflow-outcome+json`. A refusal never echoes a
+value of the call.
 
 The code version of the deploy is the `codeVersion` option, else
 `STRAIT_CODE_VERSION`, else the host's git commit (`VERCEL_GIT_COMMIT_SHA`,
@@ -173,8 +204,11 @@ of the job and workflow definitions, the same rule as the worker's (see
 another code version is refused as
 `version_gone` (410) with `code_version` set to the one this deploy runs, and
 Strait moves the run on or holds it as the workflow's `version_gone_policy`
-says. A code version the protocol refuses throws `ServeConfigError`
-(`strait.invalid_code_version`) at startup.
+says. Without `workflows`, a workflow call is refused with `unknown_workflow`,
+or with `version_gone` when it asks for another code version. `serve()` throws
+`ServeConfigError` at startup for a code version the protocol refuses
+(`strait.invalid_code_version`) and for two workflows with one name
+(`strait.duplicate_workflow`).
 
 ## The describe call
 
@@ -196,7 +230,8 @@ like any call and answers `200`:
 ```
 
 `workflows` has the shape of `POST /v2/workflows/register`, from
-`serve({ workflows })`. `url` is the URL of this build: the `url` option,
+`serve({ workflows })`: a workflow of `defineWorkflow` as `{ "slug": name }`,
+a registration as it is. `url` is the URL of this build: the `url` option,
 else the host's (`VERCEL_URL`, `CF_PAGES_URL`, `DEPLOY_URL`,
 `RENDER_EXTERNAL_URL`) with the path the call came in on, else `null`.
 

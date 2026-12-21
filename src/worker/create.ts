@@ -17,6 +17,7 @@ import {
   Option,
   Random,
   Redacted,
+  Result,
 } from "effect";
 import { Digest, Mac, SecureRandom } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
@@ -30,6 +31,9 @@ import {
 } from "../register/code-version";
 import { checkTools } from "../tools/catalog";
 import type { AnyTool } from "../tools/define";
+import { registrationOf, workflowsByName } from "../workflow/authoring/engine";
+import type { AnyWorkflow } from "../workflow/authoring/types";
+import { streamWorkflowCalls } from "../workflow/intake/stream";
 import type { WorkerJob } from "./call";
 import { connectGatewayLink, makeConnectLink } from "./connect";
 import type { WorkerError } from "./errors";
@@ -104,6 +108,11 @@ export interface WorkerOptions {
   readonly transport?: Transport | undefined;
   /** Unique among live workers of the project. Default: the host name and a random suffix. */
   readonly workerId?: string | undefined;
+  /**
+   * The workflows the worker runs, of either API flavor, registered with the code version. The worker gets the calls
+   * of their runs; a call of another code version is answered `version_gone`.
+   */
+  readonly workflows?: readonly AnyWorkflow[] | undefined;
 }
 
 /**
@@ -198,6 +207,33 @@ const apiUrlFromEnv = Effect.gen(function* () {
   );
 });
 
+/** The workflows of the worker, or {@link noWorkflows} when it has none. */
+const workflowsOf = (
+  list: readonly AnyWorkflow[] | undefined,
+  codeVersion: string,
+  apiUrl: string
+) => {
+  if (list === undefined || list.length === 0) {
+    return Effect.succeed(noWorkflows);
+  }
+  const workflows = workflowsByName(list);
+  if (Result.isFailure(workflows)) {
+    return Effect.fail(
+      configError(
+        `Two workflows have the name "${workflows.failure}"`,
+        "Give each workflow of the worker its own name"
+      )
+    );
+  }
+  return Effect.succeed(
+    streamWorkflowCalls({
+      workflows: workflows.success,
+      codeVersion,
+      apiUrl,
+    }).pipe(Layer.provide([FetchHttpClient.layer, Digest.layerWebCrypto]))
+  );
+};
+
 const slotsOf = (slots: number): Effect.Effect<number, WorkerError> =>
   Number.isInteger(slots) && slots >= 1 && slots <= Limits.credits
     ? Effect.succeed(slots)
@@ -235,14 +271,6 @@ const configFromEnv = Effect.fn("configFrom")(function* (
   // The rule of serve(): the option, STRAIT_CODE_VERSION or the host's commit; else the hash of the definitions,
   // which the workflow module's own version comes before.
   const known = yield* knownCodeVersion(options.codeVersion);
-  const definitionsVersion = yield* definitionsOf({
-    jobs: [...jobs.values()],
-  }).pipe(
-    Effect.flatMap(definitionsCodeVersion),
-    Effect.mapError((error) =>
-      configError(error.message, "Give each job a slug and a JSON-ready schema")
-    )
-  );
   const codeVersion = yield* Option.match(known, {
     onNone: () => Effect.succeed(""),
     onSome: (version) =>
@@ -255,6 +283,16 @@ const configFromEnv = Effect.fn("configFrom")(function* (
           ),
       }),
   });
+  const workflows = yield* workflowsOf(options.workflows, codeVersion, apiUrl);
+  const definitionsVersion = yield* definitionsOf({
+    jobs: [...jobs.values()],
+    workflows: (options.workflows ?? []).map(registrationOf),
+  }).pipe(
+    Effect.flatMap(definitionsCodeVersion),
+    Effect.mapError((error) =>
+      configError(error.message, "Give each job a slug and a JSON-ready schema")
+    )
+  );
   const hostname = (yield* orEnv(options.hostname, "HOSTNAME")) ?? "";
   const workerId = yield* workerIdOf(options.workerId, hostname);
   const config: WorkerConfig = {
@@ -291,7 +329,7 @@ const configFromEnv = Effect.fn("configFrom")(function* (
       Layer.provide([FetchHttpClient.layer, Digest.layerWebCrypto])
     ),
     Mac.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
-    noWorkflows
+    workflows
   );
   return { config, layer };
 });

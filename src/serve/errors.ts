@@ -29,6 +29,8 @@ export class ServeConfigError extends Schema.TaggedError<
     "strait.duplicate_job",
     "strait.invalid_code_version",
     "strait.invalid_workflow",
+    "strait.duplicate_workflow",
+    "strait.unreadable_environment",
   ]),
   message: Schema.String,
 }) {}

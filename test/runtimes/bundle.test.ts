@@ -20,11 +20,12 @@ const EDGE_ENTRIES = [
  * The gzip size of serve() and the verifier, minified for the browser, in bytes: measured at 59_938 when
  * this budget was set (PR 5 of P8), plus 10%. Raised in PR 7b of P8 to 71_987 measured, plus 10%: the
  * describe call answers the JSON Schema of each job and workflow, and the code version hashes the same
- * definitions on every runtime, so Effect's JSON Schema writer is in serve() now. It is measured with
- * rolldown, the bundler tsdown builds the package with, pinned by the lockfile, so the number does not
- * move with the Bun version. Raise it only with a reason in the commit.
+ * definitions on every runtime, so Effect's JSON Schema writer is in serve() now. Raised in PR 11 of P8, when
+ * serve() began to run workflows (the workflow core, its wire schemas and the HTTP intake), to the 87_815
+ * measured then, plus 10%. It is measured with rolldown, the bundler tsdown builds the package with, pinned by
+ * the lockfile, so the number does not move with the Bun version. Raise it only with a reason in the commit.
  */
-const SERVE_GZIP_BUDGET = 79_186;
+const SERVE_GZIP_BUDGET = 96_597;
 
 const NODE_BUILTINS = new Set(builtinModules);
 

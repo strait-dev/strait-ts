@@ -45,6 +45,7 @@ worker stops cleanly and rejects with a `WorkerError` when it stops on an error.
 | `onNotice` | none | Told when the gateway asks for an upgrade or refuses a message. |
 | `tools` | none | Typed tools from `defineTool`; see below. |
 | `codeVersion` | `STRAIT_CODE_VERSION`, else the host's git commit, else `sha256:` of the definitions ([rule](./compatibility.md#code-versions)) | The build of the code, registered with the jobs, workflows and tools. A workflow call for another code version is answered `version_gone`. |
+| `workflows` | none | The [workflows](./workflows.md) the worker runs, of either API flavor. |
 
 A missing key, a missing address, bad `slots`, two jobs with one slug or a long
 worker id fail `start()` with `worker_config_invalid`.
@@ -174,8 +175,12 @@ gateway drains the worker, the worker finishes its calls and reconnects.
 `@strait/ts/effect` entry to export: `makeWorker`,
 the `GatewayLink` service (the stream, one Connect call wrapped as an Effect
 `Stream`), the `WorkerValues` service (large values) and the `WorkflowCalls`
-service, which serves workflow calls. Until workflows are wired in, a workflow
-call is refused with a typed error and `onNotice` hears of it.
+service, which serves workflow calls: `createWorker({ workflows })` fills it
+with the stream intake of `src/workflow/intake/stream.ts`, which reads the
+`workflow_call` of an assignment as a call of workflow protocol 1.0, sends each
+save as a `step_save` and reads pages of the journal and large values over the
+REST API with the run token of the assignment. A worker without workflows
+refuses a workflow call with a typed error, and `onNotice` hears of it.
 
 ## Tests
 

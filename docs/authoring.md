@@ -106,3 +106,4 @@ creates the pipeline with `POST /v2/pipelines`, steps in dependency order.
 - [`schema-adapters.md`](./schema-adapters.md): bringing your own validator.
 - [`serve.md`](./serve.md): the HTTPS side.
 - [`worker.md`](./worker.md): the gRPC side.
+- [`workflows.md`](./workflows.md): workflows, which call steps.

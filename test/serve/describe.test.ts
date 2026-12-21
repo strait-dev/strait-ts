@@ -11,6 +11,8 @@ import { defineJob } from "../../src/job/define";
 import { resolveCodeVersion } from "../../src/register/index";
 import { toCloudflareHandler } from "../../src/serve/cloudflare";
 import { serve } from "../../src/serve/index";
+import { defineWorkflow } from "../../src/workflow/index";
+import { Drive, WORKFLOW_SECRET } from "../workflow/drive";
 import { ENDPOINT, SECRET, signedRequest } from "./harness";
 
 const SHA256_VERSION = /^sha256:[0-9a-f]{64}$/u;
@@ -84,6 +86,45 @@ describe("the describe call (CLI-041)", () => {
         input_schema: expect.objectContaining({ type: "object" }),
       }),
     ]);
+  });
+
+  test("CLI-041: a workflow of defineWorkflow is described as its name and runs; a registration next to it is only described", async () => {
+    const refund = defineWorkflow({ name: "refund" }, async () => ({
+      refunded: true,
+    }));
+    const handler = serve({
+      jobs: [sendEmail],
+      workflows: [checkout, refund],
+      secret: [SECRET, WORKFLOW_SECRET],
+      env: {},
+    });
+    const answer = await (await handler(await describeCall())).json();
+    expect(
+      answer.workflows.map((workflow: { slug: string }) => workflow.slug)
+    ).toEqual(["checkout", "refund"]);
+    expect(answer.code_version).toBe(
+      await resolveCodeVersion({
+        jobs: [sendEmail],
+        workflows: [checkout, { slug: "refund" }],
+        env: {},
+      })
+    );
+    const drive = new Drive();
+    const callOf = (workflow: string) =>
+      drive.request(
+        drive.nextCall({ workflow, code_version: answer.code_version })
+      );
+    // The registration has no code here: its call is refused before any code runs.
+    const unknown = await handler(await callOf("checkout"));
+    expect(unknown.status).toBe(404);
+    expect(unknown.headers.get("strait-refusal")).toBe("unknown_workflow");
+    // The workflow of defineWorkflow runs, and its outcome is the answer.
+    const ran = await handler(await callOf("refund"));
+    expect(ran.status).toBe(200);
+    expect(await ran.json()).toMatchObject({
+      outcome: "completed",
+      output: { refunded: true },
+    });
   });
 
   test("CLI-041: the code version is what the running code reports: the hash of its definitions when nothing is set", async () => {

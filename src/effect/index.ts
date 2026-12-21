@@ -2,7 +2,8 @@
  * `@strait/ts/effect`: the SDK in Effect. The same names as `@strait/ts`, returning Effects: the client is the
  * `StraitClient` service built by `clientLayer`, the run API of a job is the `RunApi` service, and errors are the
  * `StraitError` class, so `Effect.catchTag("StraitError", ...)` works. A job of `defineJob` here is the same kind of
- * job as one of `@strait/ts`: give it to `serve()` or `createWorker()`.
+ * job as one of `@strait/ts`: give it to `serve()` or `createWorker()`. A workflow of `defineWorkflow` here takes code that
+ * is an `Effect`, and its `step` gives each step as an `Effect`; it is the same kind of workflow as one of `@strait/ts`.
  *
  * @module
  */
@@ -115,3 +116,46 @@ export type {
   StandardSchemaV1,
 } from "../standard-schema";
 export { inputJsonSchema } from "../tools/schema";
+export {
+  type AnyDeclaredError,
+  type DeclaredErrorArgs,
+  type DeclaredErrorClass,
+  type DeclaredErrorInstance,
+  type DeclaredErrorOptions,
+  defineError,
+} from "../workflow/authoring/declared";
+export { defineWorkflow } from "../workflow/authoring/effect";
+export type {
+  DeclaredOf,
+  EffectAllResult,
+  EffectBranchErrors,
+  EffectBranches,
+  EffectBranchFunction,
+  EffectBranchServices,
+  EffectRaceResult,
+  EffectStep,
+  EffectStepCode,
+  EffectStepInfo,
+  TargetErrors,
+} from "../workflow/authoring/effect-types";
+export type {
+  AllOptions,
+  AnyWorkflow,
+  Duration,
+  EventFilter,
+  EventWait,
+  InputOf,
+  InvokeOptions,
+  InvokeTarget,
+  JobTarget,
+  Jsonified,
+  OutputOf,
+  RunOptions,
+  SelectResult,
+  SelectWait,
+  StandardSchema,
+  StepRetryPolicy,
+  WorkflowDefinition,
+  WorkflowOptions,
+} from "../workflow/authoring/types";
+export { WorkflowError } from "../workflow/authoring/workflow-error";

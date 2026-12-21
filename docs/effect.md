@@ -18,6 +18,8 @@ services with layers:
 | `detachedRunContext` | the `RunApi` service, `httpRunApiLayer`, `makeHttpRunApi`, `makeMemoryRunApi`, `runJob`, `executeAttempt` |
 | `StraitError` (an interface and its class) | `StraitError`, the `Schema.TaggedError`, so `Effect.catchTag("StraitError", ...)` works |
 | an Effect Schema passed as `input` | also `effectSchema(schema)` |
+| `defineWorkflow(options, async (input, step) => ...)`, steps of Promises | `defineWorkflow(options, (input, step) => Effect)`, steps of Effects, the same kind of workflow |
+| a declared error thrown, caught with `instanceof` | the same class with `Effect.fail`, caught with `Effect.catchTag(type, ...)` |
 
 How the root stays free of Effect types:
 

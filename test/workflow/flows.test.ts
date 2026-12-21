@@ -8,7 +8,7 @@ import type * as Wire from "../../src/workflow/protocol/wire";
 import { Counter } from "./counter";
 import { baseCall, Drive } from "./drive";
 import type { Op, Ran } from "./interpret";
-import { flowOf, keyOfRef } from "./interpret";
+import { flowIn, keyOfRef } from "./interpret";
 
 interface Ref {
   readonly branch?: string;
@@ -137,20 +137,33 @@ const check = async (
   expect(strait.badBodies).toBe(0);
 };
 
-describe("flows.json through the direct intake", () => {
-  for (const flow of cases) {
-    test(`flows.json: ${flow.name}`, async () => {
-      const call = { ...flowsFile.call, ...flow.call } as unknown as Wire.Call;
-      const drive = new Drive({
-        script: flow.strait ?? {},
-        journal: call.journal,
+for (const [intake, flavor] of [
+  ["direct", "promise"],
+  ["http", "promise"],
+  ["direct", "effect"],
+  ["http", "effect"],
+  ["stream", "promise"],
+  ["stream", "effect"],
+] as const) {
+  describe(`flows.json through the ${intake} intake, ${flavor} API`, () => {
+    for (const flow of cases) {
+      test(`flows.json: ${flow.name}`, async () => {
+        const call = {
+          ...flowsFile.call,
+          ...flow.call,
+        } as unknown as Wire.Call;
+        const drive = new Drive({
+          script: flow.strait ?? {},
+          journal: call.journal,
+          intake,
+        });
+        const ran: Ran = [];
+        const outcome = await drive.send(call, flowIn(flavor, flow.code, ran));
+        await check(flow, drive, outcome, ran);
       });
-      const ran: Ran = [];
-      const outcome = await drive.send(call, flowOf(flow.code, ran));
-      await check(flow, drive, outcome, ran);
-    });
-  }
-});
+    }
+  });
+}
 
 /** A date far ahead, so a sleep until it waits. */
 const later = "2099-01-01T00:00:00.000Z";

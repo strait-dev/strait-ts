@@ -1,7 +1,10 @@
 import { afterAll } from "bun:test";
 import { serve as bunServe } from "bun";
+import type { ServeOptions } from "../../src/serve";
 import { serve } from "../../src/serve";
+import type { HostSend } from "./harness";
 import { answerOf, hostSuite } from "./harness";
+import { workflowHostSuite } from "./workflow-host";
 
 const servers: { stop: (force?: boolean) => unknown }[] = [];
 afterAll(() => {
@@ -11,8 +14,8 @@ afterAll(() => {
 });
 
 // Bun: Bun.serve({ fetch: serve({ jobs }) }), called over real HTTP.
-hostSuite("Bun", { call: "SDK-008", refused: "SDK-026" }, (jobs, secret) => {
-  const server = bunServe({ port: 0, fetch: serve({ jobs, secret }) });
+const mount = (options: ServeOptions): HostSend => {
+  const server = bunServe({ port: 0, fetch: serve(options) });
   servers.push(server);
   return async (request) => {
     const url = new URL(request.url);
@@ -22,4 +25,9 @@ hostSuite("Bun", { call: "SDK-008", refused: "SDK-026" }, (jobs, secret) => {
     );
     return answerOf(await fetch(sent));
   };
-});
+};
+
+hostSuite("Bun", { call: "SDK-008", refused: "SDK-026" }, (jobs, secret) =>
+  mount({ jobs, secret })
+);
+workflowHostSuite("Bun", "SDK-017", mount);
