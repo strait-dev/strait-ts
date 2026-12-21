@@ -1,0 +1,383 @@
+/**
+ * One call of an operation of the REST API: encode the input with the operation's schemas, send it with the
+ * `HttpClient` of the context, retry what is safe to retry, and decode the answer or turn it into a
+ * {@link StraitError}.
+ *
+ * Retries: a `429` is always retried, since the server did not act on it. A `503` and a failure of the network are
+ * retried when the call is safe to send again: a `GET`, `HEAD`, `PUT` or `DELETE`, or a call with an idempotency key.
+ * An operation that takes an idempotency key gets one when the caller gives none, and every retry sends the same key.
+ * The wait is the server's `Retry-After` when it sends one, else an exponential backoff with full jitter. Retries stop
+ * after `retry.attempts`, and a `Retry-After` longer than `retry.maxDelayMs` is not waited for.
+ *
+ * @module
+ */
+import {
+  Clock,
+  DateTime,
+  Duration,
+  Effect,
+  Option,
+  Random,
+  Redacted,
+  Schema,
+} from "effect";
+import { SecureRandom } from "effect/crypto";
+import type { HttpClientResponse } from "effect/http";
+import { Headers, HttpClient, HttpClientRequest } from "effect/http";
+import type { operations } from "./_generated/operations";
+import type { StraitError } from "./errors";
+import { straitError } from "./errors";
+
+/** One entry of the operation table. */
+export type Operation = (typeof operations)[keyof typeof operations];
+
+/** The settings of a client, after its options were checked. */
+export interface ClientSettings {
+  readonly attempts: number;
+  readonly baseUrl: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly maxDelayMs: number;
+  readonly timeoutMs: number;
+  readonly token: Redacted.Redacted<string>;
+}
+
+/** The parts of a call's input, as the operation table names them. */
+export interface CallInput {
+  readonly body?: unknown;
+  readonly headers?: Readonly<Record<string, unknown>> | undefined;
+  readonly path?: Readonly<Record<string, unknown>> | undefined;
+  readonly query?: Readonly<Record<string, unknown>> | undefined;
+}
+
+const ErrorBody = Schema.Struct({
+  error: Schema.Struct({
+    code: Schema.String,
+    message: Schema.String,
+    field: Schema.optional(Schema.String),
+    details: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+  }),
+  request_id: Schema.optional(Schema.String),
+});
+const decodeErrorBody = Schema.decodeUnknownOption(
+  Schema.fromJsonString(ErrorBody)
+);
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "PUT", "DELETE"]);
+const BASE_DELAY_MS = 250;
+
+const invalidInput = (
+  operation: Operation,
+  part: string,
+  error: Schema.SchemaError
+): StraitError =>
+  straitError(
+    "strait.invalid_input",
+    `The ${part} of ${operation.id} does not match its schema: ${error.message}`,
+    { field: part }
+  );
+
+const encodePart = Effect.fn("encodePart")(function* (
+  operation: Operation,
+  part: "path" | "query" | "headers",
+  schema: Schema.Top | undefined,
+  value: unknown
+) {
+  if (schema === undefined || value === undefined) {
+    return {} as Readonly<Record<string, unknown>>;
+  }
+  const encoded = yield* Schema.encodeUnknownEffect(
+    schema as Schema.Codec<unknown, unknown>
+  )(value).pipe(
+    Effect.mapError((error) => invalidInput(operation, part, error))
+  );
+  return encoded as Readonly<Record<string, unknown>>;
+});
+
+const queryValue = (value: unknown): string | undefined => {
+  if (value === undefined || value === null) {
+    return;
+  }
+  if (Array.isArray(value)) {
+    return value.map(String).join(",");
+  }
+  return String(value);
+};
+
+const buildUrl = (
+  settings: ClientSettings,
+  operation: Operation,
+  path: Readonly<Record<string, unknown>>,
+  query: Readonly<Record<string, unknown>>
+): Effect.Effect<URL, StraitError> => {
+  let missing: string | undefined;
+  const pathname = operation.path.replace(
+    /\{(?<name>[^}]+)\}/gu,
+    (_, name: string) => {
+      const value = path[name];
+      if (value === undefined || value === null || value === "") {
+        missing = name;
+        return "";
+      }
+      return encodeURIComponent(String(value));
+    }
+  );
+  if (missing !== undefined) {
+    return Effect.fail(
+      straitError(
+        "strait.invalid_input",
+        `${operation.id} needs path.${missing}`,
+        { field: `path.${missing}` }
+      )
+    );
+  }
+  const url = new URL(`${settings.baseUrl}${pathname}`);
+  for (const [key, value] of Object.entries(query)) {
+    const text = queryValue(value);
+    if (text !== undefined) {
+      url.searchParams.set(key, text);
+    }
+  }
+  return Effect.succeed(url);
+};
+
+const encodeBody = Effect.fn("encodeBody")(function* (
+  operation: Operation,
+  body: unknown
+) {
+  if (operation.body === undefined || body === undefined) {
+    return;
+  }
+  if (operation.bodyKind === "bytes") {
+    return body instanceof Uint8Array
+      ? body
+      : yield* straitError(
+          "strait.invalid_input",
+          `The body of ${operation.id} must be a Uint8Array`,
+          { field: "body" }
+        );
+  }
+  return yield* Schema.encodeUnknownEffect(
+    Schema.fromJsonString(operation.body as Schema.Codec<unknown, unknown>)
+  )(body).pipe(
+    Effect.mapError((error) => invalidInput(operation, "body", error))
+  );
+});
+
+/** The wait a `Retry-After` header asks for, in milliseconds. */
+export const retryAfterMs = Effect.fn("retryAfterMs")(function* (
+  header: string | undefined
+) {
+  if (header === undefined || header.trim() === "") {
+    return Option.none<number>();
+  }
+  const seconds = Number(header);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Option.some(Math.ceil(seconds * 1000));
+  }
+  const date = DateTime.make(header);
+  if (Option.isNone(date)) {
+    return Option.none<number>();
+  }
+  const now = yield* Clock.currentTimeMillis;
+  return Option.some(Math.max(0, DateTime.toEpochMillis(date.value) - now));
+});
+
+const errorFromResponse = Effect.fn("errorFromResponse")(function* (
+  operation: Operation,
+  response: HttpClientResponse.HttpClientResponse
+) {
+  const text = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
+  const retryAfter = yield* retryAfterMs(
+    Option.getOrUndefined(Headers.get(response.headers, "retry-after"))
+  );
+  const retry = Option.getOrUndefined(retryAfter);
+  const body = decodeErrorBody(text);
+  if (Option.isSome(body)) {
+    const { error, request_id } = body.value;
+    return straitError(error.code, error.message, {
+      status: response.status,
+      field: error.field,
+      requestId: request_id,
+      details: error.details ?? undefined,
+      retryAfterMs: retry,
+    });
+  }
+  return straitError(
+    "strait.http_status",
+    `${operation.id} answered ${response.status} without an error body`,
+    { status: response.status, retryAfterMs: retry }
+  );
+});
+
+const decodeResponse = Effect.fn("decodeResponse")(function* (
+  operation: Operation,
+  response: HttpClientResponse.HttpClientResponse
+) {
+  const text = yield* response.text.pipe(
+    Effect.mapError(() =>
+      straitError(
+        "strait.transport",
+        `The answer of ${operation.id} could not be read`,
+        { status: response.status }
+      )
+    )
+  );
+  if (operation.response === undefined) {
+    return;
+  }
+  return yield* Schema.decodeUnknownEffect(
+    Schema.fromJsonString(operation.response as Schema.Codec<unknown, unknown>)
+  )(text).pipe(
+    Effect.mapError((error) =>
+      straitError(
+        "strait.decode",
+        `The answer of ${operation.id} does not match the API contract: ${error.message}`,
+        { status: response.status }
+      )
+    )
+  );
+});
+
+const isRetryable = (error: StraitError, safe: boolean): boolean => {
+  if (error.status === 429) {
+    return true;
+  }
+  if (!safe) {
+    return false;
+  }
+  return (
+    error.status === 503 ||
+    error.code === "strait.transport" ||
+    error.code === "strait.timeout"
+  );
+};
+
+const backoff = Effect.fn("backoff")(function* (
+  settings: ClientSettings,
+  retry: number,
+  error: StraitError
+) {
+  if (error.retryAfterMs !== undefined) {
+    return error.retryAfterMs <= settings.maxDelayMs
+      ? Option.some(error.retryAfterMs)
+      : Option.none<number>();
+  }
+  const cap = Math.min(settings.maxDelayMs, BASE_DELAY_MS * 2 ** retry);
+  return Option.some(Math.floor(yield* Random.nextBetween(0, cap)));
+});
+
+/**
+ * Calls one operation and decodes its answer. Fails with a {@link StraitError} only.
+ */
+export const call = Effect.fn("strait.call")(function* (
+  settings: ClientSettings,
+  operation: Operation,
+  input: CallInput | undefined
+) {
+  const http = yield* HttpClient.HttpClient;
+  const path = yield* encodePart(
+    operation,
+    "path",
+    operation.pathParams,
+    input?.path
+  );
+  const query = yield* encodePart(
+    operation,
+    "query",
+    operation.query,
+    input?.query
+  );
+  const headers = yield* encodePart(
+    operation,
+    "headers",
+    operation.headers,
+    input?.headers
+  );
+  const url = yield* buildUrl(settings, operation, path, query);
+  const body = yield* encodeBody(operation, input?.body);
+
+  const keyHeader = operation.idempotencyHeader;
+  let key: string | undefined;
+  if (keyHeader !== undefined) {
+    const given = headers[keyHeader] ?? headers["X-Idempotency-Key"];
+    key =
+      typeof given === "string"
+        ? given
+        : yield* (yield* SecureRandom.SecureRandom).uuidV4();
+  }
+
+  let request = HttpClientRequest.make(operation.method)(url, {
+    acceptJson: true,
+  }).pipe(
+    HttpClientRequest.setHeaders(settings.headers),
+    HttpClientRequest.bearerToken(Redacted.value(settings.token))
+  );
+  for (const [name, value] of Object.entries(headers)) {
+    if (typeof value === "string") {
+      request = HttpClientRequest.setHeader(request, name, value);
+    }
+  }
+  if (keyHeader !== undefined && key !== undefined) {
+    request = HttpClientRequest.setHeader(request, keyHeader, key);
+  }
+  if (typeof body === "string") {
+    request = HttpClientRequest.bodyText(request, body, "application/json");
+  } else if (body instanceof Uint8Array) {
+    request = HttpClientRequest.bodyUint8Array(
+      request,
+      body,
+      "application/octet-stream"
+    );
+  }
+
+  const safe = SAFE_METHODS.has(operation.method) || key !== undefined;
+  const once = http.execute(request).pipe(
+    Effect.mapError((error) =>
+      straitError(
+        "strait.transport",
+        `${operation.method} ${url.origin}${url.pathname} failed: ${error.reason._tag}`
+      )
+    ),
+    Effect.timeoutOrElse({
+      duration: Duration.millis(settings.timeoutMs),
+      orElse: () =>
+        Effect.fail(
+          straitError(
+            "strait.timeout",
+            `${operation.id} got no answer within ${settings.timeoutMs} ms`
+          )
+        ),
+    }),
+    Effect.flatMap((response) =>
+      response.status >= 200 && response.status < 300
+        ? decodeResponse(operation, response)
+        : Effect.flatMap(errorFromResponse(operation, response), Effect.fail)
+    )
+  );
+
+  const attempt = (retry: number): Effect.Effect<unknown, StraitError> =>
+    once.pipe(
+      Effect.catchTag("StraitError", (error) => {
+        if (retry >= settings.attempts || !isRetryable(error, safe)) {
+          return Effect.fail(error);
+        }
+        return backoff(settings, retry, error).pipe(
+          Effect.flatMap((delay) =>
+            Option.isNone(delay)
+              ? Effect.fail(error)
+              : Effect.logDebug("strait: retrying", {
+                  operation: operation.id,
+                  status: error.status,
+                  retry: retry + 1,
+                  delayMs: delay.value,
+                }).pipe(
+                  Effect.andThen(Effect.sleep(Duration.millis(delay.value))),
+                  Effect.andThen(attempt(retry + 1))
+                )
+          )
+        );
+      })
+    );
+
+  return yield* attempt(0);
+});

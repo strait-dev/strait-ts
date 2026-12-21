@@ -1,4 +1,4 @@
-import type { JsonSchemaLike, SchemaAdapter } from "../authoring/types";
+import type { JsonSchemaLike, SchemaAdapter } from "../job/schema";
 
 /**
  * Creates a schema adapter from a custom parse function.

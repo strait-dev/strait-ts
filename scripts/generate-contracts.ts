@@ -1,1154 +1,1113 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+/**
+ * Generates the REST client of `@strait/ts` from the pinned server contract, `contracts/openapi.json`.
+ *
+ *   bun run generate:contracts
+ *
+ * It writes four files to `src/client/_generated/`:
+ *
+ * - `types.ts`: a plain TypeScript type for every component schema, and `Operations`, the input and output of every
+ *   operation. It imports nothing from Effect, so the Promise API can name these types.
+ * - `schemas.ts`: an Effect Schema for every component, typed by `types.ts`.
+ * - `operations.ts`: the operation table: method, path, domain, method name, and the schemas of each part.
+ * - `domains.ts`: the `PromiseDomains` and `EffectDomains` interfaces, one method per operation, with its summary.
+ *
+ * Names come from the spec: a domain from the first tag, a method from the `operationId` with the domain's noun taken
+ * out (`list-run-events` in Runs is `runs.listEvents`). Path, query and body fields that hold a public id get the
+ * branded id type of `src/client/ids.ts`. `test/generated.test.ts` runs {@link render} and fails when a committed file
+ * differs, so the files never drift from the contract.
+ *
+ * @module
+ */
+import { BunRuntime, BunServices } from "@effect/platform-bun";
+import {
+  Array as Arr,
+  Console,
+  Effect,
+  FileSystem,
+  Order,
+  Path,
+  Schema,
+  String as Str,
+} from "effect";
 
-import { parseDocument } from "yaml";
-import type { Method } from "./_naming";
-import { resolveAllNames, sanitizeToken } from "./_naming";
-import { PRUNED_TAGS as PRUNED_TAG_SET } from "./pruned-tags";
+/** The spec the generator reads, relative to the repository root. */
+export const SPEC_PATH = "contracts/openapi.json";
 
-// Defaults to production. Override with STRAIT_OPENAPI_URL to regenerate from
-// a local/dev service (e.g. http://localhost:8080/reference/openapi.json) when
-// production is unavailable or behind the dev branch.
-const OPENAPI_SPEC_URL =
-  process.env.STRAIT_OPENAPI_URL ??
-  "https://api.strait.dev/reference/openapi.json";
+/** Where the generated files go, relative to the repository root. */
+export const OUTPUT_DIR = "src/client/_generated";
 
-type ParameterLocation = "cookie" | "header" | "path" | "query";
+/** Tags whose operations are not part of the SDK, with the reason. */
+const PRUNED_TAGS: Readonly<Record<string, string>> = {
+  "CLI Auth": "device codes belong to the strait CLI",
+};
 
-type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+/** Domains whose name is not the camel case of their tag. */
+const DOMAIN_NAMES: Readonly<Record<string, string>> = {
+  "Admin DLQ": "deadLetters",
+  "API Keys": "apiKeys",
+  RBAC: "rbac",
+  SDK: "sdk",
+};
 
-type OpenApiSchema = {
+/** The noun of a domain, taken out of its method names. */
+const DOMAIN_NOUNS: Readonly<Record<string, readonly string[]>> = {
+  "Admin DLQ": ["dead", "letter"],
+};
+
+/** Fields that hold a public id, and the branded type of `src/client/ids.ts` they get. */
+const ID_FIELDS: Readonly<Record<string, string>> = {
+  run_id: "RunId",
+  parent_run_id: "RunId",
+  child_run_id: "RunId",
+  replay_of_run_id: "RunId",
+  replay_run_id: "RunId",
+  retry_of_run_id: "RunId",
+  continued_from_run_id: "RunId",
+  job_run_id: "RunId",
+  pipeline_run_id: "RunId",
+  workflow_run_id: "RunId",
+  job_id: "JobId",
+  depends_on_job_id: "JobId",
+  pipeline_id: "PipelineId",
+  workflow_id: "WorkflowId",
+  project_id: "ProjectId",
+  environment_id: "EnvironmentId",
+  event_source_id: "EventSourceId",
+  schedule_id: "ScheduleId",
+  worker_id: "WorkerId",
+  deployment_id: "DeploymentId",
+};
+
+/** Components whose `id` field is a public id. */
+const ID_OF_COMPONENT: Readonly<Record<string, string>> = {
+  Run: "RunId",
+  JobRun: "RunId",
+  SpawnedRun: "RunId",
+  TriggeredJob: "RunId",
+  PipelineRun: "RunId",
+  WorkflowRunResponse: "RunId",
+  Job: "JobId",
+  Pipeline: "PipelineId",
+  WorkflowResponse: "WorkflowId",
+  Project: "ProjectId",
+  EnvironmentResponse: "EnvironmentId",
+  EventSource: "EventSourceId",
+  ScheduleResponse: "ScheduleId",
+  Worker: "WorkerId",
+  DeploymentResponse: "DeploymentId",
+};
+
+/** The headers that carry an idempotency key. The client sets the first when the caller gives none. */
+const IDEMPOTENCY_HEADERS = ["Idempotency-Key", "X-Idempotency-Key"];
+
+// --- The parts of an OpenAPI 3.1 document the generator reads -------------------------------------------------------
+
+/** A JSON Schema of the spec, as far as the generator reads it. */
+export interface JsonSchema {
   readonly $ref?: string | undefined;
-  readonly type?: string | undefined;
-  readonly enum?: readonly Json[] | undefined;
-  readonly oneOf?: readonly OpenApiSchema[] | undefined;
-  readonly anyOf?: readonly OpenApiSchema[] | undefined;
-  readonly allOf?: readonly OpenApiSchema[] | undefined;
-  readonly items?: OpenApiSchema | undefined;
-  readonly properties?: Readonly<Record<string, OpenApiSchema>> | undefined;
-  readonly required?: readonly string[] | undefined;
+  readonly additionalProperties?: boolean | JsonSchema | undefined;
+  readonly allOf?: readonly JsonSchema[] | undefined;
+  readonly anyOf?: readonly JsonSchema[] | undefined;
+  readonly description?: string | undefined;
+  readonly enum?: readonly (string | number | boolean | null)[] | undefined;
+  readonly items?: JsonSchema | undefined;
   readonly nullable?: boolean | undefined;
-  readonly additionalProperties?: boolean | OpenApiSchema | undefined;
-};
+  readonly oneOf?: readonly JsonSchema[] | undefined;
+  readonly properties?: Readonly<Record<string, JsonSchema>> | undefined;
+  readonly required?: readonly string[] | undefined;
+  readonly type?: string | readonly string[] | undefined;
+}
 
-type OpenApiMedia = {
-  readonly schema?: OpenApiSchema | undefined;
-};
+const JsonSchemaCodec: Schema.Codec<JsonSchema> = Schema.Struct({
+  $ref: Schema.optional(Schema.String),
+  type: Schema.optional(
+    Schema.Union([Schema.String, Schema.Array(Schema.String)])
+  ),
+  enum: Schema.optional(
+    Schema.Array(
+      Schema.Union([Schema.String, Schema.Finite, Schema.Boolean, Schema.Null])
+    )
+  ),
+  items: Schema.optional(
+    Schema.suspend((): Schema.Codec<JsonSchema> => JsonSchemaCodec)
+  ),
+  properties: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.suspend((): Schema.Codec<JsonSchema> => JsonSchemaCodec)
+    )
+  ),
+  required: Schema.optional(Schema.Array(Schema.String)),
+  additionalProperties: Schema.optional(
+    Schema.Union([
+      Schema.Boolean,
+      Schema.suspend((): Schema.Codec<JsonSchema> => JsonSchemaCodec),
+    ])
+  ),
+  oneOf: Schema.optional(
+    Schema.Array(
+      Schema.suspend((): Schema.Codec<JsonSchema> => JsonSchemaCodec)
+    )
+  ),
+  anyOf: Schema.optional(
+    Schema.Array(
+      Schema.suspend((): Schema.Codec<JsonSchema> => JsonSchemaCodec)
+    )
+  ),
+  allOf: Schema.optional(
+    Schema.Array(
+      Schema.suspend((): Schema.Codec<JsonSchema> => JsonSchemaCodec)
+    )
+  ),
+  description: Schema.optional(Schema.String),
+  nullable: Schema.optional(Schema.Boolean),
+});
 
-type OpenApiRequestBody = {
-  readonly $ref?: string | undefined;
-  readonly content?: Readonly<Record<string, OpenApiMedia>> | undefined;
-};
+const Parameter = Schema.Struct({
+  name: Schema.String,
+  in: Schema.Literals(["path", "query", "header", "cookie"]),
+  required: Schema.optional(Schema.Boolean),
+  description: Schema.optional(Schema.String),
+  schema: Schema.optional(JsonSchemaCodec),
+});
+type Parameter = typeof Parameter.Type;
 
-type OpenApiResponse = {
-  readonly $ref?: string | undefined;
-  readonly content?: Readonly<Record<string, OpenApiMedia>> | undefined;
-};
+const Media = Schema.Struct({ schema: Schema.optional(JsonSchemaCodec) });
 
-type OpenApiParameter = {
-  readonly $ref?: string | undefined;
-  readonly name?: string | undefined;
-  readonly in?: ParameterLocation | undefined;
-  readonly required?: boolean | undefined;
-  readonly schema?: OpenApiSchema | undefined;
-};
+const Operation = Schema.Struct({
+  operationId: Schema.String,
+  tags: Schema.optional(Schema.Array(Schema.String)),
+  summary: Schema.optional(Schema.String),
+  description: Schema.optional(Schema.String),
+  parameters: Schema.optional(Schema.Array(Parameter)),
+  requestBody: Schema.optional(
+    Schema.Struct({
+      required: Schema.optional(Schema.Boolean),
+      content: Schema.optional(Schema.Record(Schema.String, Media)),
+    })
+  ),
+  responses: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        content: Schema.optional(Schema.Record(Schema.String, Media)),
+      })
+    )
+  ),
+});
+type Operation = typeof Operation.Type;
 
-type OpenApiOperation = {
-  readonly tags?: readonly string[] | undefined;
-  readonly summary?: string | undefined;
-  readonly requestBody?: OpenApiRequestBody | undefined;
-  readonly responses?: Readonly<Record<string, OpenApiResponse>> | undefined;
-  readonly parameters?: readonly OpenApiParameter[] | undefined;
-};
+const PathItem = Schema.Struct({
+  parameters: Schema.optional(Schema.Array(Parameter)),
+  get: Schema.optional(Operation),
+  post: Schema.optional(Operation),
+  put: Schema.optional(Operation),
+  patch: Schema.optional(Operation),
+  delete: Schema.optional(Operation),
+});
 
-type OpenApiPathItem = Readonly<
-  Partial<Record<Lowercase<Method>, OpenApiOperation>> & {
-    readonly parameters?: readonly OpenApiParameter[] | undefined;
+/** The OpenAPI document, as far as the generator reads it. */
+export const OpenApiDocument = Schema.Struct({
+  paths: Schema.Record(Schema.String, PathItem),
+  components: Schema.Struct({
+    schemas: Schema.Record(Schema.String, JsonSchemaCodec),
+  }),
+});
+
+/** The decoded OpenAPI document. */
+export type OpenApiDocument = typeof OpenApiDocument.Type;
+
+/** Why generation failed. `code` is stable; `message` says the fix. */
+export class GenerateContractsError extends Schema.TaggedError<
+  GenerateContractsError,
+  { readonly brand: unique symbol }
+>()("GenerateContractsError", {
+  code: Schema.Literals([
+    "contracts.spec_invalid",
+    "contracts.name_collision",
+    "contracts.unsupported_schema",
+    "contracts.generated_drift",
+  ]),
+  message: Schema.String,
+}) {}
+
+// --- Text helpers --------------------------------------------------------------------------------------------------
+
+const escapes: Readonly<Record<string, string>> = {
+  "\\": "\\\\",
+  '"': '\\"',
+  "\n": "\\n",
+  "\r": "\\r",
+  "\t": "\\t",
+  "\u2028": "\\u2028",
+  "\u2029": "\\u2029",
+};
+const escapePattern = /["\\\n\r\t\u2028\u2029]/gu;
+
+/** A double-quoted TypeScript string literal. */
+export const quote = (value: string): string =>
+  `"${value.replace(escapePattern, (char) => escapes[char] ?? char)}"`;
+
+const identifierPattern = /^[A-Za-z_$][A-Za-z0-9_$]*$/u;
+
+/** A property key: bare when it is an identifier, quoted otherwise. */
+const propertyKey = (name: string): string =>
+  identifierPattern.test(name) ? name : quote(name);
+
+/** A TSDoc comment of one or more paragraphs, indented. */
+const docComment = (paragraphs: readonly string[], indent: string): string => {
+  const lines = Arr.flatMap(
+    Arr.filter(paragraphs, (paragraph) => paragraph.trim().length > 0),
+    (paragraph: string, index) => [
+      ...(index > 0 ? [""] : []),
+      ...paragraph.trim().replaceAll("*/", "*\\/").split("\n"),
+    ]
+  );
+  if (lines.length === 0) {
+    return "";
   }
->;
+  return `${indent}/**\n${lines.map((line) => `${indent} *${line.length > 0 ? ` ${line}` : ""}`).join("\n")}\n${indent} */\n`;
+};
 
-type OpenApiDocument = {
-  readonly paths?: Readonly<Record<string, OpenApiPathItem>> | undefined;
-  readonly components?: {
-    readonly schemas?: Readonly<Record<string, OpenApiSchema>> | undefined;
-    readonly requestBodies?:
-      | Readonly<Record<string, OpenApiRequestBody>>
-      | undefined;
-    readonly responses?: Readonly<Record<string, OpenApiResponse>> | undefined;
-    readonly parameters?:
-      | Readonly<Record<string, OpenApiParameter>>
-      | undefined;
+const camelCase = (words: readonly string[]): string =>
+  words
+    .map((word, index) =>
+      index === 0
+        ? word.toLowerCase()
+        : `${word.charAt(0).toUpperCase()}${word.slice(1).toLowerCase()}`
+    )
+    .join("");
+
+const refName = (ref: string): string => ref.split("/").at(-1) ?? ref;
+
+const WHITESPACE = /\s+/u;
+const SUCCESS_CODE = /^2\d\d$/u;
+
+// --- Naming --------------------------------------------------------------------------------------------------------
+
+/** The domain of a tag: `Job Groups` is `jobGroups`. */
+export const domainName = (tag: string): string =>
+  DOMAIN_NAMES[tag] ?? camelCase(tag.split(WHITESPACE));
+
+const singular = (word: string): string =>
+  word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word;
+
+const nounOf = (tag: string): readonly string[] =>
+  DOMAIN_NOUNS[tag] ?? tag.toLowerCase().split(WHITESPACE).map(singular);
+
+const findSequence = (
+  words: readonly string[],
+  noun: readonly string[]
+): number =>
+  words.findIndex((_, start) =>
+    noun.every((part, offset) => {
+      const word = words[start + offset];
+      return word !== undefined && singular(word) === part;
+    })
+  );
+
+/** The method of an operation in its domain: `list-run-events` in Runs is `listEvents`. */
+export const methodName = (operationId: string, tag: string): string => {
+  const words = operationId.split("-");
+  const noun = nounOf(tag);
+  const start = findSequence(words, noun);
+  if (start < 0) {
+    return camelCase(words);
+  }
+  const rest = [...words.slice(0, start), ...words.slice(start + noun.length)];
+  return rest.length === 0 ? camelCase(words) : camelCase(rest);
+};
+
+// --- Types and schemas of JSON Schemas ------------------------------------------------------------------------------
+
+interface Shape {
+  readonly nullable: boolean;
+  readonly types: readonly string[];
+}
+
+const shapeOf = (schema: JsonSchema): Shape => {
+  const declared = schema.type ?? [];
+  const raw = typeof declared === "string" ? [declared] : declared;
+  const types = raw.filter((type) => type !== "null" && type.length > 0);
+  const objectLike =
+    types.length === 0 &&
+    (schema.properties !== undefined ||
+      schema.additionalProperties !== undefined);
+  return {
+    types: objectLike ? ["object"] : types,
+    nullable: raw.includes("null") || schema.nullable === true,
   };
 };
 
-type ParsedOperation = {
+const literal = (value: string | number | boolean | null): string =>
+  typeof value === "string" ? quote(value) : String(value);
+
+const isFreeForm = (schema: JsonSchema): boolean =>
+  schema.$ref === undefined &&
+  schema.enum === undefined &&
+  schema.oneOf === undefined &&
+  schema.anyOf === undefined &&
+  shapeOf(schema).types.length === 0;
+
+/** The id type of a field, when it holds a public id. */
+const idOf = (
+  field: string,
+  schema: JsonSchema,
+  component: string | undefined
+): string | undefined => {
+  if (!shapeOf(schema).types.includes("string") || schema.enum) {
+    return;
+  }
+  if (field === "id" && component !== undefined) {
+    return ID_OF_COMPONENT[component];
+  }
+  return ID_FIELDS[field];
+};
+
+interface Emitter {
+  readonly array: (inner: string) => string;
+  readonly boolean: string;
+  readonly bytes: string;
+  readonly id: (brand: string) => string;
+  readonly integer: string;
+  readonly literals: (values: readonly string[]) => string;
+  readonly nullable: (inner: string) => string;
+  readonly number: string;
+  readonly record: (inner: string) => string;
+  readonly ref: (name: string) => string;
+  readonly string: string;
+  readonly struct: (
+    fields: readonly {
+      readonly key: string;
+      readonly expr: string;
+      readonly optional: boolean;
+      readonly doc: string | undefined;
+    }[],
+    indent: string
+  ) => string;
+  readonly union: (members: readonly string[]) => string;
+  readonly unknown: string;
+}
+
+const typeEmitter: Emitter = {
+  ref: (name) => name,
+  id: (brand) => brand,
+  unknown: "unknown",
+  string: "string",
+  number: "number",
+  integer: "number",
+  boolean: "boolean",
+  bytes: "Uint8Array",
+  literals: (values) => values.join(" | "),
+  union: (members) => members.map((member) => `(${member})`).join(" | "),
+  nullable: (inner) => `(${inner}) | null`,
+  array: (inner) => `ReadonlyArray<${inner}>`,
+  record: (inner) => `{ readonly [key: string]: ${inner} }`,
+  struct: (fields, indent) =>
+    fields.length === 0
+      ? "{}"
+      : `{\n${fields
+          .map(
+            (field) =>
+              `${field.doc ? docComment([field.doc], `${indent}  `) : ""}${indent}  readonly ${field.key}${field.optional ? "?" : ""}: ${field.expr}${field.optional ? " | undefined" : ""};`
+          )
+          .join("\n")}\n${indent}}`,
+};
+
+const schemaEmitter: Emitter = {
+  ref: (name) => name,
+  id: (brand) => `Ids.${brand}`,
+  unknown: "Schema.Unknown",
+  string: "Schema.String",
+  number: "Schema.Finite",
+  integer: "Schema.Int",
+  boolean: "Schema.Boolean",
+  bytes: "Schema.Uint8Array",
+  literals: (values) =>
+    values.length === 1
+      ? `Schema.Literal(${values[0]})`
+      : `Schema.Literals([${values.join(", ")}])`,
+  union: (members) => `Schema.Union([${members.join(", ")}])`,
+  nullable: (inner) => `Schema.NullOr(${inner})`,
+  array: (inner) => `Schema.Array(${inner})`,
+  record: (inner) => `Schema.Record(Schema.String, ${inner})`,
+  struct: (fields, indent) =>
+    fields.length === 0
+      ? "Schema.Struct({})"
+      : `Schema.Struct({\n${fields
+          .map(
+            (field) =>
+              `${field.doc ? docComment([field.doc], `${indent}  `) : ""}${indent}  ${field.key}: ${field.optional ? `Schema.optional(${field.expr})` : field.expr},`
+          )
+          .join("\n")}\n${indent}})`,
+};
+
+interface Context {
+  readonly component: string | undefined;
+  readonly emit: Emitter;
+  readonly indent: string;
+}
+
+const baseExpr = (
+  schema: JsonSchema,
+  type: string,
+  field: string | undefined,
+  context: Context
+): string => {
+  const { emit } = context;
+  switch (type) {
+    case "string": {
+      const brand =
+        field === undefined
+          ? undefined
+          : idOf(field, schema, context.component);
+      return brand ? emit.id(brand) : emit.string;
+    }
+    case "integer":
+      return emit.integer;
+    case "number":
+      return emit.number;
+    case "boolean":
+      return emit.boolean;
+    case "array":
+      return emit.array(
+        schema.items ? expr(schema.items, undefined, context) : emit.unknown
+      );
+    case "object":
+      return objectExpr(schema, context);
+    default:
+      return emit.unknown;
+  }
+};
+
+const expr = (
+  schema: JsonSchema,
+  field: string | undefined,
+  context: Context
+): string => {
+  const { emit } = context;
+  if (schema.$ref !== undefined) {
+    return emit.ref(refName(schema.$ref));
+  }
+  const shape = shapeOf(schema);
+  const members = schema.oneOf ?? schema.anyOf;
+  let inner: string;
+  if (members && members.length > 0) {
+    inner = emit.union(
+      members.map((member) => expr(member, undefined, context))
+    );
+  } else if (schema.allOf && schema.allOf.length === 1 && schema.allOf[0]) {
+    inner = expr(schema.allOf[0], field, context);
+  } else if (schema.enum && schema.enum.length > 0) {
+    const values = schema.enum.filter((value) => value !== null);
+    inner = emit.literals(values.map(literal));
+  } else if (shape.types.length === 0) {
+    return emit.unknown;
+  } else if (shape.types.length === 1 && shape.types[0]) {
+    inner = baseExpr(schema, shape.types[0], field, context);
+  } else {
+    inner = emit.union(
+      shape.types.map((type) => baseExpr(schema, type, field, context))
+    );
+  }
+  return shape.nullable ? emit.nullable(inner) : inner;
+};
+
+const objectExpr = (schema: JsonSchema, context: Context): string => {
+  const { emit } = context;
+  const properties = Object.entries(schema.properties ?? {}).filter(
+    ([name]) => name !== "$schema"
+  );
+  if (properties.length === 0) {
+    const values =
+      typeof schema.additionalProperties === "object"
+        ? expr(schema.additionalProperties, undefined, {
+            ...context,
+            component: undefined,
+          })
+        : emit.unknown;
+    return emit.record(values);
+  }
+  const required = new Set(schema.required ?? []);
+  const inner = { ...context, indent: `${context.indent}  ` };
+  return emit.struct(
+    properties.map(([name, property]) => ({
+      key: propertyKey(name),
+      expr: expr(property, name, { ...inner, component: undefined }),
+      // A required field without a type takes no value at all in Effect Schema, so it is optional.
+      optional: !required.has(name) || isFreeForm(property),
+      doc: property.description,
+    })),
+    context.indent
+  );
+};
+
+// Fields of a component get the component's name, so that its `id` can be branded.
+const componentExpr = (
+  name: string,
+  schema: JsonSchema,
+  emit: Emitter
+): string => {
+  const shape = shapeOf(schema);
+  const context: Context = { emit, component: name, indent: "" };
+  if (
+    schema.$ref === undefined &&
+    shape.types.length === 1 &&
+    shape.types[0] === "object" &&
+    Object.keys(schema.properties ?? {}).length > 0
+  ) {
+    const required = new Set(schema.required ?? []);
+    const properties = Object.entries(schema.properties ?? {}).filter(
+      ([field]) => field !== "$schema"
+    );
+    const struct = emit.struct(
+      properties.map(([field, property]) => ({
+        key: propertyKey(field),
+        expr: expr(property, field, {
+          emit,
+          component: name,
+          indent: "  ",
+        }),
+        optional: !required.has(field) || isFreeForm(property),
+        doc: property.description,
+      })),
+      ""
+    );
+    return shape.nullable ? emit.nullable(struct) : struct;
+  }
+  return expr(schema, undefined, context);
+};
+
+// --- Operations ----------------------------------------------------------------------------------------------------
+
+type Method = "get" | "post" | "put" | "patch" | "delete";
+const METHODS: readonly Method[] = ["get", "post", "put", "patch", "delete"];
+
+/** One operation of the spec, with the names and shapes the SDK gives it. */
+export interface ParsedOperation {
+  readonly body: JsonSchema | undefined;
+  readonly bodyKind: "json" | "bytes" | undefined;
+  readonly bodyRequired: boolean;
+  readonly description: string | undefined;
+  readonly domain: string;
+  readonly headers: readonly Parameter[];
   readonly id: string;
-  readonly tag: string;
-  readonly method: Method;
+  readonly idempotencyHeader: string | undefined;
+  readonly method: Uppercase<Method>;
+  readonly name: string;
   readonly path: string;
-  readonly summary?: string | undefined;
-  readonly requestSchemaExpr?: string | undefined;
-  readonly responseSchemaExpr?: string | undefined;
-  readonly pathParamsTypeExpr: string;
-  readonly queryTypeExpr: string;
-  readonly headersTypeExpr: string;
-  readonly pathParamNames: readonly string[];
-  readonly functionName: string;
-  readonly domainName: string;
-  readonly domainMethodName: string;
+  readonly pathParams: readonly Parameter[];
+  readonly query: readonly Parameter[];
+  readonly response: JsonSchema | undefined;
+  readonly stream: boolean;
+  readonly summary: string | undefined;
+  readonly tag: string;
+}
+
+const jsonSchemaOf = (
+  content: Readonly<
+    Partial<Record<string, { readonly schema?: JsonSchema | undefined }>>
+  >
+): JsonSchema | undefined =>
+  content["application/json"]?.schema ??
+  Object.entries(content).find(([type]) => type.includes("json"))?.[1]?.schema;
+
+const successResponse = (operation: Operation): JsonSchema | undefined => {
+  const codes = Object.keys(operation.responses ?? {})
+    .filter((code) => SUCCESS_CODE.test(code))
+    .sort();
+  const [first] = codes;
+  const content =
+    first === undefined ? undefined : operation.responses?.[first]?.content;
+  return content ? jsonSchemaOf(content) : undefined;
 };
 
-const methodOrder: Record<Method, number> = {
-  DELETE: 0,
-  GET: 1,
-  PATCH: 2,
-  POST: 3,
-  PUT: 4,
+const parseOperation = (
+  path: string,
+  method: Method,
+  operation: Operation,
+  shared: readonly Parameter[]
+): ParsedOperation => {
+  const tag = operation.tags?.[0] ?? "Default";
+  const parameters = [
+    ...shared.filter(
+      (parameter) =>
+        !operation.parameters?.some(
+          (own) => own.name === parameter.name && own.in === parameter.in
+        )
+    ),
+    ...(operation.parameters ?? []),
+  ];
+  const content = operation.requestBody?.content ?? {};
+  const jsonBody = jsonSchemaOf(content);
+  const bytesBody = content["application/octet-stream"];
+  let bodyKind: ParsedOperation["bodyKind"];
+  if (jsonBody) {
+    bodyKind = "json";
+  } else if (bytesBody) {
+    bodyKind = "bytes";
+  }
+  const headers = parameters.filter((parameter) => parameter.in === "header");
+  return {
+    id: operation.operationId,
+    tag,
+    method: method.toUpperCase() as Uppercase<Method>,
+    path,
+    domain: domainName(tag),
+    name: methodName(operation.operationId, tag),
+    summary: operation.summary,
+    description: operation.description,
+    pathParams: parameters.filter((parameter) => parameter.in === "path"),
+    query: parameters.filter((parameter) => parameter.in === "query"),
+    headers,
+    body: jsonBody ?? (bytesBody ? { type: "string" } : undefined),
+    bodyKind,
+    bodyRequired: operation.requestBody?.required === true,
+    response: successResponse(operation),
+    idempotencyHeader: IDEMPOTENCY_HEADERS.find((name) =>
+      headers.some((header) => header.name === name)
+    ),
+    stream: operation.operationId.startsWith("stream-"),
+  };
 };
 
-const supportedMethods = ["delete", "get", "patch", "post", "put"] as const;
-const refPrefixPattern = /^#\//u;
-const successStatusPattern = /^2\d\d$/u;
-const leadingSummaryFieldPrefixPattern = /^,\s*/u;
+const byIdOrder = Order.mapInput(
+  Str.Order,
+  (operation: ParsedOperation) => `${operation.domain} ${operation.id}`
+);
 
-const toMethod = (value: string): Method => value.toUpperCase() as Method;
+/** Every operation of the spec that the SDK serves, sorted by domain and id. Fails on a name used twice. */
+export const parseOperations = (
+  doc: OpenApiDocument
+): Effect.Effect<readonly ParsedOperation[], GenerateContractsError> => {
+  const operations = Object.entries(doc.paths).flatMap(([path, item]) =>
+    METHODS.flatMap((method) => {
+      const operation = item[method];
+      return operation
+        ? [parseOperation(path, method, operation, item.parameters ?? [])]
+        : [];
+    })
+  );
+  const kept = Arr.sort(
+    operations.filter((operation) => PRUNED_TAGS[operation.tag] === undefined),
+    byIdOrder
+  );
+  const seen = new Map<string, string>();
+  for (const operation of kept) {
+    if (operation.stream) {
+      continue;
+    }
+    const key = `${operation.domain}.${operation.name}`;
+    const other = seen.get(key);
+    if (other !== undefined) {
+      return Effect.fail(
+        GenerateContractsError.make({
+          code: "contracts.name_collision",
+          message: `${other} and ${operation.id} both become ${key}. Give one of them a name in DOMAIN_NOUNS of scripts/generate-contracts.ts.`,
+        })
+      );
+    }
+    seen.set(key, operation.id);
+  }
+  return Effect.succeed(kept);
+};
 
-const isObjectRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+// --- Component order -----------------------------------------------------------------------------------------------
 
-const resolveRef = (doc: OpenApiDocument, ref: string): unknown => {
-  const refPath = ref.replace(refPrefixPattern, "").split("/");
+const refsOf = (schema: JsonSchema): readonly string[] => [
+  ...(schema.$ref ? [refName(schema.$ref)] : []),
+  ...(schema.items ? refsOf(schema.items) : []),
+  ...Object.values(schema.properties ?? {}).flatMap(refsOf),
+  ...(typeof schema.additionalProperties === "object"
+    ? refsOf(schema.additionalProperties)
+    : []),
+  ...[
+    ...(schema.oneOf ?? []),
+    ...(schema.anyOf ?? []),
+    ...(schema.allOf ?? []),
+  ].flatMap(refsOf),
+];
 
-  let current: unknown = doc;
-  for (const token of refPath) {
-    if (!(isObjectRecord(current) && token in current)) {
+/** Component names in an order where each comes after the components it uses. */
+const componentOrder = (
+  schemas: Readonly<Record<string, JsonSchema>>
+): readonly string[] => {
+  const order: string[] = [];
+  const done = new Set<string>();
+  const visit = (name: string): void => {
+    if (done.has(name)) {
       return;
     }
-
-    current = current[token];
-  }
-
-  return current;
-};
-
-const unwrapRequestBody = (
-  doc: OpenApiDocument,
-  requestBody: OpenApiRequestBody | undefined
-): OpenApiRequestBody | undefined => {
-  if (!requestBody) {
-    return;
-  }
-
-  if (requestBody.$ref) {
-    const resolved = resolveRef(doc, requestBody.$ref);
-    return isObjectRecord(resolved)
-      ? (resolved as OpenApiRequestBody)
-      : undefined;
-  }
-
-  return requestBody;
-};
-
-const unwrapResponse = (
-  doc: OpenApiDocument,
-  response: OpenApiResponse | undefined
-): OpenApiResponse | undefined => {
-  if (!response) {
-    return;
-  }
-
-  if (response.$ref) {
-    const resolved = resolveRef(doc, response.$ref);
-    return isObjectRecord(resolved) ? (resolved as OpenApiResponse) : undefined;
-  }
-
-  return response;
-};
-
-const unwrapParameter = (
-  doc: OpenApiDocument,
-  parameter: OpenApiParameter
-): OpenApiParameter | undefined => {
-  if (parameter.$ref) {
-    const resolved = resolveRef(doc, parameter.$ref);
-    return isObjectRecord(resolved)
-      ? (resolved as OpenApiParameter)
-      : undefined;
-  }
-
-  return parameter;
-};
-
-const resolveSchemaObject = (
-  doc: OpenApiDocument,
-  schema: OpenApiSchema | undefined
-): OpenApiSchema | undefined => {
-  if (!schema) {
-    return;
-  }
-
-  if (schema.$ref) {
-    const resolved = resolveRef(doc, schema.$ref);
-    return isObjectRecord(resolved) ? (resolved as OpenApiSchema) : undefined;
-  }
-
-  return schema;
-};
-
-const getJsonSchemaFromMedia = (
-  content: Readonly<Record<string, OpenApiMedia>> | undefined
-): OpenApiSchema | undefined => {
-  if (!content) {
-    return;
-  }
-
-  const jsonMedia = content["application/json"] as OpenApiMedia | undefined;
-  if (jsonMedia?.schema) {
-    return jsonMedia.schema;
-  }
-
-  for (const [contentType, media] of Object.entries(content)) {
-    if (contentType.includes("json") && media.schema) {
-      return media.schema;
+    done.add(name);
+    const schema = schemas[name];
+    if (schema) {
+      for (const dependency of refsOf(schema)) {
+        visit(dependency);
+      }
     }
+    order.push(name);
+  };
+  for (const name of Object.keys(schemas).sort()) {
+    visit(name);
   }
+  return order;
 };
 
-const schemaExprFromRef = (ref: string): string => {
-  const componentPrefix = "#/components/schemas/";
-  if (ref.startsWith(componentPrefix)) {
-    const schemaName = ref.slice(componentPrefix.length);
-    return `Schema.suspend(() => componentSchemas[${JSON.stringify(schemaName)}] ?? Schema.Unknown)`;
-  }
+// --- Files ---------------------------------------------------------------------------------------------------------
 
-  return "Schema.Unknown";
-};
+const HEADER = (purpose: string): string =>
+  `// Generated by scripts/generate-contracts.ts from ${SPEC_PATH}. Do not edit: run \`bun run generate:contracts\`.\n// ${purpose}\n`;
 
-const scalarEnumExpr = (values: readonly Json[]): string | undefined => {
-  const scalarEnum = values.filter((value) => {
-    const valueType = typeof value;
-    return (
-      valueType === "string" ||
-      valueType === "number" ||
-      valueType === "boolean" ||
-      value === null
-    );
+const ID_TYPES = [
+  "DeploymentId",
+  "EnvironmentId",
+  "EventSourceId",
+  "JobId",
+  "PipelineId",
+  "ProjectId",
+  "RunId",
+  "ScheduleId",
+  "WorkerId",
+  "WorkflowId",
+];
+
+const parameterFields = (
+  parameters: readonly Parameter[],
+  emit: Emitter,
+  indent: string
+) =>
+  parameters.map((parameter) => {
+    const schema = parameter.schema ?? {};
+    return {
+      key: propertyKey(parameter.name),
+      expr: expr(schema, parameter.name, {
+        emit,
+        component: undefined,
+        indent,
+      }),
+      optional: parameter.in !== "path" && parameter.required !== true,
+      doc: parameter.description,
+    };
   });
 
-  if (scalarEnum.length === 0) {
-    return;
-  }
+const hasRequired = (parameters: readonly Parameter[]): boolean =>
+  parameters.some(
+    (parameter) => parameter.in === "path" || parameter.required === true
+  );
 
-  return `Schema.Literals([${scalarEnum.map((value) => JSON.stringify(value)).join(", ")}])`;
-};
-
-const objectSchemaExpr = (
-  doc: OpenApiDocument,
-  schema: OpenApiSchema
-): string => {
-  const properties = schema.properties ?? {};
-  const required = new Set(schema.required ?? []);
-
-  if (Object.keys(properties).length > 0) {
-    const fields = Object.entries(properties).map(
-      ([propertyName, propertySchema]) => {
-        const propertyExpr = schemaExpr(doc, propertySchema);
-        // Effect 3 accepted a missing key for a required Unknown field;
-        // Effect 4 does not, so such fields are emitted as optional.
-        const expr =
-          required.has(propertyName) && propertyExpr !== "Schema.Unknown"
-            ? propertyExpr
-            : `Schema.optional(${propertyExpr})`;
-        return `${JSON.stringify(propertyName)}: ${expr}`;
-      }
+/** The `input` type of an operation: its path, query, headers and body. */
+const inputType = (operation: ParsedOperation): string => {
+  const indent = "      ";
+  const parts: string[] = [];
+  const part = (
+    key: string,
+    required: boolean,
+    type: string,
+    doc: string
+  ): void => {
+    parts.push(
+      `${docComment([doc], indent)}${indent}readonly ${key}${required ? "" : "?"}: ${type}${required ? "" : " | undefined"};`
     );
-
-    return `Schema.Struct({ ${fields.join(", ")} })`;
+  };
+  if (operation.pathParams.length > 0) {
+    part(
+      "path",
+      true,
+      typeEmitter.struct(
+        parameterFields(operation.pathParams, typeEmitter, indent),
+        indent
+      ),
+      "The path parameters."
+    );
   }
-
-  if (
-    schema.additionalProperties &&
-    typeof schema.additionalProperties === "object"
-  ) {
-    return `Schema.Record(Schema.String, ${schemaExpr(doc, schema.additionalProperties)})`;
+  if (operation.query.length > 0) {
+    part(
+      "query",
+      hasRequired(operation.query),
+      typeEmitter.struct(
+        parameterFields(operation.query, typeEmitter, indent),
+        indent
+      ),
+      "The query parameters."
+    );
   }
-
-  return "Schema.Record(Schema.String, Schema.Unknown)";
+  if (operation.headers.length > 0) {
+    part(
+      "headers",
+      hasRequired(operation.headers),
+      typeEmitter.struct(
+        parameterFields(operation.headers, typeEmitter, indent),
+        indent
+      ),
+      operation.idempotencyHeader
+        ? `The headers. The client sets \`${operation.idempotencyHeader}\` when you give none, and sends the same key on every retry.`
+        : "The headers."
+    );
+  }
+  if (operation.body) {
+    part(
+      "body",
+      operation.bodyRequired,
+      operation.bodyKind === "bytes"
+        ? typeEmitter.bytes
+        : expr(operation.body, undefined, {
+            emit: typeEmitter,
+            component: undefined,
+            indent,
+          }),
+      "The request body."
+    );
+  }
+  return parts.length === 0 ? "{}" : `{\n${parts.join("\n")}\n    }`;
 };
 
-const primitiveSchemaExpr = (
-  baseType: string | undefined
-): string | undefined => {
-  switch (baseType) {
-    case "array":
-      return;
-    case "boolean":
-      return "Schema.Boolean";
-    case "integer":
-      return "Schema.Int";
-    case "number":
-      return "Schema.Number";
-    case "string":
-      return "Schema.String";
-    default:
-      return;
-  }
-};
+/** Whether an operation can be called with no input. */
+const inputOptional = (operation: ParsedOperation): boolean =>
+  operation.pathParams.length === 0 &&
+  !hasRequired(operation.query) &&
+  !hasRequired(operation.headers) &&
+  !(operation.body && operation.bodyRequired);
 
-const schemaExpr = (
-  doc: OpenApiDocument,
-  schema: OpenApiSchema | undefined
-): string => {
-  if (!schema) {
-    return "Schema.Unknown";
-  }
-
-  if (schema.$ref) {
-    return schemaExprFromRef(schema.$ref);
-  }
-
-  const unionSchemas = schema.oneOf ?? schema.anyOf;
-  if (unionSchemas && unionSchemas.length > 0) {
-    return `Schema.Union([${unionSchemas.map((item) => schemaExpr(doc, item)).join(", ")}])`;
-  }
-
-  if (schema.allOf && schema.allOf.length > 0) {
-    return "Schema.Unknown";
-  }
-
-  const enumExpr = schema.enum ? scalarEnumExpr(schema.enum) : undefined;
-  if (enumExpr) {
-    return enumExpr;
-  }
-
-  let baseExpr: string;
-  if (schema.type === "array") {
-    baseExpr = `Schema.Array(${schemaExpr(doc, schema.items)})`;
-  } else {
-    const primitiveExpr = primitiveSchemaExpr(schema.type);
-    if (primitiveExpr) {
-      baseExpr = primitiveExpr;
-    } else if (
-      schema.type === "object" ||
-      schema.properties ||
-      schema.additionalProperties !== undefined
-    ) {
-      baseExpr = objectSchemaExpr(doc, schema);
-    } else {
-      baseExpr = "Schema.Unknown";
-    }
-  }
-
-  return schema.nullable ? `Schema.NullOr(${baseExpr})` : baseExpr;
-};
-
-const toNullableTypeExpr = (
-  baseExpr: string,
-  nullable: boolean | undefined,
-  options?: { readonly wrapUnion?: boolean }
-): string => {
-  if (!nullable) {
-    return baseExpr;
-  }
-
-  if (options?.wrapUnion) {
-    return `(${baseExpr}) | null`;
-  }
-
-  return `${baseExpr} | null`;
-};
-
-const scalarLiteralTypeExpr = (
-  values: readonly Json[] | undefined
-): string | undefined => {
-  if (!(values && values.length > 0)) {
-    return;
-  }
-
-  const literals = values
-    .filter((value) => {
-      const valueType = typeof value;
-      return (
-        valueType === "string" ||
-        valueType === "number" ||
-        valueType === "boolean" ||
-        value === null
-      );
-    })
-    .map((value) => JSON.stringify(value));
-
-  if (literals.length === 0) {
-    return;
-  }
-
-  return literals.join(" | ");
-};
-
-const objectTypeExprFromSchema = (
-  doc: OpenApiDocument,
-  schema: OpenApiSchema
-): string => {
-  const properties = schema.properties ?? {};
-  const required = new Set(schema.required ?? []);
-
-  if (Object.keys(properties).length > 0) {
-    const fields = Object.entries(properties)
-      .map(([propertyName, propertySchema]) => {
-        const optionalMarker = required.has(propertyName) ? "" : "?";
-        return `${JSON.stringify(propertyName)}${optionalMarker}: ${tsTypeExprFromSchema(doc, propertySchema)}`;
+const outputType = (operation: ParsedOperation): string =>
+  operation.response
+    ? expr(operation.response, undefined, {
+        emit: typeEmitter,
+        component: undefined,
+        indent: "    ",
       })
-      .join("; ");
+    : "void";
 
-    return `{ ${fields} }`;
-  }
-
-  if (typeof schema.additionalProperties === "object") {
-    return `Record<string, ${tsTypeExprFromSchema(doc, schema.additionalProperties)}>`;
-  }
-
-  return "Record<string, unknown>";
-};
-
-const baseTypeExprFromSchema = (
+const renderTypes = (
   doc: OpenApiDocument,
-  schema: OpenApiSchema
+  operations: readonly ParsedOperation[]
 ): string => {
-  if (schema.type === "boolean") {
-    return "boolean";
-  }
-
-  if (schema.type === "integer" || schema.type === "number") {
-    return "number";
-  }
-
-  if (schema.type === "string") {
-    return "string";
-  }
-
-  if (schema.type === "array") {
-    return `Array<${tsTypeExprFromSchema(doc, schema.items)}>`;
-  }
-
-  if (
-    schema.type === "object" ||
-    schema.properties ||
-    schema.additionalProperties !== undefined
-  ) {
-    return objectTypeExprFromSchema(doc, schema);
-  }
-
-  return "unknown";
-};
-
-const tsTypeExprFromSchema = (
-  doc: OpenApiDocument,
-  schema: OpenApiSchema | undefined
-): string => {
-  if (!schema) {
-    return "unknown";
-  }
-
-  const resolved = resolveSchemaObject(doc, schema);
-  if (!resolved) {
-    return "unknown";
-  }
-
-  const literalTypeExpr = scalarLiteralTypeExpr(resolved.enum);
-  if (literalTypeExpr) {
-    return toNullableTypeExpr(literalTypeExpr, resolved.nullable, {
-      wrapUnion: true,
-    });
-  }
-
-  const unionSchemas = resolved.oneOf ?? resolved.anyOf;
-  if (unionSchemas && unionSchemas.length > 0) {
-    const unionTypeExpr = unionSchemas
-      .map((item) => tsTypeExprFromSchema(doc, item))
-      .join(" | ");
-    return toNullableTypeExpr(unionTypeExpr, resolved.nullable, {
-      wrapUnion: true,
-    });
-  }
-
-  if (resolved.allOf && resolved.allOf.length > 0) {
-    const intersectionTypeExpr = resolved.allOf
-      .map((item) => tsTypeExprFromSchema(doc, item))
-      .join(" & ");
-    return toNullableTypeExpr(intersectionTypeExpr, resolved.nullable, {
-      wrapUnion: true,
-    });
-  }
-
-  return toNullableTypeExpr(
-    baseTypeExprFromSchema(doc, resolved),
-    resolved.nullable
+  const components = componentOrder(doc.components.schemas).map((name) => {
+    const schema = doc.components.schemas[name] ?? {};
+    const doc_ = docComment(
+      [schema.description ?? `The ${name} object of the Strait API.`],
+      ""
+    );
+    const body = componentExpr(name, schema, typeEmitter);
+    return body.startsWith("{\n")
+      ? `${doc_}export interface ${name} ${body}\n`
+      : `${doc_}export type ${name} = ${body};\n`;
+  });
+  const entries = operations.map(
+    (operation) =>
+      `${docComment([`\`${operation.method} ${operation.path}\``], "  ")}  readonly ${quote(operation.id)}: {\n    readonly input: ${inputType(operation)};\n    readonly inputOptional: ${inputOptional(operation)};\n    readonly output: ${outputType(operation)};\n  };`
   );
+  return `${HEADER("The types of the Strait REST API. No Effect import, so the Promise API can name them.")}
+import type { ${ID_TYPES.join(", ")} } from "../ids";
+
+${components.join("\n")}
+/** The input and output of every operation, by operation id. */
+export interface Operations {
+${entries.join("\n")}
+}
+`;
 };
 
-const operationIdFrom = (method: Method, path: string): string => {
-  const parts = path
-    .split("/")
-    .filter(Boolean)
-    .map((segment) => {
-      if (segment.startsWith("{") && segment.endsWith("}")) {
-        return `By${sanitizeToken(segment)}`;
-      }
+const renderSchemas = (doc: OpenApiDocument): string => {
+  const components = componentOrder(doc.components.schemas).map((name) => {
+    const schema = doc.components.schemas[name] ?? {};
+    return `${docComment([`The schema of {@link T.${name}}.`], "")}export const ${name}: Schema.Codec<T.${name}, unknown> = ${componentExpr(name, schema, schemaEmitter)};\n`;
+  });
+  return `${HEADER("The Effect Schema of every component of the Strait REST API.")}
+import { Schema } from "effect";
+import * as Ids from "../id-schemas";
+import type * as T from "./types";
 
-      return sanitizeToken(segment);
-    });
-
-  return `${method.toLowerCase()}${parts.join("")}`;
+${components.join("\n")}`;
 };
 
-const pickRequestSchemaExpr = (
-  doc: OpenApiDocument,
-  operation: OpenApiOperation
-): string | undefined => {
-  const requestBody = unwrapRequestBody(doc, operation.requestBody);
-  const schema = getJsonSchemaFromMedia(requestBody?.content);
-  const resolved = resolveSchemaObject(doc, schema);
+const optionalSchema = (
+  parameters: readonly Parameter[],
+  indent: string
+): string =>
+  parameters.length === 0
+    ? "undefined"
+    : schemaEmitter.struct(
+        parameterFields(parameters, schemaEmitter, indent),
+        indent
+      );
 
-  if (!resolved) {
-    return;
-  }
-
-  return schemaExpr(doc, schema);
-};
-
-const pickResponseSchemaExpr = (
-  doc: OpenApiDocument,
-  operation: OpenApiOperation
-): string | undefined => {
-  const { responses } = operation;
-  if (!responses) {
-    return;
-  }
-
-  const [successStatusCode] = Object.keys(responses)
-    .filter((code) => successStatusPattern.test(code))
-    .sort((a, b) => Number(a) - Number(b));
-
-  if (!successStatusCode) {
-    return;
-  }
-
-  const response = unwrapResponse(doc, responses[successStatusCode]);
-  const schema = getJsonSchemaFromMedia(response?.content);
-  const resolved = resolveSchemaObject(doc, schema);
-
-  if (!resolved) {
-    return;
-  }
-
-  return schemaExpr(doc, schema);
-};
-
-const mergeOperationParameters = (
-  doc: OpenApiDocument,
-  pathItem: OpenApiPathItem,
-  operation: OpenApiOperation
-): readonly OpenApiParameter[] => {
-  const merged = new Map<string, OpenApiParameter>();
-  const register = (parameter: OpenApiParameter): void => {
-    const unwrapped = unwrapParameter(doc, parameter);
-    if (!(unwrapped?.name && unwrapped.in)) {
-      return;
-    }
-
-    const key = `${unwrapped.in}:${unwrapped.name}`;
-    merged.set(key, unwrapped);
-  };
-
-  for (const parameter of pathItem.parameters ?? []) {
-    register(parameter);
-  }
-
-  for (const parameter of operation.parameters ?? []) {
-    register(parameter);
-  }
-
-  return [...merged.values()];
-};
-
-const renderParameterObjectType = (
-  doc: OpenApiDocument,
-  parameters: readonly OpenApiParameter[],
-  location: Exclude<ParameterLocation, "cookie">
-): { readonly typeExpr: string; readonly names: readonly string[] } => {
-  const scopedParameters = parameters.filter(
-    (parameter): parameter is OpenApiParameter & { readonly name: string } =>
-      parameter.in === location && typeof parameter.name === "string"
-  );
-
-  if (scopedParameters.length === 0) {
-    return { typeExpr: "undefined", names: [] };
-  }
-
-  const fields = scopedParameters
-    .map((parameter) => {
-      const required = location === "path" ? true : parameter.required === true;
-      const optionalMarker = required ? "" : "?";
-      const valueExpr = tsTypeExprFromSchema(doc, parameter.schema);
-      return `${JSON.stringify(parameter.name)}${optionalMarker}: ${valueExpr}`;
-    })
-    .join("; ");
-
-  return {
-    typeExpr: `{ ${fields} }`,
-    names: scopedParameters.map((parameter) => parameter.name),
-  };
-};
-
-const parseOpenApiOperations = (doc: OpenApiDocument): ParsedOperation[] => {
-  const drafts: Omit<
-    ParsedOperation,
-    "functionName" | "domainName" | "domainMethodName"
-  >[] = [];
-
-  for (const [path, pathItem] of Object.entries(doc.paths ?? {})) {
-    for (const methodKey of supportedMethods) {
-      const operation = pathItem[methodKey];
-      if (!operation) {
-        continue;
-      }
-
-      const method = toMethod(methodKey);
-      const parameters = mergeOperationParameters(doc, pathItem, operation);
-      const pathParams = renderParameterObjectType(doc, parameters, "path");
-      const queryParams = renderParameterObjectType(doc, parameters, "query");
-      const headerParams = renderParameterObjectType(doc, parameters, "header");
-
-      drafts.push({
-        id: operationIdFrom(method, path),
-        tag: operation.tags?.[0] ?? "Uncategorized",
-        method,
-        path,
-        summary: operation.summary,
-        requestSchemaExpr: pickRequestSchemaExpr(doc, operation),
-        responseSchemaExpr: pickResponseSchemaExpr(doc, operation),
-        pathParamsTypeExpr: pathParams.typeExpr,
-        queryTypeExpr: queryParams.typeExpr,
-        headersTypeExpr: headerParams.typeExpr,
-        pathParamNames: pathParams.names,
+const renderOperations = (operations: readonly ParsedOperation[]): string => {
+  const entries = operations.map((operation) => {
+    const indent = "    ";
+    let body = "undefined";
+    if (operation.bodyKind === "bytes") {
+      body = "Schema.Uint8Array";
+    } else if (operation.body) {
+      body = expr(operation.body, undefined, {
+        emit: schemaEmitter,
+        component: undefined,
+        indent,
       });
     }
-  }
-
-  const sorted = drafts.sort((a, b) => {
-    if (a.path !== b.path) {
-      return a.path.localeCompare(b.path);
-    }
-
-    if (a.method !== b.method) {
-      return methodOrder[a.method] - methodOrder[b.method];
-    }
-
-    return a.id.localeCompare(b.id);
+    const response = operation.response
+      ? expr(operation.response, undefined, {
+          emit: schemaEmitter,
+          component: undefined,
+          indent,
+        })
+      : "undefined";
+    return `  ${quote(operation.id)}: {
+    id: ${quote(operation.id)},
+    method: ${quote(operation.method)},
+    path: ${quote(operation.path)},
+    domain: ${quote(operation.domain)},
+    name: ${quote(operation.name)},
+    stream: ${operation.stream},
+    pathParams: ${optionalSchema(operation.pathParams, indent)},
+    query: ${optionalSchema(operation.query, indent)},
+    headers: ${optionalSchema(operation.headers, indent)},
+    body: ${body},
+    bodyKind: ${operation.bodyKind ? quote(operation.bodyKind) : "undefined"},
+    response: ${response},
+    idempotencyHeader: ${operation.idempotencyHeader ? quote(operation.idempotencyHeader) : "undefined"},
+  },`;
   });
+  return `${HEADER("The operation table: method, path, names and the schema of each part of every operation.")}
+import { Schema } from "effect";
+import * as Ids from "../id-schemas";
+import {
+${[
+  ...new Set(
+    operations.flatMap((operation) =>
+      [operation.body, operation.response].flatMap((schema) =>
+        schema ? refsOf(schema) : []
+      )
+    )
+  ),
+]
+  .sort()
+  .map((name) => `  ${name},`)
+  .join("\n")}
+} from "./schemas";
 
-  const resolved = resolveAllNames(
-    sorted.map((operation) => ({
-      id: operation.id,
-      tag: operation.tag,
-      method: operation.method,
-      path: operation.path,
-      pathParamNames: operation.pathParamNames,
-    }))
+/** Every operation of the Strait REST API that the SDK serves, by operation id. */
+export const operations = {
+${entries.join("\n")}
+} as const;
+`;
+};
+
+const methodDoc = (operation: ParsedOperation): string =>
+  docComment(
+    [
+      operation.summary ?? operation.id,
+      (operation.description ?? "").split("\n\n")[0] ?? "",
+      `\`${operation.method} ${operation.path}\` (\`${operation.id}\`)`,
+    ].filter(
+      (paragraph, index, all) =>
+        paragraph.length > 0 && all.indexOf(paragraph) === index
+    ),
+    "    "
   );
 
-  return sorted.map((operation) => {
-    const names = resolved.get(operation.id);
-    return {
-      ...operation,
-      functionName: names?.functionName ?? operation.id,
-      domainName: names?.domainName ?? operation.tag,
-      domainMethodName:
-        names?.domainMethodName ?? names?.functionName ?? operation.id,
-    };
-  });
-};
+const renderDomains = (operations: readonly ParsedOperation[]): string => {
+  const domains = Arr.groupBy(
+    operations.filter((operation) => !operation.stream),
+    (operation) => operation.domain
+  );
+  const names = Object.keys(domains).sort();
+  const block = (flavor: "promise" | "effect"): string =>
+    names
+      .map((domain) => {
+        const members = (domains[domain] ?? []).map((operation) => {
+          const input = `Operations[${quote(operation.id)}]["input"]`;
+          const output = `Operations[${quote(operation.id)}]["output"]`;
+          const result =
+            flavor === "promise"
+              ? `Promise<${output}>`
+              : `Effect.Effect<${output}, StraitError>`;
+          return `${methodDoc(operation)}    readonly ${propertyKey(operation.name)}: (input${inputOptional(operation) ? "?" : ""}: ${input}) => ${result};`;
+        });
+        const tag = domains[domain]?.[0]?.tag ?? domain;
+        return `${docComment([`The ${tag} operations.`], "  ")}  readonly ${propertyKey(domain)}: {\n${members.join("\n")}\n  };`;
+      })
+      .join("\n");
+  return `${HEADER("The domains of the client: one method per operation, for the Promise API and the Effect API.")}
+import type { Effect } from "effect";
+import type { StraitError } from "../errors";
+import type { Operations } from "./types";
 
-const renderOperationsFile = (
-  parsedOperations: readonly ParsedOperation[]
-): string => {
-  const operationsLiteral = parsedOperations
-    .map((operation) => {
-      const summaryField = operation.summary
-        ? `, summary: ${JSON.stringify(operation.summary)}`
-        : "";
+/** The domains of the Promise client: every method returns a Promise. */
+export interface PromiseDomains {
+${block("promise")}
+}
 
-      const tokens = [
-        `id: ${JSON.stringify(operation.id)}`,
-        `tag: ${JSON.stringify(operation.tag)}`,
-        `method: ${JSON.stringify(operation.method)}`,
-        `path: ${JSON.stringify(operation.path)}`,
-        `functionName: ${JSON.stringify(operation.functionName)}`,
-        `domainName: ${JSON.stringify(operation.domainName)}`,
-        `domainMethodName: ${JSON.stringify(operation.domainMethodName)}`,
-        `pathParamNames: ${JSON.stringify(operation.pathParamNames)}`,
-      ];
-
-      if (summaryField.length > 0) {
-        tokens.push(summaryField.replace(leadingSummaryFieldPrefixPattern, ""));
-      }
-
-      return `  { ${tokens.join(", ")} },`;
-    })
-    .join("\n");
-
-  return `/* eslint-disable */
-// This file is generated by scripts/generate-contracts.ts
-
-export type GeneratedOperation = {
-  readonly id: string;
-  readonly tag: string;
-  readonly method: "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
-  readonly path: string;
-  readonly summary?: string | undefined;
-  readonly functionName: string;
-  readonly domainName: string;
-  readonly domainMethodName: string;
-  readonly pathParamNames: readonly string[];
-};
-
-export const generatedOperations = [
-${operationsLiteral}
-] as const satisfies ReadonlyArray<GeneratedOperation>;
-
-export type GeneratedOperationId = (typeof generatedOperations)[number]["id"];
-export type GeneratedOperationTag = (typeof generatedOperations)[number]["tag"];
-export type GeneratedOperationFunctionName = (typeof generatedOperations)[number]["functionName"];
-
-export type GeneratedOperationById = {
-  readonly [K in GeneratedOperationId]: Extract<
-    (typeof generatedOperations)[number],
-    { readonly id: K }
-  >;
-};
-
-export type GeneratedOperationsByTag = {
-  readonly [K in GeneratedOperationTag]: ReadonlyArray<
-    Extract<(typeof generatedOperations)[number], { readonly tag: K }>
-  >;
-};
-
-export const generatedOperationMap = Object.fromEntries(
-  generatedOperations.map((operation) => [operation.id, operation])
-) as { readonly [K in GeneratedOperationId]: GeneratedOperationById[K] };
-
-export const generatedOperationsByTag = generatedOperations.reduce(
-  (acc, operation) => {
-    const current = acc[operation.tag] ?? [];
-    acc[operation.tag] = [...current, operation];
-    return acc;
-  },
-  {} as Record<string, ReadonlyArray<(typeof generatedOperations)[number]>>
-) as GeneratedOperationsByTag;
-
-export const generatedOperationsByFunctionName = Object.fromEntries(
-  generatedOperations.map((operation) => [operation.functionName, operation.id])
-) as Readonly<Record<GeneratedOperationFunctionName, GeneratedOperationId>>;
+/** The domains of the Effect client: every method returns an Effect that fails with a {@link StraitError}. */
+export interface EffectDomains {
+${block("effect")}
+}
 `;
 };
 
-const renderSchemaFile = (
-  doc: OpenApiDocument,
-  parsedOperations: readonly ParsedOperation[]
-): string => {
-  const componentAssignments = Object.entries(doc.components?.schemas ?? {})
-    .map(
-      ([name, schema]) =>
-        `componentSchemas[${JSON.stringify(name)}] = ${schemaExpr(doc, schema)};`
-    )
-    .join("\n");
-
-  const operationSchemaEntries = parsedOperations
-    .map((operation) => {
-      const fields: string[] = [];
-      if (operation.requestSchemaExpr) {
-        fields.push(`request: ${operation.requestSchemaExpr}`);
-      }
-
-      if (operation.responseSchemaExpr) {
-        fields.push(`response: ${operation.responseSchemaExpr}`);
-      }
-
-      if (fields.length === 0) {
-        return `  ${JSON.stringify(operation.id)}: {},`;
-      }
-
-      return `  ${JSON.stringify(operation.id)}: { ${fields.join(", ")} },`;
-    })
-    .join("\n");
-
-  return `/* eslint-disable */
-// This file is generated by scripts/generate-contracts.ts
-
-import { Schema } from "effect";
-
-import type { GeneratedOperationId } from "../../contracts/_generated/contracts";
-
-// Component schemas are typed \`any\` (as Effect 3's Schema.Schema.AnyNoContext
-// was), so a $ref keeps a permissive type. PR 2 regenerates this from v2 with
-// precise types.
-// biome-ignore lint/suspicious/noExplicitAny: see above
-type AnyCodec = Schema.Codec<any, any>;
-
-export type GeneratedOperationSchema = {
-  readonly request?: AnyCodec | undefined;
-  readonly response?: AnyCodec | undefined;
-};
-
-const componentSchemas: Record<string, AnyCodec> = {};
-${componentAssignments}
-
-export const generatedOperationSchemas = {
-${operationSchemaEntries}
-} as const satisfies {
-  readonly [K in GeneratedOperationId]: GeneratedOperationSchema;
-};
-
-type InferRequestBody<TOperationSchema extends GeneratedOperationSchema> =
-  TOperationSchema extends { readonly request: infer TRequestSchema }
-    ? TRequestSchema extends AnyCodec
-      ? Schema.Schema.Type<TRequestSchema>
-      : undefined
-    : undefined;
-
-type InferResponseBody<TOperationSchema extends GeneratedOperationSchema> =
-  TOperationSchema extends { readonly response: infer TResponseSchema }
-    ? TResponseSchema extends AnyCodec
-      ? Schema.Schema.Type<TResponseSchema>
-      : unknown
-    : unknown;
-
-export type OperationRequestBodyById = {
-  readonly [K in GeneratedOperationId]: InferRequestBody<
-    (typeof generatedOperationSchemas)[K]
-  >;
-};
-
-export type OperationResponseBodyById = {
-  readonly [K in GeneratedOperationId]: InferResponseBody<
-    (typeof generatedOperationSchemas)[K]
-  >;
-};
-
-export type OperationRequestBody<TOperationId extends GeneratedOperationId> =
-  OperationRequestBodyById[TOperationId];
-
-export type OperationResponseBody<TOperationId extends GeneratedOperationId> =
-  OperationResponseBodyById[TOperationId];
-`;
-};
-
-const renderOperationTypesFile = (
-  parsedOperations: readonly ParsedOperation[]
-): string => {
-  const pathMap = parsedOperations
-    .map(
-      (operation) =>
-        `  ${JSON.stringify(operation.id)}: ${operation.pathParamsTypeExpr};`
-    )
-    .join("\n");
-
-  const queryMap = parsedOperations
-    .map(
-      (operation) =>
-        `  ${JSON.stringify(operation.id)}: ${operation.queryTypeExpr};`
-    )
-    .join("\n");
-
-  const headerMap = parsedOperations
-    .map(
-      (operation) =>
-        `  ${JSON.stringify(operation.id)}: ${operation.headersTypeExpr};`
-    )
-    .join("\n");
-
-  const metadataMap = parsedOperations
-    .map((operation) => {
-      const summaryField = operation.summary
-        ? `, summary: ${JSON.stringify(operation.summary)}`
-        : "";
-      return `  ${JSON.stringify(operation.id)}: { functionName: ${JSON.stringify(operation.functionName)}, domainName: ${JSON.stringify(operation.domainName)}, domainMethodName: ${JSON.stringify(operation.domainMethodName)}, pathParamNames: ${JSON.stringify(operation.pathParamNames)}${summaryField} },`;
-    })
-    .join("\n");
-
-  return `/* eslint-disable */
-// This file is generated by scripts/generate-contracts.ts
-
-import type { GeneratedOperationId } from "../../contracts/_generated/contracts";
-import type {
-  OperationRequestBodyById,
-  OperationResponseBodyById,
-} from "../../schema/_generated/schema";
-import type {
-  RunId,
-  JobId,
-  WorkflowId,
-  WorkflowRunId,
-  ProjectId,
-  DeploymentId,
-  EnvironmentId,
-  EventSourceId,
-} from "../../../ids";
-
-/**
- * Maps known path parameter names to their branded ID types.
- * Parameters not in this map remain as \`string\`.
- */
-type BrandedParamMap = {
-  readonly runID: RunId;
-  readonly jobID: JobId;
-  readonly workflowID: WorkflowId;
-  readonly workflowRunID: WorkflowRunId;
-  readonly projectID: ProjectId;
-  readonly deploymentID: DeploymentId;
-  readonly envID: EnvironmentId;
-  readonly sourceID: EventSourceId;
-};
-
-/** Converts a path params object to use branded IDs where possible. */
-type BrandParams<T> = T extends undefined
-  ? undefined
-  : { readonly [K in keyof T]: K extends keyof BrandedParamMap ? BrandedParamMap[K] : T[K] };
-
-export type OperationPathParamsById = {
-${pathMap}
-};
-
-/**
- * Branded variant of OperationPathParamsById where known param names
- * (runID, jobID, etc.) use their branded ID types for compile-time safety.
- */
-export type BrandedPathParamsById = {
-  readonly [K in GeneratedOperationId]: BrandParams<OperationPathParamsById[K]>;
-};
-
-export type OperationQueryParamsById = {
-${queryMap}
-};
-
-export type OperationHeaderParamsById = {
-${headerMap}
-};
-
-export type OperationPathParams<TOperationId extends GeneratedOperationId> =
-  OperationPathParamsById[TOperationId];
-
-export type OperationQueryParams<TOperationId extends GeneratedOperationId> =
-  OperationQueryParamsById[TOperationId];
-
-export type OperationHeaderParams<TOperationId extends GeneratedOperationId> =
-  OperationHeaderParamsById[TOperationId];
-
-export type OperationInputById = {
-  readonly [K in GeneratedOperationId]: {
-    readonly pathParams: OperationPathParamsById[K];
-    readonly query: OperationQueryParamsById[K];
-    readonly headers: OperationHeaderParamsById[K];
-    readonly body: OperationRequestBodyById[K];
-    readonly response: OperationResponseBodyById[K];
-  };
-};
-
-export type OperationInput<TOperationId extends GeneratedOperationId> =
-  OperationInputById[TOperationId];
-
-export const generatedOperationMetadataById = {
-${metadataMap}
-} as const satisfies {
-  readonly [K in GeneratedOperationId]: {
-    readonly functionName: string;
-    readonly domainName: string;
-    readonly domainMethodName: string;
-    readonly pathParamNames: readonly string[];
-    readonly summary?: string | undefined;
-  };
-};
-
-export type GeneratedOperationMetadataById = typeof generatedOperationMetadataById;
-`;
-};
-
-const scriptDir = fileURLToPath(new URL(".", import.meta.url));
-const repoRoot = resolve(scriptDir, "..");
-
-const contractsDir = resolve(repoRoot, "src/internal/contracts");
-const schemaDir = resolve(repoRoot, "src/internal/schema");
-const typesDir = resolve(repoRoot, "src/internal/types");
-
-mkdirSync(resolve(contractsDir, "_generated"), { recursive: true });
-mkdirSync(resolve(schemaDir, "_generated"), { recursive: true });
-mkdirSync(resolve(typesDir, "_generated"), { recursive: true });
-
-// STRAIT_OPENAPI_FILE reads a local spec (for example openapi-snapshot.json)
-// instead of fetching STRAIT_OPENAPI_URL.
-const OPENAPI_SPEC_FILE = process.env.STRAIT_OPENAPI_FILE;
-const loadSpec = async (): Promise<{ source: string; isJson: boolean }> => {
-  if (OPENAPI_SPEC_FILE) {
-    console.log(`Reading OpenAPI spec from ${OPENAPI_SPEC_FILE}...`);
-    return {
-      source: readFileSync(resolve(OPENAPI_SPEC_FILE), "utf8"),
-      isJson: OPENAPI_SPEC_FILE.endsWith(".json"),
-    };
-  }
-  console.log(`Fetching OpenAPI spec from ${OPENAPI_SPEC_URL}...`);
-  const response = await fetch(OPENAPI_SPEC_URL);
-  if (!response.ok) {
-    throw new Error(
-      `Failed to fetch OpenAPI spec: ${response.status} ${response.statusText}`
-    );
-  }
+/** The generated files, by path relative to the repository root. */
+export const render = Effect.fn("render")(function* (doc: OpenApiDocument) {
+  const operations = yield* parseOperations(doc);
   return {
-    source: await response.text(),
-    isJson:
-      OPENAPI_SPEC_URL.endsWith(".json") ||
-      (response.headers.get("content-type")?.includes("json") ?? false),
-  };
-};
-const { source, isJson } = await loadSpec();
-const openApiDocument = isJson
-  ? (JSON.parse(source) as OpenApiDocument)
-  : (parseDocument(source, { uniqueKeys: false }).toJS() as OpenApiDocument);
-// MANUAL_PRUNE (STR-509): the orchestration-only pivot drops the Regions and
-// CLI Auth domains and the managed-mode placement fields on jobs / workflow
-// steps. We also exclude the admin-only DLQ/Outbox surfaces and the curated
-// Workers surface from the generated customer SDK. The Strait OpenAPI spec
-// still emits these surfaces today, so we strip them locally on every regen
-// and emit a console warning. The shared set is also used by the contract
-// validator so these intentional omissions are not flagged as drift.
-const PRUNED_TAGS = PRUNED_TAG_SET;
-const PRUNED_SCHEMA_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  CreateJobRequest: ["machine_preset", "region", "preferred_regions"],
-  UpdateJobRequest: ["machine_preset", "region", "preferred_regions"],
-  Job: ["machine_preset", "region", "preferred_regions"],
-  JobVersion: ["machine_preset", "region", "preferred_regions"],
-  WorkflowStep: ["resource_class"],
-  WorkflowStepRequest: ["resource_class"],
-};
+    [`${OUTPUT_DIR}/types.ts`]: renderTypes(doc, operations),
+    [`${OUTPUT_DIR}/schemas.ts`]: renderSchemas(doc),
+    [`${OUTPUT_DIR}/operations.ts`]: renderOperations(operations),
+    [`${OUTPUT_DIR}/domains.ts`]: renderDomains(operations),
+  } as const;
+});
 
-type MutableSchema = {
-  properties?: Record<string, unknown> | undefined;
-  required?: string[] | undefined;
-};
+const decodeSpec = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(OpenApiDocument)
+);
 
-const prunePathOperations = (doc: OpenApiDocument): string[] => {
-  const removed: string[] = [];
-  for (const [path, pathItem] of Object.entries(doc.paths ?? {})) {
-    for (const methodKey of supportedMethods) {
-      const operation = pathItem[methodKey];
-      const tag = operation?.tags?.[0];
-      if (tag && PRUNED_TAGS.has(tag)) {
-        delete (pathItem as Record<string, unknown>)[methodKey];
-        removed.push(`${methodKey.toUpperCase()} ${path}`);
-      }
-    }
-  }
-  return removed;
-};
+/** Reads the pinned spec from the repository root. */
+export const readSpec = Effect.fn("readSpec")(function* (root: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const text = yield* fs.readFileString(path.join(root, SPEC_PATH));
+  return yield* decodeSpec(text).pipe(
+    Effect.mapError((error) =>
+      GenerateContractsError.make({
+        code: "contracts.spec_invalid",
+        message: `${SPEC_PATH} is not an OpenAPI document the generator reads: ${error.message}. Run bun run sync:contracts to pin a valid spec.`,
+      })
+    )
+  );
+});
 
-const pruneSchemaFields = (
-  schema: MutableSchema,
-  fieldsToRemove: readonly string[],
-  schemaName: string,
-  removed: string[]
-): void => {
-  if (schema.properties) {
-    for (const field of fieldsToRemove) {
-      if (field in schema.properties) {
-        delete schema.properties[field];
-        removed.push(`${schemaName}.${field}`);
-      }
-    }
-  }
-  if (Array.isArray(schema.required)) {
-    schema.required = schema.required.filter(
-      (name) => !fieldsToRemove.includes(name)
+const main = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const root = path.resolve(import.meta.dirname, "..");
+  const doc = yield* readSpec(root);
+  const files = yield* render(doc);
+  if (process.argv.includes("--check")) {
+    const stale = yield* Effect.filter(Object.entries(files), ([file, text]) =>
+      fs.readFileString(path.join(root, file)).pipe(
+        Effect.map((current) => current !== text),
+        Effect.orElseSucceed(() => true)
+      )
     );
-  }
-};
-
-const pruneComponentSchemas = (doc: OpenApiDocument): string[] => {
-  const removed: string[] = [];
-  const componentSchemas = (
-    doc.components as { readonly schemas?: Record<string, unknown> } | undefined
-  )?.schemas;
-  if (!componentSchemas) {
-    return removed;
-  }
-
-  for (const [schemaName, fieldsToRemove] of Object.entries(
-    PRUNED_SCHEMA_FIELDS
-  )) {
-    const schema = componentSchemas[schemaName] as MutableSchema | undefined;
-    if (schema) {
-      pruneSchemaFields(schema, fieldsToRemove, schemaName, removed);
+    if (stale.length > 0) {
+      return yield* GenerateContractsError.make({
+        code: "contracts.generated_drift",
+        message: `${stale.map(([file]) => file).join(", ")} differ from what contracts/openapi.json generates. Run bun run generate:contracts and commit the result.`,
+      });
     }
-  }
-
-  const jobCreate = componentSchemas.CreateJobRequest as
-    | MutableSchema
-    | undefined;
-  if (jobCreate?.required) {
-    jobCreate.required = jobCreate.required.filter(
-      (name) => name !== "endpoint_url"
-    );
-  }
-
-  return removed;
-};
-
-const pruneOpenApiManagedMode = (doc: OpenApiDocument): void => {
-  const removedOperations = prunePathOperations(doc);
-  const removedFields = pruneComponentSchemas(doc);
-
-  if (removedOperations.length === 0 && removedFields.length === 0) {
+    yield* Console.log(`${OUTPUT_DIR} matches contracts/openapi.json.`);
     return;
   }
-
-  console.warn(
-    "[STR-509 prune] removed managed-mode artifacts from upstream OpenAPI spec:"
+  yield* fs.makeDirectory(path.join(root, OUTPUT_DIR), { recursive: true });
+  yield* Effect.forEach(
+    Object.entries(files),
+    ([file, text]) => fs.writeFileString(path.join(root, file), text),
+    { discard: true }
   );
-  for (const op of removedOperations) {
-    console.warn(`  operation: ${op}`);
-  }
-  for (const field of removedFields) {
-    console.warn(`  field: ${field}`);
-  }
+  const count = yield* parseOperations(doc);
+  yield* Console.log(
+    `Generated ${count.length} operations and ${Object.keys(doc.components.schemas).length} schemas into ${OUTPUT_DIR}.`
+  );
+});
 
-  // Strict mode (CI): fail when the prune still finds something to remove.
-  // Once the upstream Strait OpenAPI ships the orchestration-only spec, the
-  // prune block becomes dead code and CI catches its removal here.
-  if (process.env.STRICT_OPENAPI === "1") {
-    console.error(
-      "[STR-509 prune] STRICT_OPENAPI=1 is set; failing because the upstream " +
-        "spec still emits managed-mode artifacts. Either ship the cleaned " +
-        "spec server-side or unset STRICT_OPENAPI."
-    );
-    process.exit(1);
-  }
-};
-
-pruneOpenApiManagedMode(openApiDocument);
-const operations = parseOpenApiOperations(openApiDocument);
-
-writeFileSync(
-  resolve(contractsDir, "_generated/contracts.ts"),
-  renderOperationsFile(operations),
-  "utf-8"
-);
-writeFileSync(
-  resolve(schemaDir, "_generated/schema.ts"),
-  renderSchemaFile(openApiDocument, operations),
-  "utf-8"
-);
-writeFileSync(
-  resolve(typesDir, "_generated/operations.ts"),
-  renderOperationTypesFile(operations),
-  "utf-8"
-);
-
-console.log(`Generated ${operations.length} operations plus typed metadata`);
+if (import.meta.main) {
+  BunRuntime.runMain(main.pipe(Effect.provide(BunServices.layer)));
+}

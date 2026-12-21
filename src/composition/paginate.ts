@@ -1,83 +1,58 @@
-type PaginatedQuery = {
-  readonly cursor?: string | undefined;
-  readonly limit?: number | undefined;
-};
-
-type PaginatedResponse<TItem> = {
-  readonly data?: readonly TItem[] | undefined;
-  readonly items?: readonly TItem[] | undefined;
-  readonly next_cursor?: string | undefined;
-  readonly nextCursor?: string | undefined;
-  readonly has_more?: boolean | undefined;
-  readonly hasMore?: boolean | undefined;
-};
+/**
+ * Every item of a list operation, page after page, following only the `next_cursor` the server gives.
+ *
+ * @module
+ */
+import { Effect, Option, Stream } from "effect";
+import type { StraitError } from "../client/errors";
 
 /**
- * Creates an async iterator that automatically paginates through list API responses.
- *
- * Supports responses with `data` or `items` arrays, and `next_cursor`/`nextCursor`
- * for cursor-based pagination.
- *
- * @param listFn - Function that accepts a query object and returns a paginated response.
- * @param options - Optional pagination configuration.
- * @returns An async generator yielding individual items across all pages.
+ * The page envelope of every list operation of v2.
  *
  * @example
  * ```ts
- * // Iterate through all runs
- * for await (const run of paginate((q) => client.listRuns({ query: q }))) {
- *   console.log(run.id, run.status);
- * }
+ * import type { Page } from "@strait/ts";
  *
- * // Collect all into an array
- * const allJobs = await collectAll(paginate((q) => client.listJobs({ query: q })));
+ * const empty: Page<string> = { data: [], has_more: false };
  * ```
  */
-export async function* paginate<TItem>(
-  listFn: (query: PaginatedQuery) => Promise<PaginatedResponse<TItem>>,
-  options?: { readonly limit?: number | undefined }
-): AsyncGenerator<TItem> {
-  let cursor: string | undefined;
-
-  while (true) {
-    // biome-ignore lint/performance/noAwaitInLoops: sequential by design
-    const response = await listFn({
-      cursor,
-      ...(options?.limit === undefined ? {} : { limit: options.limit }),
-    });
-
-    const items = response.data ?? response.items ?? [];
-
-    for (const item of items) {
-      yield item;
-    }
-
-    const nextCursor = response.next_cursor ?? response.nextCursor;
-    const hasMore = response.has_more ?? response.hasMore;
-
-    if (!nextCursor || hasMore === false || items.length === 0) {
-      break;
-    }
-
-    cursor = nextCursor;
-  }
+export interface Page<T> {
+  readonly data?: readonly T[] | null | undefined;
+  readonly has_more?: boolean | undefined;
+  readonly next_cursor?: string | undefined;
 }
 
+/** The input of a list operation: its query takes a `cursor`. */
+export interface PagedInput {
+  readonly query?: { readonly cursor?: string | undefined } | undefined;
+}
+
+const withCursor = <I extends PagedInput>(
+  input: I | undefined,
+  cursor: string | undefined
+): I =>
+  (cursor === undefined
+    ? (input ?? {})
+    : { ...input, query: { ...input?.query, cursor } }) as I;
+
 /**
- * Collects all items from an async generator into an array.
- *
- * @param gen - An async generator (e.g. from {@link paginate}).
- * @returns A promise that resolves to an array of all yielded items.
- *
- * @example
- * ```ts
- * const allRuns = await collectAll(paginate((q) => client.listRuns({ query: q })));
- * ```
+ * Reads every item of a list operation as a `Stream`. It asks for the next page only with the `next_cursor` of the
+ * last one, and stops when `has_more` is false or no cursor comes back.
  */
-export const collectAll = async <T>(gen: AsyncGenerator<T>): Promise<T[]> => {
-  const result: T[] = [];
-  for await (const item of gen) {
-    result.push(item);
-  }
-  return result;
-};
+export const paginateEffect = <I extends PagedInput, T, R>(
+  list: (input: I) => Effect.Effect<Page<T>, StraitError, R>,
+  input?: I
+): Stream.Stream<T, StraitError, R> =>
+  Stream.paginate<string | undefined, T, StraitError, R>(
+    input?.query?.cursor,
+    (cursor) =>
+      list(withCursor(input, cursor)).pipe(
+        Effect.map((page) => {
+          const next =
+            page.has_more === true && page.next_cursor !== undefined
+              ? Option.some<string | undefined>(page.next_cursor)
+              : Option.none<string | undefined>();
+          return [page.data ?? [], next] as const;
+        })
+      )
+  );

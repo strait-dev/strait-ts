@@ -1,7 +1,7 @@
 import type { LanguageModel } from "ai";
 import { wrapLanguageModel } from "ai";
 
-import type { RunContext } from "../authoring/job";
+import type { RunContext } from "../job/promise";
 import { createStraitProvider } from "./provider";
 import type { StraitProviderOptions } from "./types";
 

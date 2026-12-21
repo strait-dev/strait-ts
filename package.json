@@ -29,9 +29,6 @@
     "generate:proto": "cd proto && buf generate",
     "check:contracts": "bun run ./scripts/sync-contracts.ts --check",
     "sync:contracts": "bun run ./scripts/sync-contracts.ts",
-    "validate:contracts": "bun run ./scripts/validate-contracts.ts",
-    "vendor:openapi": "bun run ./scripts/vendor-openapi.ts",
-    "migrate:names": "bun run ./scripts/migrate-names.ts",
     "prepublishOnly": "bun run build",
     "run-all": "bun run biome:format && bun run biome:write && bun run biome:fix:unsafe && bun run biome:lint && bun run typecheck",
     "update-all": "bunx npm-check-updates -ui"
@@ -51,11 +48,6 @@
       "types": "./dist/ai/index.d.ts",
       "bun": "./src/ai/index.ts",
       "import": "./dist/ai/index.js"
-    },
-    "./admin": {
-      "types": "./dist/admin/index.d.ts",
-      "bun": "./src/admin/index.ts",
-      "import": "./dist/admin/index.js"
     },
     "./otel": {
       "types": "./dist/otel.d.ts",

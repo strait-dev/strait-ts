@@ -1,78 +1,93 @@
-# Authoring DSL
+# Authoring jobs
 
-The authoring DSL turns local code into Strait-registered jobs. Everything is type-safe end-to-end:
-the schema you supply drives both the registration body and the
-`run(payload, ctx)` payload type.
+A job is a slug, an input schema and a handler. The schema types the input the
+handler gets; the value the handler returns is the result of the run.
 
 ## defineJob
 
 ```ts
-import { defineJob, zodSchema } from "@strait/ts";
+import { defineJob, serve } from "@strait/ts";
+import { z } from "zod";
 
-const sendEmailJob = defineJob({
-  name: "Send Email",
-  slug: "send-email",
-  projectId: "proj_123",
-  executionMode: "http", // or "worker" — see below
-  schema: zodSchema({
-    parse: (input) => input as { to: string; subject: string },
-    toJSON: () => ({ type: "object" }),
-  }),
-  run: async (payload, ctx) => {
-    await ctx.heartbeat();
-    return { delivered: true };
+export const sendEmail = defineJob(
+  {
+    slug: "send-email",
+    name: "Send Email",
+    input: z.object({ to: z.string(), subject: z.string() }),
   },
-});
+  async (input, ctx) => {
+    ctx.log.info("sending", { to: input.to });
+    await ctx.checkpoint({ stage: "rendered" });
+    return { delivered: true };
+  }
+);
+
+export const POST = serve({ jobs: [sendEmail] });
 ```
 
-| Method | What it does |
-| -- | -- |
-| `register(client)` | `POST /v1/jobs` — registers the job + project. |
-| `trigger(client, input)` | Validates input via schema, returns `RunId`. |
-| `triggerAndWait(...)` | Trigger + poll `waitForRun` until terminal. |
-| `triggerResult(...)` | Same as `trigger`, but returns `SdkResult<...>`. |
-| `batchTrigger(...)` | Fan-out trigger via `/v1/jobs/{id}/trigger/bulk`. |
-| `run(payload, ctx)` | Local execution handler invoked by serve/worker. |
+`input` takes a Standard Schema (Zod 3.24+, Valibot 1.0+, ArkType 2.0+), an
+Effect Schema, or an adapter from [`schema-adapters.md`](./schema-adapters.md).
+An input that does not match fails the run with `strait.invalid_input`, which is
+not retried. Give `output` to check the result as well.
 
-## Execution mode
+The job is a `ServeJob`: give it to `serve()` (see [`serve.md`](./serve.md)) or
+to `createWorker()` (see [`worker.md`](./worker.md)). The server routes a call
+to a job with `?strait_job=<slug>` on the endpoint URL. Retries, timeouts and
+queues are settings of the job on the server, not of the code.
 
-`executionMode: "http" | "worker"` selects the transport:
+From Effect, `defineEffectJob` takes a handler that returns an `Effect`, with
+the `RunApi` service in its context.
 
-- `"http"` — the platform delivers a webhook to `endpointUrl`. The
-  serve handler verifies the HMAC and dispatches to `run`. See
-  [`docs/serve.md`](./serve.md).
-- `"worker"` — the platform queues the run; a long-lived
-  `createWorker` process picks it up via gRPC. See
-  [`docs/worker.md`](./worker.md).
+## The run context
 
-If `executionMode` is omitted, it is derived from whether `endpointUrl`
-is set.
-
-## RunContext
-
-Every `run(payload, ctx)` invocation receives a JWT-scoped `RunContext`:
+The handler's `ctx` talks to `/v2/sdk/runs/{run_id}/...` with the run token the
+server sent with the call.
 
 ```ts
-ctx.heartbeat()                  // keep-alive
-ctx.checkpoint(state)            // persist progress
-ctx.progress({ percent, ... })   // structured progress
-ctx.log(level, message)          // structured logs
-ctx.usage({ tokens, costMicrousd })
-ctx.toolCall({ tool, input, output })
-ctx.output(value)                // streaming output
-ctx.waitForEvent(name, ...)
-ctx.spawn(jobOrWorkflow, input)  // child runs
-ctx.continue(checkpointKey)
-ctx.annotate(annotations)
-ctx.complete() / ctx.fail(err)
-ctx.signal                       // AbortSignal
+ctx.runId, ctx.attempt, ctx.signal       // the attempt
+ctx.secrets, ctx.previousError           // from the server
+ctx.lastCheckpoint, ctx.lastCheckpointAt // resume after a retry
+ctx.trace                                // the inbound trace context
+ctx.log.info(message, data)              // batched to POST events, 500 per call
+ctx.annotate({ customer: "acme" })       // at most 50, keys 128 and values 1024 characters
+ctx.progress(percent, message, { step, etaSecs })
+ctx.heartbeat()                          // also sent every 30 seconds while the handler runs
+ctx.checkpoint(state)
+ctx.output(key, value, { schema })
+ctx.data.get/set/delete/list(key)        // run data
+ctx.memory.get/set/delete/list(key)      // job memory, set takes { ttlSecs }
+ctx.spawn(jobSlug, payload, { awaitCompletion })
+ctx.continue(payload)
+ctx.waitForEvent(eventKey, { timeoutSecs, filter })
+ctx.reportCost(costMicrousd)
+ctx.chunk(text, { streamId, done })
 ```
 
-The HTTP variant uses the regular SDK client; the worker variant uses a
-client scoped to the run by the run token that comes with each call.
+When the server answers `claim_lost` or `run_ended`, the attempt is over:
+`ctx.signal` aborts, the handler's result is dropped, and nothing more is sent.
+
+## Pipelines
+
+```ts
+import { definePipeline, registerPipeline } from "@strait/ts";
+
+const nightly = definePipeline({
+  slug: "nightly",
+  steps: {
+    fetch: { job: fetchOrders },
+    report: { job: buildReport, dependsOn: ["fetch"] },
+  },
+});
+
+// The ids of the jobs, by slug, from their registration.
+await registerPipeline(client, nightly, { "fetch-orders": fetchId, "build-report": reportId });
+```
+
+`definePipeline` refuses unknown dependencies and cycles. `registerPipeline`
+creates the pipeline with `POST /v2/pipelines`, steps in dependency order.
 
 ## See also
 
-- [`docs/schema-adapters.md`](./schema-adapters.md) — bringing your own validator.
-- [`docs/serve.md`](./serve.md) — HTTPS push side of `executionMode: "http"`.
-- [`docs/worker.md`](./worker.md) — gRPC side of `executionMode: "worker"`.
+- [`schema-adapters.md`](./schema-adapters.md): bringing your own validator.
+- [`serve.md`](./serve.md): the HTTPS side.
+- [`worker.md`](./worker.md): the gRPC side.

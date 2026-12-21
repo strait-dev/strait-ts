@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import type { FetchLike } from "../src/client/promise";
 import { createRecordingFetch, createReplayFetch } from "../src/node/recording";
-import type { FetchLike } from "../src/runtime";
 
 describe("createRecordingFetch", () => {
   test("records request method and URL", async () => {

@@ -1,126 +1,55 @@
-import { Duration, Effect, Result } from "effect";
-
-import { TimeoutError } from "../errors";
-import { terminalRunStatuses } from "../status";
-
 /**
- * Polling policy for {@link waitForRun}.
- */
-export type WaitForRunOptions = {
-  /** Maximum wait time before timing out. */
-  readonly timeoutMs?: number | undefined;
-  /** Initial polling delay in milliseconds. */
-  readonly initialDelayMs?: number | undefined;
-  /** Maximum polling delay in milliseconds. */
-  readonly maxDelayMs?: number | undefined;
-  /** Exponential backoff multiplier for polling delay. */
-  readonly factor?: number | undefined;
-  /** Optional custom terminal-status predicate. */
-  readonly isTerminal?: (status: string | undefined) => boolean;
-  /** Optional AbortSignal to cancel polling. */
-  readonly signal?: AbortSignal | undefined;
-};
-
-type RunStatusResponse = {
-  readonly status?: string | undefined;
-};
-
-type RunFetcher<TRun extends RunStatusResponse> = (input: {
-  readonly pathParams: { readonly runID: string };
-}) => Promise<TRun>;
-
-/**
- * Effect-based polling loop that fetches a run until it reaches a terminal
- * status or the timeout elapses.
- */
-const waitForRunEffect = <TRun extends RunStatusResponse>(
-  getRun: RunFetcher<TRun>,
-  runID: string,
-  options?: WaitForRunOptions
-): Effect.Effect<TRun, TimeoutError> => {
-  const timeoutMs = options?.timeoutMs ?? 60_000;
-  const factor = options?.factor ?? 1.5;
-  const maxDelayMs = options?.maxDelayMs ?? 10_000;
-  const initialDelayMs = options?.initialDelayMs ?? 500;
-
-  const poll = (
-    delayMs: number,
-    startedAt: number
-  ): Effect.Effect<TRun, TimeoutError> =>
-    Effect.gen(function* () {
-      if (options?.signal?.aborted) {
-        return yield* Effect.die(
-          options.signal.reason ?? new Error("waitForRun aborted")
-        );
-      }
-
-      const run = yield* Effect.promise(() =>
-        getRun({ pathParams: { runID } })
-      );
-
-      const { status } = run;
-      const isTerminal =
-        options?.isTerminal?.(status) ??
-        (status !== undefined && terminalRunStatuses.has(status));
-
-      if (isTerminal) {
-        return run;
-      }
-
-      const elapsed = Date.now() - startedAt;
-      if (elapsed > timeoutMs) {
-        return yield* Effect.fail(
-          new TimeoutError({
-            message: `waitForRun timed out after ${timeoutMs}ms for run ${runID}`,
-            runId: runID,
-            elapsedMs: elapsed,
-          })
-        );
-      }
-
-      yield* Effect.sleep(Duration.millis(delayMs));
-      const nextDelay = Math.min(
-        maxDelayMs,
-        Math.max(1, Math.round(delayMs * factor))
-      );
-      return yield* poll(nextDelay, startedAt);
-    });
-
-  return poll(initialDelayMs, Date.now());
-};
-
-/**
- * Polls `getRun` until the run reaches a terminal status or times out.
+ * Waiting for a run to end, by reading it again until its status has ended.
  *
- * Terminal statuses: `completed`, `failed`, `timed_out`, `crashed`,
- * `system_failed`, `canceled`, `expired`, `dead_letter`.
- *
- * @param getRun - Function that fetches the run by ID.
- * @param runID - The run identifier to poll.
- * @param options - Polling configuration.
- * @returns The final run state after reaching a terminal status.
- * @throws {TimeoutError} When the timeout elapses before a terminal status.
+ * @module
+ */
+import { Clock, Duration, Effect } from "effect";
+import type { Run } from "../client/_generated/types";
+import type { StraitError } from "../client/errors";
+import { straitError } from "../client/errors";
+import type { RunId } from "../client/ids";
+import { isRunEnded } from "../client/status";
+
+/**
+ * How {@link waitForRunEffect} polls.
  *
  * @example
  * ```ts
- * const run = await waitForRun(
- *   (input) => client.getRun(input),
- *   "run_abc123",
- *   { timeoutMs: 30_000 },
- * );
- * console.log(run.status); // "completed"
+ * import type { WaitOptions } from "@strait/ts";
+ *
+ * const options: WaitOptions = { intervalMs: 500, timeoutMs: 60_000 };
  * ```
  */
-export const waitForRun = async <TRun extends RunStatusResponse>(
-  getRun: RunFetcher<TRun>,
-  runID: string,
-  options?: WaitForRunOptions
-): Promise<TRun> => {
-  const result = await Effect.runPromise(
-    Effect.result(waitForRunEffect(getRun, runID, options))
-  );
-  if (Result.isFailure(result)) {
-    throw result.failure;
+export interface WaitOptions {
+  /** The time between two reads, in milliseconds. Default 1000. */
+  readonly intervalMs?: number | undefined;
+  /** How long to wait in all, in milliseconds. Default 300000. */
+  readonly timeoutMs?: number | undefined;
+}
+
+/** Reads a run until its status has ended, then gives it. Fails with `strait.timeout` when it waits too long. */
+export const waitForRunEffect = Effect.fn("waitForRun")(function* <R>(
+  getRun: (input: {
+    readonly path: { readonly run_id: RunId };
+  }) => Effect.Effect<Run, StraitError, R>,
+  runId: RunId,
+  options?: WaitOptions
+) {
+  const interval = options?.intervalMs ?? 1000;
+  const timeout = options?.timeoutMs ?? 300_000;
+  const started = yield* Clock.currentTimeMillis;
+  while (true) {
+    const run = yield* getRun({ path: { run_id: runId } });
+    if (isRunEnded(run.status)) {
+      return run;
+    }
+    const now = yield* Clock.currentTimeMillis;
+    if (now - started + interval > timeout) {
+      return yield* straitError(
+        "strait.timeout",
+        `Run ${runId} did not end within ${timeout} ms (it is ${run.status})`
+      );
+    }
+    yield* Effect.sleep(Duration.millis(interval));
   }
-  return result.success;
-};
+});

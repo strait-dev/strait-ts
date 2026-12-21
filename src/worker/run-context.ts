@@ -4,9 +4,9 @@
  *
  * @module
  */
-import { createRunContextFromClient } from "../authoring/create-run-context-from-client";
-import type { RunContext } from "../authoring/job";
-import { createClient } from "../client";
+import { createClient } from "../client/promise";
+import type { RunContext } from "../job/promise";
+import { createRunContextFromClient } from "../job/promise";
 import type { TaskAssignment } from "./_generated/worker/v1/worker_pb";
 
 /** Builds the `RunContext` of a call on the run API at `apiUrl`, with the call's run token. */
@@ -16,7 +16,7 @@ export const runContextFor =
     createRunContextFromClient(
       createClient({
         baseUrl: apiUrl,
-        auth: { type: "runToken", token: assignment.runTokenJwt },
+        apiKey: assignment.runTokenJwt,
       }),
       assignment.runId,
       { attempt: assignment.attempt, signal }

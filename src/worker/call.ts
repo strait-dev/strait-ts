@@ -17,7 +17,7 @@ import {
   Schema,
 } from "effect";
 
-import type { RunContext } from "../authoring/job";
+import type { RunContext } from "../job/promise";
 import { declaredErrorOf as serveDeclaredErrorOf } from "../serve/protocol";
 import type { AnyTool, ToolContext } from "../tools/define";
 import { checkValue, problemsText } from "../tools/schema";

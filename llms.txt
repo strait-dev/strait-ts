@@ -1,6 +1,6 @@
 # Strait TypeScript SDK
 
-> Official TypeScript SDK for the Strait orchestration platform. Strait is orchestration-only: customer code runs on customer infrastructure via either an HTTPS push handler (`serve()`) or a long-lived gRPC worker (`worker()`). Provides Effect and Promise-based APIs, authoring DSL, composition helpers, branded IDs, and 30 hand-typed API domains.
+> Official TypeScript SDK for the Strait orchestration platform. Strait is orchestration-only: customer code runs on customer infrastructure via either an HTTPS push handler (`serve()`) or a long-lived gRPC worker (`createWorker()`). A Promise API generated from the pinned v2 OpenAPI contract, jobs and pipelines, and branded IDs.
 
 ## Installation
 
@@ -10,65 +10,34 @@
 
 ## Client Creation
 
-- `createClient({ baseUrl, auth: { type: "bearer", token }, debug, validateSchemas, autoRetry, deduplicateGets })`: Create client with inline options
-- `createClientFromEnv()`: Create client from STRAIT_BASE_URL + STRAIT_API_KEY environment variables (import from `@strait/ts/node`)
-- `createClientFromConfigFile()`: Create client from strait.json configuration file (import from `@strait/ts/node`)
-- `createMockClient({ handlers })`: Create a mock client for testing with call recording
-- `client.config.baseUrl` / `client.config.authToken`: Access resolved config for SSE/WebSocket URLs
+- `createClient({ baseUrl, apiKey, timeoutMs?, retry?: { attempts?, maxDelayMs? }, headers?, fetch? })`: the REST client. `baseUrl` and `apiKey` are required; the key is never printed.
+- Retries: 429 is always retried (after `Retry-After` when it is at most `maxDelayMs`); 503, network errors and timeouts only for reads and calls with an `Idempotency-Key`. `attempts` (default 3) counts retries after the first request. An operation that takes an `Idempotency-Key` gets a UUID when none is given, the same on every retry.
+- `createClientFromEnv()`: from `STRAIT_API_URL` (or `STRAIT_BASE_URL`), `STRAIT_API_KEY` and `STRAIT_TIMEOUT_MS` (import from `@strait/ts/node`)
+- `createClientFromConfigFile()`: from `strait.json` and the environment (import from `@strait/ts/node`)
 
-## Domains (30)
+## Domains (35)
 
-- `client.jobs`: Jobs — list, create, get, update, delete, clone, trigger, bulkTrigger, pause, resume, listVersions, getVersion, listDependencies
-- `client.runs`: Runs — list, get, delete, listCheckpoints, getChildren, debug, listEvents, replay, reschedule, listToolCalls, getUsage, bulkCancel
-- `client.workflows`: Workflows — list, create, get, update, delete, clone, dryRun, plan, simulate, trigger, getGraph, listRuns, listVersions, getCanary, updateCanary, canaryRollback
-- `client.workflowRuns`: WorkflowRuns — list, get, delete, pause, resume, retry, listSteps, approveStep, retryStep, skipStep, compare, compensate, getCompensationPlan, debug
-- `client.workflowSteps`: WorkflowSteps — listStepsByVersion
-- `client.workflowPolicies`: WorkflowPolicies — get, upsert
-- `client.workers`: Workers — list, get, disconnect, listTasks (manage long-lived gRPC workers)
-- `client.deployments`: Deployments — list, create, finalize, promote, rollback
-- `client.canaryDeployments`: CanaryDeployments — create
-- `client.environments`: Environments — list, create, get, update, delete, listVariables
-- `client.secrets`: Secrets — list, create, delete
-- `client.apiKeys`: APIKeys — list, create, delete, rotate
-- `client.webhooks`: Webhooks — listSubscriptions, createSubscription, deleteSubscription, listDeliveries, getDelivery, retryDelivery
-- `client.events`: Events — listEvents, getEvent, deleteEvent, sendEvent, sendPrefix, purgeEvent, getStat
-- `client.eventSources`: EventSources — list, create, get, update, delete, subscribe, listSubscriptions, deleteSubscription, dispatchEvent
-- `client.batchOperations`: BatchOperations — list, get
-- `client.stats`: Stats — list
-- `client.analytics`: Analytics — getPerformance, getCosts, getSummary, getTimeline, and 20+ analytics endpoints
-- `client.logDrains`: LogDrains — list, create, get, update, delete
-- `client.sdk`: SDK — annotateRun, checkpointRun, completeRun, continueRun, failRun, heartbeatRun, logRun, outputRun, progressRun, spawnRun, toolCallRun, usageRun, waitForEventRun, stateRun, streamRun, memory operations
-- `client.rbac`: RBAC — listAuditEvents, listMembers, createMember, deleteMember, listRoles, createRole, getRole, updateRole, deleteRole, listResourcePolicies, createResourcePolicy, deleteResourcePolicy
-- `client.audit`: Audit — listAuditEvents, export
-- `client.jobGroups`: JobGroups — list, create, get, update, delete, listJobs, pauseAll, resumeAll, getStats
-- `client.health`: Health — list, getReady
-- `client.organizations`: Organizations — get, update, getMembers
-- `client.projects`: Projects — list, create, get, update, delete
-- `client.billing`: Billing — checkOrgLimit
-- `client.plans`: Plans — list, get
-- `client.notifications`: Notifications — listPreferences, updatePreferences
-- `client.referrals`: Referrals — activate, getStatus, getStats
+- Every operation of `contracts/openapi.json` is a method: `client.<domain>.<method>({ path?, query?, headers?, body? })`, named from the first tag and the `operationId` (`list-run-events` is `client.runs.listEvents`). 331 operations across 35 domains: analytics, apiKeys, approvals, audit, authentication, batchOperations, bundles, canaryDeployments, deadLetters, deployments, environments, eventSources, events, export, health, jobGroups, jobs, logDrains, notifications, organizations, pipelineDeadLetters, pipelinePolicies, pipelines, projects, rbac, runs, schedules, sdk, secrets, stats, supportGrants, usage, webhooks, workers, workflows.
+- Request and response types are in the `Api` namespace (`Api.Run`, `Api.Operations["trigger-job"]`).
+- Methods reject with a `StraitError`.
 
-(`regions` and `cliAuth` were removed in 0.3.0 — Strait no longer manages compute regions and the CLI device-code flow now lives in the Strait CLI directly.)
+## Pagination
 
-## Auto-Pagination
-
-- Every `list*` operation has a `listAll*` variant returning `AsyncGenerator<Item>`
-- Example: `client.listAllJobs({})`, `client.listAllRuns({})`
+- List operations answer `{ data, has_more, next_cursor }`.
+- `client.paginate(client.runs.list, { query: { status: "failed" } })`: every item, page after page, as an `AsyncIterable`.
 
 ## Execution modes
 
-Strait runs your code on your infrastructure. Two modes, picked per job:
+Strait runs your code on your infrastructure. Two modes:
 
-- `executionMode: "http"` — Strait pushes a signed webhook to your `endpointUrl`. Use `@strait/ts/serve` to receive it.
-- `executionMode: "worker"` — your worker holds a long-lived gRPC stream open against the Strait control plane and the server pushes assignments. Use `@strait/ts/worker`.
+- HTTPS push: Strait sends a signed call to your endpoint URL, `?strait_job=<slug>` naming the job. Use `serve()` from `@strait/ts/serve`.
+- Worker: your worker holds a long-lived gRPC stream open against the Strait control plane and the server pushes assignments. Use `@strait/ts/worker`.
 
-`executionMode` is inferred when omitted: present `endpointUrl` ⇒ `"http"`, else `"worker"`. You can override explicitly.
+## Authoring
 
-## Authoring DSL
-
-- `defineJob({ name, slug, endpointUrl?, executionMode?, schema, run, ... })`: Define a job. `endpointUrl` is optional in 0.3.0; omit for worker-mode jobs. Lifecycle handlers: `run`, `onSuccess`, `onFailure`, `onStart`.
-- `defineEvent(key, schema)`: Define a typed event
+- `defineJob({ slug, input, output?, name?, description? }, async (input, ctx) => result)`: a job. `input` is a Standard Schema, an Effect Schema or a `SchemaAdapter`; an input that does not match fails the run with `strait.invalid_input`, not retried. The job is a `ServeJob` for `serve({ jobs })` and `createWorker({ jobs })`. Retries, timeouts and queues are server settings of the job.
+- `definePipeline({ slug, name?, steps: { ref: { job, dependsOn? } } })`: steps ordered by dependency; unknown dependencies and cycles throw `strait.invalid_input`.
+- `registerPipeline(client, pipeline, jobIds)`: creates it with `POST /v2/pipelines`; `jobIds` maps job slugs to ids. `createPipelineRequest(pipeline, jobIds)` gives the body.
 
 ## Schema Adapters
 
@@ -81,8 +50,8 @@ Strait runs your code on your infrastructure. Two modes, picked per job:
 
 ## Branded ID Types
 
-- `RunId(value)`, `JobId(value)`, `WorkflowId(value)`, `ProjectId(value)`, `DeploymentId(value)`, `EnvironmentId(value)`, `EventSourceId(value)`, `WorkflowRunId(value)`, `StepRunId(value)`, `BatchOperationId(value)`
-- Compile-time safety: prevents swapping IDs of different entity types
+- `RunId(value)`, `JobId(value)`, `WorkflowId(value)`, `PipelineId(value)`, `ProjectId(value)`, `DeploymentId(value)`, `EnvironmentId(value)`, `EventSourceId(value)`, `ScheduleId(value)`, `WorkerId(value)`
+- Compile-time safety: prevents swapping IDs of different entity types. Generated types use them for id fields.
 
 ## Serve Handler (HTTP push mode)
 
@@ -101,10 +70,6 @@ Strait runs your code on your infrastructure. Two modes, picked per job:
 - `@strait/ts/serve/fastify`: `toFastifyPlugin(options)`, registered with a prefix
 - `@strait/ts/serve/sveltekit`: `toSvelteKitHandler(options)` for `+server.ts`
 
-## Admin (operator-only, import from `@strait/ts/admin`)
-
-- `createAdminClient(config)`: opt-in client for the dead-letter queue. Returns `{ dlq: { list, purge, replay, unmask } }`. Excluded from the default client by design.
-
 ## Worker Package (gRPC mode, import from `@strait/ts/worker`)
 
 - `createWorker({ jobs, tools?, codeVersion?, apiKey?, address?, apiUrl?, signingSecret?, workerId?, name?, queues?, slots?, heartbeatIntervalMs?, drainTimeoutMs?, reconnect?, onNotice? })`: returns `{ start, drain, stop, closed }`. Speaks worker protocol 1.0 (`PROTOCOL_VERSION`).
@@ -120,60 +85,32 @@ Strait runs your code on your infrastructure. Two modes, picked per job:
 
 ## Composition Helpers
 
-- `withRetry(fn, { attempts, delayMs, factor, maxDelayMs, jitter })`: Retry with exponential backoff (Effect Schedule internals)
-- `waitForRun(getRun, runId, { timeoutMs, initialDelayMs, maxDelayMs, factor })`: Poll until terminal status
-- `subscribeToRun(listEvents, getRun, runId, options)`: Cursor-tracked polling AsyncGenerator for real-time events
-- `triggerAndWait(triggerFn, getRun, input, options)`: Trigger + wait combined
-- `paginate(listFn, { limit })`: Cursor-based pagination async generator
-- `collectAll(generator)`: Collect async generator into array
-- `withIdempotency(input, key)`: Add Idempotency-Key header
-- `createCircuitBreaker({ failureThreshold, resetTimeoutMs, halfOpenMaxAttempts })`: Circuit breaker with closed/open/half-open states
-- `createAndFinalizeDeployment(client, input)`: Create + finalize deployment
-- `createFinalizePromoteDeployment(client, input)`: Create + finalize + promote deployment
-- `createCostTracker(options)`: Track AI model cost against a budget
-- `withCheckpointResume(ctx, lastCheckpoint, fn, options)`: Resume from checkpoint state
-- `ok(value)` / `err(error)` / `fromPromise(fn)`: Result type helpers
+- `client.waitForRun(runId, { timeoutMs?, intervalMs? })`: reads the run until it has ended
+- `client.triggerAndWait({ path: { job_id }, body: { payload } }, options?)`: triggers a job and waits for its run
+- `client.subscribe(runId)`: the messages of the run's SSE stream until it has ended; when the stream closes early the run is read, and the stream opened again unless the run has ended
 
 ## Status Types and Helpers
 
-- `RunStatus`, `WorkflowRunStatus`, `StepRunStatus`: Status type unions
-- `isTerminalRunStatus(status)`: Check if a run status is terminal
-- `terminalRunStatuses`: Set of terminal status values
+- `RunStatus`, `RUN_STATUSES`: the statuses of a run
+- `ENDED_RUN_STATUSES`, `isRunEnded(status)`: the statuses after which a run does not change
 
 ## AI Integration (import from `@strait/ts/ai`)
 
 - `withStrait(model, ctx, options)`: Wrap any AI SDK v6 LanguageModel with Strait middleware for auto cost tracking, tool call logging, and streaming
 - `createStraitProvider(ctx, options)`: AI SDK v6 middleware (lower-level than withStrait)
 
-## Error Types (all Schema.TaggedError)
+## Errors
 
-- `TransportError`: Network failures
-- `DecodeError`: JSON parse / schema validation failures (TreeFormatter messages)
-- `ValidationError`: Config/input validation
-- `UnauthorizedError`: 401/403
-- `NotFoundError`: 404
-- `ConflictError`: 409
-- `RateLimitedError`: 429 (includes `retryAfterMs`)
-- `ApiError`: Other HTTP errors
-- `TimeoutError`: Polling timeout
-- `CostBudgetExceededError`: AI cost budget exceeded
-- `CircuitBreakerOpenError`: Circuit breaker is open
-- `SignatureError`: Webhook HMAC signature is missing/malformed/invalid (serve handler)
-- `ReplayWindowError`: Webhook timestamp falls outside the configured replay window (serve handler)
-
-## Middleware
-
-- `createClient(config, { middleware: [{ onRequest, onResponse, onError, transformRequest, transformResponse }] })`: Hook into request lifecycle
-- `onResponse` receives response headers
-- `transformRequest` can modify headers and body before sending
-- `transformResponse` can replace the response object
+- `StraitError`: every error of the client and the run context. Fields: `code` (stable; `strait.*` for the SDK, the server's code otherwise), `message` (says the fix), `status?`, `field?`, `requestId?`, `details?`, `retryAfterMs?`. `errorLink(code)` is its documentation page.
+- `SDK_ERROR_CODES`, `SERVER_ERROR_CODES`: the known codes
+- `claim_lost` (409) and `run_ended` (410) from a run route end the attempt: `ctx.signal` aborts and the result is dropped.
 
 ## Testing Utilities
 
 - `createRecordingFetch(baseFetch)` (import from `@strait/ts/node`): Record HTTP interactions for replay testing
 - `createReplayFetch(recording, { strict })` (import from `@strait/ts/node`): Replay recorded interactions deterministically
-- `createMockClient({ handlers })`: Mock client with call recording and typed handlers
-- `createTestContext(runId)`: Mock RunContext for testing job handlers
+- `createClient({ ..., fetch })`: pass any `FetchLike` to answer requests in tests
+- `detachedRunContext({ runId, attempt? })`: an in-memory run context for testing a handler
 
 ## Webhook Verification (import from `@strait/ts/serve`)
 
@@ -182,13 +119,13 @@ Strait runs your code on your infrastructure. Two modes, picked per job:
 ## OpenTelemetry (import from `@strait/ts/otel`)
 
 - `createOtelConfig({ serviceName, traceEndpoint, metricsEndpoint })`: Configuration helper for OTLP setup
-- Outbound trace propagation: when `@opentelemetry/api` is installed and a span is active, the REST client, the SSE run-event stream, and the gRPC worker inject W3C `traceparent`/`tracestate`/`baggage`. Enabled by default; set `tracePropagation: false` in `createClient` config to disable.
+- The gRPC worker injects W3C `traceparent`/`tracestate`/`baggage` when `@opentelemetry/api` is installed and a span is active; `ctx.trace` carries the inbound context of a job call.
 
 ## Run Context
 
-- `createRunContext(sdkClient, runId)`: Create a RunContext from SDK client operations
-- `createRunContextFromClient(client, runId)`: Create a RunContext from high-level client (used by both `serve` and `worker` to wire per-run scoped clients from `run_token_jwt`)
-- `createTestContext(runId)`: Create a mock RunContext for testing with full recording
+- The handler's `ctx`: `runId`, `attempt`, `signal`, `secrets`, `previousError`, `lastCheckpoint`, `lastCheckpointAt`, `trace`, `log.{debug,info,warn,error}`, `annotate`, `progress`, `heartbeat`, `checkpoint`, `output`, `data` (run data) and `memory` (job memory) stores with `get/set/delete/list`, `spawn`, `continue`, `waitForEvent`, `reportCost`, `chunk`. Every call goes to `/v2/sdk/runs/{run_id}/...` with the run token. Heartbeats are sent every 30 seconds; logs are batched, 500 per call.
+- `createRunContextFromClient(client, runId, { attempt?, signal? })`: a run context over a client that holds a run token
+- `detachedRunContext(meta)`: an in-memory run context
 
 ## React Hooks (`@strait/react`)
 
@@ -219,10 +156,9 @@ Strait runs your code on your infrastructure. Two modes, picked per job:
 
 ## Configuration
 
-- `strait.json` is the only config format (strait.config.ts removed)
+- `strait.json` is the only config format
 - JSON Schema at `schemas/strait.json.schema.json` for IDE autocomplete
-- Config options: `baseUrl`, `auth`, `defaultHeaders`, `timeoutMs`, `debug`, `validateSchemas`, `autoRetry`, `deduplicateGets`
-- Environment variables: `STRAIT_BASE_URL`, `STRAIT_API_KEY`, `STRAIT_AUTH_TYPE`, `STRAIT_TIMEOUT_MS`, `STRAIT_DEBUG`
+- Environment variables: `STRAIT_API_URL` (alias `STRAIT_BASE_URL`), `STRAIT_API_KEY`, `STRAIT_TIMEOUT_MS`, `STRAIT_SIGNING_SECRET` (serve)
 
 ## Pinned server contracts + drift check
 

@@ -35,7 +35,7 @@ bunx create-strait@latest
 ### 2. Pick an execution mode
 
 <details>
-<summary><strong>Serve mode</strong> — HTTPS push (Vercel, Cloudflare, Lambda, Bun, …)</summary>
+<summary><strong>Serve mode</strong>: HTTPS push (Vercel, Cloudflare, Lambda, Bun, …)</summary>
 
 ```ts
 // app/api/strait/route.ts
@@ -62,15 +62,17 @@ import { defineJob } from "@strait/ts";
 import { createWorker } from "@strait/ts/worker";
 import { z } from "zod";
 
-const charge = defineJob({
-  name: "Charge",
-  slug: "charge",
-  schema: z.object({ customerId: z.string(), amountCents: z.number() }),
-  run: async (payload, ctx) => {
-    await ctx.heartbeat();
-    return { chargeId: "ch_..." };
+const charge = defineJob(
+  {
+    slug: "charge",
+    name: "Charge",
+    input: z.object({ customerId: z.string(), amountCents: z.number() }),
   },
-});
+  async (input, ctx) => {
+    await ctx.checkpoint({ customerId: input.customerId });
+    return { chargeId: "ch_123" };
+  }
+);
 
 // Reads STRAIT_API_KEY and STRAIT_WORKER_ADDR.
 const worker = createWorker({ jobs: [charge], queues: ["billing"], slots: 4 });
@@ -90,10 +92,10 @@ a typed `WorkerError`. See [`docs/worker.md`](./docs/worker.md).
 ### 3. Trigger a run
 
 ```bash
-curl -X POST https://api.strait.dev/v1/jobs/summarize/trigger \
+curl -X POST https://api.strait.dev/v2/jobs/$JOB_ID/trigger \
   -H "Authorization: Bearer $STRAIT_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"text":"long article text"}'
+  -d '{"payload":{"text":"long article text"}}'
 ```
 
 Or programmatically:
@@ -101,17 +103,21 @@ Or programmatically:
 ```ts
 import { createClient } from "@strait/ts";
 
-const client = createClient({ apiKey: process.env.STRAIT_API_KEY! });
-const { runId } = await summarize.trigger(client, { text: "…" });
-const result   = await summarize.triggerAndWait(client, { text: "…" });
+const client = createClient({
+  baseUrl: "https://api.strait.dev",
+  apiKey: process.env.STRAIT_API_KEY ?? "",
+});
+const body = { payload: { text: "long article text" } };
+const run = await client.jobs.trigger({ path: { job_id: jobId }, body });
+const ended = await client.triggerAndWait({ path: { job_id: jobId }, body });
 ```
 
-Stream a run's events in real time (SSE-first, with automatic polling
-backfill on reconnect and a final drain at terminal status):
+A call to an operation that takes an `Idempotency-Key` gets one when you give
+none, and keeps it on every retry, so a retry never runs a job twice. Stream a run until it ends:
 
 ```ts
-for await (const event of client.subscribeToRun(runId)) {
-  console.log(`[${event.type}] ${event.message ?? ""}`);
+for await (const message of client.subscribe(run.id)) {
+  console.log(message.type, message.status);
 }
 ```
 
@@ -121,12 +127,12 @@ for await (const event of client.subscribeToRun(runId)) {
 
 | Option | Env / source | Default | Description |
 | -- | -- | -- | -- |
-| `apiKey` | `STRAIT_API_KEY` | — | Required. Bearer token for the Strait control plane. |
-| `baseUrl` | `STRAIT_BASE_URL` | `https://api.strait.dev` | Override for self-hosted or staging. |
-| `authType` | `STRAIT_AUTH_TYPE` | `bearer` | `bearer` \| `apiKey`. |
+| `baseUrl` | `STRAIT_API_URL` (or `STRAIT_BASE_URL`) | none | Required. The Strait API, such as `https://api.strait.dev`. |
+| `apiKey` | `STRAIT_API_KEY` | none | Required. Sent as a bearer token and never printed. |
 | `timeoutMs` | `STRAIT_TIMEOUT_MS` | `30000` | Request timeout. |
+| `retry` | inline | `{ attempts: 3, maxDelayMs: 30000 }` | Retries after the first request. 429 is always retried; 503 and network errors only for reads and calls with an idempotency key. |
+| `headers` | inline | none | Extra headers on every request. |
 | `fetch` | inline | `globalThis.fetch` | Custom `FetchLike` for tests, mocks, proxies. |
-| `tracePropagation` | inline | `true` | Inject W3C trace headers on outbound requests when `@opentelemetry/api` + an active span are present. Set `false` to disable. |
 
 Config sources, in precedence order:
 
@@ -141,8 +147,8 @@ Config sources, in precedence order:
 
 | API | Where | Description |
 | -- | -- | -- |
-| `defineJob` | `@strait/ts` | Single-handler unit of work with schema + lifecycle hooks. |
-| `defineEvent` | `@strait/ts` | Typed external event (`waitForEvent`). |
+| `defineJob` | `@strait/ts` | A slug, an input schema and a handler; give it to `serve()` or `createWorker()`. |
+| `definePipeline` | `@strait/ts` | Steps of jobs with their dependencies; `registerPipeline` creates it on `/v2/pipelines`. |
 
 Schema adapters bridge any validator (Zod, Effect Schema, Valibot,
 ArkType, custom) to the SDK's internal `SchemaAdapter` interface.
@@ -153,23 +159,22 @@ Standard Schema v1 objects are auto-detected. See
 
 ## REST domains
 
-`createClient` exposes 273+ generated operations across 31 domains.
+`createClient` exposes 331 operations across 35 domains, generated from the
+pinned `contracts/openapi.json`.
 
 | Domain | What it does |
 | -- | -- |
-| `jobs` | Create / update / delete / trigger jobs and their versions. |
-| `runs` | Read run state, stream events, attach annotations / logs / outputs. |
-| `workflows`, `workflowRuns`, `stepRuns` | Workflow DAG runtime. |
-| `agents`, `agentRuns` | AI agent runtime. |
-| `dags` | DAG-tagged workflow management. |
-| `projects`, `environments`, `deployments` | Project layout + deployment lifecycle. |
-| `events`, `eventSources` | External event ingestion. |
-| `state`, `memory` | Run-scoped state and durable memory. |
-| `apiKeys`, `webhooks`, `auditLogs`, `usage` | Org / billing / audit. |
+| `jobs`, `jobGroups` | Create, update, delete and trigger jobs. |
+| `runs` | Read runs, their events and outputs; cancel and replay. |
+| `workflows`, `pipelines` | Workflows and pipelines of jobs. |
+| `projects`, `environments`, `deployments`, `bundles` | Project layout and the deployment lifecycle. |
+| `events`, `eventSources`, `schedules` | What starts runs. |
+| `secrets`, `apiKeys`, `webhooks`, `audit`, `usage` | Organization, billing and audit. |
+| `sdk` | The routes a running job calls with its run token. |
 
-The full list lives in the generated `src/domains/index.ts`. Every
-domain has both Promise (`client.jobs.create(...)`) and Result
-(`client.jobs.createResult(...)`) variants.
+`src/client/_generated/domains.ts` lists every method with its summary. A
+method rejects with a `StraitError` whose `code` is stable and whose message
+says the fix. The request and response types are in the `Api` namespace.
 
 ---
 
@@ -179,7 +184,6 @@ domain has both Promise (`client.jobs.create(...)`) and Result
 | -- | -- |
 | `@strait/ts` | Root: `createClient`, `defineJob`, schema adapters, branded ID types. |
 | `@strait/ts/node` | Config file discovery, `createClientFromEnv`, `createRecordingFetch`, `createReplayFetch`. Webhooks are verified with `verifyRequest` from `@strait/ts/serve`. |
-| `@strait/ts/admin` | Opt-in operator surface: `createAdminClient` (dead-letter queue). |
 | `@strait/ts/ai` | AI SDK middleware (`withStrait`, `createStraitProvider`). |
 | `@strait/ts/otel` | OpenTelemetry trace exporter helpers. |
 | `@strait/ts/serve` | `serve()`, a Web handler for job calls, and `verifyRequest`. |
@@ -259,4 +263,4 @@ guide: [`AGENTS.md`](./AGENTS.md).
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+MIT, see [LICENSE](./LICENSE).

@@ -1,7 +1,7 @@
 import { Cause, Effect, Exit, Option, Schema } from "effect";
 import type { StandardSchemaV1 } from "effect/StandardSchema";
 
-import type { JsonSchemaLike, SchemaAdapter } from "../authoring/types";
+import type { JsonSchemaLike, SchemaAdapter } from "../job/schema";
 import { inputJsonSchema } from "../tools/schema";
 
 const Issue = Schema.Struct({

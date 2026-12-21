@@ -1,46 +1,34 @@
-import type { WaitForRunOptions } from "./wait";
-import { waitForRun } from "./wait";
-
-type TriggerFn<TInput, TRun extends { readonly id: string }> = (
-  input: TInput
-) => Promise<TRun>;
-
-type GetRunFn<TRun extends { readonly status?: string | undefined }> = (input: {
-  readonly pathParams: { readonly runID: string };
-}) => Promise<TRun>;
-
 /**
- * Composes a trigger call with `waitForRun` to trigger a run and poll
- * until it reaches a terminal status.
+ * Triggering a job and waiting for its run to end.
  *
- * This is a standalone composition helper for users not using the authoring DSL.
- *
- * @param triggerFn - Function that triggers the run and returns the run object with `id`.
- * @param getRun - Function that fetches the run status by ID.
- * @param triggerInput - Input to pass to the trigger function.
- * @param waitOptions - Optional polling configuration.
- * @returns The final run state after reaching a terminal status.
- *
- * @example
- * ```ts
- * const result = await triggerAndWait(
- *   (input) => client.triggerJob({ pathParams: { jobID: "job_1" }, body: input }),
- *   (input) => client.getRun(input),
- *   { payload: { sku: "ABC-123" } },
- *   { timeoutMs: 120_000 },
- * );
- * console.log(result.status); // "completed"
- * ```
+ * @module
  */
-export const triggerAndWait = async <
-  TInput,
-  TRun extends { readonly id: string; readonly status?: string | undefined },
->(
-  triggerFn: TriggerFn<TInput, TRun>,
-  getRun: GetRunFn<TRun>,
-  triggerInput: TInput,
-  waitOptions?: WaitForRunOptions
-): Promise<TRun> => {
-  const run = await triggerFn(triggerInput);
-  return waitForRun(getRun, run.id, waitOptions);
-};
+import { Effect } from "effect";
+import type { Operations, Run, TriggeredJob } from "../client/_generated/types";
+import type { StraitError } from "../client/errors";
+import { straitError } from "../client/errors";
+import type { RunId } from "../client/ids";
+import type { WaitOptions } from "./wait";
+import { waitForRunEffect } from "./wait";
+
+/** Triggers a job, then reads its run until it ends. A trigger that is held in a window or a batch has no run to wait for. */
+export const triggerAndWaitEffect = Effect.fn("triggerAndWait")(function* <R>(
+  trigger: (
+    input: Operations["trigger-job"]["input"]
+  ) => Effect.Effect<TriggeredJob, StraitError, R>,
+  getRun: (input: {
+    readonly path: { readonly run_id: RunId };
+  }) => Effect.Effect<Run, StraitError, R>,
+  input: Operations["trigger-job"]["input"],
+  options?: WaitOptions
+) {
+  const triggered = yield* trigger(input);
+  if (triggered.id === undefined || triggered.id === "") {
+    return yield* straitError(
+      "strait.invalid_input",
+      `The trigger of job ${input.path.job_id} is held (${triggered.status}) and has no run yet, so there is nothing to wait for. Trigger without a window, batch or debounce key to wait`,
+      { field: "body" }
+    );
+  }
+  return yield* waitForRunEffect(getRun, triggered.id, options);
+});
