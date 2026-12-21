@@ -23,7 +23,8 @@
     "types": ["bun", "node"],
     "paths": {
       "@strait/ts": ["./src/index.ts"],
-      "@strait/ts/effect": ["./src/effect/index.ts"]
+      "@strait/ts/effect": ["./src/effect/index.ts"],
+      "@strait/ts/*": ["./src/*/index.ts"]
     },
     "plugins": [
       {
