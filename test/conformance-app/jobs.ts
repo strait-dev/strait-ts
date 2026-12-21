@@ -1,5 +1,5 @@
 /**
- * The jobs of the conformance app. The same four run over `serve()` and over the worker.
+ * The jobs of the conformance app. The same five run over `serve()` and over the worker.
  */
 import { defineError, defineJob } from "@strait/ts";
 import { Schema } from "effect";
@@ -88,5 +88,28 @@ export const slowJob = defineJob(
   }
 );
 
+/**
+ * `conformance-flaky`: fails on attempt 1 with a plain error, which Strait retries, and returns `{ attempt: 2 }` on
+ * attempt 2 (`{ attempt: n }` on any later attempt). It keeps no state: the attempt number decides.
+ */
+export const flakyJob = defineJob(
+  {
+    slug: "conformance-flaky",
+    input: Schema.Struct({}),
+  },
+  (_input, ctx) => {
+    if (ctx.attempt === 1) {
+      throw new Error("conformance-flaky fails on attempt 1");
+    }
+    return { attempt: ctx.attempt };
+  }
+);
+
 /** Every job of the app. */
-export const jobs = [echoJob, declineJob, contextJob, slowJob] as const;
+export const jobs = [
+  echoJob,
+  declineJob,
+  contextJob,
+  slowJob,
+  flakyJob,
+] as const;

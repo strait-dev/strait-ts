@@ -283,6 +283,26 @@ describe("conformance app jobs through serve()", () => {
     expect(Date.now() - started).toBeLessThan(5000);
   });
 
+  test("conformance app: conformance-flaky fails retryably on attempt 1 and returns its attempt on attempt 2", async () => {
+    const runId = "run_conformance_flaky";
+    const first = await fetch(
+      await jobCall("conformance-flaky", {}, { runId })
+    );
+    expect(first.status).toBe(500);
+    expect(await first.json()).toMatchObject({
+      error: { code: "strait.job_failed" },
+    });
+    const second = await fetch(
+      await jobCall(
+        "conformance-flaky",
+        {},
+        { runId, headers: { "x-attempt": "2" } }
+      )
+    );
+    expect(second.status).toBe(200);
+    expect(await second.json()).toEqual({ attempt: 2 });
+  });
+
   test("conformance app: an unsigned call gets 401 and runs no job", async () => {
     const response = await fetch(
       await jobCall("conformance-echo", { message: "x" }, { signed: false })
