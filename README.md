@@ -151,7 +151,7 @@ if (run.id !== undefined) {
 
 ## Configuration
 
-| Option | Env / source | Default | Description |
+| Option | Variable read by `createClientFromEnv()` | Default | Description |
 | -- | -- | -- | -- |
 | `baseUrl` | `STRAIT_API_URL` (or `STRAIT_BASE_URL`) | none | Required. The Strait API, such as `https://api.strait.dev`. |
 | `apiKey` | `STRAIT_API_KEY` | none | Required. Sent as a bearer token and never printed. |
@@ -160,11 +160,9 @@ if (run.id !== undefined) {
 | `headers` | inline | none | Extra headers on every request. |
 | `fetch` | inline | `globalThis.fetch` | Custom `FetchLike` for tests, mocks, proxies. |
 
-Config sources, in precedence order:
-
-1. Inline `createClient({ apiKey, baseUrl, ... })` arguments.
-2. Environment variables (read by `createClientFromEnv()` and `readStraitEnv()` from `@strait/ts/node`):
-   `STRAIT_API_URL`, `STRAIT_API_KEY`, `STRAIT_WORKER_ADDR`, `STRAIT_SIGNING_SECRET`, `STRAIT_CODE_VERSION`.
+`createClient()` takes its options as arguments and reads no environment variable. `createClientFromEnv()` and
+`readStraitEnv()` from `@strait/ts/node` read `STRAIT_API_URL`, `STRAIT_API_KEY`, `STRAIT_TIMEOUT_MS`,
+`STRAIT_WORKER_ADDR`, `STRAIT_SIGNING_SECRET` and `STRAIT_CODE_VERSION`.
 
 There is no config file.
 

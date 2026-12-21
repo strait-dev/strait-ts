@@ -110,8 +110,9 @@ if (import.meta.main) {
 }
 ```
 
-`drain()` finishes the calls in hand and takes no new ones. A bad key or a refused protocol version stops the worker
-with a `WorkerError`; everything else reconnects. Set `STRAIT_CODE_VERSION` on workers (see code versions below).
+`drain()` finishes the calls in hand and takes no new ones. A refusal that reconnecting cannot fix (a bad or ended key, a protocol version
+or worker id the gateway refuses, a quota, a broken option) stops the worker with a `WorkerError` whose `code` says
+which; everything else reconnects. Set `STRAIT_CODE_VERSION` on workers (see code versions below).
 
 ## A workflow
 
@@ -237,11 +238,10 @@ one, so a retry never runs a job twice. Never put an API key in browser code.
 | Variable | Used by |
 |---|---|
 | `STRAIT_SIGNING_SECRET` | `serve()`: the endpoint signing secret. Required outside `NODE_ENV=development`. |
-| `STRAIT_API_KEY` | the client, `register()`, the worker (scope `workers:connect`) |
-| `STRAIT_API_URL` | the client and the run API; default `https://api.strait.dev` |
+| `STRAIT_API_KEY` | `createClientFromEnv()`, `registerFromEnv()`, the worker (scope `workers:connect`). `createClient()` takes `apiKey` and reads no variable. |
+| `STRAIT_API_URL` | `createClientFromEnv()`, `registerFromEnv()`, the run API of `serve()` and the worker; default `https://api.strait.dev` |
 | `STRAIT_WORKER_ADDR` | the worker gateway |
 | `STRAIT_CODE_VERSION` | the code version, above the host's commit |
-| `STRAIT_TEST=1` | set by `strait test`; `@strait/ts/testing` runs offline |
 
 Never print or commit `STRAIT_API_KEY` or `STRAIT_SIGNING_SECRET`.
 
