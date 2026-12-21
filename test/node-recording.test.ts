@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import pkg from "../package.json";
 import type { FetchLike } from "../src/client/promise";
+import type { Recording } from "../src/node/recording";
 import { createRecordingFetch, createReplayFetch } from "../src/node/recording";
 
 describe("createRecordingFetch", () => {
@@ -102,9 +107,9 @@ describe("createReplayFetch", () => {
     };
 
     const replayFetch = createReplayFetch(recording);
-    await expect(replayFetch("https://api.test")).rejects.toThrow(
-      "Replay exhausted"
-    );
+    await expect(replayFetch("https://api.test")).rejects.toMatchObject({
+      code: "strait.replay_exhausted",
+    });
   });
 
   test("strict mode rejects mismatched method/URL", async () => {
@@ -127,6 +132,50 @@ describe("createReplayFetch", () => {
 
     await expect(
       replayFetch("https://api.test/wrong", { method: "POST" })
-    ).rejects.toThrow("Replay mismatch");
+    ).rejects.toMatchObject({ code: "strait.replay_mismatch" });
+    // The request that did not match keeps its place: the right one still gets the answer.
+    expect((await replayFetch("https://api.test/jobs")).status).toBe(200);
+  });
+});
+
+describe("saveToFile", () => {
+  test("writes the recording as JSON that createReplayFetch plays back", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "strait-recording-"));
+    const file = join(dir, "jobs.json");
+    const { fetch, saveToFile } = createRecordingFetch(() =>
+      Promise.resolve(Response.json({ jobs: [] }, { status: 200 }))
+    );
+    await fetch("https://api.test/jobs", {
+      method: "POST",
+      body: '{"slug":"a"}',
+    });
+    await saveToFile(file);
+    const saved = JSON.parse(await readFile(file, "utf8")) as Recording;
+    expect(saved.metadata.sdkVersion).toBe(pkg.version);
+    expect(saved.interactions[0]?.request.body).toEqual({ slug: "a" });
+    const replayed = await createReplayFetch(saved, { strict: true })(
+      "https://api.test/jobs",
+      { method: "POST" }
+    );
+    expect(await replayed.json()).toEqual({ jobs: [] });
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test("a path that cannot be written rejects with strait.invalid_input", async () => {
+    const { saveToFile } = createRecordingFetch(() =>
+      Promise.resolve(new Response("ok"))
+    );
+    await expect(
+      saveToFile(join(tmpdir(), "strait-no-such-folder", "x", "a.json"))
+    ).rejects.toMatchObject({ code: "strait.invalid_input", field: "path" });
+  });
+
+  test("a failed base fetch rejects with its own error", async () => {
+    const failure = new TypeError("network down");
+    const { fetch, getRecording } = createRecordingFetch(() =>
+      Promise.reject(failure)
+    );
+    await expect(fetch("https://api.test/jobs")).rejects.toBe(failure);
+    expect(getRecording().interactions).toEqual([]);
   });
 });

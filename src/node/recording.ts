@@ -1,8 +1,25 @@
-import { writeFile } from "node:fs/promises";
-
+/**
+ * The HTTP recorder of `@strait/ts/node`: a `fetch` that records each request and its answer, and a `fetch` that
+ * plays a recording back in order, for tests of code that calls the REST API without a server. A workflow or a job
+ * under test runs on `@strait/ts/testing` instead, which needs no recording.
+ *
+ * @module
+ */
+import {
+  Cause,
+  Clock,
+  Data,
+  DateTime,
+  Effect,
+  Exit,
+  FileSystem,
+  Schema,
+} from "effect";
+import { version as SDK_VERSION } from "../../package.json";
+import type { StraitError } from "../client/errors";
+import { straitError } from "../client/errors";
 import type { FetchLike } from "../client/promise";
-
-const SDK_VERSION = "0.1.2";
+import { NodeFileLayer } from "./node-fs";
 
 /**
  * A single recorded HTTP request/response pair.
@@ -63,13 +80,126 @@ export type Recording = {
  */
 export type CreateReplayOptions = {
   /**
-   * When `true`, validates that each incoming request matches the recorded
-   * request's method and URL. Throws on mismatch.
+   * When `true`, each request must have the method and URL of the recorded request at its place, or the replay
+   * rejects it with a `StraitError` of code `strait.replay_mismatch`.
    *
    * @default false
    */
   readonly strict?: boolean | undefined;
 };
+
+/** The base fetch rejected, or its body could not be read: the recorder passes the cause on unchanged. */
+class FetchFailed extends Data.TaggedError("FetchFailed")<{
+  readonly cause: unknown;
+}> {}
+
+const decodeText = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Unknown)
+);
+const encodeRecording = Schema.encodeUnknownEffect(
+  Schema.fromJsonString(Schema.Unknown, { space: 2 })
+);
+const encodeBody = Schema.encodeUnknownEffect(
+  Schema.fromJsonString(Schema.Unknown)
+);
+
+/** A body as the JSON it holds, else its text; an empty body is none. */
+const bodyOf = (text: string): Effect.Effect<unknown> =>
+  text === ""
+    ? Effect.succeed(undefined)
+    : decodeText(text).pipe(Effect.orElseSucceed(() => text));
+
+/** Runs an Effect of the recorder: its value, or a rejection with the cause of its failure. */
+const run = <A>(
+  effect: Effect.Effect<A, FetchFailed | StraitError>
+): Promise<A> =>
+  Effect.runPromiseExit(effect).then((exit) => {
+    if (Exit.isSuccess(exit)) {
+      return exit.value;
+    }
+    const error = Cause.squash(exit.cause);
+    return Promise.reject(error instanceof FetchFailed ? error.cause : error);
+  });
+
+const record = Effect.fnUntraced(function* (
+  baseFetch: FetchLike,
+  interactions: RecordedInteraction[],
+  input: Parameters<FetchLike>[0],
+  init: Parameters<FetchLike>[1]
+) {
+  const requestBody = init?.body;
+  const body =
+    typeof requestBody === "string" ? yield* bodyOf(requestBody) : requestBody;
+  const start = yield* Clock.currentTimeMillis;
+  const response = yield* Effect.tryPromise({
+    try: () => baseFetch(input, init),
+    catch: (cause) => new FetchFailed({ cause }),
+  });
+  const durationMs = (yield* Clock.currentTimeMillis) - start;
+  const text = yield* Effect.tryPromise({
+    try: () => response.clone().text(),
+    catch: (cause) => new FetchFailed({ cause }),
+  });
+  interactions.push({
+    request: {
+      method: init?.method ?? "GET",
+      url: String(input),
+      headers:
+        init?.headers === undefined
+          ? {}
+          : Object.fromEntries(new Headers(init.headers).entries()),
+      body,
+    },
+    response: {
+      status: response.status,
+      headers: Object.fromEntries(response.headers.entries()),
+      body: yield* bodyOf(text),
+    },
+    durationMs,
+  });
+  return response;
+});
+
+const recordingOf = (
+  interactions: readonly RecordedInteraction[]
+): Effect.Effect<Recording> =>
+  DateTime.now.pipe(
+    Effect.map((now) => ({
+      interactions: [...interactions],
+      metadata: {
+        capturedAt: DateTime.formatIso(now),
+        sdkVersion: SDK_VERSION,
+      },
+    }))
+  );
+
+const save = Effect.fnUntraced(function* (
+  interactions: readonly RecordedInteraction[],
+  path: string
+) {
+  const recording = yield* recordingOf(interactions);
+  const text = yield* encodeRecording(recording).pipe(
+    Effect.mapError(() =>
+      straitError(
+        "strait.invalid_input",
+        "A recorded body is not JSON and the recording cannot be saved. Record requests whose bodies are text or JSON",
+        { field: "path" }
+      )
+    )
+  );
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs
+    .writeFile(path, new TextEncoder().encode(text))
+    .pipe(
+      Effect.mapError((error) =>
+        straitError(
+          "strait.invalid_input",
+          `The recording could not be written to ${path} (${error.message}). Pass a path in a folder that exists and may be written`,
+          { field: "path" }
+        )
+      )
+    );
+});
 
 /**
  * Creates a fetch wrapper that records all HTTP interactions.
@@ -77,7 +207,8 @@ export type CreateReplayOptions = {
  * The returned `fetch` function behaves identically to the underlying
  * implementation, but captures each request/response pair into an
  * in-memory recording. Call `getRecording()` to retrieve the captured
- * interactions, or `saveToFile(path)` to persist them as JSON.
+ * interactions, or `saveToFile(path)` to persist them as JSON. A failed
+ * write rejects with a `StraitError` of code `strait.invalid_input`.
  *
  * @param baseFetch - The underlying fetch implementation to wrap.
  * @returns An object with the recording fetch, accessor, and file saver.
@@ -102,72 +233,77 @@ export const createRecordingFetch = (
   readonly saveToFile: (path: string) => Promise<void>;
 } => {
   const interactions: RecordedInteraction[] = [];
-
-  const fetch: FetchLike = async (input, init) => {
-    const method = init?.method ?? "GET";
-    const url = String(input);
-    const requestHeaders = init?.headers
-      ? Object.fromEntries(new Headers(init.headers as HeadersInit).entries())
-      : {};
-    let requestBody: unknown;
-
-    if (init?.body) {
-      try {
-        requestBody = JSON.parse(init.body as string);
-      } catch {
-        requestBody = init.body;
-      }
-    }
-
-    const start = Date.now();
-    const response = await baseFetch(input, init);
-    const durationMs = Date.now() - start;
-
-    const responseHeaders = Object.fromEntries(response.headers.entries());
-    const cloned = response.clone();
-    const responseText = await cloned.text();
-    let responseBody: unknown;
-    try {
-      responseBody = JSON.parse(responseText);
-    } catch {
-      responseBody = responseText || undefined;
-    }
-
-    interactions.push({
-      request: { method, url, headers: requestHeaders, body: requestBody },
-      response: {
-        status: response.status,
-        headers: responseHeaders,
-        body: responseBody,
-      },
-      durationMs,
-    });
-
-    return response;
+  return {
+    fetch: (input, init) => run(record(baseFetch, interactions, input, init)),
+    getRecording: () => Effect.runSync(recordingOf(interactions)),
+    saveToFile: (path) =>
+      run(
+        // saveToFile is an entry point of the Promise API: it provides the file system once.
+        // @effect-diagnostics-next-line strictEffectProvide:off
+        save(interactions, path).pipe(Effect.provide(NodeFileLayer))
+      ),
   };
-
-  const getRecording = (): Recording => ({
-    interactions: [...interactions],
-    metadata: {
-      capturedAt: new Date().toISOString(),
-      sdkVersion: SDK_VERSION,
-    },
-  });
-
-  const saveToFile = async (path: string): Promise<void> => {
-    const recording = getRecording();
-    await writeFile(path, JSON.stringify(recording, null, 2), "utf-8");
-  };
-
-  return { fetch, getRecording, saveToFile };
 };
+
+/** The recorded answer at `index` for a request, or the `StraitError` that says why there is none. */
+const replayAt = (
+  recording: Recording,
+  index: number,
+  request: { readonly method: string; readonly url: string },
+  strict: boolean
+): Effect.Effect<RecordedInteraction, StraitError> => {
+  const interaction = recording.interactions[index];
+  if (interaction === undefined) {
+    return Effect.fail(
+      straitError(
+        "strait.replay_exhausted",
+        `The recording has ${recording.interactions.length} interactions, and request ${index + 1} (${request.method} ${request.url}) has none`
+      )
+    );
+  }
+  if (
+    strict &&
+    (interaction.request.method !== request.method ||
+      interaction.request.url !== request.url)
+  ) {
+    return Effect.fail(
+      straitError(
+        "strait.replay_mismatch",
+        `Request ${index + 1} is ${request.method} ${request.url}, but the recording has ${interaction.request.method} ${interaction.request.url} at that place`
+      )
+    );
+  }
+  return Effect.succeed(interaction);
+};
+
+const responseOf = Effect.fnUntraced(function* (
+  interaction: RecordedInteraction
+) {
+  const { body } = interaction.response;
+  const text =
+    body === undefined
+      ? undefined
+      : yield* encodeBody(body).pipe(
+          Effect.mapError(() =>
+            straitError(
+              "strait.replay_mismatch",
+              "A recorded response body is not JSON. Record the response again with createRecordingFetch"
+            )
+          )
+        );
+  return new Response(text, {
+    status: interaction.response.status,
+    headers: interaction.response.headers,
+  });
+});
 
 /**
  * Creates a fetch implementation that replays recorded HTTP interactions.
  *
- * By default, interactions are matched in order (index-based). Enable
- * `strict` mode to validate that each incoming request matches the
- * recorded method and URL.
+ * Interactions are matched in order (index-based). A request past the end of
+ * the recording rejects with a `StraitError` of code `strait.replay_exhausted`.
+ * Enable `strict` mode to validate that each incoming request matches the
+ * recorded method and URL (`strait.replay_mismatch` when it does not).
  *
  * @param recording - A previously captured {@link Recording}.
  * @param options - Replay configuration.
@@ -191,48 +327,20 @@ export const createReplayFetch = (
   options?: CreateReplayOptions
 ): FetchLike => {
   let index = 0;
-
   return (input, init) => {
-    if (index >= recording.interactions.length) {
-      return Promise.reject(
-        new Error(
-          `Replay exhausted: ${recording.interactions.length} interactions recorded, request #${index + 1} attempted`
-        )
-      );
-    }
-
-    const interaction = recording.interactions[index];
-    if (!interaction) {
-      return Promise.reject(new Error(`Replay has no interaction #${index}`));
-    }
-
-    if (options?.strict) {
-      const method = (init?.method ?? "GET").toUpperCase();
-      const url = String(input);
-      if (
-        interaction.request.method !== method ||
-        interaction.request.url !== url
-      ) {
-        return Promise.reject(
-          new Error(
-            `Replay mismatch at #${index}: expected ${interaction.request.method} ${interaction.request.url}, got ${method} ${url}`
-          )
-        );
-      }
-    }
-
-    index += 1;
-
-    const body =
-      interaction.response.body === undefined
-        ? undefined
-        : JSON.stringify(interaction.response.body);
-
-    return Promise.resolve(
-      new Response(body, {
-        status: interaction.response.status,
-        headers: interaction.response.headers as Record<string, string>,
-      })
+    const request = {
+      method: (init?.method ?? "GET").toUpperCase(),
+      url: String(input),
+    };
+    return run(
+      replayAt(recording, index, request, options?.strict === true).pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            index += 1;
+          })
+        ),
+        Effect.flatMap(responseOf)
+      )
     );
   };
 };
