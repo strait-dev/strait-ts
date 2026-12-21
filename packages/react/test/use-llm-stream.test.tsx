@@ -2,81 +2,97 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { renderHook, waitFor } from "@testing-library/react";
 
 import { useLLMStream } from "../src/sse/use-llm-stream";
-import { makeMockClient, makeSseStream, makeWrapper } from "./helpers";
+import { makeSseStream, makeWrapper } from "./helpers";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
+const streams = {
+  baseUrl: "https://api.test",
+  headers: { Authorization: "Bearer session" },
+};
+
+const chunk = (text: string, extra: Record<string, unknown> = {}) => ({
+  type: "stream_chunk",
+  chunk: text,
+  stream_id: "default",
+  timestamp: "2026-12-21T00:00:00Z",
+  ...extra,
+});
+
 describe("useLLMStream", () => {
-  test("accumulates text chunks exactly once and tracks token count", async () => {
-    globalThis.fetch = ((_url: string) =>
-      Promise.resolve(
+  test("reads GET /v2/runs/{run_id}/chunk-stream with the stream headers and joins the chunks", async () => {
+    const requests: { url: string; headers: Headers }[] = [];
+    globalThis.fetch = ((url: string, init?: RequestInit) => {
+      requests.push({ url, headers: new Headers(init?.headers) });
+      return Promise.resolve(
         new Response(
           makeSseStream([
-            { chunk: "Hello", token_count: 1 },
-            { chunk: ", ", token_count: 2 },
-            { chunk: "world!", token_count: 3 },
+            chunk("Hello"),
+            chunk(", "),
+            chunk("world!", { done: true }),
           ]),
           { status: 200 }
         )
-      )) as typeof fetch;
-
-    const client = makeMockClient({}, { baseUrl: "https://api.test" });
-
-    const { result } = renderHook(() => useLLMStream("run_1"), {
-      wrapper: makeWrapper({ client }),
-    });
-
-    await waitFor(() => expect(result.current.chunks.length).toBe(3), {
-      timeout: 2000,
-    });
-    expect(result.current.chunks).toEqual(["Hello", ", ", "world!"]);
-    expect(result.current.text).toBe("Hello, world!");
-    expect(result.current.tokenCount).toBe(3);
-  });
-
-  test("isDone flag flips when a done event is observed", async () => {
-    globalThis.fetch = ((_url: string) =>
-      Promise.resolve(
-        new Response(
-          makeSseStream([{ chunk: "x" }, { done: true }]),
-          { status: 200 }
-        )
-      )) as typeof fetch;
-
-    const client = makeMockClient({}, { baseUrl: "https://api.test" });
+      );
+    }) as typeof fetch;
 
     const { result } = renderHook(() => useLLMStream("run_1"), {
-      wrapper: makeWrapper({ client }),
+      wrapper: makeWrapper({ streams }),
     });
 
     await waitFor(() => expect(result.current.isDone).toBe(true), {
       timeout: 2000,
     });
+    expect(result.current.chunks).toEqual(["Hello", ", ", "world!"]);
+    expect(result.current.text).toBe("Hello, world!");
+    expect(requests[0]?.url).toBe(
+      "https://api.test/v2/runs/run_1/chunk-stream"
+    );
+    expect(requests[0]?.headers.get("authorization")).toBe("Bearer session");
   });
 
-  test("starts with empty state when no chunks have arrived", async () => {
-    let resolveStream: ((stream: ReadableStream<Uint8Array>) => void) | null =
-      null;
-    globalThis.fetch = ((_url: string) =>
-      new Promise((resolve) => {
-        resolveStream = (stream) =>
-          resolve(new Response(stream, { status: 200 }));
-      })) as typeof fetch;
+  test("shows only the chunks of the stream it asks for", async () => {
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        new Response(
+          makeSseStream([
+            chunk("tool", { stream_id: "tools" }),
+            chunk("answer"),
+            chunk("", { stream_id: "tools", done: true }),
+          ]),
+          { status: 200 }
+        )
+      )) as unknown as typeof fetch;
 
-    const client = makeMockClient({}, { baseUrl: "https://api.test" });
+    const { result } = renderHook(
+      () => useLLMStream("run_1", { streamId: "tools" }),
+      { wrapper: makeWrapper({ streams }) }
+    );
+
+    await waitFor(() => expect(result.current.isDone).toBe(true), {
+      timeout: 2000,
+    });
+    expect(result.current.text).toBe("tool");
+  });
+
+  test("stays idle without stream settings", () => {
+    let fetched = false;
+    globalThis.fetch = (() => {
+      fetched = true;
+      return Promise.resolve(new Response(makeSseStream([])));
+    }) as unknown as typeof fetch;
 
     const { result } = renderHook(() => useLLMStream("run_1"), {
-      wrapper: makeWrapper({ client }),
+      wrapper: makeWrapper(),
     });
 
     expect(result.current.text).toBe("");
     expect(result.current.chunks).toEqual([]);
     expect(result.current.isDone).toBe(false);
-    expect(result.current.tokenCount).toBe(0);
-
-    resolveStream?.(makeSseStream([]));
+    expect(result.current.isConnected).toBe(false);
+    expect(fetched).toBe(false);
   });
 });

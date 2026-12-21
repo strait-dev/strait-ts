@@ -1,27 +1,31 @@
 import { useQuery } from "@tanstack/react-query";
 
+import type { Api } from "@strait/ts";
+
 import { useStraitClient } from "../context";
 
 /**
- * Options for {@link useJobs}.
+ * Options for {@link useJobs}: the query of `GET /v2/jobs` (`slug`, `job_group_id`, `tag_key`, `tag_value`, `limit`,
+ * `cursor`) and whether to fetch.
  */
 export type UseJobsOptions = {
-  readonly query?: Readonly<Record<string, string | undefined>>;
+  readonly query?: Api.Operations["list-jobs"]["input"]["query"];
   readonly enabled?: boolean;
 };
 
 /**
- * Fetches the list of jobs using TanStack Query.
+ * Fetches one page of jobs with TanStack Query. The data is the v2 page envelope: `data` (the jobs), `has_more` and
+ * `next_cursor`, which you pass back as `query.cursor` for the next page.
  *
- * @param options - Optional query parameters and enabled flag.
- * @returns TanStack Query result with jobs data.
+ * @param options - The query of the list and whether to fetch.
+ * @returns TanStack Query result with the page of jobs.
  *
  * @example
  * ```tsx
- * function JobList({ projectId }: { projectId: string }) {
- *   const { data, isLoading } = useJobs({ query: { project_id: projectId } });
+ * function JobList() {
+ *   const { data: page, isLoading } = useJobs({ query: { limit: "50" } });
  *   if (isLoading) return <div>Loading...</div>;
- *   return <ul>{(data as any[])?.map(j => <li key={j.id}>{j.name}</li>)}</ul>;
+ *   return <ul>{page?.data?.map((job) => <li key={job.id}>{job.slug}</li>)}</ul>;
  * }
  * ```
  */
@@ -29,8 +33,7 @@ export const useJobs = (options?: UseJobsOptions) => {
   const client = useStraitClient();
   return useQuery({
     queryKey: ["strait", "jobs", options?.query],
-    queryFn: () =>
-      client.operationsPromise.getV1Jobs({ query: options?.query }),
+    queryFn: () => client.jobs.list({ query: options?.query }),
     enabled: options?.enabled,
   });
 };

@@ -14,10 +14,13 @@ describe("useFetchSSE", () => {
   test("connects, parses chunks, and reaches connected state", async () => {
     globalThis.fetch = ((_url: string, _init?: RequestInit) =>
       Promise.resolve(
-        new Response(makeSseStream([{ status: "running" }, { status: "done" }]), {
-          status: 200,
-          headers: { "content-type": "text/event-stream" },
-        })
+        new Response(
+          makeSseStream([{ status: "running" }, { status: "done" }]),
+          {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          }
+        )
       )) as typeof fetch;
 
     const { result } = renderHook(() =>
@@ -60,7 +63,9 @@ describe("useFetchSSE", () => {
 
     await waitFor(() => expect(attempts).toBeGreaterThanOrEqual(1));
     await waitFor(() => {
-      expect(["error", "reconnecting"]).toContain(result.current.connectionState);
+      expect(["error", "reconnecting"]).toContain(
+        result.current.connectionState
+      );
     });
     unmount();
   });
@@ -91,9 +96,7 @@ describe("useFetchSSE", () => {
         new Response(makeSseStream([{ ping: 1 }]), { status: 200 })
       )) as typeof fetch;
 
-    const { result } = renderHook(() =>
-      useFetchSSE("https://api.test/stream")
-    );
+    const { result } = renderHook(() => useFetchSSE("https://api.test/stream"));
 
     await waitFor(() => expect(result.current.isConnected).toBe(true));
     act(() => {
@@ -111,9 +114,7 @@ describe("useFetchSSE", () => {
       );
     }) as typeof fetch;
 
-    const { result } = renderHook(() =>
-      useFetchSSE("https://api.test/stream")
-    );
+    const { result } = renderHook(() => useFetchSSE("https://api.test/stream"));
     await waitFor(() => expect(result.current.isConnected).toBe(true));
     const before = attempts;
 

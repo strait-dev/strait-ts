@@ -1,88 +1,74 @@
-import { useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+
+import type { Api, RunId } from "@strait/ts";
 
 import { useStraitClient } from "../context";
-import { useSSE } from "./use-sse";
+import { useReadAgain } from "../data/use-read-again";
+import { useRunMessages } from "./use-run-messages";
 
 /**
  * Result from {@link useWorkflowProgress}.
  */
 export type UseWorkflowProgressResult = {
-  readonly steps: readonly unknown[];
+  /** The steps of the run, from `GET /v2/runs/{run_id}/steps`. */
+  readonly steps: readonly Api.RunStep[];
+  /** How many steps have completed. */
   readonly completedCount: number;
   readonly totalCount: number;
+  /** Whether there are steps and every one has completed. */
   readonly isComplete: boolean;
+  /** The status of the run: the last message's. */
+  readonly status: string | undefined;
   readonly isLoading: boolean;
+  /** Whether the run's stream is open. */
   readonly isConnected: boolean;
   readonly error: unknown;
 };
 
 /**
- * Subscribes to real-time workflow progress via SSE.
+ * Follows the steps of a workflow or pipeline run live. It reads the first page of
+ * `GET /v2/runs/{run_id}/steps` (the page envelope's `data`), then follows the run's stream through the client and
+ * reads the steps again on each change of the run.
  *
- * @param workflowRunId - The workflow run identifier.
- * @returns Step progress, completion counts, and connection status.
+ * @param runId - The run id (`run_...`) of the workflow or pipeline run.
+ * @returns The steps, how many completed, and the state of the stream.
  *
  * @example
  * ```tsx
- * function WorkflowTracker({ id }: { id: string }) {
- *   const { completedCount, totalCount, isComplete } = useWorkflowProgress(id);
+ * function WorkflowTracker({ runId }: { runId: string }) {
+ *   const { completedCount, totalCount, isComplete } = useWorkflowProgress(runId);
  *   return <p>{completedCount}/{totalCount} steps {isComplete ? "done" : "running"}</p>;
  * }
  * ```
  */
 export const useWorkflowProgress = (
-  workflowRunId: string,
+  runId: string
 ): UseWorkflowProgressResult => {
   const client = useStraitClient();
-  const queryClient = useQueryClient();
-  const { baseUrl } = client.config;
-  const authHeaders = client.getAuthHeaders();
 
   const query = useQuery({
-    queryKey: ["strait", "workflowRun", workflowRunId],
-    queryFn: () =>
-      client.operationsPromise.getV1WorkflowRunsByWorkflowRunID({
-        pathParams: { workflowRunID: workflowRunId },
-      }),
+    queryKey: ["strait", "runSteps", runId],
+    queryFn: () => client.runs.listSteps({ path: { run_id: runId as RunId } }),
   });
 
-  const sseUrl = baseUrl
-    ? `${baseUrl}/v1/runs/${workflowRunId}/stream`
-    : null;
-
-  const sse = useSSE<Record<string, unknown>>(sseUrl, {
-    transport: "fetch",
-    headers:
-      Object.keys(authHeaders).length > 0 ? authHeaders : undefined,
-  });
-
-  useEffect(() => {
-    if (sse.data) {
-      queryClient.setQueryData(
-        ["strait", "workflowRun", workflowRunId],
-        (old: Record<string, unknown> | undefined) => ({
-          ...old,
-          ...sse.data,
-        }),
-      );
-    }
-  }, [sse.data, queryClient, workflowRunId]);
-
-  const runData = query.data as Record<string, unknown> | undefined;
-  const steps = ((sse.data?.steps ?? runData?.steps ?? []) as readonly unknown[]);
+  const readAgain = useReadAgain(
+    ["strait", "runSteps", runId],
+    query.isFetching
+  );
+  const stream = useRunMessages(runId, readAgain);
+  const steps = query.data?.data ?? [];
   const completedCount = steps.filter(
-    (s) => (s as Record<string, unknown>)?.status === "completed",
+    (step) => step.status === "completed"
   ).length;
 
   return {
     steps,
     completedCount,
     totalCount: steps.length,
-    isComplete:
-      steps.length > 0 && completedCount === steps.length,
+    isComplete: steps.length > 0 && completedCount === steps.length,
+    status: stream.latest?.status,
     isLoading: query.isLoading,
-    isConnected: sse.isConnected,
-    error: query.error ?? sse.error,
+    isConnected: stream.isStreaming,
+    error: query.error ?? stream.error,
   };
 };

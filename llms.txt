@@ -142,30 +142,32 @@ Strait runs your code on your infrastructure. Two modes:
 
 ## React Hooks (`@strait/react`)
 
-### Provider
-- `<StraitProvider client={client} queryClient={optional}>`: Wraps QueryClientProvider + context
+On the v2 client of `@strait/ts` 0.7 (peer deps: `react` 18 or 19, `@tanstack/react-query` 5).
 
-### SSE Real-Time Hooks
-- `useRunStatus(runId)`: Real-time run status, logs, progress, cost via SSE
-- `useLLMStream(runId)`: LLM text streaming chunks with token count
-- `useWorkflowProgress(workflowRunId)`: Workflow step progress via SSE
-- `useSSE(url, options)`: Low-level SSE hook with exponential backoff, named events, reconnect/close controls
+### Provider
+- `<StraitProvider client={client} streams={optional} queryClient={optional}>`: wraps QueryClientProvider and the context. `streams: { baseUrl, headers? }` is where `useLLMStream` and `useRunLogs` open their SSE paths (the API, or a route of your app that adds the key); without it they stay idle.
+
+### Live Hooks
+- `useRunStatus(runId)`: reads `GET /v2/runs/{run_id}`, then follows the run's stream through `client.subscribe` until it ended: `{ run, status, result, runError, isStreaming, isLoading, error }`
+- `useWorkflowProgress(runId)`: the steps of `GET /v2/runs/{run_id}/steps`, read again on each change of the run: `{ steps, completedCount, totalCount, isComplete, status }`
+- `useLLMStream(runId, { streamId? })`: the chunks of `GET /v2/runs/{run_id}/chunk-stream` (`{ type: "stream_chunk", chunk, stream_id, done }`), joined: `{ text, chunks, isDone }`
+- `useRunLogs(runId)`: the `log` events of `GET /v2/runs/{run_id}/log-stream`: `{ lines: [{ level, message, timestampMs }] }`
+- `useSSE(url, options)`: low-level SSE hook with exponential backoff, named events, reconnect/close controls
 
 ### Data Hooks (TanStack Query)
-- `useJobs(options)`: Fetch jobs list
-- `useRuns(options)`: Fetch runs list
-- `useRun(runId)`: Fetch single run
+- `useJobs({ query? })`, `useRuns({ query? })`: one page of `GET /v2/jobs` or `GET /v2/runs`, as the v2 envelope `{ data, has_more, next_cursor }`; pass `next_cursor` back as `query.cursor`
+- `useRun(runId)`: `GET /v2/runs/{run_id}`
 
 ### Mutation Hooks (TanStack Query)
-- `useTriggerJob()`: Trigger a job run (auto-invalidates runs cache)
-- `useCancelRun()`: Cancel a run
+- `useTriggerJob()`: `mutate({ jobId, payload?, idempotencyKey? })`, `POST /v2/jobs/{job_id}/trigger`; invalidates the runs
+- `useCancelRun()`: `mutate(runId)`, `POST /v2/runs/{run_id}/cancel`
 
 ### Trigger Hooks
-- `useRealtimeTrigger(jobSlug)`: Trigger a job + subscribe to live SSE results
+- `useRealtimeTrigger(jobId)`: triggers the job, then follows the run it started: `{ trigger, runId, run, isStreaming }`
 
 ### Utility Hooks
-- `useStraitConnection()`: SSE connection health check
-- `useStraitClient()`: Access client from context
+- `useStraitConnection({ intervalMs? })`: whether `GET /health` answers
+- `useStraitClient()`: the client from context
 
 ## Effect API (import from `@strait/ts/effect`)
 

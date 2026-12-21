@@ -51,7 +51,7 @@ const BACKOFF_MULTIPLIER = 2;
  */
 export const useFetchSSE = <T = unknown>(
   url: string | null,
-  options?: UseFetchSSEOptions,
+  options?: UseFetchSSEOptions
 ): UseFetchSSEResult<T> => {
   const [data, setData] = useState<T | null>(null);
   const [connectionState, setConnectionState] =
@@ -82,11 +82,11 @@ export const useFetchSSE = <T = unknown>(
     (attempt: number): number => {
       const delay = Math.min(
         initialRetryDelay * BACKOFF_MULTIPLIER ** attempt,
-        maxRetryDelay,
+        maxRetryDelay
       );
       return delay + delay * 0.3 * Math.random();
     },
-    [initialRetryDelay, maxRetryDelay],
+    [initialRetryDelay, maxRetryDelay]
   );
 
   const cleanup = useCallback(() => {
@@ -135,7 +135,7 @@ export const useFetchSSE = <T = unknown>(
     abortRef.current = controller;
 
     setConnectionState(
-      retryCountRef.current > 0 ? "reconnecting" : "connecting",
+      retryCountRef.current > 0 ? "reconnecting" : "connecting"
     );
 
     try {

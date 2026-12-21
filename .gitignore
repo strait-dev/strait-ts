@@ -3,3 +3,4 @@ dist
 .turbo
 bench/.results
 docs/api
+packages/create-strait/.check-*

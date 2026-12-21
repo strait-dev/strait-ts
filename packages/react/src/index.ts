@@ -1,14 +1,20 @@
 /**
- * `@strait/react` -- React hooks for the Strait SDK.
+ * `@strait/react`: React hooks for the Strait API v2.
  *
- * Real-time SSE hooks, TanStack Query data hooks, and mutation helpers
- * for building dashboards and job management UIs.
+ * TanStack Query data hooks on the v2 client of `@strait/ts` (pages of jobs and runs, a run, trigger, cancel), live
+ * hooks that follow a run's stream through the client (status, workflow steps, trigger and follow), and SSE hooks
+ * for the chunk and log streams of a run.
  *
  * @module
  */
 
 // Context and Provider
-export { StraitContext, useStraitClient } from "./context";
+export {
+  StraitContext,
+  type StraitContextValue,
+  type StraitStreams,
+  useStraitClient,
+} from "./context";
 export { StraitProvider, type StraitProviderProps } from "./provider";
 
 // SSE Primitive (advanced usage)
@@ -19,9 +25,18 @@ export {
   type SSEConnectionState,
 } from "./sse/use-sse";
 
-// SSE Real-Time Hooks
+// Live hooks
 export { useRunStatus, type UseRunStatusResult } from "./sse/use-run-status";
-export { useLLMStream, type UseLLMStreamResult } from "./sse/use-llm-stream";
+export {
+  useLLMStream,
+  type UseLLMStreamOptions,
+  type UseLLMStreamResult,
+} from "./sse/use-llm-stream";
+export {
+  type RunLogLine,
+  useRunLogs,
+  type UseRunLogsResult,
+} from "./sse/use-run-logs";
 export {
   useWorkflowProgress,
   type UseWorkflowProgressResult,
@@ -43,5 +58,6 @@ export { useCancelRun } from "./data/use-cancel-run";
 // Utility Hooks
 export {
   useStraitConnection,
+  type UseStraitConnectionOptions,
   type UseStraitConnectionResult,
 } from "./utils/use-strait-connection";

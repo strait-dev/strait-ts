@@ -1,5 +1,6 @@
 /**
- * `create-strait` — bootstrap a new Strait project.
+ * `create-strait`: bootstrap a new Strait project on `@strait/ts` 0.7. Each template ships an `AGENTS.md` for coding
+ * agents.
  *
  * Usage:
  *   bunx create-strait                        # interactive
@@ -16,21 +17,14 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import {
-  cancel,
-  intro,
-  isCancel,
-  outro,
-  select,
-  text,
-} from "@clack/prompts";
+import { cancel, intro, isCancel, outro, select, text } from "@clack/prompts";
 import pc from "picocolors";
 
 const TEMPLATES = [
   {
     value: "worker",
     label: "Worker",
-    hint: "Long-lived gRPC bidi-stream worker with one defineJob",
+    hint: "Long-lived worker on one gRPC stream, with one defineJob",
   },
   {
     value: "serve-vercel",
@@ -221,6 +215,8 @@ const main = async (): Promise<void> => {
       `  cd ${projectName}`,
       "  bun install",
       "  bun run dev",
+      "",
+      "README.md says how to deploy; AGENTS.md is for coding agents.",
       "",
       `Docs: ${pc.cyan("https://docs.strait.dev")}`,
     ].join("\n")

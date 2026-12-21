@@ -1,101 +1,82 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 import { useRealtimeTrigger } from "../src/triggers/use-realtime-trigger";
-import { makeMockClient, makeSseStream, makeWrapper } from "./helpers";
-
-const originalFetch = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = originalFetch;
-});
+import { makeMockClient, makeWrapper } from "./helpers";
 
 describe("useRealtimeTrigger", () => {
-  test("trigger fires the mutation, captures runId, then opens SSE", async () => {
-    const fetchUrls: string[] = [];
-    globalThis.fetch = ((url: string) => {
-      fetchUrls.push(url);
-      return Promise.resolve(
-        new Response(makeSseStream([{ status: "running" }]), {
-          status: 200,
-        })
-      );
-    }) as typeof fetch;
-
-    let triggerInput: unknown;
+  test("triggers the job and follows the run it started until it ended", async () => {
     const client = makeMockClient(
       {
-        postV1JobsByJobIDTrigger: (input: unknown) => {
-          triggerInput = input;
-          return Promise.resolve({ id: "run_42" });
-        },
+        "jobs.trigger": () =>
+          Promise.resolve({ id: "run_9", idempotency_hit: false }),
       },
-      { baseUrl: "https://api.test" }
+      {
+        messages: {
+          run_9: [
+            { type: "status_change", status: "running" },
+            { type: "status_change", status: "completed", result: 42 },
+          ],
+        },
+      }
     );
-
-    const { result } = renderHook(() => useRealtimeTrigger("process-data"), {
+    const { result } = renderHook(() => useRealtimeTrigger("job_1"), {
       wrapper: makeWrapper({ client }),
     });
 
-    expect(result.current.isLoading).toBe(false);
     expect(result.current.run).toBeNull();
-
     act(() => {
       result.current.trigger({ sku: "ABC" });
     });
 
-    await waitFor(() => expect(result.current.isStreaming).toBe(true), {
-      timeout: 2000,
+    await waitFor(() => expect(result.current.run?.status).toBe("completed"));
+    expect(result.current.run?.result).toBe(42);
+    expect(result.current.runId).toBe("run_9");
+    expect(client.calls[0]).toEqual({
+      method: "jobs.trigger",
+      input: { path: { job_id: "job_1" }, body: { payload: { sku: "ABC" } } },
     });
-
-    expect(triggerInput).toEqual({
-      pathParams: { jobID: "process-data" },
-      body: { payload: { sku: "ABC" } },
-    });
-    expect(fetchUrls).toContain(
-      "https://api.test/v1/runs/run_42/stream"
-    );
-    await waitFor(() =>
-      expect(result.current.run).toEqual({ status: "running" })
-    );
+    expect(client.subscribed).toEqual(["run_9"]);
   });
 
-  test("does not open SSE before trigger fires", () => {
-    let fetched = 0;
-    globalThis.fetch = ((..._args: unknown[]) => {
-      fetched++;
-      return Promise.resolve(new Response("", { status: 200 }));
-    }) as typeof fetch;
-
-    const client = makeMockClient({}, { baseUrl: "https://api.test" });
-
-    renderHook(() => useRealtimeTrigger("j"), {
-      wrapper: makeWrapper({ client }),
+  test("a trigger that started no run yet follows nothing", async () => {
+    const client = makeMockClient({
+      "jobs.trigger": () =>
+        Promise.resolve({ idempotency_hit: false, debounced: true }),
     });
-
-    expect(fetched).toBe(0);
-  });
-
-  test("surfaces mutation errors via the error field", async () => {
-    globalThis.fetch = (() =>
-      Promise.resolve(new Response("", { status: 200 }))) as typeof fetch;
-
-    const client = makeMockClient(
-      {
-        postV1JobsByJobIDTrigger: () =>
-          Promise.reject(new Error("trigger boom")),
-      },
-      { baseUrl: "https://api.test" }
-    );
-
-    const { result } = renderHook(() => useRealtimeTrigger("j"), {
+    const { result } = renderHook(() => useRealtimeTrigger("job_1"), {
       wrapper: makeWrapper({ client }),
     });
 
     act(() => {
-      result.current.trigger({ x: 1 });
+      result.current.trigger();
     });
 
-    await waitFor(() => expect(result.current.error).toBeDefined());
-    expect((result.current.error as Error).message).toBe("trigger boom");
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.runId).toBeNull();
+    expect(client.subscribed).toEqual([]);
+    expect(client.calls[0]?.input).toEqual({
+      path: { job_id: "job_1" },
+      body: {},
+    });
+  });
+
+  test("surfaces the error of a refused trigger", async () => {
+    const client = makeMockClient({
+      "jobs.trigger": () => Promise.reject(new Error("not_found")),
+    });
+    const { result } = renderHook(() => useRealtimeTrigger("job_1"), {
+      wrapper: makeWrapper({ client }),
+    });
+
+    act(() => {
+      result.current.trigger();
+    });
+
+    await waitFor(() =>
+      expect((result.current.error as Error | undefined)?.message).toBe(
+        "not_found"
+      )
+    );
   });
 });

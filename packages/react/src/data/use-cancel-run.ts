@@ -1,9 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import type { RunId } from "@strait/ts";
+
 import { useStraitClient } from "../context";
 
 /**
- * Mutation hook that cancels a run.
+ * Mutation hook that cancels a run (`POST /v2/runs/{run_id}/cancel`).
  *
  * Automatically invalidates the run and runs query caches on success.
  *
@@ -27,9 +29,7 @@ export const useCancelRun = () => {
 
   return useMutation({
     mutationFn: (runId: string) =>
-      client.operationsPromise.postV1RunsByRunIDCancel({
-        pathParams: { runID: runId },
-      }),
+      client.runs.cancel({ path: { run_id: runId as RunId } }),
     onSuccess: (_data, runId) => {
       queryClient.invalidateQueries({ queryKey: ["strait", "run", runId] });
       queryClient.invalidateQueries({ queryKey: ["strait", "runs"] });

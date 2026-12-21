@@ -1,31 +1,33 @@
 import { useQuery } from "@tanstack/react-query";
 
+import type { RunId } from "@strait/ts";
+
 import { useStraitClient } from "../context";
 
 /**
- * Fetches a single run by ID using TanStack Query.
+ * Fetches a single run by id (`GET /v2/runs/{run_id}`) with TanStack Query.
  *
- * @param runId - The run identifier.
- * @param options - Optional TanStack Query configuration.
- * @returns TanStack Query result with run data.
+ * @param runId - The run id (`run_...`).
+ * @param options - Whether to fetch.
+ * @returns TanStack Query result with the run.
  *
  * @example
  * ```tsx
  * function RunDetail({ runId }: { runId: string }) {
  *   const { data: run, isLoading } = useRun(runId);
  *   if (isLoading) return <div>Loading...</div>;
- *   return <pre>{JSON.stringify(run, null, 2)}</pre>;
+ *   return <p>{run?.status}</p>;
  * }
  * ```
  */
-export const useRun = (runId: string, options?: { readonly enabled?: boolean }) => {
+export const useRun = (
+  runId: string,
+  options?: { readonly enabled?: boolean }
+) => {
   const client = useStraitClient();
   return useQuery({
     queryKey: ["strait", "run", runId],
-    queryFn: () =>
-      client.operationsPromise.getV1RunsByRunID({
-        pathParams: { runID: runId },
-      }),
+    queryFn: () => client.runs.get({ path: { run_id: runId as RunId } }),
     enabled: options?.enabled,
   });
 };

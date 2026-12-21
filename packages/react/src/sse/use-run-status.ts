@@ -1,92 +1,98 @@
-import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
+
+import type { Api, RunId, RunStatus, RunStreamMessage } from "@strait/ts";
 
 import { useStraitClient } from "../context";
-import { useSSE } from "./use-sse";
+import { useReadAgain } from "../data/use-read-again";
+import { useRunMessages } from "./use-run-messages";
 
 /**
  * Result from {@link useRunStatus}.
  */
 export type UseRunStatusResult = {
+  /** The run as `GET /v2/runs/{run_id}` gives it, with the status of the last message. */
+  readonly run: Api.Run | undefined;
+  /** The status now: the last message's, else the run's. */
   readonly status: string | undefined;
-  readonly logs: readonly unknown[];
-  readonly progress: number | undefined;
-  readonly output: unknown;
-  readonly cost: unknown;
+  /** The result of the run once it completed. */
+  readonly result: unknown;
+  /** The error of the run once it failed. */
+  readonly runError: string | undefined;
+  /** Whether the run's stream is open. */
   readonly isStreaming: boolean;
   readonly isLoading: boolean;
+  /** An error of the read or of the stream, not of the run. */
   readonly error: unknown;
 };
 
+/** The statuses in which a run has ended, as `ENDED_RUN_STATUSES` of `@strait/ts` lists them. */
+const ended: ReadonlySet<string> = new Set([
+  "completed",
+  "failed",
+  "timed_out",
+  "expired",
+  "canceled",
+  "dead_letter",
+] satisfies RunStatus[]);
+
 /**
- * Subscribes to real-time status updates for a run via SSE.
+ * Follows the status of a run live. It reads the run with TanStack Query, then follows
+ * `GET /v2/runs/{run_id}/stream` through the client until the run has ended: each status goes into the query cache,
+ * and the run is read again when it ends, for its result and error.
  *
- * Seeds with initial data from a TanStack Query fetch, then merges
- * live SSE events into the query cache for automatic UI updates.
- *
- * @param runId - The run identifier to subscribe to.
- * @returns Real-time run status, logs, progress, output, and cost.
+ * @param runId - The run id (`run_...`).
+ * @returns The run, its status, result and error, and the state of the stream.
  *
  * @example
  * ```tsx
- * function RunDashboard({ runId }: { runId: string }) {
- *   const { status, logs, progress, isStreaming } = useRunStatus(runId);
- *   return (
- *     <div>
- *       <p>Status: {status} {isStreaming ? "(live)" : ""}</p>
- *       <progress value={progress} max={100} />
- *       <ul>{logs.map((log, i) => <li key={i}>{String(log)}</li>)}</ul>
- *     </div>
- *   );
+ * function RunBadge({ runId }: { runId: string }) {
+ *   const { status, isStreaming } = useRunStatus(runId);
+ *   return <span>{status}{isStreaming ? " (live)" : ""}</span>;
  * }
  * ```
  */
 export const useRunStatus = (runId: string): UseRunStatusResult => {
   const client = useStraitClient();
   const queryClient = useQueryClient();
-  const { baseUrl } = client.config;
-  const authHeaders = client.getAuthHeaders();
+  const key = ["strait", "run", runId];
 
   const query = useQuery({
-    queryKey: ["strait", "run", runId],
-    queryFn: () =>
-      client.operationsPromise.getV1RunsByRunID({
-        pathParams: { runID: runId },
-      }),
+    queryKey: key,
+    queryFn: () => client.runs.get({ path: { run_id: runId as RunId } }),
   });
 
-  const sseUrl = baseUrl
-    ? `${baseUrl}/v1/runs/${runId}/stream`
-    : null;
-
-  const sse = useSSE<Record<string, unknown>>(sseUrl, {
-    transport: "fetch",
-    headers:
-      Object.keys(authHeaders).length > 0 ? authHeaders : undefined,
-  });
-
-  useEffect(() => {
-    if (sse.data) {
+  const readAgain = useReadAgain(key, query.isFetching);
+  const onMessage = useCallback(
+    (message: RunStreamMessage) => {
+      const { status } = message;
+      if (status === undefined) {
+        return;
+      }
       queryClient.setQueryData(
         ["strait", "run", runId],
-        (old: Record<string, unknown> | undefined) => ({
-          ...old,
-          ...sse.data,
-        }),
+        (old: Api.Run | undefined) =>
+          old === undefined
+            ? old
+            : { ...old, status: status as Api.Run["status"] }
       );
-    }
-  }, [sse.data, queryClient, runId]);
+      if (ended.has(status)) {
+        readAgain();
+      }
+    },
+    [queryClient, runId, readAgain]
+  );
 
-  const runData = query.data as Record<string, unknown> | undefined;
+  const stream = useRunMessages(runId, onMessage);
+  const run = query.data;
 
   return {
-    status: (sse.data?.status ?? runData?.status) as string | undefined,
-    logs: (sse.data?.logs ?? []) as readonly unknown[],
-    progress: (sse.data?.progress ?? runData?.progress) as number | undefined,
-    output: sse.data?.output ?? runData?.output,
-    cost: sse.data?.cost ?? runData?.cost,
-    isStreaming: sse.isConnected,
+    run,
+    status: stream.latest?.status ?? run?.status,
+    result: stream.latest?.result ?? run?.result,
+    runError: stream.latest?.error ?? run?.error,
+    isStreaming: stream.isStreaming,
     isLoading: query.isLoading,
-    error: query.error ?? sse.error,
+    error: query.error ?? stream.error,
   };
 };

@@ -6,55 +6,50 @@ import { useCancelRun } from "../src/data/use-cancel-run";
 import { makeMockClient, makeWrapper } from "./helpers";
 
 describe("useCancelRun", () => {
-  test("calls postV1RunsByRunIDCancel with runID", async () => {
-    let received: unknown;
-    const client = makeMockClient({
-      postV1RunsByRunIDCancel: (input: unknown) => {
-        received = input;
-        return Promise.resolve({ ok: true });
-      },
-    });
-
-    const { result } = renderHook(() => useCancelRun(), {
-      wrapper: makeWrapper({ client }),
-    });
-
-    await act(async () => {
-      result.current.mutate("run_42");
-    });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-    expect(received).toEqual({ pathParams: { runID: "run_42" } });
-  });
-
-  test("invalidates run + runs query keys on success", async () => {
+  test("calls POST /v2/runs/{run_id}/cancel and invalidates the run and the runs", async () => {
     const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
     });
-
-    const invalidations: unknown[] = [];
+    const invalidated: unknown[] = [];
     const original = queryClient.invalidateQueries.bind(queryClient);
-    queryClient.invalidateQueries = (filter?: unknown) => {
-      invalidations.push(filter);
-      return original(filter as never);
-    };
-
+    queryClient.invalidateQueries = ((filters?: unknown) => {
+      invalidated.push(filters);
+      return original(filters as never);
+    }) as typeof queryClient.invalidateQueries;
     const client = makeMockClient({
-      postV1RunsByRunIDCancel: () => Promise.resolve({}),
+      "runs.cancel": () => Promise.resolve({ status: "canceled" }),
     });
-
     const { result } = renderHook(() => useCancelRun(), {
       wrapper: makeWrapper({ client, queryClient }),
     });
 
-    await act(async () => {
-      result.current.mutate("run_42");
+    act(() => {
+      result.current.mutate("run_1");
     });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-    expect(invalidations).toContainEqual({
-      queryKey: ["strait", "run", "run_42"],
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(client.calls).toEqual([
+      { method: "runs.cancel", input: { path: { run_id: "run_1" } } },
+    ]);
+    expect(invalidated).toContainEqual({
+      queryKey: ["strait", "run", "run_1"],
     });
-    expect(invalidations).toContainEqual({ queryKey: ["strait", "runs"] });
+    expect(invalidated).toContainEqual({ queryKey: ["strait", "runs"] });
+  });
+
+  test("surfaces the error of a refused cancel", async () => {
+    const client = makeMockClient({
+      "runs.cancel": () => Promise.reject(new Error("run_ended")),
+    });
+    const { result } = renderHook(() => useCancelRun(), {
+      wrapper: makeWrapper({ client }),
+    });
+
+    act(() => {
+      result.current.mutate("run_1");
+    });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect((result.current.error as Error).message).toBe("run_ended");
   });
 });

@@ -1,33 +1,37 @@
-import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+
+import type { JobId, RunStreamMessage } from "@strait/ts";
 
 import { useStraitClient } from "../context";
-import { useSSE } from "../sse/use-sse";
+import { useRunMessages } from "../sse/use-run-messages";
 
 /**
  * Result from {@link useRealtimeTrigger}.
  */
 export type UseRealtimeTriggerResult = {
+  /** Triggers the job with this input. */
   readonly trigger: (payload?: unknown) => void;
-  readonly run: Record<string, unknown> | null;
+  /** The id of the run the last trigger started, or `null` before. */
+  readonly runId: string | null;
+  /** The last message of the run's stream, with its status, and its result or error once it ended. */
+  readonly run: RunStreamMessage | null;
   readonly isLoading: boolean;
   readonly isStreaming: boolean;
   readonly error: unknown;
 };
 
 /**
- * Triggers a job and subscribes to real-time results via SSE.
+ * Triggers a job and follows its run live: `POST /v2/jobs/{job_id}/trigger`, then the run's stream through the
+ * client until the run has ended.
  *
- * Combines `useTriggerJob` with `useRunStatus` in a single hook -- trigger
- * the job, then automatically subscribe to the run's event stream.
- *
- * @param jobSlug - The job slug to trigger.
- * @returns Trigger function, live run data, loading/streaming states.
+ * @param jobId - The job id (`job_...`) to trigger.
+ * @returns Trigger function, the run's last message, loading and streaming states.
  *
  * @example
  * ```tsx
- * function TriggerButton() {
- *   const { trigger, run, isLoading, isStreaming } = useRealtimeTrigger("process-data");
+ * function ProcessButton({ jobId }: { jobId: string }) {
+ *   const { trigger, run, isLoading, isStreaming } = useRealtimeTrigger(jobId);
  *   return (
  *     <div>
  *       <button onClick={() => trigger({ sku: "ABC" })} disabled={isLoading}>
@@ -39,45 +43,32 @@ export type UseRealtimeTriggerResult = {
  * }
  * ```
  */
-export const useRealtimeTrigger = (
-  jobSlug: string,
-): UseRealtimeTriggerResult => {
+export const useRealtimeTrigger = (jobId: string): UseRealtimeTriggerResult => {
   const client = useStraitClient();
   const queryClient = useQueryClient();
-  const { baseUrl } = client.config;
-  const authHeaders = client.getAuthHeaders();
   const [runId, setRunId] = useState<string | null>(null);
 
   const mutation = useMutation({
-    mutationFn: async (payload?: unknown) => {
-      const result = (await client.operationsPromise.postV1JobsByJobIDTrigger({
-        pathParams: { jobID: jobSlug },
-        body: payload ? { payload } : undefined,
-      })) as { id: string };
-      return result;
-    },
-    onSuccess: (result) => {
-      setRunId(result.id);
+    mutationFn: (payload?: unknown) =>
+      client.jobs.trigger({
+        path: { job_id: jobId as JobId },
+        body: payload === undefined ? {} : { payload },
+      }),
+    onSuccess: (answer) => {
+      // A trigger that was buffered or debounced has no run yet.
+      setRunId(answer.id ?? null);
       queryClient.invalidateQueries({ queryKey: ["strait", "runs"] });
     },
   });
 
-  const sseUrl =
-    runId && baseUrl
-      ? `${baseUrl}/v1/runs/${runId}/stream`
-      : null;
-
-  const sse = useSSE<Record<string, unknown>>(sseUrl, {
-    transport: "fetch",
-    headers:
-      Object.keys(authHeaders).length > 0 ? authHeaders : undefined,
-  });
+  const stream = useRunMessages(runId);
 
   return {
     trigger: (payload?: unknown) => mutation.mutate(payload),
-    run: sse.data,
+    runId,
+    run: stream.latest,
     isLoading: mutation.isPending,
-    isStreaming: sse.isConnected,
-    error: mutation.error ?? sse.error,
+    isStreaming: stream.isStreaming,
+    error: mutation.error ?? stream.error,
   };
 };

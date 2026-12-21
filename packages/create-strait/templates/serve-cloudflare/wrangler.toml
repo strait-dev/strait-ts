@@ -1,8 +1,9 @@
 name = "strait-serve-cloudflare"
 main = "src/main.ts"
-compatibility_date = "2025-01-01"
+compatibility_date = "2026-01-01"
 compatibility_flags = ["nodejs_compat"]
 
-# Set secrets with: wrangler secret put STRAIT_SIGNING_SECRET
+# Set the signing secret with: wrangler secret put STRAIT_SIGNING_SECRET
+# On Cloudflare Pages the code version is CF_PAGES_COMMIT_SHA. On Workers, set the version of each deploy:
 # [vars]
-# STRAIT_PROJECT_ID = "proj_default"
+# STRAIT_CODE_VERSION = "your git commit"
