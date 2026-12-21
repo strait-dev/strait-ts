@@ -12,7 +12,7 @@ import {
   TaskAssignmentSchema,
   WorkerMessageSchema,
 } from "../../src/worker/_generated/worker/v1/worker_pb";
-import { reconnectDelayMs } from "../../src/worker/worker";
+import { reconnectDelayMs, retryAfterDelayMs } from "../../src/worker/worker";
 import type { FakeGateway, FakeStream } from "./fake-gateway";
 import {
   goldenServer,
@@ -696,6 +696,13 @@ describe("SDK-080: reconnect", () => {
     ).toEqual([250, 500, 1000, 2000, 30_000]);
     expect(reconnectDelayMs(0, config, 0)).toBe(188);
     expect(reconnectDelayMs(0, config, 0.999_999)).toBe(312);
+  });
+
+  test("SDK-084: the wait after retry_after_ms is never shorter than asked, with up to 25% more", () => {
+    expect(retryAfterDelayMs(10_000, 0.25, 0)).toBe(10_000);
+    expect(retryAfterDelayMs(10_000, 0.25, 0.5)).toBe(11_250);
+    expect(retryAfterDelayMs(10_000, 0.25, 0.999_999)).toBe(12_500);
+    expect(retryAfterDelayMs(80, 0, 0.9)).toBe(80);
   });
 
   test("SDK-080: after drops the worker connects again and reports its running call, which goes on and answers on the new stream", async () => {
