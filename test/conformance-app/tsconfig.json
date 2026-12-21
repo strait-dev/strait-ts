@@ -1,0 +1,13 @@
+{
+  // The app's own config, with no `paths`: Bun resolves `@strait/ts` from the installed tarball, not from `src/`.
+  "compilerOptions": {
+    "lib": ["es2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "noEmit": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "target": "ES2023"
+  },
+  "include": ["*.ts"]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "strait-conformance-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pack:sdk": "sh ./pack.sh",
+    "register": "bun main.ts register",
+    "start": "bun main.ts start",
+    "test": "bun test app.test.ts"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.17.0",
+    "@connectrpc/connect": "^2.4.2",
+    "@connectrpc/connect-node": "^2.4.2",
+    "@strait/ts": "file:./strait-ts.tgz",
+    "effect": "4.2.1"
+  }
+}
