@@ -1,0 +1,96 @@
+// SDK-045 and SDK-046: the core and edge entries bundle with no Node module, and serve() plus the
+// verifier stay under the Edge size budget.
+import { describe, expect, test } from "bun:test";
+import { builtinModules } from "node:module";
+import type { BuildMetafile } from "bun";
+import { build, gzipSync } from "bun";
+import { rolldown } from "rolldown";
+
+/** The entries that must run on every runtime: the root, the verifier, serve() and its Web hosts. */
+const EDGE_ENTRIES = [
+  "src/index.ts",
+  "src/verify/index.ts",
+  "src/serve/index.ts",
+  "src/serve/cloudflare.ts",
+  "src/serve/sveltekit.ts",
+  "src/serve/lambda.ts",
+] as const;
+
+/**
+ * The gzip size of serve() and the verifier, minified for the browser, in bytes: measured at 59_938 when
+ * this budget was set (PR 5 of P8), plus 10%. It is measured with rolldown, the bundler tsdown builds the
+ * package with, pinned by the lockfile, so the number does not move with the Bun version. Raise it only
+ * with a reason in the commit.
+ */
+const SERVE_GZIP_BUDGET = 65_932;
+
+const NODE_BUILTINS = new Set(builtinModules);
+
+const isNodeModule = (specifier: string) =>
+  specifier.startsWith("node:") ||
+  NODE_BUILTINS.has(specifier.split("/")[0] ?? "");
+
+const root = new URL("../../", import.meta.url).pathname;
+
+const bundle = async (
+  entry: string,
+  options: {
+    readonly minify?: boolean;
+    readonly target?: "browser" | "node";
+  } = {}
+) => {
+  const result = await build({
+    entrypoints: [`${root}${entry}`],
+    target: options.target ?? "browser",
+    metafile: true,
+  });
+  expect(result.success).toBe(true);
+  const [output] = result.outputs;
+  if (output === undefined || result.metafile === undefined) {
+    throw new Error(`${entry} built no output`);
+  }
+  return { code: await output.text(), metafile: result.metafile };
+};
+
+const nodeImportsOf = (metafile: BuildMetafile) =>
+  Object.entries(metafile.inputs).flatMap(([input, { imports }]) =>
+    imports
+      .map((entry) => entry.original ?? entry.path)
+      .filter(isNodeModule)
+      .map((specifier) => `${input} imports ${specifier}`)
+  );
+
+describe("SDK-045: the core bundle contains no node: import", () => {
+  for (const entry of EDGE_ENTRIES) {
+    test(`SDK-045: ${entry} and every module it pulls in import no Node module`, async () => {
+      const { code, metafile } = await bundle(entry);
+      expect(Object.keys(metafile.inputs).length).toBeGreaterThan(1);
+      expect(nodeImportsOf(metafile)).toEqual([]);
+      expect(code).not.toContain('from "node:');
+    });
+  }
+
+  test("SDK-045: the scan catches a Node module when one is there", async () => {
+    // The browser target would swap in a polyfill and hide it, so the control builds for Node.
+    const { metafile } = await bundle("src/node/webhooks.ts", {
+      target: "node",
+    });
+    expect(nodeImportsOf(metafile).length).toBeGreaterThan(0);
+  });
+});
+
+describe("SDK-046: serve() runs under the Edge size budget", () => {
+  test(`SDK-046: serve() and the verifier are at most ${SERVE_GZIP_BUDGET} bytes gzipped`, async () => {
+    const graph = await rolldown({
+      input: `${root}src/serve/index.ts`,
+      platform: "browser",
+      logLevel: "silent",
+    });
+    const { output } = await graph.generate({ format: "esm", minify: true });
+    await graph.close();
+    const code = output
+      .flatMap((file) => (file.type === "chunk" ? [file.code] : []))
+      .join("\n");
+    expect(gzipSync(code).length).toBeLessThanOrEqual(SERVE_GZIP_BUDGET);
+  });
+});

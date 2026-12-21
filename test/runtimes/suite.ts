@@ -1,0 +1,407 @@
+/**
+ * The core suite every runtime runs (SDK-040 to 044, SDK-047, SDK-048). It uses only the Web platform and
+ * the SDK, never `bun:test` or a Node module, so the same bundle runs on Node, Bun, Deno, workerd and
+ * edge-runtime. `runCoreSuite()` runs each case and reports `{ name, ok, error? }`; the runner in each
+ * `test/runtimes/<runtime>.test.ts` turns the reports into one test per case.
+ */
+import { Clock, Duration, Effect, Fiber, ManagedRuntime, Schema } from "effect";
+import vectors from "../../contracts/testdata/signing-vectors.json" with {
+  type: "json",
+};
+import type { ServeJob } from "../../src/serve";
+import { serve } from "../../src/serve";
+import type { SignatureInput } from "../../src/verify";
+import { VerifierLive, verifySignature } from "../../src/verify";
+
+/** What one case reports. */
+export type CaseReport = {
+  readonly name: string;
+  readonly ok: boolean;
+  readonly error?: string;
+};
+
+const encoder = new TextEncoder();
+const bytes = (text: string) => encoder.encode(text);
+
+const check = (condition: boolean, message: string) => {
+  if (!condition) {
+    throw new Error(message);
+  }
+};
+
+const toHex = (buffer: ArrayBuffer) =>
+  Array.from(new Uint8Array(buffer), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+
+const hmacKey = (secret: string, usages: KeyUsage[]) =>
+  crypto.subtle.importKey(
+    "raw",
+    bytes(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    usages
+  );
+
+/** Signs a v2 job call straight on `crypto.subtle`, as the server's dispatcher does. */
+const signV1 = async (
+  secret: string,
+  timestamp: string,
+  runId: string,
+  body: string
+) =>
+  `v1=${toHex(
+    await crypto.subtle.sign(
+      "HMAC",
+      await hmacKey(secret, ["sign"]),
+      bytes(`${timestamp}.${runId}.${body}`)
+    )
+  )}`;
+
+const verifier = ManagedRuntime.make(VerifierLive);
+
+const verify = (input: SignatureInput) =>
+  verifier.runPromise(verifySignature(input));
+
+const refusal = (input: SignatureInput) =>
+  verifier
+    .runPromise(Effect.flip(verifySignature(input)))
+    .then((error) => error.reason);
+
+const SECRET = "whsec_runtime_suite_secret";
+const ENDPOINT = "https://app.example.com/api/strait?strait_job=echo";
+
+/** A signed v2 job call, signed now. */
+const signedCall = async (
+  body: string,
+  options: { readonly idempotencyKey?: string; readonly signed?: boolean } = {}
+) => {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const runId = "run_runtime_suite";
+  const headers = new Headers({
+    "content-type": "application/json",
+    "x-run-id": runId,
+    "x-job-id": "job_runtime_suite",
+    "x-attempt": "1",
+    "strait-idempotency-key": options.idempotencyKey ?? "idem_runtime_suite",
+    "x-strait-timestamp": timestamp,
+  });
+  if (options.signed !== false) {
+    headers.set(
+      "x-strait-signature",
+      await signV1(SECRET, timestamp, runId, body)
+    );
+  }
+  return new Request(ENDPOINT, { method: "POST", headers, body });
+};
+
+type Seen = { readonly input: unknown; readonly idempotencyKey: string };
+
+const echoJob = (seen: Seen[]): ServeJob<unknown, unknown> => ({
+  slug: "echo",
+  run: (input, ctx) => {
+    seen.push({ input, idempotencyKey: ctx.idempotencyKey });
+    return { echoed: input };
+  },
+});
+
+const Order = Schema.Struct({
+  sku: Schema.String,
+  quantity: Schema.Number,
+});
+
+const cases: readonly {
+  readonly name: string;
+  readonly run: () => Promise<void>;
+}[] = [
+  {
+    name: "signing: every vector of signing-vectors.json is accepted and every rejected entry is refused with its error",
+    run: async () => {
+      for (const vector of vectors.vectors) {
+        // biome-ignore lint/performance/noAwaitInLoops: one vector at a time keeps the failure readable
+        const verified = await verify({
+          secrets: [vector.secret],
+          timestamp: vector.timestamp,
+          body: bytes(vector.body),
+          signatures: [vector.signature_v1],
+          now: Number(vector.timestamp),
+        });
+        check(
+          verified.timestamp === Number(vector.timestamp),
+          `vector ${vector.name}`
+        );
+      }
+      for (const vector of vectors.run_vectors) {
+        // biome-ignore lint/performance/noAwaitInLoops: one vector at a time keeps the failure readable
+        const verified = await verify({
+          secrets: [vector.secret],
+          timestamp: vector.timestamp,
+          runId: vector.run_id,
+          body: bytes(vector.body),
+          signatures: [vector.signature_v1],
+          now: Number(vector.timestamp),
+        });
+        check(verified.runId === vector.run_id, `run vector ${vector.name}`);
+        check(
+          (await signV1(
+            vector.secret,
+            vector.timestamp,
+            vector.run_id,
+            vector.body
+          )) === vector.signature_v1,
+          `crypto.subtle signs run vector ${vector.name} as the server does`
+        );
+      }
+      const rejected: readonly (SignatureInput & {
+        readonly name: string;
+        readonly error: string;
+      })[] = [
+        ...vectors.rejected.map((vector) => ({
+          name: vector.name,
+          error: vector.error,
+          secrets: [vector.secret],
+          timestamp: vector.timestamp,
+          body: bytes(vector.body),
+          signatures: [vector.signature_v1],
+          now: vector.now,
+        })),
+        ...vectors.run_rejected.map((vector) => ({
+          name: vector.name,
+          error: vector.error,
+          secrets: [vector.secret],
+          timestamp: vector.timestamp,
+          runId: vector.run_id,
+          body: bytes(vector.body),
+          signatures: [vector.signature_v1],
+          now: vector.now,
+        })),
+      ];
+      for (const vector of rejected) {
+        // biome-ignore lint/performance/noAwaitInLoops: one vector at a time keeps the failure readable
+        const reason = await refusal(vector);
+        check(
+          reason === vector.error,
+          `rejected ${vector.name}: got ${reason}, want ${vector.error}`
+        );
+      }
+    },
+  },
+  {
+    name: "SDK-047: crypto.subtle HMAC-SHA256 signs and verifies, and the verifier refuses a one-byte change",
+    run: async () => {
+      check(
+        typeof globalThis.crypto?.subtle?.verify === "function",
+        "crypto.subtle.verify is missing"
+      );
+      const key = await hmacKey(SECRET, ["sign", "verify"]);
+      const tag = await crypto.subtle.sign("HMAC", key, bytes("payload"));
+      check(
+        await crypto.subtle.verify("HMAC", key, tag, bytes("payload")),
+        "verify refused its own tag"
+      );
+      check(
+        !(await crypto.subtle.verify("HMAC", key, tag, bytes("payloaD"))),
+        "verify accepted a changed message"
+      );
+      const timestamp = "1700000000";
+      const body = '{"hello":"world"}';
+      const signature = await signV1(SECRET, timestamp, "run_1", body);
+      const reason = await refusal({
+        secrets: [SECRET],
+        timestamp,
+        runId: "run_1",
+        body: bytes('{"hello":"World"}'),
+        signatures: [signature],
+        now: 1_700_000_000,
+      });
+      check(reason === "bad_signature", `got ${reason}`);
+    },
+  },
+  {
+    name: "replay: the same signed call verifies again inside the window (no nonce store)",
+    run: async () => {
+      const timestamp = "1700000000";
+      const body = '{"n":1}';
+      const input = {
+        secrets: [SECRET],
+        timestamp,
+        runId: "run_1",
+        body: bytes(body),
+        signatures: [await signV1(SECRET, timestamp, "run_1", body)],
+        now: 1_700_000_100,
+      } satisfies SignatureInput;
+      await verify(input);
+      await verify(input);
+      check(
+        (await refusal({ ...input, now: 1_700_000_301 })) === "stale",
+        "a call past the window was not refused as stale"
+      );
+    },
+  },
+  {
+    name: "serve: a signed job call runs the job once and answers its output; an unsigned call gets 401 and runs nothing",
+    run: async () => {
+      const seen: Seen[] = [];
+      const handler = serve({ jobs: [echoJob(seen)], secret: SECRET });
+      const answer = await handler(await signedCall('{"sku":"abc"}'));
+      check(answer.status === 200, `status ${answer.status}`);
+      check(
+        (await answer.text()) === '{"echoed":{"sku":"abc"}}',
+        "the answer is not the job output"
+      );
+      check(seen.length === 1, `the job ran ${seen.length} times`);
+      const refused = await handler(
+        await signedCall('{"sku":"abc"}', { signed: false })
+      );
+      check(refused.status === 401, `unsigned status ${refused.status}`);
+      check(seen.length === 1, "the job ran for an unsigned call");
+    },
+  },
+  {
+    name: "serve: the same signed call sent twice runs twice with the same idempotency key",
+    run: async () => {
+      const seen: Seen[] = [];
+      const handler = serve({ jobs: [echoJob(seen)], secret: SECRET });
+      const call = await signedCall('{"n":1}', { idempotencyKey: "idem_same" });
+      const first = await handler(call.clone());
+      const second = await handler(call);
+      check(
+        first.status === 200 && second.status === 200,
+        `statuses ${first.status} and ${second.status}`
+      );
+      check(
+        seen.length === 2 &&
+          seen.every((entry) => entry.idempotencyKey === "idem_same"),
+        "the two runs did not share the idempotency key"
+      );
+    },
+  },
+  {
+    name: "schemas: a Standard Schema made from an Effect Schema passes good input to the job and refuses bad input with strait.invalid_input",
+    run: async () => {
+      const seen: unknown[] = [];
+      const job: ServeJob<
+        { readonly sku: string; readonly quantity: number },
+        null
+      > = {
+        slug: "echo",
+        input: Schema.toStandardSchemaV1(Order),
+        run: (input) => {
+          seen.push(input);
+          return null;
+        },
+      };
+      const handler = serve({ jobs: [job], secret: SECRET });
+      const good = await handler(
+        await signedCall('{"sku":"abc","quantity":2}')
+      );
+      check(good.status === 200, `good input status ${good.status}`);
+      const bad = await handler(
+        await signedCall('{"sku":"abc","quantity":"two"}')
+      );
+      check(bad.status === 422, `bad input status ${bad.status}`);
+      check(
+        (await bad.text()).includes("strait.invalid_input"),
+        "bad input was not refused as strait.invalid_input"
+      );
+      check(seen.length === 1, `the job ran ${seen.length} times`);
+    },
+  },
+  {
+    name: "SDK-048: fibers run concurrently, join, and interrupt",
+    run: () =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const started = yield* Clock.currentTimeMillis;
+          const results = yield* Effect.all(
+            [
+              Effect.as(Effect.sleep(Duration.millis(40)), 1),
+              Effect.as(Effect.sleep(Duration.millis(40)), 2),
+              Effect.as(Effect.sleep(Duration.millis(40)), 3),
+            ],
+            { concurrency: "unbounded" }
+          );
+          check(results.join() === "1,2,3", `results ${results.join()}`);
+          check(
+            (yield* Clock.currentTimeMillis) - started < 115,
+            "three 40 ms sleeps did not overlap"
+          );
+          const fiber = yield* Effect.forkChild(
+            Effect.as(Effect.sleep(Duration.millis(5)), "joined")
+          );
+          check((yield* Fiber.join(fiber)) === "joined", "join lost the value");
+          const forever = yield* Effect.forkChild(Effect.never);
+          yield* Fiber.interrupt(forever);
+        })
+      ),
+  },
+  {
+    name: "SDK-048: Clock reads the runtime's time and Effect.sleep waits on it",
+    run: () => {
+      const wall = Date.now();
+      return Effect.runPromise(
+        Effect.gen(function* () {
+          const before = yield* Clock.currentTimeMillis;
+          check(
+            Math.abs(before - wall) < 1000,
+            "Clock is not the runtime's time"
+          );
+          yield* Effect.sleep(Duration.millis(25));
+          const after = yield* Clock.currentTimeMillis;
+          check(after - before >= 20, `slept ${after - before} ms, want 25`);
+        })
+      );
+    },
+  },
+  {
+    name: "SDK-048: Schema decodes, encodes and reports a failure the same way",
+    run: () =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const decoded = yield* Schema.decodeUnknownEffect(
+            Schema.fromJsonString(Order)
+          )('{"sku":"abc","quantity":2}');
+          check(
+            decoded.sku === "abc" && decoded.quantity === 2,
+            "decode changed the value"
+          );
+          const encoded = yield* Schema.encodeEffect(
+            Schema.fromJsonString(Order)
+          )(decoded);
+          check(encoded === '{"sku":"abc","quantity":2}', `encoded ${encoded}`);
+          const failure = yield* Effect.flip(
+            Schema.decodeUnknownEffect(Order)({ sku: "abc", quantity: "two" })
+          );
+          check(
+            failure.message.includes("quantity"),
+            `the failure does not name the path: ${failure.message}`
+          );
+        })
+      ),
+  },
+];
+
+/** The case names, in order, so a runner can declare its tests before the suite runs. */
+export const CASE_NAMES: readonly string[] = cases.map((entry) => entry.name);
+
+/** Runs every case in order and reports each one; never rejects. */
+export const runCoreSuite = async (): Promise<readonly CaseReport[]> => {
+  const reports: CaseReport[] = [];
+  for (const entry of cases) {
+    try {
+      // biome-ignore lint/performance/noAwaitInLoops: the cases share the runtime's clock, so they run one at a time
+      await entry.run();
+      reports.push({ name: entry.name, ok: true });
+    } catch (error) {
+      reports.push({
+        name: entry.name,
+        ok: false,
+        error:
+          error instanceof Error
+            ? `${error.name}: ${error.message}`
+            : String(error),
+      });
+    }
+  }
+  return reports;
+};
