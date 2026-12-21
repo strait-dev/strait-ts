@@ -19,6 +19,8 @@ import {
 
 import type { RunContext } from "../authoring/job";
 import { declaredErrorOf as serveDeclaredErrorOf } from "../serve/protocol";
+import type { AnyTool, ToolContext } from "../tools/define";
+import { checkValue, problemsText } from "../tools/schema";
 import type {
   TaskAssignment,
   TaskResultSchema,
@@ -108,6 +110,8 @@ export interface JobCallDeps {
     signal: AbortSignal
   ) => RunContext;
   readonly secrets: readonly Redacted.Redacted<string>[];
+  /** The typed tools, by name. A call whose job slug is a tool's name runs the tool. */
+  readonly tools: ReadonlyMap<string, AnyTool>;
 }
 
 /** Why a call failed, before it is a `task_result`. */
@@ -285,6 +289,10 @@ const callJob = Effect.fn("callJob")(function* (
       )
     )
   );
+  const tool = deps.tools.get(assignment.jobSlug);
+  if (tool !== undefined) {
+    return yield* callTool(assignment, tool, startedMs);
+  }
   const job = deps.jobs.get(assignment.jobSlug);
   if (job?.run === undefined) {
     return yield* failed(
@@ -320,8 +328,21 @@ const callJob = Effect.fn("callJob")(function* (
       ),
     catch: failedThrown,
   });
-  const budget = callBudgetMs(assignment, startedMs);
-  const output = yield* budget === undefined
+  const output = yield* within(
+    handler,
+    callBudgetMs(assignment, startedMs),
+    "job"
+  );
+  return yield* writeOutput(assignment, output);
+});
+
+/** Runs a handler within its budget; past it, the handler's signal is aborted and the call fails. */
+const within = <A>(
+  handler: Effect.Effect<A, CallFailed>,
+  budget: number | undefined,
+  kind: "job" | "tool"
+): Effect.Effect<A, CallFailed> =>
+  budget === undefined
     ? handler
     : handler.pipe(
         Effect.timeoutOrElse({
@@ -329,12 +350,69 @@ const callJob = Effect.fn("callJob")(function* (
           orElse: () =>
             Effect.fail(
               failed(
-                `The call passed its deadline after ${budget} ms, and its signal was aborted. Fix: make the job faster, or raise its timeout`,
+                `The call passed its deadline or timeout after ${budget} ms, and its signal was aborted. Fix: make the ${kind} faster, or raise its timeout`,
                 true
               )
             ),
         })
       );
+
+/** The context of a tool call. */
+const toolContext = (
+  assignment: TaskAssignment,
+  signal: AbortSignal
+): ToolContext => ({
+  runId: assignment.runId,
+  assignmentId: assignment.assignmentId,
+  attempt: assignment.attempt,
+  idempotencyKey: assignment.idempotencyKey,
+  deadline: assignment.deadline
+    ? timestampDate(assignment.deadline)
+    : undefined,
+  signal,
+});
+
+/**
+ * Runs one tool call: the input is checked before the function runs, and the output after it, so a
+ * wrong output fails the call and no part of it is sent.
+ */
+const callTool = Effect.fn("callTool")(function* (
+  assignment: TaskAssignment,
+  tool: AnyTool,
+  startedMs: number
+) {
+  const raw = yield* readInput(assignment);
+  const input = yield* checkValue(tool.input, raw).pipe(
+    Effect.mapError((problems) =>
+      failed(
+        `The input does not match the schema of the tool "${tool.name}": ${problemsText(problems)}. Fix: call the tool with an input that matches its schema`,
+        false
+      )
+    )
+  );
+  const run = tool.run as (input: unknown, ctx: ToolContext) => unknown;
+  const handler = Effect.tryPromise({
+    try: (signal) =>
+      Promise.resolve(run(input, toolContext(assignment, signal))),
+    catch: failedThrown,
+  });
+  const budgets = [callBudgetMs(assignment, startedMs), tool.timeoutMs].filter(
+    (budget): budget is number => budget !== undefined
+  );
+  const output = yield* within(
+    handler,
+    budgets.length === 0 ? undefined : Math.min(...budgets),
+    "tool"
+  );
+  yield* checkValue(tool.output, output).pipe(
+    Effect.mapError((problems) =>
+      failedDeclared({
+        type: "strait.tool_output_invalid",
+        message: `The output of the tool "${tool.name}" does not match its output schema: ${problemsText(problems)}. Fix: return a value that matches the output schema`,
+        retry: false,
+      })
+    )
+  );
   return yield* writeOutput(assignment, output);
 });
 

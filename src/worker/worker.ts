@@ -108,6 +108,8 @@ export interface WorkerNotice {
 
 /** Everything the worker core needs; the Promise API fills it from options and the environment. */
 export interface WorkerConfig {
+  /** The code version the worker registers with; `""` lets the workflow module give one. */
+  readonly codeVersion: string;
   /** How long `drain` waits for calls before it stops them. */
   readonly drainTimeoutMs: number;
   readonly heartbeatIntervalMs: number;
@@ -115,7 +117,7 @@ export interface WorkerConfig {
   readonly jobs: JobCallDeps["jobs"];
   readonly metadata: Readonly<Record<string, string>>;
   readonly name: string;
-  /** Runs a tool call; set when the worker serves tools. */
+  /** Told when the gateway asks for an upgrade or refuses a message. */
   readonly onNotice: (notice: WorkerNotice) => void;
   readonly queues: readonly string[];
   readonly reconnect: ReconnectConfig;
@@ -126,6 +128,8 @@ export interface WorkerConfig {
   readonly slots: number;
   /** The tool catalog, sent after `connected`. */
   readonly toolCatalog?: MessageInitShape<typeof ToolCatalogSchema> | undefined;
+  /** The typed tools the catalog lists, by name. */
+  readonly tools: JobCallDeps["tools"];
   readonly workerId: string;
 }
 
@@ -284,7 +288,7 @@ const inFlightOf = (call: Call, gen: number): InFlightTask | undefined => {
  * @example
  * ```ts
  * import { Effect } from "effect"
- * import { makeWorker, type WorkerConfig } from "@strait/ts/worker"
+ * import { makeWorker, type WorkerConfig } from "@strait/ts/effect"
  *
  * declare const config: WorkerConfig
  * const program = Effect.scoped(
@@ -321,6 +325,7 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
 
   const deps: JobCallDeps = {
     jobs: config.jobs,
+    tools: config.tools,
     secrets: config.secrets,
     runContext: config.runContext,
   };
@@ -562,7 +567,10 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
         metadata: { ...config.metadata },
         protocolVersion: PROTOCOL_VERSION,
         workflows: [...workflows.definitions],
-        codeVersion: workflows.codeVersion,
+        codeVersion:
+          config.codeVersion === ""
+            ? workflows.codeVersion
+            : config.codeVersion,
       }),
     });
   };

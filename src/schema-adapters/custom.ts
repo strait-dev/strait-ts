@@ -58,6 +58,9 @@ export const customSchema = <TInput>(
   }
 ): SchemaAdapter<TInput> => ({
   kind: "custom",
-  parse: async (input) => parse(input),
-  ...(options?.toJsonSchema ? { toJsonSchema: options.toJsonSchema } : {}),
+  // The parse function is the caller's own Promise code: its error reaches the caller as it is.
+  parse: (input) => Promise.resolve(input).then(parse),
+  ...(options?.toJsonSchema === undefined
+    ? {}
+    : { toJsonSchema: options.toJsonSchema }),
 });

@@ -384,8 +384,6 @@
               "src/node/config.ts",
               // PR 9 (workflow core) moves telemetry to the Telemetry port
               "src/otel.ts",
-              // PR 12 (typed tools) rewrites the schema adapters
-              "src/schema-adapters/**/*.ts",
               // PR 13 (test engine) rewrites the HTTP recorder
               "src/node/recording.ts",
               // PRs 2 to 13 move the v1 test suite to v2 file by file; a new test is never added here
@@ -404,10 +402,8 @@
               "test/contract-validation.test.ts",
               "test/contracts-pruned.test.ts",
               "test/cost-budget.test.ts",
-              "test/custom-schema.test.ts",
               "test/dedup.test.ts",
               "test/deployments.test.ts",
-              "test/effect-schema.test.ts",
               "test/error-paths.test.ts",
               "test/event.test.ts",
               "test/generated-naming.test.ts",
@@ -434,7 +430,6 @@
               "test/run-context.test.ts",
               "test/schema-toggle.test.ts",
               "test/secret-redaction.test.ts",
-              "test/standard-schema.test.ts",
               "test/subscribe-sse.test.ts",
               "test/subscribe.test.ts",
               "test/test-client.test.ts",
@@ -445,7 +440,6 @@
               "test/valibot-schema.test.ts",
               "test/wiring-integration.test.ts",
               "test/with-strait.test.ts",
-              "test/zod-schema.test.ts"
             ],
             "options": {
               "diagnosticSeverity": {

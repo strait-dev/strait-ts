@@ -43,6 +43,8 @@ worker stops cleanly and rejects with a `WorkerError` when it stops on an error.
 | `drainTimeoutMs` | `30000` | How long `drain()` waits for running calls. |
 | `reconnect` | 250 ms to 30 s, jitter 0.25, no limit | Reconnect backoff. |
 | `onNotice` | none | Told when the gateway asks for an upgrade or refuses a message. |
+| `tools` | none | Typed tools from `defineTool`; see below. |
+| `codeVersion` | `STRAIT_CODE_VERSION` | The build of the code, registered with the jobs, workflows and tools. |
 
 A missing key, a missing address, bad `slots`, two jobs with one slug or a long
 worker id fail `start()` with `worker_config_invalid`.
@@ -95,6 +97,57 @@ Each `WorkerError` has a stable `code` and a message that says the fix.
   its type, retry choice and data.
 - The call gets an `AbortSignal` that fires at the deadline, at the job timeout
   and when the gateway cancels the call. A canceled call sends no result.
+
+## Typed tools
+
+A typed tool is a function the worker serves with a typed input and output.
+`defineTool` takes any Standard Schema library (Zod, Valibot, ArkType) or an
+Effect `Schema`:
+
+```ts
+import { Schema } from "effect";
+import { createWorker, defineTool } from "@strait/ts/worker";
+
+const refundOrder = defineTool(
+  {
+    name: "refund_order",
+    describe: "Refund an order.",
+    input: Schema.Struct({
+      order_id: Schema.String,
+      card: Schema.optionalKey(Schema.Struct({ number: Schema.String })),
+    }),
+    output: Schema.Struct({ refund_id: Schema.String }),
+    hiddenFields: ["/card/number"],
+    timeoutMs: 30_000,
+  },
+  async ({ order_id }, ctx) => refunds.create(order_id, { idempotencyKey: ctx.idempotencyKey })
+);
+
+createWorker({ tools: [refundOrder], codeVersion: process.env.STRAIT_CODE_VERSION });
+```
+
+- At start the worker checks its tools with the gateway's rules: a name of 1 to
+  64 letters, digits, `_` or `-`, unique and not a job's slug; an input that is
+  a JSON Schema object; hidden fields the input has; and the size limits. A
+  failure stops `start()` with `tool_catalog_invalid` and the fix.
+- After `connected` it sends the catalog: each tool's name, description, hidden
+  fields, timeout and the JSON Schema of its input, which comes through
+  Standard JSON Schema. Wrap a Valibot schema with `toStandardJsonSchema` from
+  `@valibot/to-json-schema`.
+- The catalog goes with the worker's code version (`codeVersion`, default
+  `STRAIT_CODE_VERSION`). A new build registers its own version and catalog;
+  calls already running on the old build finish there.
+- A call whose job slug is a tool's name runs the tool. The input is checked
+  before the function runs: a mismatch fails the call `NON_RETRYABLE` with the
+  paths of the fields. The output is checked after: a mismatch fails the call
+  with `strait.tool_output_invalid` and sends no output. A throw is a
+  `JOB_ERROR`, retried by the policy. `ctx.signal` aborts at the deadline, at
+  the tool's timeout and on cancel, and a late result is dropped.
+  `ctx.idempotencyKey` is the same on every attempt.
+
+The gateway ignores the catalog today, and the protocol does not yet say how a
+tool call reaches a worker. Until it does, a tool call is an assignment whose
+job slug is the tool's name.
 
 ## Drops and reconnects
 

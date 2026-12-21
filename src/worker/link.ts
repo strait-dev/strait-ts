@@ -49,7 +49,7 @@ export interface GatewayStream {
  * @example
  * ```ts
  * import { Effect } from "effect"
- * import { GatewayLink } from "@strait/ts/worker"
+ * import { GatewayLink } from "@strait/ts/effect"
  *
  * const firstMessage = Effect.scoped(
  *   Effect.gen(function* () {

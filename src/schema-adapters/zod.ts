@@ -1,47 +1,58 @@
+import type { StandardSchemaV1 } from "effect/StandardSchema";
+
 import type { JsonSchemaLike, SchemaAdapter } from "../authoring/types";
+import { isStandardSchema, standardSchema } from "./standard";
 
 /**
- * Minimal Zod-like contract used by `zodSchema`.
+ * A schema `zodSchema` takes: a Zod schema, which implements Standard Schema (and from Zod 4.2
+ * Standard JSON Schema), or any object with a `parse` method and an optional `toJSON`.
  */
-export type ZodSchemaLike<TInput> = {
-  readonly parse: (input: unknown) => TInput;
-  readonly toJSON?: (() => unknown) | undefined;
-};
+export type ZodSchemaLike<TInput> =
+  | StandardSchemaV1<unknown, TInput>
+  | {
+      readonly parse: (input: unknown) => TInput;
+      readonly toJSON?: (() => unknown) | undefined;
+    };
 
-const toJsonSchema = (
-  schema: ZodSchemaLike<unknown>
+const legacyJsonSchema = (
+  toJSON: (() => unknown) | undefined
 ): JsonSchemaLike | undefined => {
-  if (!schema.toJSON) {
-    return;
-  }
-
-  const json = schema.toJSON();
-  if (typeof json !== "object" || json === null || Array.isArray(json)) {
-    return;
-  }
-
-  return json as JsonSchemaLike;
+  const json = toJSON === undefined ? undefined : toJSON();
+  return typeof json === "object" && json !== null && !Array.isArray(json)
+    ? (json as JsonSchemaLike)
+    : undefined;
 };
 
 /**
- * Adapts a Zod-like schema into the authoring DSL {@link SchemaAdapter}
- * contract.
- *
- * @param schema - Any object with a synchronous `parse` method (Zod v3+).
- * @returns A {@link SchemaAdapter} that validates payloads via `schema.parse`.
+ * Adapts a Zod schema to the SDK's {@link SchemaAdapter}, tagged `kind: "zod"`. A Zod schema goes
+ * through Standard Schema and its JSON Schema through Standard JSON Schema; an object with only
+ * `parse` and `toJSON` is still accepted.
  *
  * @example
  * ```ts
+ * import { zodSchema } from "@strait/ts";
  * import { z } from "zod";
  *
  * const schema = zodSchema(z.object({ sku: z.string() }));
- * const job = defineJob({ schema, slug: "sync", ... });
  * ```
  */
 export const zodSchema = <TInput>(
   schema: ZodSchemaLike<TInput>
-): SchemaAdapter<TInput> => ({
-  kind: "zod",
-  parse: async (input) => schema.parse(input),
-  toJsonSchema: () => toJsonSchema(schema),
-});
+): SchemaAdapter<TInput> => {
+  if (isStandardSchema(schema)) {
+    return {
+      ...standardSchema(schema as StandardSchemaV1<unknown, TInput>),
+      kind: "zod",
+    };
+  }
+  const { parse, toJSON } = schema as Exclude<
+    ZodSchemaLike<TInput>,
+    StandardSchemaV1
+  >;
+  return {
+    kind: "zod",
+    // A parse-only schema throws its own error, which reaches the caller as it is.
+    parse: (input) => Promise.resolve(input).then(parse),
+    toJsonSchema: () => legacyJsonSchema(toJSON),
+  };
+};

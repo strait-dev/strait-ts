@@ -1,10 +1,20 @@
 /**
  * `@strait/ts/worker`: a long-running worker that holds a gRPC stream to Strait and runs the calls
- * of its jobs, on worker protocol 1.0.
+ * of its jobs and typed tools, on worker protocol 1.0.
  *
  * @module
  */
 
+export {
+  type AnyTool,
+  defineTool,
+  type SchemaInput,
+  type SchemaOutput,
+  type Tool,
+  type ToolContext,
+  type ToolOptions,
+  type ToolSchema,
+} from "../tools/index";
 export {
   DeclaredErrorTypeId,
   type WorkerJob,

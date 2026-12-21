@@ -4,6 +4,18 @@
  *
  * @module
  */
+
+export {
+  type CheckedTools,
+  checkTools,
+  type ToolCatalogInit,
+} from "../tools/catalog";
+export {
+  checkValue,
+  inputJsonSchema,
+  problemsText,
+  type SchemaProblem,
+} from "../tools/schema";
 export {
   connectGatewayLink,
   makeConnectLink,

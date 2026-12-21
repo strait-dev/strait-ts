@@ -21,6 +21,8 @@ import { Digest, Mac, SecureRandom } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
 
 import { version as SDK_VERSION } from "../../package.json";
+import { checkTools } from "../tools/catalog";
+import type { AnyTool } from "../tools/define";
 import type { WorkerJob } from "./call";
 import { connectGatewayLink, makeConnectLink } from "./connect";
 import type { WorkerError } from "./errors";
@@ -60,6 +62,8 @@ export interface WorkerOptions {
   readonly apiKey?: string | undefined;
   /** The REST API, for large values and the run API. Default: `STRAIT_API_URL`, then `STRAIT_BASE_URL`, then `https://api.strait.dev`. */
   readonly apiUrl?: string | undefined;
+  /** The build of the code the worker runs, registered with its jobs, workflows and tools. Default: `STRAIT_CODE_VERSION`. */
+  readonly codeVersion?: string | undefined;
   /** How long `drain()` waits for calls before it stops them. Default: 30 000. */
   readonly drainTimeoutMs?: number | undefined;
   /** Default: 10 000. */
@@ -81,6 +85,8 @@ export interface WorkerOptions {
   readonly signingSecret?: string | readonly string[] | undefined;
   /** How many calls the worker runs at once, 1 to 1024. Default: 8. */
   readonly slots?: number | undefined;
+  /** The typed tools the worker serves, from `defineTool`; checked at start and sent as the catalog. */
+  readonly tools?: readonly AnyTool[] | undefined;
   /** A Connect transport in place of gRPC to `address`, for a proxy or a test gateway. */
   readonly transport?: Transport | undefined;
   /** Unique among live workers of the project. Default: the host name and a random suffix. */
@@ -168,6 +174,16 @@ const apiUrlFromEnv = Effect.gen(function* () {
   );
 });
 
+const slotsOf = (slots: number): Effect.Effect<number, WorkerError> =>
+  Number.isInteger(slots) && slots >= 1 && slots <= Limits.credits
+    ? Effect.succeed(slots)
+    : Effect.fail(
+        configError(
+          `slots is ${slots}`,
+          `Pass slots as a whole number from 1 to ${Limits.credits}`
+        )
+      );
+
 const configFromEnv = Effect.fn("configFrom")(function* (
   options: WorkerOptions
 ) {
@@ -189,14 +205,13 @@ const configFromEnv = Effect.fn("configFrom")(function* (
   const secrets = secretsOf(
     options.signingSecret ?? (yield* orEnv(undefined, "STRAIT_SIGNING_SECRET"))
   );
-  const slots = options.slots ?? DEFAULT_SLOTS;
-  if (!Number.isInteger(slots) || slots < 1 || slots > Limits.credits) {
-    return yield* configError(
-      `slots is ${slots}`,
-      `Pass slots as a whole number from 1 to ${Limits.credits}`
-    );
-  }
+  const slots = yield* slotsOf(options.slots ?? DEFAULT_SLOTS);
   const jobs = yield* jobsBySlug(options.jobs ?? []);
+  const tools = yield* checkTools(options.tools ?? [], new Set(jobs.keys()));
+  const codeVersion = yield* orEnv(
+    options.codeVersion,
+    "STRAIT_CODE_VERSION"
+  ).pipe(Effect.map((value) => value ?? ""));
   const hostname = (yield* orEnv(options.hostname, "HOSTNAME")) ?? "";
   const workerId = yield* workerIdOf(options.workerId, hostname);
   const config: WorkerConfig = {
@@ -208,6 +223,9 @@ const configFromEnv = Effect.fn("configFrom")(function* (
     metadata: options.metadata ?? {},
     sdkVersion: SDK_VERSION,
     jobs,
+    tools: tools.byName,
+    ...(tools.byName.size === 0 ? {} : { toolCatalog: tools.catalog }),
+    codeVersion,
     secrets: secrets.map((secret) => Redacted.make(secret)),
     runContext: runContextFor(apiUrl),
     heartbeatIntervalMs: options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_MS,

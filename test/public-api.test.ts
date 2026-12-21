@@ -190,6 +190,7 @@ const SURFACE: Record<
       "PROTOCOL_VERSION",
       "WorkerError",
       "createWorker",
+      "defineTool",
     ],
   },
   "@strait/ts/admin": {
