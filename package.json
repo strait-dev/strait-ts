@@ -36,6 +36,8 @@
     "check:compat": "bun run ./scripts/check-compat.ts",
     "sync:contracts": "bun run ./scripts/sync-contracts.ts",
     "prepublishOnly": "bun run build",
+    "prepack": "bun scripts/pack-exports.ts strip",
+    "postpack": "bun scripts/pack-exports.ts restore",
     "run-all": "bun run biome:format && bun run biome:write && bun run biome:fix:unsafe && bun run biome:lint && bun run typecheck",
     "update-all": "bunx npm-check-updates -ui"
   },
