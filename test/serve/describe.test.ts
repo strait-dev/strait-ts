@@ -9,8 +9,8 @@ import { Schema } from "effect";
 import { version } from "../../package.json";
 import { defineJob } from "../../src/job/define";
 import { resolveCodeVersion } from "../../src/register/index";
-import { serve } from "../../src/serve/index";
 import { toCloudflareHandler } from "../../src/serve/cloudflare";
+import { serve } from "../../src/serve/index";
 import { ENDPOINT, SECRET, signedRequest } from "./harness";
 
 const SHA256_VERSION = /^sha256:[0-9a-f]{64}$/u;
@@ -201,6 +201,29 @@ describe("the describe call (CLI-041)", () => {
     );
     expect(wrongBody.status).toBe(400);
     expect((await wrongBody.json()).error.code).toBe("strait.invalid_call");
+  });
+
+  test("CLI-041: a signed describe call sent again without the describe header runs no job and is refused with 400", async () => {
+    let ran = false;
+    const handler = serve({
+      jobs: [
+        defineJob({ slug: "send-email", input: Schema.Unknown }, () => {
+          ran = true;
+          return Promise.resolve(null);
+        }),
+      ],
+      secret: SECRET,
+      env: {},
+    });
+    const stripped = await signedRequest({
+      runId: RUN_ID,
+      body: BODY,
+      job: "send-email",
+    });
+    const response = await handler(stripped);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("strait.invalid_call");
+    expect(ran).toBe(false);
   });
 
   test("CLI-041: on Cloudflare the Worker's bindings give the secret, the code version and the URL of the build", async () => {

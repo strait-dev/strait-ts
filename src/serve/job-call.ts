@@ -683,6 +683,15 @@ export const handle = Effect.fn("strait.serve")(function* (
   if (isDescribeCall(request.headers)) {
     return yield* describeCall(config, request, body.value);
   }
+  // The describe header is not signed but the run id is: a signed describe call sent again without the header
+  // must not run a job or a workflow.
+  if ((request.headers.get("x-run-id") ?? "").startsWith(DESCRIBE_RUN_PREFIX)) {
+    return yield* errorResponse(
+      400,
+      "strait.invalid_call",
+      `A call whose X-Run-Id starts with ${DESCRIBE_RUN_PREFIX} is a describe call and must carry X-Strait-Call: describe.`
+    );
+  }
   if (
     mediaType(request.headers.get(Header.contentType)) ===
     ContentType.workflowCall
