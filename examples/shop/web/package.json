@@ -1,0 +1,21 @@
+{
+  "name": "@shop/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p ."
+  },
+  "dependencies": {
+    "@shop/jobs": "0.0.0",
+    "@strait/react": "^0.7.0",
+    "@strait/ts": "^0.7.2",
+    "@tanstack/react-query": "^5.0.0",
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "@types/react": "^19.0.0",
+    "typescript": "^7.0.0"
+  }
+}

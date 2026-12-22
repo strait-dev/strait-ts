@@ -107,6 +107,7 @@ Frequent commands:
 | -- | -- |
 | Build | `bun run build` (tsdown, ESM only, to `dist/`, then `check:docs`) |
 | Doc coverage | `bun run check:docs`: every public export has TSDoc and an `@example`, and every example compiles with tsgo |
+| Type gates | `bun run check:types`: the packed packages in strict projects, `examples/shop`, misuse, casts, error texts and speed; see [`type-tests/README.md`](./type-tests/README.md) |
 | Typecheck | `bun run typecheck` (`effect-tsgo tsc`; Effect diagnostics fail it) |
 | Lint | `bun run lint` (biome) |
 | Test | `bun test` |
