@@ -1,5 +1,5 @@
 {
-  "$comment": "What does not reach the coverage target yet (95% of lines and functions for a package, 80% for a file), with the numbers it has. They may only go up, and this list may only get shorter. bun run check:coverage checks it; --write updates it.",
+  "$comment": "What does not reach the coverage target yet (95% of lines and functions for a package, 80% for a file), with the numbers it has. They may only go up, and this list may only get shorter. bun run check:coverage checks it; --write updates it. A process that a test starts is not measured: the create-strait command and the warning of src/otel.ts are tested that way.",
   "held": {
     "packages/create-strait": {
       "lines": 46.01,
