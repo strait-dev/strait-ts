@@ -25,6 +25,18 @@
         "test/serve/core.test.ts",
         "test/register.test.ts"
       ]
+    },
+    {
+      "sdk_version": "0.7.2",
+      "worker_protocol": "1.0",
+      "workflow_protocol": "1.0",
+      "contracts_commit": "59240787e6abcb1cbe8c46654045403445d905ee",
+      "tests": [
+        "test/worker/golden.test.ts",
+        "test/worker/transport.test.ts",
+        "test/serve/core.test.ts",
+        "test/register.test.ts"
+      ]
     }
   ]
 }
