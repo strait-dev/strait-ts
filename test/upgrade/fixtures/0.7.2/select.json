@@ -1,0 +1,497 @@
+{
+  "title": "Selects that an event, a sleep, a timeout and a child run decide",
+  "recorded_with": "@strait/ts@0.7.2",
+  "calls": [
+    {
+      "note": "The run started.",
+      "workflow": "select",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 1,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [],
+            "steps": 0,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            }
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 0,
+            "steps": [
+              {
+                "name": "first",
+                "type": "select",
+                "state": "waiting",
+                "branches": {
+                  "reply": {
+                    "event": "reply",
+                    "timeout_ms": 3600000
+                  },
+                  "nap": {
+                    "ms": 7200000
+                  },
+                  "day": {
+                    "until": "2030-01-01T00:00:00.000Z"
+                  },
+                  "child": {
+                    "invoke": {
+                      "kind": "job",
+                      "slug": "send-email"
+                    },
+                    "input": {
+                      "to": "a@b.co"
+                    },
+                    "timeout_ms": 10800000
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 1,
+            "blocked": ["7866fd0a6d067ca07c970ba099ad0942"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The event of first was sent.",
+      "workflow": "select",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 2,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "first",
+                "type": "select",
+                "state": "completed",
+                "result": {
+                  "yes": true
+                },
+                "decided_by": "reply"
+              }
+            ],
+            "steps": 1,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 1,
+            "seen": 1,
+            "steps": [
+              {
+                "name": "second",
+                "type": "select",
+                "state": "waiting",
+                "branches": {
+                  "reply": {
+                    "event": "reply"
+                  },
+                  "nap": {
+                    "ms": 1000
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 2,
+            "blocked": ["d42bb9b132d075734766e1622d983ddb"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The sleep of second came first.",
+      "workflow": "select",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 3,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "first",
+                "type": "select",
+                "state": "completed",
+                "result": {
+                  "yes": true
+                },
+                "decided_by": "reply"
+              },
+              {
+                "name": "second",
+                "type": "select",
+                "state": "completed",
+                "decided_by": "nap"
+              }
+            ],
+            "steps": 2,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 2
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 2,
+            "seen": 2,
+            "steps": [
+              {
+                "name": "third",
+                "type": "select",
+                "state": "waiting",
+                "branches": {
+                  "reply": {
+                    "event": "reply",
+                    "timeout_ms": 5000
+                  },
+                  "nap": {
+                    "ms": 86400000
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 2
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 3,
+            "blocked": ["ac9396c893863fa51ecd3b8816f89eee"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The wait third reached its timeout.",
+      "workflow": "select",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 4,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "first",
+                "type": "select",
+                "state": "completed",
+                "result": {
+                  "yes": true
+                },
+                "decided_by": "reply"
+              },
+              {
+                "name": "second",
+                "type": "select",
+                "state": "completed",
+                "decided_by": "nap"
+              },
+              {
+                "name": "third",
+                "type": "select",
+                "state": "completed",
+                "result": null,
+                "timed_out": true,
+                "decided_by": "reply"
+              }
+            ],
+            "steps": 3,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 3
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 3,
+            "seen": 3,
+            "steps": [
+              {
+                "name": "fourth",
+                "type": "select",
+                "state": "waiting",
+                "branches": {
+                  "child": {
+                    "invoke": {
+                      "kind": "job",
+                      "slug": "send-email"
+                    },
+                    "input": {
+                      "to": "a@b.co"
+                    }
+                  },
+                  "nap": {
+                    "ms": 86400000
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 3
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 4,
+            "blocked": ["8a8d16a3f3ddff0ed0fcada291bc1e36"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The child run of fourth ended.",
+      "workflow": "select",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 5,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "first",
+                "type": "select",
+                "state": "completed",
+                "result": {
+                  "yes": true
+                },
+                "decided_by": "reply"
+              },
+              {
+                "name": "second",
+                "type": "select",
+                "state": "completed",
+                "decided_by": "nap"
+              },
+              {
+                "name": "third",
+                "type": "select",
+                "state": "completed",
+                "result": null,
+                "timed_out": true,
+                "decided_by": "reply"
+              },
+              {
+                "name": "fourth",
+                "type": "select",
+                "state": "completed",
+                "child": {
+                  "run_id": "run_child_fourth",
+                  "state": "completed"
+                },
+                "result": {
+                  "id": "em_2"
+                },
+                "decided_by": "child"
+              }
+            ],
+            "steps": 4,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 4
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "completed",
+            "met": 4,
+            "output": {
+              "first": {
+                "label": "reply",
+                "value": {
+                  "yes": true
+                }
+              },
+              "second": {
+                "label": "nap"
+              },
+              "third": {
+                "label": "reply",
+                "value": null
+              },
+              "fourth": {
+                "label": "child",
+                "value": {
+                  "id": "em_2"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

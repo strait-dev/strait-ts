@@ -1,0 +1,381 @@
+{
+  "code_versions": {
+    "nothing": "sha256:0f078feb19515250ac00a4e8ae1ebf2cd8515cda6b13987c4c20d4594a132f1f",
+    "a plain job": "sha256:5ea51f104f456e29702aa76355ae4ba2f6b053289a5aa7d6ec4cfc35510158a7",
+    "an Effect Schema": "sha256:7d99ebdcc18c6c11205a99bdbf57c1fb212c63f567e43f463bd6a1a492b42185",
+    "zod": "sha256:f9ccbea125d5ce0d4fa5beba2d79ebd40724e8681b547a490180fd45b66e77b5",
+    "valibot": "sha256:b2d0fadc8810e73c570d23cf0b178eaad9b92e9b3396ea29eaf7ba1ff68982cf",
+    "arktype": "sha256:eecf350ae671c7f6e74a25c750037a96864060e5108349e6d8b3d62fc6e45e70",
+    "a plain workflow": "sha256:1bedffa4e5cb17e4b919ce970cb9068e312482d24fcb935b15d03748a245f684",
+    "a workflow with schemas": "sha256:18a097c80ffa28c9487188b722aa5e20611ef0f7df37f81dd1cc51edaefaa24f",
+    "a registration": "sha256:78db038156bf3e8374839214e5216adc17648ecaa2ae83d122af090116a68335",
+    "all of them, in another order": "sha256:1c0ac09bf4ad61379465ce46efdb0bf60bbba5149253f4459372187c80534612"
+  },
+  "describe": {
+    "nothing": {
+      "protocol": "1.0",
+      "sdk": "@strait/ts",
+      "code_version": "sha256:0f078feb19515250ac00a4e8ae1ebf2cd8515cda6b13987c4c20d4594a132f1f",
+      "url": "https://build-1.example.com/api/strait",
+      "workflows": [],
+      "jobs": []
+    },
+    "a plain job": {
+      "protocol": "1.0",
+      "sdk": "@strait/ts",
+      "code_version": "sha256:5ea51f104f456e29702aa76355ae4ba2f6b053289a5aa7d6ec4cfc35510158a7",
+      "url": "https://build-1.example.com/api/strait",
+      "workflows": [],
+      "jobs": [
+        {
+          "slug": "plain",
+          "input_schema": null,
+          "result_schema": null
+        }
+      ]
+    },
+    "an Effect Schema": {
+      "protocol": "1.0",
+      "sdk": "@strait/ts",
+      "code_version": "sha256:7d99ebdcc18c6c11205a99bdbf57c1fb212c63f567e43f463bd6a1a492b42185",
+      "url": "https://build-1.example.com/api/strait",
+      "workflows": [],
+      "jobs": [
+        {
+          "slug": "effect",
+          "input_schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "to": {
+                "type": "string"
+              },
+              "cents": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": ["to", "cents"],
+            "additionalProperties": true
+          },
+          "result_schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "string"
+              }
+            },
+            "required": ["at"],
+            "additionalProperties": true
+          }
+        }
+      ]
+    },
+    "zod": {
+      "protocol": "1.0",
+      "sdk": "@strait/ts",
+      "code_version": "sha256:f9ccbea125d5ce0d4fa5beba2d79ebd40724e8681b547a490180fd45b66e77b5",
+      "url": "https://build-1.example.com/api/strait",
+      "workflows": [],
+      "jobs": [
+        {
+          "slug": "zod",
+          "input_schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "to": {
+                "type": "string",
+                "format": "email",
+                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+              },
+              "kind": {
+                "default": "a",
+                "type": "string",
+                "enum": ["a", "b"]
+              }
+            },
+            "required": ["to"]
+          },
+          "result_schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          }
+        }
+      ]
+    },
+    "valibot": {
+      "protocol": "1.0",
+      "sdk": "@strait/ts",
+      "code_version": "sha256:b2d0fadc8810e73c570d23cf0b178eaad9b92e9b3396ea29eaf7ba1ff68982cf",
+      "url": "https://build-1.example.com/api/strait",
+      "workflows": [],
+      "jobs": [
+        {
+          "slug": "valibot",
+          "input_schema": null,
+          "result_schema": null
+        }
+      ]
+    },
+    "arktype": {
+      "protocol": "1.0",
+      "sdk": "@strait/ts",
+      "code_version": "sha256:eecf350ae671c7f6e74a25c750037a96864060e5108349e6d8b3d62fc6e45e70",
+      "url": "https://build-1.example.com/api/strait",
+      "workflows": [],
+      "jobs": [
+        {
+          "slug": "arktype",
+          "input_schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "to": {
+                "type": "string"
+              },
+              "count": {
+                "type": "number"
+              }
+            },
+            "required": ["to"]
+          },
+          "result_schema": null
+        }
+      ]
+    },
+    "a plain workflow": {
+      "protocol": "1.0",
+      "sdk": "@strait/ts",
+      "code_version": "sha256:1bedffa4e5cb17e4b919ce970cb9068e312482d24fcb935b15d03748a245f684",
+      "url": "https://build-1.example.com/api/strait",
+      "workflows": [
+        {
+          "slug": "plain-flow"
+        }
+      ],
+      "jobs": []
+    },
+    "a workflow with schemas": {
+      "protocol": "1.0",
+      "sdk": "@strait/ts",
+      "code_version": "sha256:18a097c80ffa28c9487188b722aa5e20611ef0f7df37f81dd1cc51edaefaa24f",
+      "url": "https://build-1.example.com/api/strait",
+      "workflows": [
+        {
+          "slug": "schema-flow",
+          "input_schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "cents": {
+                "type": "string"
+              }
+            },
+            "required": ["cents"],
+            "additionalProperties": true
+          },
+          "result_schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              }
+            },
+            "required": ["ok"],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "jobs": []
+    },
+    "a registration": {
+      "protocol": "1.0",
+      "sdk": "@strait/ts",
+      "code_version": "sha256:78db038156bf3e8374839214e5216adc17648ecaa2ae83d122af090116a68335",
+      "url": "https://build-1.example.com/api/strait",
+      "workflows": [
+        {
+          "slug": "registered-flow",
+          "name": "Registered",
+          "description": "A workflow with every setting 0.7.2 takes.",
+          "input_schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "cart": {
+                "type": "string"
+              }
+            },
+            "required": ["cart"]
+          },
+          "retry": {
+            "max_attempts": 5,
+            "backoff": "exponential",
+            "initial_delay_secs": 2,
+            "max_delay_secs": 60,
+            "jitter_pct": 10,
+            "retry_on": ["crash", "job_error"],
+            "give_up_after_secs": 600
+          },
+          "budget_ms": 10000,
+          "timeout_ms": 60000,
+          "run_timeout_ms": 3600000,
+          "version_gone_policy": "hold"
+        }
+      ],
+      "jobs": []
+    },
+    "all of them, in another order": {
+      "protocol": "1.0",
+      "sdk": "@strait/ts",
+      "code_version": "sha256:1c0ac09bf4ad61379465ce46efdb0bf60bbba5149253f4459372187c80534612",
+      "url": "https://build-1.example.com/api/strait",
+      "workflows": [
+        {
+          "slug": "plain-flow"
+        },
+        {
+          "slug": "registered-flow",
+          "name": "Registered",
+          "description": "A workflow with every setting 0.7.2 takes.",
+          "input_schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "cart": {
+                "type": "string"
+              }
+            },
+            "required": ["cart"]
+          },
+          "retry": {
+            "max_attempts": 5,
+            "backoff": "exponential",
+            "initial_delay_secs": 2,
+            "max_delay_secs": 60,
+            "jitter_pct": 10,
+            "retry_on": ["crash", "job_error"],
+            "give_up_after_secs": 600
+          },
+          "budget_ms": 10000,
+          "timeout_ms": 60000,
+          "run_timeout_ms": 3600000,
+          "version_gone_policy": "hold"
+        },
+        {
+          "slug": "schema-flow",
+          "input_schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "cents": {
+                "type": "string"
+              }
+            },
+            "required": ["cents"],
+            "additionalProperties": true
+          },
+          "result_schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              }
+            },
+            "required": ["ok"],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "jobs": [
+        {
+          "slug": "effect",
+          "input_schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "to": {
+                "type": "string"
+              },
+              "cents": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": ["to", "cents"],
+            "additionalProperties": true
+          },
+          "result_schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "string"
+              }
+            },
+            "required": ["at"],
+            "additionalProperties": true
+          }
+        },
+        {
+          "slug": "plain",
+          "input_schema": null,
+          "result_schema": null
+        },
+        {
+          "slug": "zod",
+          "input_schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "to": {
+                "type": "string",
+                "format": "email",
+                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+              },
+              "kind": {
+                "default": "a",
+                "type": "string",
+                "enum": ["a", "b"]
+              }
+            },
+            "required": ["to"]
+          },
+          "result_schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          }
+        }
+      ]
+    }
+  },
+  "step_keys": {
+    "charge": "a2ce069adc25bc9f24f52fac9f28df67",
+    "charge, the second of that name": "6c517e6dec08915eda4a1d8baf068bf4",
+    "a name that is not ASCII": "e2e2539383e9ea984fc3c30097936a17",
+    "the same letter, composed": "52ae0bd95cf01828eb875d265f8d6b9a",
+    "pages > 0 > charge": "7dee2b237723df6649c9d7e30f30a300",
+    "pages > 1 > charge": "19a4a0eae72ad1b820748c59e646ad86",
+    "second pages > 0 > charge": "ad0455397d4805279029cb1ef3835aa0",
+    "escaped > inner > eu > charge": "ab680ba58101a2084099071639d67bdf",
+    "escaped > inner > eu > charge 2": "8590caf638427f7588bb039f98f2a676"
+  }
+}

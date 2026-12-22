@@ -1,0 +1,469 @@
+{
+  "title": "Waits for events: with a filter and a schema, plain, one that times out, one whose payload the schema refuses",
+  "recorded_with": "@strait/ts@0.7.2",
+  "calls": [
+    {
+      "note": "The run started.",
+      "workflow": "event",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 1,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [],
+            "steps": 0,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "input": {
+              "order": "ord_1"
+            }
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 0,
+            "steps": [
+              {
+                "name": "paid",
+                "type": "wait_for_event",
+                "state": "waiting",
+                "wait": {
+                  "event": "order.paid:ord_1",
+                  "filter": {
+                    "has": ["amount"],
+                    "eq": [["currency", "EUR"]]
+                  },
+                  "timeout_ms": 259200000
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 1,
+            "blocked": ["44edac21ca7c1fbac827d28e56065c20"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The event of paid was sent.",
+      "workflow": "event",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 2,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "paid",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result": {
+                  "amount": "21",
+                  "currency": "EUR"
+                }
+              }
+            ],
+            "steps": 1,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "input": {
+              "order": "ord_1"
+            },
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 1,
+            "seen": 1,
+            "steps": [
+              {
+                "name": "raw",
+                "type": "wait_for_event",
+                "state": "waiting",
+                "wait": {
+                  "event": "raw"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 2,
+            "blocked": ["9062364b51c8af1ef6c045d1d706db63"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The event of raw was sent.",
+      "workflow": "event",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 3,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "paid",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result": {
+                  "amount": "21",
+                  "currency": "EUR"
+                }
+              },
+              {
+                "name": "raw",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result": {
+                  "any": ["thing", null]
+                }
+              }
+            ],
+            "steps": 2,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "input": {
+              "order": "ord_1"
+            },
+            "seen": 2
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 2,
+            "seen": 2,
+            "steps": [
+              {
+                "name": "never",
+                "type": "wait_for_event",
+                "state": "waiting",
+                "wait": {
+                  "event": "never",
+                  "timeout_ms": 300000
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 2
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 3,
+            "blocked": ["693741af81bd8c01ae1726d2b8bcb542"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The wait never reached its timeout.",
+      "workflow": "event",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 4,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "paid",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result": {
+                  "amount": "21",
+                  "currency": "EUR"
+                }
+              },
+              {
+                "name": "raw",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result": {
+                  "any": ["thing", null]
+                }
+              },
+              {
+                "name": "never",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result": null,
+                "timed_out": true
+              }
+            ],
+            "steps": 3,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "input": {
+              "order": "ord_1"
+            },
+            "seen": 3
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 3,
+            "seen": 3,
+            "steps": [
+              {
+                "name": "refused",
+                "type": "wait_for_event",
+                "state": "waiting",
+                "wait": {
+                  "event": "refused"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 3
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 4,
+            "blocked": ["07ca1d0e6c3d8c57a833dde84b57f74e"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The event of refused was sent.",
+      "workflow": "event",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 5,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "paid",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result": {
+                  "amount": "21",
+                  "currency": "EUR"
+                }
+              },
+              {
+                "name": "raw",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result": {
+                  "any": ["thing", null]
+                }
+              },
+              {
+                "name": "never",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result": null,
+                "timed_out": true
+              },
+              {
+                "name": "refused",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result": {
+                  "amount": "not a number"
+                }
+              }
+            ],
+            "steps": 4,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "input": {
+              "order": "ord_1"
+            },
+            "seen": 4
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "completed",
+            "met": 4,
+            "output": {
+              "double": 42,
+              "raw": {
+                "any": ["thing", null]
+              },
+              "never": null,
+              "refused": {
+                "name": "WorkflowError",
+                "message": "",
+                "type": "strait.invalid_result",
+                "retry": false,
+                "step": "07ca1d0e6c3d8c57a833dde84b57f74e"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

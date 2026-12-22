@@ -1,0 +1,178 @@
+{
+  "title": "A run whose code no longer fits its saved steps",
+  "recorded_with": "@strait/ts@0.7.2",
+  "calls": [
+    {
+      "note": "The run started.",
+      "workflow": "sleep",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 1,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [],
+            "steps": 0,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            }
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "first",
+              "attempt": 1,
+              "key": "7866fd0a6d067ca07c970ba099ad0942",
+              "idempotencyKey": "ik_flow_7866fd0a6d067ca07c970ba099ad0942"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 0,
+            "steps": [
+              {
+                "name": "first",
+                "type": "run",
+                "state": "completed",
+                "result": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "steps": [
+              {
+                "name": "short",
+                "type": "sleep",
+                "state": "waiting",
+                "wait": {
+                  "ms": 1500
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 2,
+            "blocked": ["d56094c0f5af60058a35c4d3f6a35795"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the sleep short came.",
+      "workflow": "steps",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 2,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "first",
+                "type": "run",
+                "state": "completed",
+                "result": {
+                  "n": 1
+                }
+              },
+              {
+                "name": "short",
+                "type": "sleep",
+                "state": "completed"
+              }
+            ],
+            "steps": 2,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "code_changed",
+            "met": 0,
+            "message": "the code met 0 of the 2 rows of the journal"
+          }
+        }
+      ]
+    }
+  ]
+}

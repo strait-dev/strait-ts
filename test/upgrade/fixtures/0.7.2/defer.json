@@ -1,0 +1,740 @@
+{
+  "title": "Cleanups of a run that ends with a declared error: one works, one needs two tries, one never works",
+  "recorded_with": "@strait/ts@0.7.2",
+  "calls": [
+    {
+      "note": "The run started.",
+      "workflow": "defer",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 1,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [],
+            "steps": 0,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            }
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "reserve",
+              "attempt": 1,
+              "key": "65e9da7835fa1fb03e6ada4a8c15020a",
+              "idempotencyKey": "ik_flow_65e9da7835fa1fb03e6ada4a8c15020a"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 0,
+            "steps": [
+              {
+                "name": "reserve",
+                "type": "run",
+                "state": "completed",
+                "result": "4A"
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "steps": [
+              {
+                "name": "release",
+                "type": "defer",
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "steps": [
+              {
+                "name": "nap",
+                "type": "sleep",
+                "state": "waiting",
+                "wait": {
+                  "ms": 3600000
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 3,
+            "blocked": ["bbc215fbf40cd1c8d85e03579ed7af54"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the sleep nap came.",
+      "workflow": "defer",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 2,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "reserve",
+                "type": "run",
+                "state": "completed",
+                "result": "4A"
+              },
+              {
+                "name": "release",
+                "type": "defer",
+                "state": "completed",
+                "order": 1
+              },
+              {
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              }
+            ],
+            "steps": 3,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 3,
+            "seen": 1,
+            "steps": [
+              {
+                "name": "notify",
+                "type": "defer",
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ],
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "seen": 1,
+            "steps": [
+              {
+                "name": "never-works",
+                "type": "defer",
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ],
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "seen": 1,
+            "steps": [
+              {
+                "name": "nap",
+                "counter": 1,
+                "type": "sleep",
+                "state": "waiting",
+                "wait": {
+                  "ms": 3600000
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 6,
+            "blocked": ["3f2a2cff4be172774e162e10f938b669"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the sleep nap came.",
+      "workflow": "defer",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 3,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "reserve",
+                "type": "run",
+                "state": "completed",
+                "result": "4A"
+              },
+              {
+                "name": "release",
+                "type": "defer",
+                "state": "completed",
+                "order": 1
+              },
+              {
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "name": "notify",
+                "type": "defer",
+                "state": "completed",
+                "order": 2
+              },
+              {
+                "name": "never-works",
+                "type": "defer",
+                "state": "completed",
+                "order": 3
+              },
+              {
+                "name": "nap",
+                "counter": 1,
+                "type": "sleep",
+                "state": "completed"
+              }
+            ],
+            "steps": 6,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 2
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "failed",
+            "met": 6,
+            "error": {
+              "type": "card_declined",
+              "message": "card_declined",
+              "retry": false,
+              "data": {
+                "code": "4A"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "note": "The run ended, so Strait started its cleanup run.",
+      "workflow": "defer",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q_cleanup",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 4,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [],
+            "steps": 0,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "cleanup": {
+              "run_id": "run_01h455vb4pex5vsknk084sn02q",
+              "journal": [
+                {
+                  "name": "reserve",
+                  "type": "run",
+                  "state": "completed",
+                  "result": "4A"
+                },
+                {
+                  "name": "release",
+                  "type": "defer",
+                  "state": "completed",
+                  "order": 1
+                },
+                {
+                  "name": "nap",
+                  "type": "sleep",
+                  "state": "completed"
+                },
+                {
+                  "name": "notify",
+                  "type": "defer",
+                  "state": "completed",
+                  "order": 2
+                },
+                {
+                  "name": "never-works",
+                  "type": "defer",
+                  "state": "completed",
+                  "order": 3
+                },
+                {
+                  "name": "nap",
+                  "counter": 1,
+                  "type": "sleep",
+                  "state": "completed"
+                }
+              ],
+              "steps": 6
+            }
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "never-works",
+              "attempt": 1,
+              "key": "846d50a774f8dbb35df9ac20845dba90",
+              "idempotencyKey": "ik_flow_846d50a774f8dbb35df9ac20845dba90"
+            },
+            {
+              "name": "notify",
+              "attempt": 1,
+              "key": "77109e10c4f03896f775c78df062ef23",
+              "idempotencyKey": "ik_flow_77109e10c4f03896f775c78df062ef23"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q_cleanup/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 0,
+            "steps": [
+              {
+                "name": "never-works",
+                "type": "cleanup",
+                "state": "failed",
+                "error": {
+                  "type": "bank_busy",
+                  "message": "bank_busy"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "failed",
+                "error": {
+                  "type": "bank_busy",
+                  "message": "bank_busy"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q_cleanup/steps",
+          "schema": "save-request",
+          "body": {
+            "steps": [
+              {
+                "name": "notify",
+                "type": "cleanup",
+                "state": "failed",
+                "error": {
+                  "message": "mail is down"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "running",
+                "retry_in_ms": 1000
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 2,
+            "blocked": ["77109e10c4f03896f775c78df062ef23"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the next try of notify came.",
+      "workflow": "defer",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q_cleanup",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 5,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "never-works",
+                "type": "cleanup",
+                "state": "failed",
+                "error": {
+                  "type": "bank_busy",
+                  "message": "bank_busy"
+                }
+              },
+              {
+                "name": "notify",
+                "type": "cleanup",
+                "state": "running",
+                "error": {
+                  "message": "mail is down"
+                },
+                "attempt": 1,
+                "retry_in_ms": 0
+              }
+            ],
+            "steps": 2,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "cleanup": {
+              "run_id": "run_01h455vb4pex5vsknk084sn02q",
+              "journal": [
+                {
+                  "name": "reserve",
+                  "type": "run",
+                  "state": "completed",
+                  "result": "4A"
+                },
+                {
+                  "name": "release",
+                  "type": "defer",
+                  "state": "completed",
+                  "order": 1
+                },
+                {
+                  "name": "nap",
+                  "type": "sleep",
+                  "state": "completed"
+                },
+                {
+                  "name": "notify",
+                  "type": "defer",
+                  "state": "completed",
+                  "order": 2
+                },
+                {
+                  "name": "never-works",
+                  "type": "defer",
+                  "state": "completed",
+                  "order": 3
+                },
+                {
+                  "name": "nap",
+                  "counter": 1,
+                  "type": "sleep",
+                  "state": "completed"
+                }
+              ],
+              "steps": 6
+            }
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "notify",
+              "attempt": 2,
+              "key": "77109e10c4f03896f775c78df062ef23",
+              "idempotencyKey": "ik_flow_77109e10c4f03896f775c78df062ef23"
+            },
+            {
+              "name": "release",
+              "attempt": 1,
+              "key": "f3fb50bea20ccde43c9e1d82a3b24fb3",
+              "idempotencyKey": "ik_flow_f3fb50bea20ccde43c9e1d82a3b24fb3"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q_cleanup/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 2,
+            "steps": [
+              {
+                "name": "notify",
+                "type": "cleanup",
+                "attempt": 2,
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed",
+                "attempt": 2
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q_cleanup/steps",
+          "schema": "save-request",
+          "body": {
+            "steps": [
+              {
+                "name": "release",
+                "type": "cleanup",
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "failed",
+            "met": 3,
+            "error": {
+              "type": "strait.cleanup_failed",
+              "message": "1 cleanups failed: each used up its tries. The errors are on their cleanup steps. See https://docs.strait.dev/errors/strait.cleanup_failed",
+              "retry": false
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

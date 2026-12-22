@@ -1,0 +1,847 @@
+{
+  "title": "Large values by reference: the input, a result, a payload, the input and output of a child, the output",
+  "recorded_with": "@strait/ts@0.7.2",
+  "calls": [
+    {
+      "note": "The run started.",
+      "workflow": "large",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 1,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [],
+            "steps": 0,
+            "limits": {
+              "inline_bytes": 1024,
+              "steps": 1000,
+              "branches": 200
+            },
+            "input_ref": {
+              "key": "values/input",
+              "size": 1211,
+              "sha256": "eb45895b14d1b0aada1017a6ad6ec8979df8f1228853797890944fac23477e9b"
+            }
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "made",
+              "attempt": 1,
+              "key": "06cb17e091475fa185872ccf75baa339",
+              "idempotencyKey": "ik_flow_06cb17e091475fa185872ccf75baa339"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "GET",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values/input"
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "body": {
+            "text": "large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large "
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values",
+          "body": {
+            "text": "made large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large ",
+            "at": null
+          }
+        },
+        {
+          "from": "strait",
+          "status": 201,
+          "body": {
+            "key": "values/v1",
+            "size": 1226,
+            "sha256": "e370cef4c0ae5661580ae7af5295ff7adeed721011357a381bc6836733737579"
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 0,
+            "steps": [
+              {
+                "name": "made",
+                "type": "run",
+                "state": "completed",
+                "result_ref": {
+                  "key": "values/v1",
+                  "size": 1226,
+                  "sha256": "e370cef4c0ae5661580ae7af5295ff7adeed721011357a381bc6836733737579"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "steps": [
+              {
+                "name": "nap",
+                "type": "sleep",
+                "state": "waiting",
+                "wait": {
+                  "ms": 3600000
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 2,
+            "blocked": ["bbc215fbf40cd1c8d85e03579ed7af54"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the sleep nap came.",
+      "workflow": "large",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 2,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "made",
+                "type": "run",
+                "state": "completed",
+                "result_ref": {
+                  "key": "values/v1",
+                  "size": 1226,
+                  "sha256": "e370cef4c0ae5661580ae7af5295ff7adeed721011357a381bc6836733737579"
+                }
+              },
+              {
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              }
+            ],
+            "steps": 2,
+            "limits": {
+              "inline_bytes": 1024,
+              "steps": 1000,
+              "branches": 200
+            },
+            "input_ref": {
+              "key": "values/input",
+              "size": 1211,
+              "sha256": "eb45895b14d1b0aada1017a6ad6ec8979df8f1228853797890944fac23477e9b"
+            },
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "method": "GET",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values/input"
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "body": {
+            "text": "large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large "
+          }
+        },
+        {
+          "from": "client",
+          "method": "GET",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values/v1"
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "body": {
+            "text": "made large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large ",
+            "at": null
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 2,
+            "seen": 1,
+            "steps": [
+              {
+                "name": "event",
+                "type": "wait_for_event",
+                "state": "waiting",
+                "wait": {
+                  "event": "large"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 3,
+            "blocked": ["b40b453525bb9b348cf8c2a68974cb4b"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The event was sent with a large payload.",
+      "workflow": "large",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 3,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "made",
+                "type": "run",
+                "state": "completed",
+                "result_ref": {
+                  "key": "values/v1",
+                  "size": 1226,
+                  "sha256": "e370cef4c0ae5661580ae7af5295ff7adeed721011357a381bc6836733737579"
+                }
+              },
+              {
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "name": "event",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result_ref": {
+                  "key": "values/event",
+                  "size": 1214,
+                  "sha256": "364f193585328206f94e065a5cee3c5e162b10003a37ee281fd6e6d0411d6553"
+                }
+              }
+            ],
+            "steps": 3,
+            "limits": {
+              "inline_bytes": 1024,
+              "steps": 1000,
+              "branches": 200
+            },
+            "input_ref": {
+              "key": "values/input",
+              "size": 1211,
+              "sha256": "eb45895b14d1b0aada1017a6ad6ec8979df8f1228853797890944fac23477e9b"
+            },
+            "seen": 2
+          }
+        },
+        {
+          "from": "client",
+          "method": "GET",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values/input"
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "body": {
+            "text": "large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large "
+          }
+        },
+        {
+          "from": "client",
+          "method": "GET",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values/v1"
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "body": {
+            "text": "made large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large ",
+            "at": null
+          }
+        },
+        {
+          "from": "client",
+          "method": "GET",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values/event"
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "body": {
+            "payload": "large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large "
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values",
+          "body": {
+            "at": "2026-12-22T00:00:00.000Z",
+            "note": "made large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large "
+          }
+        },
+        {
+          "from": "strait",
+          "status": 201,
+          "body": {
+            "key": "values/v2",
+            "size": 1248,
+            "sha256": "02f3ce43bb497ef020017669abed1fc10e139c5134dddd398ce6a50209dee663"
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 3,
+            "seen": 2,
+            "steps": [
+              {
+                "name": "child",
+                "type": "invoke",
+                "state": "waiting",
+                "wait": {
+                  "invoke": {
+                    "kind": "workflow",
+                    "slug": "audit"
+                  },
+                  "input_ref": {
+                    "key": "values/v2",
+                    "size": 1248,
+                    "sha256": "02f3ce43bb497ef020017669abed1fc10e139c5134dddd398ce6a50209dee663"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 2
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 4,
+            "blocked": ["76a8475a815ff121f8180ff88a0cac7e"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The child run ended with a large output.",
+      "workflow": "large",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 4,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "made",
+                "type": "run",
+                "state": "completed",
+                "result_ref": {
+                  "key": "values/v1",
+                  "size": 1226,
+                  "sha256": "e370cef4c0ae5661580ae7af5295ff7adeed721011357a381bc6836733737579"
+                }
+              },
+              {
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "name": "event",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result_ref": {
+                  "key": "values/event",
+                  "size": 1214,
+                  "sha256": "364f193585328206f94e065a5cee3c5e162b10003a37ee281fd6e6d0411d6553"
+                }
+              },
+              {
+                "name": "child",
+                "type": "invoke",
+                "state": "completed",
+                "child": {
+                  "run_id": "run_child_child",
+                  "state": "completed"
+                },
+                "result_ref": {
+                  "key": "values/child",
+                  "size": 1211,
+                  "sha256": "90c747a460a3ff95bae01090d6edd939c73397204c4c6a09cb654f66167b7a60"
+                }
+              }
+            ],
+            "steps": 4,
+            "limits": {
+              "inline_bytes": 1024,
+              "steps": 1000,
+              "branches": 200
+            },
+            "input_ref": {
+              "key": "values/input",
+              "size": 1211,
+              "sha256": "eb45895b14d1b0aada1017a6ad6ec8979df8f1228853797890944fac23477e9b"
+            },
+            "seen": 3
+          }
+        },
+        {
+          "from": "client",
+          "method": "GET",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values/input"
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "body": {
+            "text": "large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large "
+          }
+        },
+        {
+          "from": "client",
+          "method": "GET",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values/v1"
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "body": {
+            "text": "made large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large ",
+            "at": null
+          }
+        },
+        {
+          "from": "client",
+          "method": "GET",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values/event"
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "body": {
+            "payload": "large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large "
+          }
+        },
+        {
+          "from": "client",
+          "method": "GET",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values/child"
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "body": {
+            "note": "large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large "
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values",
+          "body": {
+            "note": "made large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large "
+          }
+        },
+        {
+          "from": "strait",
+          "status": 201,
+          "body": {
+            "key": "values/v3",
+            "size": 1216,
+            "sha256": "5bf4a3b3b8fa71049db1ff8a2e04506f18f27a4bd0edbd3827327b3f5576a7f7"
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 4,
+            "seen": 3,
+            "steps": [
+              {
+                "name": "chosen",
+                "type": "select",
+                "state": "waiting",
+                "branches": {
+                  "child": {
+                    "invoke": {
+                      "kind": "workflow",
+                      "slug": "audit"
+                    },
+                    "input_ref": {
+                      "key": "values/v3",
+                      "size": 1216,
+                      "sha256": "5bf4a3b3b8fa71049db1ff8a2e04506f18f27a4bd0edbd3827327b3f5576a7f7"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 3
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 5,
+            "blocked": ["1c14aab216bd4c5b6d192b08f63ce063"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The child run of the select ended with a large output.",
+      "workflow": "large",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 5,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "made",
+                "type": "run",
+                "state": "completed",
+                "result_ref": {
+                  "key": "values/v1",
+                  "size": 1226,
+                  "sha256": "e370cef4c0ae5661580ae7af5295ff7adeed721011357a381bc6836733737579"
+                }
+              },
+              {
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "name": "event",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result_ref": {
+                  "key": "values/event",
+                  "size": 1214,
+                  "sha256": "364f193585328206f94e065a5cee3c5e162b10003a37ee281fd6e6d0411d6553"
+                }
+              },
+              {
+                "name": "child",
+                "type": "invoke",
+                "state": "completed",
+                "child": {
+                  "run_id": "run_child_child",
+                  "state": "completed"
+                },
+                "result_ref": {
+                  "key": "values/child",
+                  "size": 1211,
+                  "sha256": "90c747a460a3ff95bae01090d6edd939c73397204c4c6a09cb654f66167b7a60"
+                }
+              },
+              {
+                "name": "chosen",
+                "type": "select",
+                "state": "completed",
+                "decided_by": "child",
+                "child": {
+                  "run_id": "run_child_chosen",
+                  "state": "completed"
+                },
+                "result_ref": {
+                  "key": "values/chosen",
+                  "size": 1211,
+                  "sha256": "90c747a460a3ff95bae01090d6edd939c73397204c4c6a09cb654f66167b7a60"
+                }
+              }
+            ],
+            "steps": 5,
+            "limits": {
+              "inline_bytes": 1024,
+              "steps": 1000,
+              "branches": 200
+            },
+            "input_ref": {
+              "key": "values/input",
+              "size": 1211,
+              "sha256": "eb45895b14d1b0aada1017a6ad6ec8979df8f1228853797890944fac23477e9b"
+            },
+            "seen": 4
+          }
+        },
+        {
+          "from": "client",
+          "method": "GET",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values/input"
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "body": {
+            "text": "large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large "
+          }
+        },
+        {
+          "from": "client",
+          "method": "GET",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values/v1"
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "body": {
+            "text": "made large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large ",
+            "at": null
+          }
+        },
+        {
+          "from": "client",
+          "method": "GET",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values/event"
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "body": {
+            "payload": "large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large "
+          }
+        },
+        {
+          "from": "client",
+          "method": "GET",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values/child"
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "body": {
+            "note": "large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large "
+          }
+        },
+        {
+          "from": "client",
+          "method": "GET",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values/chosen"
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "body": {
+            "note": "large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large "
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/values",
+          "body": {
+            "made": {
+              "text": "made large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large ",
+              "at": null
+            },
+            "event": {
+              "payload": "large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large "
+            },
+            "child": {
+              "note": "large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large "
+            },
+            "chosen": {
+              "label": "child",
+              "value": {
+                "note": "large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large large "
+              }
+            }
+          }
+        },
+        {
+          "from": "strait",
+          "status": 201,
+          "body": {
+            "key": "values/v4",
+            "size": 4925,
+            "sha256": "e248a24c78dc7065866d046b41a112d6caa35e0e30616178acef207eafb99a10"
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "completed",
+            "met": 5,
+            "output_ref": {
+              "key": "values/v4",
+              "size": 4925,
+              "sha256": "e248a24c78dc7065866d046b41a112d6caa35e0e30616178acef207eafb99a10"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

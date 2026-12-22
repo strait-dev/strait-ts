@@ -301,9 +301,11 @@ export const sendOnStream = async (options: {
   readonly apiUrl: string;
   readonly save: (body: string) => Promise<SaveAnswer>;
   readonly codeVersion?: string;
+  /** The `createWorker` to run, such as that of a published release. Left out, the one of this repo. */
+  readonly createWorker?: typeof createWorker;
 }): Promise<StreamCall> => {
   const gateway = makeFakeGateway();
-  const worker = createWorker({
+  const worker = (options.createWorker ?? createWorker)({
     apiKey: "sk_test_workflows",
     transport: gateway.transport,
     workflows: [options.workflow],

@@ -1,0 +1,943 @@
+{
+  "title": "Parallel branches: a list, names with a concurrency, and failFast with an error",
+  "recorded_with": "@strait/ts@0.7.2",
+  "calls": [
+    {
+      "note": "The run started.",
+      "workflow": "all",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 1,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [],
+            "steps": 0,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            }
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 0,
+            "steps": [
+              {
+                "branch": "list:0:0",
+                "name": "nap",
+                "type": "sleep",
+                "state": "waiting",
+                "wait": {
+                  "ms": 3600000
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "steps": [
+              {
+                "branch": "list:0:1",
+                "name": "reply",
+                "type": "wait_for_event",
+                "state": "waiting",
+                "wait": {
+                  "event": "reply"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 2,
+            "blocked": [
+              "49dd1feac96a7fc779e64528c761bd70",
+              "e57c4e74d7257f404f9a52c88e477872"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The event of reply was sent.",
+      "workflow": "all",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 2,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "branch": "list:0:0",
+                "name": "nap",
+                "type": "sleep",
+                "state": "waiting"
+              },
+              {
+                "branch": "list:0:1",
+                "name": "reply",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result": {
+                  "ok": true
+                }
+              }
+            ],
+            "steps": 2,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 2,
+            "blocked": ["49dd1feac96a7fc779e64528c761bd70"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the sleep nap came.",
+      "workflow": "all",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 3,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "branch": "list:0:0",
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "list:0:1",
+                "name": "reply",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result": {
+                  "ok": true
+                }
+              }
+            ],
+            "steps": 2,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 2
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "after",
+              "attempt": 1,
+              "key": "506efb56ab4f0a8a20e3cba17aa43be1",
+              "idempotencyKey": "ik_flow_506efb56ab4f0a8a20e3cba17aa43be1"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 2,
+            "seen": 2,
+            "steps": [
+              {
+                "branch": "list:0:0",
+                "name": "after",
+                "type": "run",
+                "state": "completed",
+                "result": 1
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ],
+            "seen": 2
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "seen": 2,
+            "steps": [
+              {
+                "branch": "named:0:a",
+                "name": "nap",
+                "type": "sleep",
+                "state": "waiting",
+                "wait": {
+                  "ms": 10
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 2
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "seen": 2,
+            "steps": [
+              {
+                "branch": "named:0:b",
+                "name": "nap",
+                "type": "sleep",
+                "state": "waiting",
+                "wait": {
+                  "ms": 20
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 2
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 5,
+            "blocked": [
+              "1affb48c7f8769215f8229093a123162",
+              "88ea08042d75cc0d0bd187946cdbb13e"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the sleep nap came.",
+      "workflow": "all",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 4,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "branch": "list:0:0",
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "list:0:1",
+                "name": "reply",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result": {
+                  "ok": true
+                }
+              },
+              {
+                "branch": "list:0:0",
+                "name": "after",
+                "type": "run",
+                "state": "completed",
+                "result": 1
+              },
+              {
+                "branch": "named:0:a",
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "named:0:b",
+                "name": "nap",
+                "type": "sleep",
+                "state": "waiting"
+              }
+            ],
+            "steps": 5,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 3
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "work",
+              "attempt": 1,
+              "key": "f21e21664911685d5d24cabe4a7b7b82",
+              "idempotencyKey": "ik_flow_f21e21664911685d5d24cabe4a7b7b82"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 5,
+            "seen": 3,
+            "steps": [
+              {
+                "branch": "named:0:c",
+                "name": "work",
+                "type": "run",
+                "state": "completed",
+                "result": "c"
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ],
+            "seen": 3
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 6,
+            "blocked": ["1affb48c7f8769215f8229093a123162"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the sleep nap came.",
+      "workflow": "all",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 5,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "branch": "list:0:0",
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "list:0:1",
+                "name": "reply",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result": {
+                  "ok": true
+                }
+              },
+              {
+                "branch": "list:0:0",
+                "name": "after",
+                "type": "run",
+                "state": "completed",
+                "result": 1
+              },
+              {
+                "branch": "named:0:a",
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "named:0:b",
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "named:0:c",
+                "name": "work",
+                "type": "run",
+                "state": "completed",
+                "result": "c"
+              }
+            ],
+            "steps": 6,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 4
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 6,
+            "seen": 4,
+            "steps": [
+              {
+                "branch": "fast:0:bad",
+                "name": "nap",
+                "type": "sleep",
+                "state": "waiting",
+                "wait": {
+                  "ms": 10
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 4
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "seen": 4,
+            "steps": [
+              {
+                "branch": "fast:0:slow",
+                "name": "nap",
+                "type": "sleep",
+                "state": "waiting",
+                "wait": {
+                  "ms": 86400000
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 4
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 8,
+            "blocked": [
+              "71a26a001331668d1112baeb203fbf40",
+              "e9fc94562dacb631bb52a7869f744b3d"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the sleep nap came.",
+      "workflow": "all",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 6,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "branch": "list:0:0",
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "list:0:1",
+                "name": "reply",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result": {
+                  "ok": true
+                }
+              },
+              {
+                "branch": "list:0:0",
+                "name": "after",
+                "type": "run",
+                "state": "completed",
+                "result": 1
+              },
+              {
+                "branch": "named:0:a",
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "named:0:b",
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "named:0:c",
+                "name": "work",
+                "type": "run",
+                "state": "completed",
+                "result": "c"
+              },
+              {
+                "branch": "fast:0:bad",
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "fast:0:slow",
+                "name": "nap",
+                "type": "sleep",
+                "state": "waiting"
+              }
+            ],
+            "steps": 8,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 5
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 8,
+            "seen": 5,
+            "steps": [
+              {
+                "name": "fast",
+                "type": "all",
+                "decided_by": "bad",
+                "state": "failed",
+                "error": {
+                  "type": "card_declined",
+                  "message": "card_declined",
+                  "retry": false,
+                  "data": {
+                    "code": "fast"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "failed",
+                "error": {
+                  "type": "card_declined",
+                  "message": "card_declined",
+                  "retry": false,
+                  "data": {
+                    "code": "fast"
+                  }
+                },
+                "decided_by": "bad"
+              }
+            ],
+            "seen": 5
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "seen": 5,
+            "steps": [
+              {
+                "name": "end",
+                "type": "sleep",
+                "state": "waiting",
+                "wait": {
+                  "ms": 1000
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 5
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 10,
+            "blocked": ["839cf1906d1701a15de5ff33512a88e0"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the sleep end came.",
+      "workflow": "all",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 7,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "branch": "list:0:0",
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "list:0:1",
+                "name": "reply",
+                "type": "wait_for_event",
+                "state": "completed",
+                "result": {
+                  "ok": true
+                }
+              },
+              {
+                "branch": "list:0:0",
+                "name": "after",
+                "type": "run",
+                "state": "completed",
+                "result": 1
+              },
+              {
+                "branch": "named:0:a",
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "named:0:b",
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "named:0:c",
+                "name": "work",
+                "type": "run",
+                "state": "completed",
+                "result": "c"
+              },
+              {
+                "branch": "fast:0:bad",
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "fast:0:slow",
+                "name": "nap",
+                "type": "sleep",
+                "state": "failed",
+                "error": {
+                  "type": "strait.branch_canceled",
+                  "message": "another branch decided"
+                }
+              },
+              {
+                "name": "fast",
+                "type": "all",
+                "state": "failed",
+                "error": {
+                  "type": "card_declined",
+                  "message": "card_declined",
+                  "retry": false,
+                  "data": {
+                    "code": "fast"
+                  }
+                },
+                "decided_by": "bad"
+              },
+              {
+                "name": "end",
+                "type": "sleep",
+                "state": "completed"
+              }
+            ],
+            "steps": 10,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 6
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "completed",
+            "met": 10,
+            "output": {
+              "list": [
+                1,
+                {
+                  "ok": true
+                },
+                null
+              ],
+              "named": {
+                "c": "c"
+              },
+              "failFast": {
+                "name": "WorkflowError",
+                "message": "card_declined",
+                "type": "card_declined",
+                "data": {
+                  "code": "fast"
+                },
+                "retry": false,
+                "step": "5ec6563f00bde17afc3ef7c1dd88eaf5"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

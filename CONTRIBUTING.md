@@ -117,6 +117,7 @@ Frequent commands:
 | Check pinned server contracts | `bun run check:contracts` |
 | Check the compatibility table | `bun run check:compat` (`--write` writes `docs/compatibility.md`) |
 | Move the contracts pin | `bun run sync:contracts --update <sha>` |
+| Record runs of 0.7.2 for the upgrade test | `bun run record:upgrade` (`--check` compares; only for a new scenario in `test/upgrade`) |
 | Bench | `bun run bench` |
 | API docs | `bun run docs` (TypeDoc → `docs/api/`) |
 
