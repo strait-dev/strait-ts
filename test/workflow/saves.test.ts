@@ -437,7 +437,7 @@ describe("the order of saves", () => {
     });
     expect(drive.requests()[0]?.steps[0]).not.toHaveProperty("retry");
     const again = new Drive();
-    await again.call(failing(false), { budget_ms: 1 });
+    await again.call(failing(false));
     expect(again.requests()[0]?.steps[0]).toMatchObject({ retry });
   });
 });

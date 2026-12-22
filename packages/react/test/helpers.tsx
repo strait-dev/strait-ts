@@ -1,8 +1,9 @@
-import type { RunStreamMessage, StraitClient } from "@strait/ts";
 import { QueryClient } from "@tanstack/react-query";
 import type { RenderOptions } from "@testing-library/react";
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
+
+import type { RunStreamMessage, StraitClient } from "@strait/ts";
 
 import type { StraitStreams } from "../src/context";
 import { StraitProvider } from "../src/provider";
