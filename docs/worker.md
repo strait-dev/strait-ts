@@ -107,8 +107,9 @@ Each `WorkerError` has a stable `code` and a message that says the fix.
   and when the gateway cancels the call. A canceled call sends no result.
 - **Follow the signal.** It only asks your code to stop. A canceled call keeps its
   slot until its code returns, so that no more than `slots` calls run at once. Code
-  that never returns holds the slot until the process ends, and calls sent to the
-  worker wait for it. Pass the signal on (`fetch(url, { signal: ctx.signal })`)
+  that never returns holds the slot until the process ends. Strait does not see a
+  held slot: it can send this worker a call that waits for it, even when another
+  worker is free, and the timeout of that call runs while it waits. Pass the signal on (`fetch(url, { signal: ctx.signal })`)
   and check `ctx.signal.aborted` in long loops. In a workflow, `step.run` gives
   its function the same signal: `step.run("export", ({ signal }) => ...)`. A drain
   does not wait for a canceled call.
