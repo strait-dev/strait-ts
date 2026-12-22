@@ -398,6 +398,23 @@ export const startContractApi = async (
   };
 };
 
+/** Runs `use` against an API of its own, and throws when a request or an answer was not in the contract. */
+export const withApi = async <T>(
+  handlers: Readonly<Record<string, Handler>>,
+  use: (api: ContractApi) => Promise<T>
+): Promise<T> => {
+  const api = await startContractApi(handlers);
+  let given: T;
+  try {
+    given = await use(api);
+  } catch (error) {
+    await api.close().catch(() => undefined);
+    throw error;
+  }
+  await api.close();
+  return given;
+};
+
 /** A run as `GET /v2/runs/{run_id}` gives it. */
 export const run = (
   status: string,
