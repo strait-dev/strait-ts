@@ -1,5 +1,21 @@
 # @strait/ts
 
+## 0.7.1
+
+### Patch changes
+
+- A save that Strait refuses now says what Strait said: the run ends with its message, the field it names, its
+  details and the request id after the code, for example
+  `Strait refused the save: bad_request (has exactly one of ms, until, event and invoke; field steps[0].wait; request req_7)`.
+  Before, it said only the code.
+
+- After the gateway asks a worker to wait (`retry_after_ms`, as with `quota_exceeded`), the worker waits that long plus
+  up to the reconnect jitter (25% by default), never less, so workers refused at once do not all connect again at once.
+
+- Error texts match the server: `enqueue_throttled` is the project's enqueue rate, `run_cost_cap_exceeded` has a fix
+  (the project's `max_reported_cost_per_run_microusd` setting), and `strait.value_limit` says the limit, 200 values or
+  500 MB per run.
+
 ## 0.7.0
 
 ### Minor changes
