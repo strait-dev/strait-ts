@@ -90,8 +90,32 @@ export const AREAS: readonly Area[] = [
       {
         file: BRANCH,
         what: "a finished step runs again on replay",
-        find: "    if (row !== undefined && isFinal(row)) {\n      return row;\n    }\n    yield* newWork(branch);",
-        replace: "    yield* newWork(branch);",
+        find: "    if (row !== undefined && isFinal(row)) {\n      return row;\n    }\n    yield* newWork(branch, { id, type });",
+        replace: "    yield* newWork(branch, { id, type });",
+      },
+      {
+        file: STATE,
+        what: "a step that ended and that nobody awaited is not seen",
+        find: ': state === "running" || !seen;',
+        replace: ': state === "running";',
+      },
+      {
+        file: STATE,
+        what: "the losers of a race count as steps nobody awaited",
+        find: "if (isLost && !branch.canceled) {",
+        replace: "if (isLost) {",
+      },
+      {
+        file: BRANCH,
+        what: "only the direct losers of a race are canceled",
+        find: "return this.aborted || this.parent?.canceled === true;",
+        replace: "return this.aborted;",
+      },
+      {
+        file: BRANCH,
+        what: "a step nobody awaited starts after the code returned",
+        find: "    if (state.notAwaited.length > 0) {\n      // The code",
+        replace: "    if (state.notAwaited.length < 0) {\n      // The code",
       },
       {
         file: BRANCH,

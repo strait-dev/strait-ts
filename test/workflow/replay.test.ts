@@ -311,7 +311,8 @@ describe("step schema", () => {
     expect(outcome.outcome).toBe("failed");
     expect(outcome.error?.type).toBe("strait.invalid_result");
     expect(outcome.error?.retry).toBe(false);
-    expect(outcome.step).toBe((seen as WorkflowError).step as string);
+    // The step did not fail: Strait would look for a failed row of its key, find none and lose the error.
+    expect(outcome.step).toBeUndefined();
   });
 
   test("SDK-098: a first run whose result does not fit the schema fails the step and is not tried again", async () => {

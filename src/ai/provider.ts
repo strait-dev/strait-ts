@@ -1,5 +1,5 @@
 import type { LanguageModelMiddleware } from "ai";
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import type { RunContext } from "../job/promise";
 import type { StraitProviderOptions } from "./types";
 
@@ -15,10 +15,6 @@ import type { StraitProviderOptions } from "./types";
  */
 export interface StraitMiddleware extends LanguageModelMiddleware {}
 
-const fireAndForget = (promise: Promise<unknown>) => {
-  promise.catch(() => undefined);
-};
-
 type V3Usage = {
   readonly inputTokens?: { readonly total?: number | undefined } | undefined;
   readonly outputTokens?: { readonly total?: number | undefined } | undefined;
@@ -30,7 +26,14 @@ type V3ContentItem = {
   readonly input?: string | undefined;
 };
 
-const handleUsageReport = async (
+/** Logs a failure of a report. It never throws, so a report never breaks the call of the model. */
+const logFailure = (ctx: RunContext, what: string, error: unknown): void => {
+  ctx.log.warn(what, {
+    error: error instanceof Error ? error.message : String(error),
+  });
+};
+
+const reportUsageOf = async (
   usage: V3Usage,
   options: StraitProviderOptions | undefined,
   ctx: RunContext
@@ -48,6 +51,15 @@ const handleUsageReport = async (
     await ctx.reportCost(cost);
   }
 };
+
+const handleUsageReport = (
+  usage: V3Usage,
+  options: StraitProviderOptions | undefined,
+  ctx: RunContext
+): Promise<void> =>
+  reportUsageOf(usage, options, ctx).catch((error: unknown) =>
+    logFailure(ctx, "the cost of a model call could not be reported", error)
+  );
 
 const parseJson = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Unknown)
@@ -72,10 +84,121 @@ const handleToolCallLogging = (
   }
 };
 
+/** Sends the text of one stream as chunks of the run. */
+interface ChunkSender {
+  /** Sends what is left, then the last chunk. It never rejects. */
+  readonly end: () => Promise<void>;
+  /** Takes text and returns at once. */
+  readonly push: (text: string) => void;
+}
+
+/** The most characters of one chunk. */
+const BATCH_CHARACTERS = 16_384;
+
+/** The start of a text that fits one chunk. It does not cut a character of two code units. */
+const firstBatch = (text: string): string => {
+  const last = text.charCodeAt(BATCH_CHARACTERS - 1);
+  const isCut = last >= 0xd8_00 && last <= 0xdb_ff;
+  return text.slice(0, isCut ? BATCH_CHARACTERS - 1 : BATCH_CHARACTERS);
+};
+
+/**
+ * Sends text in order, one request at a time: the text that comes while a request is on its way goes in the next one,
+ * joined. A failure drops its text, is logged once for the stream, and the text after it still goes.
+ */
+const makeChunkSender = (ctx: RunContext): ChunkSender => {
+  let waiting = "";
+  let sending: Promise<void> | undefined;
+  let failed = false;
+
+  const send = async (text: string, done: boolean) => {
+    try {
+      await (done ? ctx.chunk(text, { done }) : ctx.chunk(text));
+    } catch (error) {
+      if (!failed) {
+        failed = true;
+        logFailure(ctx, "a text chunk could not be sent", error);
+      }
+    }
+  };
+  const drain = async () => {
+    while (waiting !== "") {
+      const text = firstBatch(waiting);
+      waiting = waiting.slice(text.length);
+      // biome-ignore lint/performance/noAwaitInLoops: one request after the other keeps the text in order
+      await send(text, false);
+    }
+    sending = undefined;
+  };
+  return {
+    push: (text) => {
+      waiting += text;
+      if (waiting !== "") {
+        sending ??= drain();
+      }
+    },
+    end: async () => {
+      await sending;
+      await send("", true);
+    },
+  };
+};
+
+/** How long the end of a stream waits for its last reports, in milliseconds. */
+const END_WAIT_MS = 5000;
+
+/** Waits for the reports, but not for ever: a network that hangs does not hold the end of the stream. */
+const endWithin = (reports: Promise<unknown>, ms: number): Promise<void> =>
+  Effect.runPromise(
+    Effect.raceFirst(
+      Effect.promise(() => reports),
+      Effect.sleep(ms)
+    ).pipe(Effect.asVoid)
+  );
+
+/** The stream as it is, while `see` reads each part and `end` runs once, before the reader sees the end. */
+const watched = <Part>(
+  stream: ReadableStream<Part>,
+  see: (part: Part) => void,
+  end: () => Promise<void>
+): ReadableStream<Part> => {
+  const reader = stream.getReader();
+  let ending: Promise<void> | undefined;
+  const endOnce = () => {
+    ending ??= end();
+    return ending;
+  };
+  return new ReadableStream<Part>(
+    {
+      pull: async (controller) => {
+        let read: Awaited<ReturnType<typeof reader.read>>;
+        try {
+          read = await reader.read();
+        } catch (error) {
+          await endOnce();
+          controller.error(error);
+          return;
+        }
+        if (read.done) {
+          await endOnce();
+          controller.close();
+          return;
+        }
+        see(read.value);
+        controller.enqueue(read.value);
+      },
+      cancel: async (reason) => {
+        await Promise.all([reader.cancel(reason), endOnce()]);
+      },
+    },
+    { highWaterMark: 0 }
+  );
+};
+
 /**
  * An AI SDK language model middleware that reports each call of the model to the run: its token usage and cost,
- * its tool calls as log lines, and the text of a streamed answer as chunks. Each report is sent in the background
- * and never fails the call.
+ * its tool calls as log lines, and the text of a streamed answer as chunks, in order. A report that fails is logged and
+ * never fails the call. The chunks do not hold the model; the end of a stream waits up to 5 seconds for the last ones.
  *
  * @example
  * ```ts
@@ -122,29 +245,32 @@ export const createStraitProvider = (
 
     wrapStream: async ({ doStream }) => {
       const result = await doStream();
-
-      if (!streamToStrait) {
+      if (!(streamToStrait || reportUsage)) {
         return result;
       }
-
-      const streamChunkFn = ctx.chunk;
-      const originalStream = result.stream;
-
-      const transformedStream = originalStream.pipeThrough(
-        new TransformStream({
-          transform(chunk, controller) {
-            if (chunk.type === "text-delta" && "delta" in chunk) {
-              fireAndForget(streamChunkFn(chunk.delta as string));
-            }
-            controller.enqueue(chunk);
-          },
-          flush() {
-            fireAndForget(streamChunkFn("", { done: true }));
-          },
-        })
+      const chunks = streamToStrait ? makeChunkSender(ctx) : undefined;
+      let usage: V3Usage | undefined;
+      const stream = watched(
+        result.stream,
+        (part) => {
+          if (part.type === "text-delta") {
+            chunks?.push(part.delta);
+          } else if (part.type === "finish") {
+            ({ usage } = part);
+          }
+        },
+        () =>
+          endWithin(
+            Promise.all([
+              chunks?.end(),
+              reportUsage && usage !== undefined
+                ? handleUsageReport(usage, options, ctx)
+                : undefined,
+            ]),
+            END_WAIT_MS
+          )
       );
-
-      return { ...result, stream: transformedStream };
+      return { ...result, stream };
     },
   };
 };

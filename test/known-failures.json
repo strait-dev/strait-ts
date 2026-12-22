@@ -32,21 +32,6 @@
       "what": "downloadPayload, downloadResult and readValue read a file of bytes as a JSON string"
     },
     {
-      "id": "ai-cost-total",
-      "where": "src/job/context.ts",
-      "what": "reportCost sends the cost of each call; the API takes the total of the execution"
-    },
-    {
-      "id": "ai-stream-usage",
-      "where": "src/ai/provider.ts",
-      "what": "A streamed model call reports no usage and no cost"
-    },
-    {
-      "id": "ai-chunk-order",
-      "where": "src/ai/provider.ts",
-      "what": "Text chunks are sent at once, so they arrive out of order and done comes before the text"
-    },
-    {
       "id": "worker-silent-connect",
       "where": "src/worker/worker.ts",
       "what": "A worker that cannot connect says nothing"
@@ -82,26 +67,6 @@
       "what": "An undefined field in an output fails the job on a worker only"
     },
     {
-      "id": "workflow-lost-step",
-      "where": "src/workflow/core/call.ts",
-      "what": "A step nobody awaited fails and the run completes"
-    },
-    {
-      "id": "workflow-lost-step-ok",
-      "where": "src/workflow/core/call.ts",
-      "what": "A run that ends with a step nobody awaited completes when the step worked"
-    },
-    {
-      "id": "workflow-code-changed-names",
-      "where": "src/workflow/core/state.ts",
-      "what": "code_changed names no step"
-    },
-    {
-      "id": "testing-invoke-output",
-      "where": "src/testing/engine.ts",
-      "what": "resolveInvoke takes an output the child workflow's schema refuses"
-    },
-    {
       "id": "react-sse-multi-line",
       "where": "packages/react/src/sse/use-fetch-sse.ts",
       "what": "Data over several lines is joined with no line break"
@@ -127,5 +92,13 @@
       "what": "An onMessage that throws is called again with the raw text, which becomes the data"
     }
   ],
-  "fixed": []
+  "fixed": [
+    "workflow-lost-step",
+    "workflow-lost-step-ok",
+    "workflow-code-changed-names",
+    "testing-invoke-output",
+    "ai-cost-total",
+    "ai-stream-usage",
+    "ai-chunk-order"
+  ]
 }

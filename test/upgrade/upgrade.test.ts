@@ -35,12 +35,39 @@ import { makeWorkflows } from "./workflows";
 
 /**
  * The runs that end otherwise on this repo on purpose: the name of the fixture, the number of the call from 1, and
- * the outcome it has now. Empty today. Decision 6 of the plan (a run that ends with a step nobody awaited fails) will
- * add the second call of `not-awaited`: whoever adds it says in the upgrade guide what happens to such a run.
+ * the outcome it has now.
+ *
+ * - `not-awaited`: decision 6 of the 0.8.0 plan. A run that ends with a step nobody awaited fails and names the step.
+ *   docs/workflows.md says what happens to such a run that is in flight.
+ * - `invoke`: the output of a child job is what its output schema gives, as the types of `step.invoke` say. A field the
+ *   schema does not name (`extra`) is gone; the run goes on and completes as before.
  */
 const EXPECTED_CHANGES: Readonly<
   Record<string, Readonly<Record<number, Partial<Wire.Outcome>>>>
-> = {};
+> = {
+  "not-awaited": {
+    2: {
+      outcome: "failed",
+      error: {
+        type: "strait.step_not_awaited",
+        message: expect.stringContaining('step.run("audit")'),
+        retry: false,
+      },
+    },
+  },
+  invoke: {
+    6: {
+      outcome: "completed",
+      output: {
+        email: { id: "em_1" },
+        paid: { paid: "1250" },
+        declined: { typed: true, type: "card_declined" },
+        broken: { type: "strait.child_failed" },
+        echo: { at: "2026-12-22T00:00:00.000Z" },
+      },
+    },
+  },
+};
 
 const newSdk: Sdk = { serve, createWorker, makeWorkflows };
 

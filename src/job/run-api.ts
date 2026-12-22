@@ -91,9 +91,9 @@ export interface RunApiShape {
   readonly progress: (
     body: SDKProgressRequest
   ) => Effect.Effect<void, StraitError>;
-  /** Adds to the cost of the run, in millionths of a US dollar. */
+  /** Reports what this execution cost so far, in millionths of a US dollar: a total, not an increment. */
   readonly reportCost: (
-    costMicrousd: number
+    totalMicrousd: number
   ) => Effect.Effect<void, StraitError>;
   /** The run these calls act on. */
   readonly runId: RunId;

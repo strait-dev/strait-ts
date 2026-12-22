@@ -203,7 +203,8 @@ class GroupRun {
         parent.state,
         parent.saver,
         prefix + escapePath(branch.label),
-        slots
+        slots,
+        parent
       );
     });
     this.results = branches.map((branch) => ({
@@ -292,7 +293,10 @@ class GroupRun {
     const group = this;
     const { state } = this.parent;
     return Effect.gen(function* () {
-      yield* state.passGate(child);
+      yield* state.passGate(child, {
+        id: group.id,
+        type: group.options.kind,
+      });
       const base = {
         ...(group.id.branch === "" ? {} : { branch: group.id.branch }),
         name: group.id.name,
@@ -374,6 +378,7 @@ class GroupRun {
       return;
     }
     this.ended[index] = true;
+    child.ended = true;
     if (this.limit > 0) {
       this.grant();
     }

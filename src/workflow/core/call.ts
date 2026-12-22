@@ -7,9 +7,11 @@ import {
   Option,
   Result,
 } from "effect";
+import type { Digest } from "effect/crypto";
 import { clientError, isWorkflowFailure } from "../errors";
 import { Telemetry } from "../ports/telemetry";
 import { ErrorType } from "../protocol/errors";
+import { stepKey } from "../protocol/key";
 import { PROTOCOL_VERSION } from "../protocol/limits";
 import type { Call, Outcome } from "../protocol/wire";
 import type { CodeFailure, CoreServices, Ending } from "./branch";
@@ -17,7 +19,7 @@ import { Branch, errorBodyOf, jsonOf, runCode, runStep } from "./branch";
 import type { Control } from "./control";
 import { isControl } from "./control";
 import { Saver } from "./saver";
-import { CallState, stopped } from "./state";
+import { CallState, rowId, stopped } from "./state";
 
 /**
  * The code of a workflow as the core runs it: given the input of the run and the root branch, an effect of the
@@ -158,13 +160,21 @@ const walk = (
   Effect.gen(function* () {
     const root = new Branch(state, saver, "", []);
     state.setWorking(root);
-    const rootFiber = yield* state.fork(runCode(root, code(input, root)));
+    const rootFiber = yield* state.fork(
+      runCode(
+        root,
+        code(input, root).pipe(
+          Effect.tap(() => Effect.sync(() => state.codeReturned()))
+        )
+      )
+    );
     const ending = yield* Effect.raceFirst(
       Fiber.join(rootFiber),
       Deferred.await(state.endSignal).pipe(
         Effect.as<Ending | undefined>(undefined)
       )
     );
+    root.ended = true;
     state.setIdle(root);
     yield* finishFibers(state);
     return ending;
@@ -297,6 +307,26 @@ const failed = (
   ...(step === undefined ? {} : { step }),
 });
 
+/**
+ * The key of the failed step whose saved error ended the function. An error about a step that did not fail, such as a
+ * saved result its schema refuses, names no failed step: Strait would look for a failed row and find none.
+ */
+const failedStepOf = (
+  state: CallState,
+  error: unknown
+): Effect.Effect<string | undefined, never, Digest.Digest> =>
+  Effect.gen(function* () {
+    const step = isWorkflowFailure(error) ? error.step : undefined;
+    if (step === undefined) {
+      return;
+    }
+    for (const row of state.rows.values()) {
+      if (row.state === "failed" && (yield* stepKey(rowId(row))) === step) {
+        return step;
+      }
+    }
+  });
+
 /** Turns the end of the function into the outcome of the call. */
 const outcomeOf = (
   state: CallState,
@@ -321,9 +351,12 @@ const outcomeOf = (
     }
     if (ending._tag === "Error") {
       const { error } = ending;
-      const step = isWorkflowFailure(error) ? error.step : undefined;
       const body = yield* errorBodyOf(error);
-      return failed(met, body, step);
+      return failed(met, body, yield* failedStepOf(state, error));
+    }
+    const lost = state.notAwaitedError();
+    if (lost !== undefined) {
+      return failed(met, yield* errorBodyOf(lost));
     }
     const output = yield* jsonOf(
       "The output of the workflow",

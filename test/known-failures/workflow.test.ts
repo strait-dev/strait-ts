@@ -1,135 +1,99 @@
 /**
- * Bugs of workflows and of the test engine that are not fixed yet. See `test/support/known-failure.ts`.
+ * Bugs of workflows and of the test engine that were in `test/known-failures.json` and are fixed.
  */
-import { describe, expect } from "bun:test";
+import { describe, expect, test } from "bun:test";
+import { sleep } from "bun";
 import { Schema } from "effect";
 import { testWorkflow } from "../../src/testing";
 import { defineWorkflow } from "../../src/workflow";
-import { knownFailure } from "../support/known-failure";
 
 const NOW = "2026-01-01T00:00:00.000Z";
 
 /** Drives a workflow that starts a step and does not wait for it. */
 const withLostStep = async (code: () => unknown) => {
-  const flow = defineWorkflow({ name: "lost" }, (_: number, step) => {
+  const flow = defineWorkflow({ name: "lost" }, async (_: number, step) => {
+    await step.run("first", () => 1);
     // The mistake: no await.
-    void step.run("charge", code);
-    return Promise.resolve("done");
+    step.run("charge", code);
+    await sleep(20);
+    return "done";
   });
   const run = testWorkflow(flow, { input: 1, now: NOW });
-  const { status, error } = await run.drive();
-  return { status, message: error?.message, journal: run.journal() };
+  await run.drive();
+  // A failed try waits for the next one, which the code does not know.
+  return { ...(await run.advance("1h")), journal: run.journal() };
 };
 
 describe("a run that ends with a step nobody awaited", () => {
-  knownFailure(
-    "workflow-lost-step",
-    "fails and names the step when the step failed",
-    {
-      observe: () =>
-        withLostStep(() => {
-          throw new Error("card refused");
-        }),
-      today: (seen) => {
-        expect(seen.status).toBe("completed");
-        expect(seen.journal).toMatchObject([
-          {
-            name: "charge",
-            state: "running",
-            error: { message: "card refused" },
-          },
-        ]);
-      },
-      wanted: (seen) => {
-        expect(seen.status).toBe("failed");
-        expect(seen.message).toContain("charge");
-      },
-    }
-  );
+  // Strait ends a run with an error of its own types `dead_letter`; `failed` is for a declared error.
+  const ended = {
+    status: "dead_letter",
+    error: { type: "strait.step_not_awaited", retry: false },
+  };
 
-  knownFailure(
-    "workflow-lost-step-ok",
-    "fails and names the step also when the step worked",
-    {
-      observe: () => withLostStep(() => "paid"),
-      today: (seen) => {
-        expect(seen.status).toBe("completed");
-        expect(seen.journal).toMatchObject([
-          { name: "charge", state: "completed" },
-        ]);
-      },
-      wanted: (seen) => {
-        expect(seen.status).toBe("failed");
-        expect(seen.message).toContain("charge");
-      },
-    }
-  );
+  test("[workflow-lost-step] fails and names the step when the step failed", async () => {
+    const seen = await withLostStep(() => {
+      throw new Error("card refused");
+    });
+    expect(seen).toMatchObject(ended);
+    expect(seen.error?.message).toContain("charge");
+    expect(seen.journal.at(-1)).toMatchObject({
+      name: "charge",
+      state: "failed",
+      error: { message: "card refused" },
+    });
+  });
+
+  test("[workflow-lost-step-ok] fails and names the step also when the step worked", async () => {
+    const seen = await withLostStep(() => "paid");
+    expect(seen).toMatchObject(ended);
+    expect(seen.error?.message).toContain("charge");
+    expect(seen.journal.at(-1)).toMatchObject({
+      name: "charge",
+      state: "completed",
+    });
+  });
 });
 
-knownFailure(
-  "workflow-code-changed-names",
-  "code_changed names the step of the journal the code did not meet",
-  {
-    observe: async () => {
-      let name = "charge-card";
-      const flow = defineWorkflow(
-        { name: "renamed" },
-        async (_: number, step) => {
-          await step.run(name, () => 1);
-          await step.sleep("nap", "1h");
-          return "done";
-        }
-      );
-      const run = testWorkflow(flow, { input: 1, now: NOW });
-      await run.drive();
-      name = "take-payment";
-      await run.advance("2h");
-      return run.drive();
-    },
-    today: (seen) => {
-      expect(seen.reason).toBe("code_changed");
-      expect(seen.error?.message).not.toContain("charge-card");
-    },
-    wanted: (seen) => {
-      expect(seen.reason).toBe("code_changed");
-      expect(seen.error?.message).toContain("charge-card");
-    },
-  }
-);
+test("[workflow-code-changed-names] code_changed names the steps of the journal the code did not meet, and the new ones", async () => {
+  let name = "charge-card";
+  const flow = defineWorkflow({ name: "renamed" }, async (_: number, step) => {
+    await step.run(name, () => 1);
+    await step.sleep("nap", "1h");
+    return "done";
+  });
+  const run = testWorkflow(flow, { input: 1, now: NOW });
+  await run.drive();
+  name = "take-payment";
+  const seen = await run.advance("2h");
+  expect(seen.reason).toBe("code_changed");
+  expect(seen.error?.message).toContain(
+    'Saved steps it did not meet: run "charge-card", sleep "nap". New steps it met in their place: run "take-payment".'
+  );
+  expect(seen.error?.message).toContain("step.patched");
+});
 
-knownFailure(
-  "testing-invoke-output",
-  "resolveInvoke refuses an output the schema of the child refuses",
-  {
-    observe: async () => {
-      const child = defineWorkflow(
-        {
-          name: "receipt",
-          input: Schema.String,
-          output: Schema.Struct({ sent: Schema.Boolean }),
-        },
-        () => Promise.resolve({ sent: true })
-      );
-      const parent = defineWorkflow({ name: "order" }, (_: number, step) =>
-        step.invoke("send", child, "ada")
-      );
-      const run = testWorkflow(parent, { input: 1, now: NOW });
-      await run.drive();
-      const resolved = await run
-        .resolveInvoke("send", { output: { sent: "not a boolean" } })
-        .then(
-          () => "taken",
-          () => "refused"
-        );
-      return { resolved, end: await run.drive().catch(() => undefined) };
+test("[testing-invoke-output] resolveInvoke refuses an output the schema of the child refuses", async () => {
+  const child = defineWorkflow(
+    {
+      name: "receipt",
+      input: Schema.String,
+      output: Schema.Struct({ sent: Schema.Boolean }),
     },
-    today: (seen) => {
-      expect(seen.resolved).toBe("taken");
-      expect(seen.end).toMatchObject({
-        status: "completed",
-        output: { sent: "not a boolean" },
-      });
-    },
-    wanted: (seen) => expect(seen.resolved).toBe("refused"),
-  }
-);
+    () => Promise.resolve({ sent: true })
+  );
+  const parent = defineWorkflow({ name: "order" }, (_: number, step) =>
+    step.invoke("send", child, "ada")
+  );
+  const run = testWorkflow(parent, { input: 1, now: NOW });
+  await run.drive();
+  const refused = await run
+    .resolveInvoke("send", { output: { sent: "not a boolean" } })
+    .catch((error: unknown) => error);
+  expect(refused).toMatchObject({ code: "strait.test_invalid_output" });
+  expect(String(refused)).toContain("sent");
+  // The wait is still open, so the test can go on.
+  expect(
+    await run.resolveInvoke("send", { output: { sent: true } })
+  ).toMatchObject({ status: "completed", output: { sent: true } });
+});

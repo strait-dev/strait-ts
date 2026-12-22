@@ -26,6 +26,8 @@ import { workflowCode } from "../workflow/authoring/engine";
 import type { WorkflowCode } from "../workflow/core/call";
 import { executeCall } from "../workflow/core/call";
 import { rowId } from "../workflow/core/state";
+import type { OutputCheck } from "../workflow/ports/child-outputs";
+import { ChildOutputs } from "../workflow/ports/child-outputs";
 import type { LinkError } from "../workflow/ports/link-error";
 import type { SaveAnswer } from "../workflow/ports/run-link";
 import { RunLink } from "../workflow/ports/run-link";
@@ -212,6 +214,10 @@ const placeOf = (row: Wire.Row, label?: string) => ({
   ...(label === undefined ? {} : { label }),
 });
 
+/** The map key of the child of a step, or of one wait of a select. */
+const childKey = (key: string, label: string | undefined): string =>
+  label === undefined ? key : `${key}\u0000${label}`;
+
 /** The fields of a row that resolved, with the label of a select when it is one. */
 const decided = (
   fields: Partial<Wire.Row>,
@@ -247,6 +253,8 @@ export class TestEngine {
   private crashPoint: CrashPoint | undefined;
   private readonly opened = new Map<string, Opened>();
   private readonly childOf = new Map<string, string>();
+  /** How the code checks the output of each child it waits for, by the key of the child. */
+  private readonly checks = new Map<string, OutputCheck>();
   private readonly retryAt = new Map<string, number>();
   private readonly events: StoredEvent[] = [];
 
@@ -425,6 +433,16 @@ export class TestEngine {
         );
       }
       const fields = yield* childEnd(found.child, result);
+      const check = engine.checks.get(childKey(found.key, found.label));
+      if (check !== undefined && fields.state === "completed") {
+        const checked = yield* check(fields.result);
+        if (Result.isFailure(checked)) {
+          return yield* fail(
+            "strait.test_invalid_output",
+            `The output given for the child of the step "${step}" does not fit the output schema of the child: ${checked.failure}. Give the JSON that a run of the child ends with.`
+          );
+        }
+      }
       engine.resolve(found.key, decided(fields, found.label));
       yield* engine.drive;
     });
@@ -504,7 +522,7 @@ export class TestEngine {
     }
     for (const [label, wait] of Object.entries(step.branches ?? {})) {
       if (wait.invoke !== undefined) {
-        this.startChild(`${key}\u0000${label}`);
+        this.startChild(childKey(key, label));
       }
       const done = this.doneAtOpen(wait, label);
       if (done !== undefined) {
@@ -611,8 +629,7 @@ export class TestEngine {
         return {
           key,
           label: first[0],
-          child:
-            this.childOf.get(`${key}\u0000${first[0]}`) ?? `${RUN_ID}_child`,
+          child: this.childOf.get(childKey(key, first[0])) ?? `${RUN_ID}_child`,
         };
       }
     }
@@ -801,6 +818,15 @@ export class TestEngine {
           ...link,
           save: (body) => engine.crashingSave(link.save, body, crashed),
         })
+      ).pipe(
+        Context.add(
+          ChildOutputs,
+          ChildOutputs.of({
+            awaited: (id, label, check) => {
+              engine.checks.set(childKey(idString(id), label), check);
+            },
+          })
+        )
       );
       const received = yield* Clock.currentTimeMillis;
       return yield* Effect.raceFirst(
