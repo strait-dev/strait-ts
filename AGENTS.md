@@ -110,6 +110,8 @@ if (import.meta.main) {
 }
 ```
 
+A canceled job keeps its worker slot until its code returns: pass `ctx.signal` to `fetch` and check it in long loops.
+
 `drain()` finishes the calls in hand and takes no new ones. A refusal that reconnecting cannot fix (a bad or ended key, a protocol version
 or worker id the gateway refuses, a quota, a broken option) stops the worker with a `WorkerError` whose `code` says
 which; everything else reconnects. Set `STRAIT_CODE_VERSION` on workers (see code versions below).

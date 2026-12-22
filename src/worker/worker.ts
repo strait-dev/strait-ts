@@ -20,6 +20,7 @@ import {
   Deferred,
   Duration,
   Effect,
+  Exit,
   Fiber,
   FiberHandle,
   FiberMap,
@@ -32,6 +33,7 @@ import {
   Stream,
 } from "effect";
 import type { Mac } from "effect/crypto";
+import { RunningCode } from "../running-code";
 import type {
   ErrorDetail,
   InFlightTask,
@@ -355,6 +357,8 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
   const calls = new Map<string, Call>();
   const saves = new Map<string, PendingSave>();
   let running = 0;
+  // Slots of canceled calls whose code has not returned yet. No drain waits for them.
+  let held = 0;
   let current: Session | undefined;
   let gen = 0;
   let lastRegisteredGen = 0;
@@ -522,6 +526,45 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
     return result;
   });
 
+  /**
+   * Runs a call in a slot. A canceled call is over at once, but its slot is free only when its code has returned:
+   * code that does not follow its signal goes on, and must not run next to more calls than `slots`.
+   */
+  const inSlot = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+    Effect.uninterruptibleMask((restore) =>
+      Effect.gen(function* () {
+        yield* restore(permits.take(1));
+        running += 1;
+        const code = new Set<Promise<unknown>>();
+        const track = (promise: Promise<unknown>) => {
+          code.add(promise);
+          const ended = () => {
+            code.delete(promise);
+          };
+          promise.then(ended, ended);
+        };
+        const exit = yield* restore(
+          work.pipe(Effect.provideService(RunningCode, { track }))
+        ).pipe(Effect.exit);
+        running -= 1;
+        if (Exit.isFailure(exit) && code.size > 0) {
+          held += 1;
+          yield* Effect.promise(() => Promise.allSettled(code)).pipe(
+            Effect.andThen(
+              Effect.suspend(() => {
+                held -= 1;
+                return permits.release(1);
+              })
+            ),
+            Effect.forkIn(workerScope)
+          );
+        } else {
+          yield* permits.release(1);
+        }
+        return yield* exit;
+      })
+    );
+
   const startCall = Effect.fn("startCall")(function* (
     session: Session,
     assignment: TaskAssignment
@@ -548,33 +591,20 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
       scope === undefined
         ? runJobCall(assignment, deps)
         : runWorkflowCall(scope);
-    const call = permits
-      .withPermits(1)(
-        Effect.acquireUseRelease(
-          Effect.sync(() => {
-            running += 1;
-          }),
-          () => work,
-          () =>
-            Effect.sync(() => {
-              running -= 1;
-            })
-        )
-      )
-      .pipe(
-        Effect.flatMap((answer) => deliver(assignment.assignmentId, answer)),
-        Effect.onInterrupt(() =>
-          Effect.sync(() => calls.delete(assignment.assignmentId))
-        ),
-        Effect.withSpan("strait.worker.call", {
-          attributes: {
-            "strait.run_id": assignment.runId,
-            "strait.assignment_id": assignment.assignmentId,
-            "strait.job_slug": assignment.jobSlug,
-          },
-        }),
-        Effect.provide(services)
-      );
+    const call = inSlot(work).pipe(
+      Effect.flatMap((answer) => deliver(assignment.assignmentId, answer)),
+      Effect.onInterrupt(() =>
+        Effect.sync(() => calls.delete(assignment.assignmentId))
+      ),
+      Effect.withSpan("strait.worker.call", {
+        attributes: {
+          "strait.run_id": assignment.runId,
+          "strait.assignment_id": assignment.assignmentId,
+          "strait.job_slug": assignment.jobSlug,
+        },
+      }),
+      Effect.provide(services)
+    );
     yield* FiberMap.run(callFibers, assignment.assignmentId, call, {
       onlyIfMissing: true,
     });
@@ -624,6 +654,7 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
         sdkLanguage: SDK_LANGUAGE,
         hostname: config.hostname,
         slotsTotal: config.slots,
+        // Without the held slots: the gateway gives a slot back when a call it knows ends, and it knows none of these.
         slotsAvailable: Math.max(0, config.slots - running),
         inFlightTasks: inFlight,
         metadata: { ...config.metadata },
@@ -639,7 +670,7 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
     yield* send(session, {
       case: "heartbeat",
       value: create(HeartbeatSchema, {
-        slotsAvailable: Math.max(0, config.slots - running),
+        slotsAvailable: Math.max(0, config.slots - running - held),
         sentAt: timestampFromMs(now),
       }),
     });

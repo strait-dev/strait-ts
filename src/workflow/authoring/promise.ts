@@ -7,6 +7,7 @@
  */
 import type { Context } from "effect";
 import { Cause, Deferred, Effect, Exit, Result } from "effect";
+import { RunningCode } from "../../running-code";
 import type { Branch, CoreServices, StepCode } from "../core/branch";
 import type { WorkflowCode } from "../core/call";
 import type { WorkflowFailure } from "../errors";
@@ -47,8 +48,18 @@ const codeOf = <A>(
 const stepCodeOf = (fn: unknown): StepCode | undefined =>
   typeof fn === "function"
     ? (info) =>
-        codeOf((signal) =>
-          (fn as (info: StepInfo) => unknown)({ ...info, signal })
+        Effect.flatMap(RunningCode, (running) =>
+          codeOf((signal) => {
+            // Canceled in the moment before it started: the code must not start, and nobody reads what this gives.
+            if (signal.aborted) {
+              return;
+            }
+            const code = Promise.resolve(
+              (fn as (info: StepInfo) => unknown)({ ...info, signal })
+            );
+            running.track(code);
+            return code;
+          })
         )
     : undefined;
 
