@@ -11,6 +11,7 @@ import { Context, Effect, Layer, Redacted, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import type { HttpClientResponse } from "effect/http";
 import { HttpClient, HttpClientRequest } from "effect/http";
+import { pathProblem } from "../client/path-value";
 import type { ValueRef } from "./_generated/worker/v1/worker_pb";
 import { ValueRefSchema } from "./_generated/worker/v1/worker_pb";
 import { Limits } from "./protocol";
@@ -129,15 +130,28 @@ export const httpWorkerValues = (
       const http = yield* HttpClient.HttpClient;
       const digest = yield* Digest.Digest;
       const base = apiUrl.replace(TRAILING_SLASHES, "");
-      const runUrl = (runId: string): string =>
-        `${base}/v2/sdk/runs/${encodeURIComponent(runId)}/values`;
+      const pathPart = (field: "run_id" | "value_id", value: string) => {
+        const problem = pathProblem(value);
+        return problem === undefined
+          ? Effect.succeed(encodeURIComponent(value))
+          : Effect.fail(
+              unavailable(
+                `strait.invalid_input: a call of the run API needs path.${field}, which ${problem}`
+              )
+            );
+      };
+      const valuesUrl = (runId: string) =>
+        Effect.map(
+          pathPart("run_id", runId),
+          (id) => `${base}/v2/sdk/runs/${id}/values`
+        );
 
       const read = Effect.fn("WorkerValues.read")(function* (
         run: RunAccess,
         ref: ValueRef
       ) {
         const request = HttpClientRequest.get(
-          `${runUrl(run.runId)}/${encodeURIComponent(valueIdOf(ref))}`
+          `${yield* valuesUrl(run.runId)}/${yield* pathPart("value_id", valueIdOf(ref))}`
         ).pipe(HttpClientRequest.bearerToken(Redacted.value(run.runToken)));
         const response = yield* http
           .execute(request)
@@ -173,7 +187,9 @@ export const httpWorkerValues = (
           });
         }
         const sha256 = yield* digest.digestHex(Digest.sha256, bytes);
-        const request = HttpClientRequest.post(runUrl(run.runId)).pipe(
+        const request = HttpClientRequest.post(
+          yield* valuesUrl(run.runId)
+        ).pipe(
           HttpClientRequest.bearerToken(Redacted.value(run.runToken)),
           HttpClientRequest.setHeader("Strait-Value-Sha256", sha256),
           HttpClientRequest.bodyUint8Array(bytes, "application/octet-stream")

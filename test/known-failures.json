@@ -2,31 +2,6 @@
   "$comment": "Bugs that are not fixed yet. Each id has a test made with knownFailure() that is green while the bug is there and red once it is gone. The list of open bugs may only get shorter; a fixed one moves to fixed and keeps an ordinary test with its id. Checked by scripts/check-known-failures.ts.",
   "open": [
     {
-      "id": "subscribe-drop",
-      "where": "src/composition/subscribe.ts",
-      "what": "One dropped connection ends subscribe with strait.transport"
-    },
-    {
-      "id": "subscribe-no-pause",
-      "where": "src/composition/subscribe.ts",
-      "what": "A stream that closes early while the run goes on is opened again with no pause"
-    },
-    {
-      "id": "client-error-cause",
-      "where": "src/client/http.ts",
-      "what": "An error of the network says TransportError and keeps no cause"
-    },
-    {
-      "id": "stream-error-cause",
-      "where": "src/client/sse.ts",
-      "what": "An error of a stream keeps no cause"
-    },
-    {
-      "id": "client-body-timeout",
-      "where": "src/client/http.ts",
-      "what": "timeoutMs stops at the headers: a body that stalls hangs the call for ever"
-    },
-    {
       "id": "client-download-bytes",
       "where": "src/client/http.ts",
       "what": "downloadPayload, downloadResult and readValue read a file of bytes as a JSON string"
@@ -100,32 +75,18 @@
       "id": "testing-invoke-output",
       "where": "src/testing/engine.ts",
       "what": "resolveInvoke takes an output the child workflow's schema refuses"
-    },
-    {
-      "id": "react-sse-multi-line",
-      "where": "packages/react/src/sse/use-fetch-sse.ts",
-      "what": "Data over several lines is joined with no line break"
-    },
-    {
-      "id": "react-sse-no-space",
-      "where": "packages/react/src/sse/use-fetch-sse.ts",
-      "what": "A data line without a space after the colon is dropped"
-    },
-    {
-      "id": "react-sse-crlf",
-      "where": "packages/react/src/sse/use-fetch-sse.ts",
-      "what": "A stream with CRLF lines gives no event"
-    },
-    {
-      "id": "react-sse-ended",
-      "where": "packages/react/src/sse/use-fetch-sse.ts",
-      "what": "A stream the server ended stays connected and is not opened again"
-    },
-    {
-      "id": "react-sse-handler-throws",
-      "where": "packages/react/src/sse/use-fetch-sse.ts",
-      "what": "An onMessage that throws is called again with the raw text, which becomes the data"
     }
   ],
-  "fixed": []
+  "fixed": [
+    "subscribe-drop",
+    "subscribe-no-pause",
+    "client-error-cause",
+    "client-body-timeout",
+    "stream-error-cause",
+    "react-sse-multi-line",
+    "react-sse-no-space",
+    "react-sse-crlf",
+    "react-sse-ended",
+    "react-sse-handler-throws"
+  ]
 }

@@ -42,7 +42,7 @@ export interface ClientOptions {
         readonly maxDelayMs?: number | undefined;
       }
     | undefined;
-  /** How long one attempt of a call may take, in milliseconds. Default 30000. */
+  /** How long one attempt of a call may take, its body included, in milliseconds. Default 30000. */
   readonly timeoutMs?: number | undefined;
 }
 

@@ -143,10 +143,12 @@ export const renderWithProvider = (
 };
 
 /**
- * Builds a ReadableStream emitting SSE-formatted chunks. Each entry becomes one `data: {payload}\n\n` event.
+ * Builds a ReadableStream emitting SSE-formatted chunks. Each entry becomes one `data: {payload}\n\n` event. It ends
+ * after them, or stays open with `"stays open"`.
  */
 export const makeSseStream = (
-  chunks: readonly unknown[]
+  chunks: readonly unknown[],
+  end: "ends" | "stays open" = "ends"
 ): ReadableStream<Uint8Array> => {
   const encoder = new TextEncoder();
   return new ReadableStream({
@@ -155,7 +157,9 @@ export const makeSseStream = (
         const data = typeof chunk === "string" ? chunk : JSON.stringify(chunk);
         controller.enqueue(encoder.encode(`data: ${data}\n\n`));
       }
-      controller.close();
+      if (end === "ends") {
+        controller.close();
+      }
     },
   });
 };

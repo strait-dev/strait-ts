@@ -7,6 +7,7 @@
  */
 import { ConfigProvider, Effect } from "effect";
 import type { RegisterWorkflowsResponse } from "../client/_generated/types";
+import { callerOf } from "../client/caller";
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import type { EnvironmentId } from "../client/ids";
@@ -15,13 +16,13 @@ import { runPromise } from "../client/run-promise";
 import { isStraitError } from "../job/context";
 import { codeVersionFor, environmentOf } from "./code-version";
 import type { RegistrationApi } from "./core";
-import { withDigest } from "./digest";
 import {
   pickJob,
   registerWith,
   registerWorkflowsWith,
   syncJobsWith,
 } from "./core";
+import { withDigest } from "./digest";
 import type {
   RegisterOptions,
   RegisterResult,
@@ -94,7 +95,10 @@ export const syncJobs = (
   client: RegistrationPromiseClient,
   options: SyncJobsOptions
 ): Promise<readonly SyncedJob[]> =>
-  runPromise(syncJobsWith(apiOf(client, options.environmentId), options));
+  runPromise(
+    syncJobsWith(apiOf(client, options.environmentId), options),
+    callerOf(syncJobs)
+  );
 
 /**
  * Registers the workflows of one `serve()` handler and its code version with `POST /v2/workflows/register`. The
@@ -117,7 +121,10 @@ export const registerWorkflows = (
   client: RegistrationPromiseClient,
   options: RegisterWorkflowsOptions
 ): Promise<RegisterWorkflowsResponse> =>
-  runPromise(registerWorkflowsWith(apiOf(client, undefined), options));
+  runPromise(
+    registerWorkflowsWith(apiOf(client, undefined), options),
+    callerOf(registerWorkflows)
+  );
 
 /**
  * Registers a `serve()` handler: its jobs through {@link syncJobs}, then its workflows and code version through
@@ -148,7 +155,8 @@ export const register = (
         ConfigProvider.ConfigProvider,
         environmentOf(undefined)
       )
-    )
+    ),
+    callerOf(register)
   );
 
 /**
@@ -176,5 +184,6 @@ export const resolveCodeVersion = (
         ConfigProvider.ConfigProvider,
         environmentOf(options.env)
       )
-    )
+    ),
+    callerOf(resolveCodeVersion)
   );

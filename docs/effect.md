@@ -28,7 +28,8 @@ How the root stays free of Effect types:
   `client/run-promise.ts`, `job/bridge.ts`, `job/codec.ts`, `job/define-effect.ts`, `job/run-api-layer.ts`,
   `job/serve-call.ts`, and `client/_generated/effect-domains.ts` beside `domains.ts`. Plain types live in
   `client/types.ts`, `client/error-codes.ts`, `job/types.ts` and `standard-schema.ts`, which import nothing from
-  Effect. `src/errors.ts` gives the Promise entry its error classes as plain interfaces.
+  Effect, as do `client/caller.ts`, `client/network-error.ts`, `client/path-value.ts` and `client/sse-parser.ts`. The
+  last two are built into `@strait/react` as well. `src/errors.ts` gives the Promise entry its error classes as plain interfaces.
 - `tsdown.config.ts` treats a package import as free of side effects, so a declaration that tree-shaking drops
   takes its `import "effect"` with it.
 - `test/parity/entries.test.ts` builds the package, walks the declaration files of every Promise entry and fails
@@ -152,6 +153,22 @@ const main = Effect.gen(function* () {
 
 BunRuntime.runMain(main.pipe(Effect.provide(BunServices.layer)))
 ```
+
+## Errors a user reads
+
+An error is made inside a fiber, so its own stack shows Effect and not the user. `client/caller.ts` puts the line of the
+user first, for every part of the SDK:
+
+- A function of the Promise API takes `callerOf(itself)` before it awaits anything, and gives it to `runPromise` or
+  `iterate` of `client/run-promise.ts`. Code that runs its Effects in another way calls `atCaller(error, caller)` on
+  the error it rejects with. Pass `callerOf(...)` as an argument, in the function the user calls: Bun removes a function
+  from the stack when it returns the result of another one.
+- `printAsError(TheClass)`, in a static block of a `Schema.TaggedError` class, makes `console.error` print the stack and
+  the cause. Effect prints only the fields.
+- `networkReason(cause)` of `client/network-error.ts` says why the network failed. Do not put the text of a runtime's
+  error in a message: it can hold the whole URL. Keep that error as `cause` through `causeWithout(cause, secrets)`.
+
+A value that goes into the path of a request passes `pathProblem` of `client/path-value.ts` first.
 
 ## Effect 4 names
 

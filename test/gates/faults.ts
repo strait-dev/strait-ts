@@ -33,6 +33,8 @@ const VERIFY = "src/verify/index.ts";
 const JOB_CALL = "src/serve/job-call.ts";
 const HTTP = "src/client/http.ts";
 const SSE = "src/client/sse.ts";
+const PARSER = "src/client/sse-parser.ts";
+const SUBSCRIBE = "src/composition/subscribe.ts";
 
 export const AREAS: readonly Area[] = [
   {
@@ -445,10 +447,10 @@ export const AREAS: readonly Area[] = [
         replace: "return String(value);",
       },
       {
-        file: HTTP,
+        file: "src/client/path-value.ts",
         what: "a request with an empty id is sent",
-        find: 'if (value === undefined || value === null || value === "") {',
-        replace: "if (value === undefined || value === null) {",
+        find: 'if (value === "") {',
+        replace: 'if (value === "none") {',
       },
       {
         file: HTTP,
@@ -469,18 +471,40 @@ export const AREAS: readonly Area[] = [
         replace: "",
       },
       {
-        file: SSE,
+        file: PARSER,
         what: "an event of several data lines loses its line breaks",
-        find: 'data: frame.data.join("\\n")',
-        replace: 'data: frame.data.join("")',
+        find: 'data: data.join("\\n")',
+        replace: 'data: data.join("")',
       },
       {
-        file: SSE,
-        what: "a comment line ends up in the message",
-        find: 'if (line.startsWith(":")) {',
-        replace: 'if (line.startsWith("::")) {',
-        survives:
-          "a comment line has an empty field name, which is not data or event, so it is dropped as well",
+        file: PARSER,
+        what: "a CRLF cut between two pieces ends two lines",
+        find: 'afterCr = piece.endsWith("\\r");',
+        replace: "afterCr = false;",
+      },
+      {
+        file: "src/client/path-value.ts",
+        what: "an id is not checked before it goes into a path",
+        find: "if (ONLY_DOTS.test(value)) {",
+        replace: "if (value === ONLY_DOTS.source) {",
+      },
+      {
+        file: "src/client/network-error.ts",
+        what: "an error of the network does not say why on Node",
+        find: "error.cause ??",
+        replace: "undefined ??",
+      },
+      {
+        file: "src/client/network-error.ts",
+        what: "a kept cause is not cleaned",
+        find: "? cause : copyWithout(cause, known, 0)",
+        replace: "? cause : cause",
+      },
+      {
+        file: "src/client/run-promise.ts",
+        what: "the stack of an error shows Effect in place of the caller",
+        find: "isStraitError(error) ? atCaller(error, caller) : error",
+        replace: "isStraitError(error) ? error : error",
       },
       {
         file: SSE,
@@ -513,10 +537,40 @@ export const AREAS: readonly Area[] = [
         replace: "if (triggered.id === null) {",
       },
       {
-        file: "src/composition/subscribe.ts",
-        what: "subscribe stops at the first stream though the run goes on",
-        find: "isRunEnded(run.status) ? Stream.empty : Stream.suspend(follow)",
-        replace: "isRunEnded(run.status) ? Stream.empty : Stream.empty",
+        file: SUBSCRIBE,
+        what: "subscribe goes on after the run has ended",
+        find: "if (isRunEnded(run.status)) {",
+        replace: "if (run.status === undefined) {",
+      },
+      {
+        file: SUBSCRIBE,
+        what: "the pause before a stream is opened again does not grow",
+        find: "memory.pauses += 1;",
+        replace: "memory.pauses += 0;",
+      },
+      {
+        file: SUBSCRIBE,
+        what: "a message does not set the pause back",
+        find: "      memory.pauses = 0;\n",
+        replace: "",
+      },
+      {
+        file: SUBSCRIBE,
+        what: "Retry-After of a stream is not waited for",
+        find: "memory.retryAfterMs = error.retryAfterMs ?? 0;",
+        replace: "memory.retryAfterMs = 0;",
+      },
+      {
+        file: SUBSCRIBE,
+        what: "a status that was read is given again by the stream",
+        find: "return !isRepeated;",
+        replace: "return true;",
+      },
+      {
+        file: SUBSCRIBE,
+        what: "subscribe never gives up",
+        find: "memory.failures >= limit",
+        replace: "memory.failures >= limit * 1e6",
       },
     ],
   },

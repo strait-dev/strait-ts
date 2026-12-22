@@ -147,6 +147,12 @@ if (run.id !== undefined) {
 }
 ```
 
+`subscribe` opens the stream again after a drop. The pause before it is at most 0.5 seconds, doubles up to 30 seconds,
+starts again after a message, and is never shorter than the server's `Retry-After`. Strait replays no message, so the
+run is read after each reopen, and its status comes as a `status_change` message when it changed. The loop throws after
+10 tries in a row that failed (the first one with `retry: { attempts: 0 }`), and at once for 401, 403 or 404. Leaving
+the loop closes the connection.
+
 ---
 
 ## Configuration
@@ -155,7 +161,7 @@ if (run.id !== undefined) {
 | -- | -- | -- | -- |
 | `baseUrl` | `STRAIT_API_URL` (or `STRAIT_BASE_URL`) | none | Required. The Strait API, such as `https://api.strait.dev`. |
 | `apiKey` | `STRAIT_API_KEY` | none | Required. Sent as a bearer token and never printed. |
-| `timeoutMs` | `STRAIT_TIMEOUT_MS` | `30000` | Request timeout. |
+| `timeoutMs` | `STRAIT_TIMEOUT_MS` | `30000` | How long one attempt may take, its body included. |
 | `retry` | inline | `{ attempts: 3, maxDelayMs: 30000 }` | Retries after the first request. 429 is always retried; 503 and network errors only for reads and calls with an idempotency key. |
 | `headers` | inline | none | Extra headers on every request. |
 | `fetch` | inline | `globalThis.fetch` | Custom `FetchLike` for tests, mocks, proxies. |
@@ -311,6 +317,7 @@ Contributing: see [`CONTRIBUTING.md`](./CONTRIBUTING.md). Using the SDK from a c
 | Worker stops with `WorkerError` `upgrade_required` or `auth_failed` | The gateway refused the protocol version or the API key. | Upgrade `@strait/ts`; check `STRAIT_API_KEY` has the `workers:connect` scope. |
 | `serve()` throws `strait.missing_secret` at start | No `STRAIT_SIGNING_SECRET` outside `NODE_ENV=development`. | Set it to the endpoint signing secret shown in Strait, or pass `serve({ secret })`. |
 | A workflow run ends `dead_letter` with `code_changed` | The code changed the steps a run already saved. | Wrap the change in `step.patched(id)`, or deploy it as a new code version. See [docs/workflows.md](./docs/workflows.md). |
+| A call fails with `strait.transport` | The message says why: the connection was refused, the host was not found, the certificate was not accepted, or the connection timed out. | Check `baseUrl` and the network. `error.cause` is the error of the runtime. |
 | Generated types stale | OpenAPI changed; `_generated/` is out of date. | `bun run generate:contracts` then `bun run typecheck`. |
 
 ---

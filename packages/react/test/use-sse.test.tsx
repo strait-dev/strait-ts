@@ -22,7 +22,9 @@ describe("useSSE", () => {
     globalThis.fetch = ((_url: string) => {
       fetchCalled += 1;
       return Promise.resolve(
-        new Response(makeSseStream([{ status: "ok" }]), { status: 200 })
+        new Response(makeSseStream([{ status: "ok" }], "stays open"), {
+          status: 200,
+        })
       );
     }) as typeof fetch;
 

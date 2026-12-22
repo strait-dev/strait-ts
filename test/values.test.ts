@@ -172,6 +172,18 @@ for (const client of CLIENTS) {
       );
     });
 
+    test("a key whose last part cannot go into a path is refused before anything is sent", async () => {
+      await withApi({}, async (api) => {
+        for (const key of ["values/run_1/..", ".", "values/run_1/"]) {
+          // biome-ignore lint/performance/noAwaitInLoops: one read after the other
+          const text = await errorText(client.read(api.url, refOf(BYTES, key)));
+          expect(text).toContain("strait.invalid_input");
+          expect(text).toContain("path.value_id");
+        }
+        expect(api.seen).toEqual([]);
+      });
+    });
+
     test("an upload whose answer is no reference fails", async () => {
       for (const body of ["not json", '{"key":"values/v1"}']) {
         // biome-ignore lint/performance/noAwaitInLoops: one API after the other
@@ -348,5 +360,36 @@ describe("the journal of a run, over HTTP", () => {
         );
       }
     );
+  });
+});
+
+test("a run id that is only dots is refused before anything is sent, by every client of the run API", async () => {
+  await withApi({}, async (api) => {
+    const token = Redacted.make(TOKEN);
+    const run = { apiUrl: api.url, runId: "..", runToken: TOKEN };
+    const inRun = httpRunLink({ api: api.url, runId: "..", token });
+    const calls: readonly Promise<unknown>[] = [
+      provided(readValue(run, refOf(BYTES))),
+      provided(uploadValue(run, BYTES)),
+      onWorker(api.url, (values) =>
+        values.write({ runId: "..", runToken: token }, BYTES)
+      ),
+      provided(
+        Effect.flatMap(inRun, (ports) =>
+          Context.get(ports, ValueStore).upload(BYTES)
+        )
+      ),
+      provided(
+        Effect.flatMap(inRun, (ports) => Context.get(ports, RunLink).save("{}"))
+      ),
+      provided(
+        Effect.flatMap(inRun, (ports) => Context.get(ports, RunLink).steps({}))
+      ),
+    ];
+    for (const text of await Promise.all(calls.map(errorText))) {
+      expect(text).toContain("strait.invalid_input");
+      expect(text).toContain("path.run_id");
+    }
+    expect(api.seen).toEqual([]);
   });
 });

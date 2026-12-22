@@ -447,8 +447,10 @@ const client = async (): Promise<void> => {
       promises.jobs.trigger({ path: job, body })
     );
     await doing(`get: ${what}`, () => promises.runs.get({ path: run }));
+    // Without retries, or it would try a stream that fails for a minute and more.
+    const once = createClient({ ...options, retry: { attempts: 0 }, fetch });
     await doing(`subscribe: ${what}`, async () => {
-      for await (const message of promises.subscribe(run.run_id)) {
+      for await (const message of once.subscribe(run.run_id)) {
         ran.push(typeof message);
         break;
       }

@@ -1,6 +1,9 @@
-import { createContext, useContext } from "react";
-
 import type { StraitClient } from "@strait/ts";
+import { straitError } from "@strait/ts";
+import { createContext, useContext, useMemo } from "react";
+
+// Built into this package, so the client and the hooks refuse the same ids.
+import { pathProblem } from "../../../src/client/path-value";
 
 /**
  * Where the stream hooks that read an SSE path of the API directly (`useLLMStream`, `useRunLogs`) open it: the URL
@@ -60,17 +63,40 @@ const useStraitContext = (): StraitContextValue => {
  */
 export const useStraitClient = (): StraitClient => useStraitContext().client;
 
-/** The stream settings of the nearest {@link StraitProvider}, or `undefined` when it has none. */
-export const useStraitStreams = (): StraitStreams | undefined =>
-  useStraitContext().streams;
-
 const TRAILING_SLASH = /\/+$/u;
 
-/** The URL of a `/v2/...` stream path, or `null` without stream settings or without an id. */
-export const streamUrl = (
-  streams: StraitStreams | undefined,
-  path: string | null
-): string | null =>
-  streams === undefined || path === null
-    ? null
-    : `${streams.baseUrl.replace(TRAILING_SLASH, "")}${path}`;
+/** Where a stream hook reads a run, or why it cannot. */
+export type RunStream = {
+  /** The error of a run id that cannot go into a URL; nothing is sent then. */
+  readonly error: unknown;
+  readonly headers: Readonly<Record<string, string>> | undefined;
+  /** `null` without stream settings, and with an error. */
+  readonly url: string | null;
+};
+
+/** The stream `/v2/runs/{run_id}/<name>` of a run, by the stream settings of the nearest {@link StraitProvider}. */
+export const useRunStream = (
+  runId: string,
+  name: "chunk-stream" | "log-stream"
+): RunStream => {
+  const { streams } = useStraitContext();
+  const baseUrl = streams?.baseUrl;
+  const headers = streams?.headers;
+  return useMemo(() => {
+    if (baseUrl === undefined) {
+      return { url: null, headers, error: null };
+    }
+    const problem = pathProblem(runId);
+    if (problem !== undefined) {
+      const error = straitError(
+        "strait.invalid_input",
+        `The ${name} of a run needs runId, which ${problem}`,
+        { field: "runId" }
+      );
+      return { url: null, headers, error };
+    }
+    const base = baseUrl.replace(TRAILING_SLASH, "");
+    const url = `${base}/v2/runs/${encodeURIComponent(runId)}/${name}`;
+    return { url, headers, error: null };
+  }, [baseUrl, headers, name, runId]);
+};

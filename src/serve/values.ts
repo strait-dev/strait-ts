@@ -8,6 +8,7 @@
 import { Effect, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { pathProblem } from "../client/path-value";
 import { Limit, ValueRef } from "./protocol";
 
 /** A large value could not be read or stored. `code` is stable; `message` says what to check. */
@@ -38,8 +39,24 @@ export type RunApi = {
 
 const TRAILING_SLASHES = /\/+$/u;
 
-const runPath = (api: RunApi, rest: string) =>
-  `${api.apiUrl.replace(TRAILING_SLASHES, "")}/v2/sdk/runs/${encodeURIComponent(api.runId)}${rest}`;
+const pathPart = (field: "run_id" | "value_id", value: string) => {
+  const problem = pathProblem(value);
+  return problem === undefined
+    ? Effect.succeed(encodeURIComponent(value))
+    : Effect.fail(
+        unavailable(
+          `strait.invalid_input: a call of the run API needs path.${field}, which ${problem}.`
+        )
+      );
+};
+
+/** The URL of the values of the run. */
+const valuesUrl = (api: RunApi) =>
+  Effect.map(
+    pathPart("run_id", api.runId),
+    (runId) =>
+      `${api.apiUrl.replace(TRAILING_SLASHES, "")}/v2/sdk/runs/${runId}/values`
+  );
 
 const tokenOf = (api: RunApi) =>
   api.runToken === undefined || api.runToken === ""
@@ -60,7 +77,7 @@ export const readValue = Effect.fn("strait.serve.readValue")(
     );
     const response = yield* client.execute(
       HttpClientRequest.get(
-        runPath(api, `/values/${encodeURIComponent(valueId)}`)
+        `${yield* valuesUrl(api)}/${yield* pathPart("value_id", valueId)}`
       ).pipe(HttpClientRequest.bearerToken(token))
     );
     const bytes = new Uint8Array(yield* response.arrayBuffer);
@@ -95,7 +112,7 @@ export const uploadValue = Effect.fn("strait.serve.uploadValue")(
       HttpClient.filterStatusOk
     );
     const response = yield* client.execute(
-      HttpClientRequest.post(runPath(api, "/values")).pipe(
+      HttpClientRequest.post(yield* valuesUrl(api)).pipe(
         HttpClientRequest.bearerToken(token),
         HttpClientRequest.setHeader(
           "strait-value-sha256",

@@ -40,6 +40,7 @@ interface StraitErrorFields {
  * - `requestId`: the id of the request on the server, for support.
  * - `details`: more messages of the server, such as one per field.
  * - `retryAfterMs`: how long the server asked to wait, when it did.
+ * - `cause`: the error of the network, when the request got no whole answer.
  *
  * @example
  * ```ts
