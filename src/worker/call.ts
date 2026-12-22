@@ -19,6 +19,7 @@ import {
 
 import type { RunContext } from "../job/promise";
 import { declaredErrorOf as serveDeclaredErrorOf } from "../serve/protocol";
+import { RunningCode } from "../running-code";
 import type { AnyTool, ToolContext } from "../tools/define";
 import { checkValue, problemsText } from "../tools/schema";
 import type {
@@ -325,9 +326,10 @@ const callJob = Effect.fn("callJob")(function* (
               false
             ),
         });
+  const running = yield* RunningCode;
   const handler = Effect.tryPromise({
-    try: (signal) =>
-      Promise.resolve(
+    try: (signal) => {
+      const code = Promise.resolve(
         run(input, {
           ...deps.runContext(assignment, signal),
           idempotencyKey: assignment.idempotencyKey,
@@ -336,7 +338,10 @@ const callJob = Effect.fn("callJob")(function* (
             ? timestampDate(assignment.deadline)
             : undefined,
         })
-      ),
+      );
+      running.track(code);
+      return code;
+    },
     catch: failedThrown,
   });
   const output = yield* within(
@@ -402,9 +407,13 @@ const callTool = Effect.fn("callTool")(function* (
     )
   );
   const run = tool.run as (input: unknown, ctx: ToolContext) => unknown;
+  const running = yield* RunningCode;
   const handler = Effect.tryPromise({
-    try: (signal) =>
-      Promise.resolve(run(input, toolContext(assignment, signal))),
+    try: (signal) => {
+      const code = Promise.resolve(run(input, toolContext(assignment, signal)));
+      running.track(code);
+      return code;
+    },
     catch: failedThrown,
   });
   const budgets = [callBudgetMs(assignment, startedMs), tool.timeoutMs].filter(

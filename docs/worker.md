@@ -38,7 +38,7 @@ worker stops cleanly and rejects with a `WorkerError` when it stops on an error.
 | `signingSecret` | `STRAIT_SIGNING_SECRET` | The endpoint signing secret, or a list while one rotates. Unset accepts unsigned calls. |
 | `workerId` | `<hostname>-<random>` | Stable id of this process, at most 128 bytes. |
 | `queues` | `["default"]` | The queues this worker takes calls from. |
-| `slots` | `8` | Calls run at once, 1 to 1024. |
+| `slots` | `8` | Calls run at once, 1 to 1024. A canceled call counts until its code returns. |
 | `heartbeatIntervalMs` | `10000` | How often the worker reports its free slots. |
 | `drainTimeoutMs` | `30000` | How long `drain()` waits for running calls. |
 | `reconnect` | 250 ms to 30 s, jitter 0.25, no limit | Reconnect backoff. |
@@ -105,6 +105,13 @@ Each `WorkerError` has a stable `code` and a message that says the fix.
   its type, retry choice and data.
 - The call gets an `AbortSignal` that fires at the deadline, at the job timeout
   and when the gateway cancels the call. A canceled call sends no result.
+- **Follow the signal.** It only asks your code to stop. A canceled call keeps its
+  slot until its code returns, so that no more than `slots` calls run at once. Code
+  that never returns holds the slot until the process ends, and calls sent to the
+  worker wait for it. Pass the signal on (`fetch(url, { signal: ctx.signal })`)
+  and check `ctx.signal.aborted` in long loops. In a workflow, `step.run` gives
+  its function the same signal: `step.run("export", ({ signal }) => ...)`. A drain
+  does not wait for a canceled call.
 
 ## Typed tools
 

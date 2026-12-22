@@ -7,12 +7,15 @@ import type { WorkerHandle, WorkerJob, WorkerOptions } from "../../src/worker";
 import { createWorker, DeclaredErrorTypeId } from "../../src/worker";
 import type { TaskAssignment } from "../../src/worker/_generated/worker/v1/worker_pb";
 import {
+  CancelTaskSchema,
   ErrorCode,
   FailureReason,
   TaskAssignmentSchema,
   WorkerMessageSchema,
+  WorkflowCallSchema,
 } from "../../src/worker/_generated/worker/v1/worker_pb";
 import { reconnectDelayMs, retryAfterDelayMs } from "../../src/worker/worker";
+import { defineWorkflow } from "../../src/workflow";
 import type { FakeGateway, FakeStream } from "./fake-gateway";
 import {
   goldenServer,
@@ -759,6 +762,14 @@ describe("SDK-080: reconnect", () => {
   });
 });
 
+const cancelOf = (assignmentId: string, runId: string) =>
+  server({
+    payload: {
+      case: "cancelTask",
+      value: create(CancelTaskSchema, { assignmentId, runId }),
+    },
+  });
+
 describe("SDK-081: cancel", () => {
   test("SDK-081: a cancel aborts the handler of its call only, and the canceled call sends no result", async () => {
     const gateway = makeFakeGateway();
@@ -793,6 +804,150 @@ describe("SDK-081: cancel", () => {
     expect(stream.all("taskResult").map((r) => r.assignmentId)).toEqual([
       "a-2",
     ]);
+  });
+
+  /** A worker with one slot whose first call runs on until `release` opens; its signal is not followed. */
+  const stubborn = async () => {
+    const gateway = makeFakeGateway();
+    const release = gate();
+    const started: string[] = [];
+    let now = 0;
+    let most = 0;
+    const { stream, worker } = await connected(gateway, {
+      slots: 1,
+      jobs: [
+        sendReceipt(async (_input, ctx) => {
+          started.push(ctx.assignmentId);
+          now += 1;
+          most = Math.max(most, now);
+          if (ctx.assignmentId === "a-1") {
+            await release.opened;
+          }
+          now -= 1;
+          return { ok: ctx.assignmentId };
+        }),
+      ],
+    });
+    stream.send(assignment({ assignmentId: "a-1", runId: "run_1" }));
+    await stream.next("ack");
+    await sleep(10);
+    expect(started).toEqual(["a-1"]);
+    return { gateway, most: () => most, release, started, stream, worker };
+  };
+
+  test("SDK-081: a canceled call keeps its slot until its handler returns, so no more than slots handlers run", async () => {
+    const { most, release, started, stream } = await stubborn();
+    stream.send(cancelOf("a-1", "run_1"));
+    stream.send(assignment({ assignmentId: "a-2", runId: "run_2" }));
+    await stream.next("ack");
+    await sleep(60);
+    expect(started).toEqual(["a-1"]);
+    expect(stream.all("heartbeat").at(-1)?.slotsAvailable).toBe(0);
+    release.open();
+    expect((await stream.next("taskResult")).assignmentId).toBe("a-2");
+    expect(most()).toBe(1);
+    await sleep(60);
+    expect(stream.all("heartbeat").at(-1)?.slotsAvailable).toBe(1);
+    expect(stream.all("taskResult").map((r) => r.assignmentId)).toEqual([
+      "a-2",
+    ]);
+  });
+
+  test("SDK-081: a call canceled while it waits for a slot never starts and takes no slot", async () => {
+    const { release, started, stream } = await stubborn();
+    stream.send(assignment({ assignmentId: "a-2", runId: "run_2" }));
+    stream.send(assignment({ assignmentId: "a-3", runId: "run_3" }));
+    stream.send(cancelOf("a-2", "run_2"));
+    await sleep(20);
+    release.open();
+    const results = [
+      (await stream.next("taskResult")).assignmentId,
+      (await stream.next("taskResult")).assignmentId,
+    ];
+    expect(results).toEqual(["a-1", "a-3"]);
+    expect(started).toEqual(["a-1", "a-3"]);
+  });
+
+  test("SDK-081: after a reconnect a canceled call that runs on is not reported, and the registration names every slot", async () => {
+    const { gateway, release, stream } = await stubborn();
+    stream.send(cancelOf("a-1", "run_1"));
+    await sleep(20);
+    stream.end({
+      code: Code.Unavailable,
+      detail: { code: ErrorCode.UNAVAILABLE },
+    });
+    const second = await gateway.nextStream();
+    const registration = await second.next("registration");
+    expect(registration.inFlightTasks).toEqual([]);
+    expect(registration.slotsAvailable).toBe(1);
+    second.connect();
+    release.open();
+    await sleep(30);
+    expect(second.all("taskResult")).toEqual([]);
+  });
+
+  test("SDK-081: a canceled call that never returns does not hold up a drain", async () => {
+    const { stream, worker } = await stubborn();
+    stream.send(cancelOf("a-1", "run_1"));
+    await sleep(20);
+    const draining = worker.drain();
+    await stream.next("drain");
+    stream.send(goldenServer("drain_confirmed"));
+    await stream.workerClosed();
+    stream.end();
+    await draining;
+    await worker.closed;
+  });
+
+  test("SDK-081: a canceled workflow call keeps its slot until the function of its step returns", async () => {
+    const gateway = makeFakeGateway();
+    const release = gate();
+    const events: string[] = [];
+    const flow = defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      step.run("long", async () => {
+        events.push("step started");
+        await release.opened;
+        events.push("step returned");
+        return 1;
+      })
+    );
+    const { stream } = await connected(gateway, {
+      slots: 1,
+      codeVersion: "v1",
+      workflows: [flow],
+      jobs: [
+        sendReceipt(() => {
+          events.push("job started");
+          return { ok: true };
+        }),
+      ],
+    });
+    const golden = goldenServer("task_assignment_workflow_call").payload
+      .value as TaskAssignment;
+    stream.send(
+      assignment({
+        assignmentId: "a-1",
+        runId: "run_1",
+        jobSlug: golden.jobSlug,
+        payloadJson: json(null),
+        workflowCall: create(WorkflowCallSchema, {
+          workflow: "flow",
+          codeVersion: "v1",
+          budgetMs: 30_000n,
+          limits: golden.workflowCall?.limits,
+        }),
+      })
+    );
+    await stream.next("ack");
+    await sleep(30);
+    expect(events).toEqual(["step started"]);
+    stream.send(cancelOf("a-1", "run_1"));
+    stream.send(assignment({ assignmentId: "a-2", runId: "run_2" }));
+    await sleep(30);
+    expect(events).toEqual(["step started"]);
+    release.open();
+    expect((await stream.next("taskResult")).assignmentId).toBe("a-2");
+    expect(events).toEqual(["step started", "step returned", "job started"]);
   });
 });
 
