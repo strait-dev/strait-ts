@@ -100,6 +100,7 @@ may have changed. (`bun test` does not run the `pretest` install hook; only
 
 Opt-in live integration tests need the local Docker stack up (REST/SSE on
 `:8080`, gRPC on `:50051`): `STRAIT_TEST_INTEGRATION=1 bun test test/integration`.
+On Linux with Go and Docker, `test/integration/gateway.sh` builds and starts a server for them and runs them.
 
 Frequent commands:
 
@@ -110,6 +111,7 @@ Frequent commands:
 | Typecheck | `bun run typecheck` (`effect-tsgo tsc`; Effect diagnostics fail it) |
 | Lint | `bun run lint` (biome) |
 | Test | `bun test` |
+| Runtime matrix | `bun run test:matrix`: the packed SDK on Node 22, 24 and 26, Bun, Deno and workerd |
 | Regen contracts | `bun run generate:contracts` |
 | Regen proto stubs | `bun run generate:proto` (from `contracts/proto`) |
 | Check pinned server contracts | `bun run check:contracts` |

@@ -274,3 +274,4 @@ export async function POST(request: Request) {
 - `test/serve/`: one suite per host, plus `edges.test.ts` for host quirks.
 - `test/verify.test.ts`: the shared signing vectors in `contracts/testdata/signing-vectors.json`.
 - `test/runtimes/`: the same core suite on Node, Bun, Deno, workerd and edge-runtime, the scan for `node:` imports, and the size budget of `serve()`. Deno, Miniflare 4 and edge-runtime are not dependencies: install them to run those three (`bun add --no-save miniflare@4 edge-runtime`), and set `STRAIT_RUNTIMES_REQUIRED=1` to fail instead of skip when one is missing.
+- `bun run test:matrix`: the packed SDK in real host processes over sockets: Express, Fastify and Hono on Node 22, 24 and 26, `Bun.serve`, `Deno.serve`, and Hono and the Cloudflare adapter on workerd. It finds Node in `STRAIT_NODE_22` (24, 26) or the folders of nvm and fnm, and Deno in `STRAIT_DENO` or on `PATH`.
