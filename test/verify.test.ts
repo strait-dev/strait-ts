@@ -300,6 +300,31 @@ describe("the verifier rows", () => {
     ).toBe(RUN_ID);
   });
 
+  test("SDK-059: serve() takes a call whose new signature it cannot check yet by its X-Strait-Signature-Previous", async () => {
+    const { job, calls } = recordingJob("j", () => "ok");
+    const handler = serve({ jobs: [job], secret: HARNESS_SECRET });
+    const call = await signedCall({ job: "j", secret: "whsec_brand_new" });
+    const send = (headers: Record<string, string>) =>
+      handler(
+        new Request(call.url, {
+          method: "POST",
+          headers: { ...call.headers, ...headers },
+          body: call.body as BodyInit,
+        })
+      );
+    expect((await send({})).status).toBe(401);
+    const old = await signV1(
+      HARNESS_SECRET,
+      call.headers["x-strait-timestamp"] as string,
+      call.headers["x-run-id"] as string,
+      call.body
+    );
+    expect((await send({ "x-strait-signature-previous": old })).status).toBe(
+      200
+    );
+    expect(calls).toHaveLength(1);
+  });
+
   test("SDK-060: the compare is WebCrypto's constant-time verify, not ===", async () => {
     const source = await file(
       new URL("../src/verify/index.ts", import.meta.url)

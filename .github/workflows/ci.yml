@@ -78,6 +78,20 @@ jobs:
       # SDK-155: compatibility.json matches the protocol versions of the code, the contracts pin and the docs.
       - run: bun run check:compat
 
+  # Gates C1, C2 and C4 of the tests: coverage, exports no test calls, and the list of known bugs. Each compares its
+  # list with the one on main.
+  gates:
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile
+      - run: git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+      - run: bun run check:known
+      - run: bun run check:exports
+      - run: bun run check:coverage
+
   # SDK-040 to 044: the core suite of test/runtimes on Node 26, Bun, Deno, workerd (Miniflare, no
   # nodejs_compat) and edge-runtime. The runners are installed here only, not as dependencies.
   # SDK-034, 035 and 066: the packed SDK in real worker and serve processes on Node 22, 24 and 26, Bun, Deno

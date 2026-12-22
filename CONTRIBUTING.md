@@ -117,6 +117,10 @@ Frequent commands:
 | Regen proto stubs | `bun run generate:proto` (from `contracts/proto`) |
 | Check pinned server contracts | `bun run check:contracts` |
 | Check the compatibility table | `bun run check:compat` (`--write` writes `docs/compatibility.md`) |
+| Coverage gate | `bun run check:coverage`: 95% of lines and functions per package, 80% per file; what is below is held in `test/gates/coverage.json` (`--write` updates it) and may only go up |
+| Exports without a test | `bun run check:exports`: every public function and class is called by a test |
+| Known bugs | `bun run check:known`: each bug in `test/known-failures.json` has its test, and the list only gets shorter |
+| Planted faults | `bun run mutants [area]`: breaks the code on purpose, one fault of `test/gates/faults.ts` at a time, and a test must notice (about a minute) |
 | Move the contracts pin | `bun run sync:contracts --update <sha>` |
 | Test `@strait/react` in Chromium | `bun test test/browser` (skipped without a browser; `STRAIT_BROWSER_REQUIRED=1` makes that fail) |
 | Record runs of 0.7.2 for the upgrade test | `bun run record:upgrade` (`--check` compares; only for a new scenario in `test/upgrade`) |

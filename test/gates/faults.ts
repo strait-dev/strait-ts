@@ -1,0 +1,523 @@
+/**
+ * The faults `bun run mutants` plants, one at a time, to see that a test goes red. Each is a mistake a person could
+ * make in that line, and one that a user would feel: a step that runs twice, an answer that is lost, a signature that
+ * passes. A fault with `survives` is one no test catches, with the reason.
+ */
+
+export interface Fault {
+  readonly file: string;
+  /** The code to change. It must be in the file exactly once. */
+  readonly find: string;
+  readonly replace: string;
+  readonly survives?: string;
+  /** What breaks, in a few words. */
+  readonly what: string;
+}
+
+export interface Area {
+  readonly faults: readonly Fault[];
+  readonly name: string;
+  /** The tests that must notice. */
+  readonly tests: readonly string[];
+}
+
+const STATE = "src/workflow/core/state.ts";
+const SAVER = "src/workflow/core/saver.ts";
+const BRANCH = "src/workflow/core/branch.ts";
+const GROUPS = "src/workflow/core/groups.ts";
+const CORE_CALL = "src/workflow/core/call.ts";
+const WORKER = "src/worker/worker.ts";
+const WORKER_CALL = "src/worker/call.ts";
+const SIGNATURE = "src/worker/signature.ts";
+const VERIFY = "src/verify/index.ts";
+const JOB_CALL = "src/serve/job-call.ts";
+const HTTP = "src/client/http.ts";
+const SSE = "src/client/sse.ts";
+
+export const AREAS: readonly Area[] = [
+  {
+    name: "workflow core",
+    tests: ["test/workflow", "test/testing"],
+    faults: [
+      {
+        file: STATE,
+        what: "a late row that is not final replaces a final one",
+        find: "if (old !== undefined && isFinal(old) && !isFinal(row)) {",
+        replace: "if (old !== undefined && isFinal(old) && isFinal(row)) {",
+      },
+      {
+        file: STATE,
+        what: "a step of another type in the journal is taken as the same step",
+        find: "if (row.type !== type) {",
+        replace: 'if (row.type !== type && type === "") {',
+      },
+      {
+        file: STATE,
+        what: "code that no longer meets every row of the journal goes on",
+        find: "if (this.met.size !== this.journalSize) {",
+        replace: "if (this.met.size > this.journalSize) {",
+      },
+      {
+        file: STATE,
+        what: "new steps start after the budget of the call",
+        find: "if (state.pause || now >= state.budgetEnd) {",
+        replace: "if (state.pause) {",
+      },
+      {
+        file: STATE,
+        what: "new steps start after a pause",
+        find: "if (state.pause || now >= state.budgetEnd) {",
+        replace: "if (now >= state.budgetEnd) {",
+      },
+      {
+        file: STATE,
+        what: "a failed step is tried again with no wait",
+        find: "if (delay <= 0) {",
+        replace: "if (delay <= 1e12) {",
+      },
+      {
+        file: STATE,
+        what: "only the first page of the journal is read",
+        find: "after = page.next;",
+        replace: "after = undefined;",
+      },
+      {
+        file: STATE,
+        what: "the idempotency key of a step is the same in every run",
+        find: "this.call.idempotency_key",
+        replace: '"run"',
+      },
+      {
+        file: BRANCH,
+        what: "a finished step runs again on replay",
+        find: "    if (row !== undefined && isFinal(row)) {\n      return row;\n    }\n    yield* newWork(branch);",
+        replace: "    yield* newWork(branch);",
+      },
+      {
+        file: BRANCH,
+        what: "the number of the try does not go up",
+        find: "attempt = triesOf(row) + 1;",
+        replace: "attempt = triesOf(row);",
+      },
+      {
+        file: BRANCH,
+        what: "an error that must not be retried is sent with a retry policy",
+        find: "      fields.error.retry !== false &&\n",
+        replace: "",
+      },
+      {
+        file: BRANCH,
+        what: "two steps of one branch may run at the same time",
+        find: "if (this.busy !== undefined) {",
+        replace: "if (this.busy === null) {",
+      },
+      {
+        file: BRANCH,
+        what: "a step and a patch may share one step key",
+        find: "if (counted && this.patchIds.has(name)) {",
+        replace: "if (!counted && this.patchIds.has(name)) {",
+      },
+      {
+        file: GROUPS,
+        what: "the losers of a race go on",
+        find: "        child.aborted = true;\n        Deferred.doneUnsafe(child.stop, Effect.succeed(aborted));",
+        replace: "",
+      },
+      {
+        file: GROUPS,
+        what: "a group runs one branch more than its limit",
+        find: "return ahead < this.limit;",
+        replace: "return ahead <= this.limit;",
+      },
+      {
+        file: GROUPS,
+        what: "two branches of a group may have one label",
+        find: "if (seen.has(label)) {",
+        replace: 'if (seen.has(label) && label === "") {',
+        survives:
+          "labels are the keys of an object or the indexes of a list, so two are never the same; the check is for a new API",
+      },
+      {
+        file: GROUPS,
+        what: "step.all does not stop at the first failure",
+        find: '(group.options.failFast && ending._tag === "Error"));',
+        replace: '(!group.options.failFast && ending._tag === "Error"));',
+      },
+      {
+        file: SAVER,
+        what: "a save Strait could not take is given up",
+        find: '    case "service_unavailable":\n      return { _tag: "SendAgain", retryAfterMs };',
+        replace: '    case "service_unavailable":\n      return stop;',
+      },
+      {
+        file: SAVER,
+        what: "a run another worker took over goes on saving",
+        find: '    case "claim_lost":\n',
+        replace: "",
+        survives:
+          "claim_lost always comes with status 409, which stops the call as well",
+      },
+      {
+        file: SAVER,
+        what: "the second save goes before the first was accepted",
+        find: "      return !this.firstSent;",
+        replace: "      return true;",
+      },
+      {
+        file: SAVER,
+        what: "the first save does not say how many rows the code met",
+        find: "const met = first ? state.met.size : undefined;",
+        replace: "const met = undefined;",
+      },
+      {
+        file: SAVER,
+        what: "a pause in the answer to a save is not followed",
+        find: "if (reply.pause === true) {",
+        replace: "if (reply.pause === undefined) {",
+      },
+      {
+        file: SAVER,
+        what: "waits that resolved and did not fit the answer are not read",
+        find: "let more = reply.more === true;",
+        replace: "let more = false;",
+      },
+      {
+        file: SAVER,
+        what: "a save is sent again without its pause growing",
+        find: "delay = Math.min(delay * 2, Limits.saveRetryMostMs);",
+        replace: "",
+      },
+      {
+        file: CORE_CALL,
+        what: "cleanups run in the order they were made",
+        find: "sort((a, b) => b.order - a.order)",
+        replace: "sort((a, b) => a.order - b.order)",
+      },
+      {
+        file: CORE_CALL,
+        what: "a cleanup run whose cleanups failed says completed",
+        find: "if (ran.failures > 0) {",
+        replace: "if (ran.failures > 1e6) {",
+      },
+      {
+        file: CORE_CALL,
+        what: "the deadline of the run is not kept",
+        find: "      deadline < state.timeoutEnd;",
+        replace: "      deadline > state.timeoutEnd;",
+      },
+    ],
+  },
+  {
+    name: "worker",
+    tests: ["test/worker"],
+    faults: [
+      {
+        file: WORKER,
+        what: "a call sent again runs a second time",
+        find: "if (calls.has(assignment.assignmentId)) {",
+        replace: "if (calls.has(assignment.runId)) {",
+      },
+      {
+        file: WORKER,
+        what: "an answer made while the stream was down is not sent",
+        find: "if (call.answer !== undefined && call.sentOn === undefined) {",
+        replace:
+          "if (call.answer === undefined && call.sentOn === undefined) {",
+      },
+      {
+        file: WORKER,
+        what: "an answer is forgotten though its stream broke",
+        find: "if (call.sentOn === endedGen && stored) {",
+        replace: "if (call.sentOn === endedGen) {",
+      },
+      {
+        file: WORKER,
+        what: "saves that wait are not sent on the next stream",
+        find: "      yield* session.stream.send(save.message);",
+        replace: "      yield* Effect.succeed(save.message);",
+      },
+      {
+        file: WORKER,
+        what: "a slot is free while canceled code still runs",
+        find: "if (Exit.isFailure(exit) && code.size > 0) {",
+        replace: "if (Exit.isFailure(exit) && code.size > 1e6) {",
+      },
+      {
+        file: WORKER,
+        what: "a workflow call for other code runs anyway",
+        find: "scope.call.codeVersion === runningVersion",
+        replace: "scope.call.codeVersion !== runningVersion",
+      },
+      {
+        file: WORKER,
+        what: "a refused API key is tried again for ever",
+        find: '      closed.status === "unauthenticated" ||\n',
+        replace: "",
+      },
+      {
+        file: WORKER,
+        what: "a drain closes the stream while a call runs",
+        find: "Effect.sync(() => running === 0 && !unansweredWork())",
+        replace: "Effect.sync(() => running >= 0)",
+      },
+      {
+        file: WORKER,
+        what: "the worker does not wait as long as the gateway asks",
+        find: "    default:\n      return closed.retryAfterMs > 0",
+        replace: "    default:\n      return closed.retryAfterMs > 1e12",
+      },
+      {
+        file: WORKER,
+        what: "the heartbeat says held slots are free",
+        find: "config.slots - running - held",
+        replace: "config.slots - running",
+      },
+      {
+        file: WORKER_CALL,
+        what: "a call runs with a signature that was refused",
+        find: "  yield* verifyAssignment(\n    assignment,\n    deps.secrets,",
+        replace: "  yield* verifyAssignment(\n    assignment,\n    [],",
+      },
+      {
+        file: WORKER_CALL,
+        what: "an input that does not match is retried",
+        find: "Fix: trigger the run with an input that matches the schema`,\n              false",
+        replace:
+          "Fix: trigger the run with an input that matches the schema`,\n              true",
+      },
+      {
+        file: WORKER_CALL,
+        what: "a handler runs past the timeout of the call",
+        find: "  } else if (assignment.timeoutSecs > 0) {\n    candidates.push(assignment.timeoutSecs * 1000);",
+        replace:
+          "  } else if (assignment.timeoutSecs > 0) {\n    candidates.push(assignment.timeoutSecs * 1e9);",
+      },
+      {
+        file: WORKER_CALL,
+        what: "an error declared as final is retried",
+        find: "    retry: info.retry ?? true,",
+        replace: "    retry: true,",
+      },
+      {
+        file: WORKER_CALL,
+        what: "a large output is sent inline",
+        find: "if (bytes.length <= Limits.inlineOutputBytes) {",
+        replace: "if (bytes.length <= Limits.valueBytes) {",
+      },
+      {
+        file: SIGNATURE,
+        what: "the signature of a call with a payload reference is made of nothing",
+        find: "ENCODER.encode(yield* refDocument(assignment.payloadRef))",
+        replace: "assignment.payloadJson",
+      },
+    ],
+  },
+  {
+    name: "serve and verify",
+    tests: ["test/serve", "test/verify.test.ts"],
+    faults: [
+      {
+        file: VERIFY,
+        what: "an old call can be sent again",
+        find: "if (signedAt > now + tolerance || signedAt < now - tolerance) {",
+        replace: "if (signedAt > now + tolerance) {",
+      },
+      {
+        file: VERIFY,
+        what: "a call from the future is taken",
+        find: "if (signedAt > now + tolerance || signedAt < now - tolerance) {",
+        replace: "if (signedAt < now - tolerance) {",
+      },
+      {
+        file: VERIFY,
+        what: "any signature passes",
+        find: "if (yield* mac.verify(key, tag, data)) {",
+        replace: "if ((yield* mac.verify(key, tag, data)) || true) {",
+      },
+      {
+        file: VERIFY,
+        what: "the signature does not cover the run id",
+        find: "runId === undefined ?",
+        replace: "runId !== null ?",
+      },
+      {
+        file: VERIFY,
+        what: "an empty secret signs calls",
+        find: "input.secrets.filter((secret) => secret.length > 0)",
+        replace: "input.secrets.filter((secret) => secret.length >= 0)",
+      },
+      {
+        file: VERIFY,
+        what: "the signature of the old secret is not read during a rotation",
+        find: "      request.headers.get(SIGNATURE_PREVIOUS_HEADER) ?? undefined,\n",
+        replace: "",
+      },
+      {
+        file: JOB_CALL,
+        what: "a refused job call runs",
+        find: "    if (refused !== undefined) {\n      return refused;\n    }\n  }\n  if (runId === undefined) {",
+        replace: "  }\n  if (runId === undefined) {",
+      },
+      {
+        file: JOB_CALL,
+        what: "a call that names no known job runs the only one",
+        find: "    return { job: jobs.find((job) => job.slug === slug), named: slug };",
+        replace:
+          "    return { job: jobs.find((job) => job.slug === slug) ?? jobs[0], named: slug };",
+      },
+      {
+        file: JOB_CALL,
+        what: "a final error is answered as one to retry",
+        find: "wire.retry === false ? 422 : 503",
+        replace: "wire.retry === true ? 422 : 503",
+      },
+      {
+        file: JOB_CALL,
+        what: "a job starts after its deadline",
+        find: "if (remaining !== undefined && remaining <= 0) {",
+        replace: "if (remaining !== undefined && remaining <= -1e12) {",
+      },
+      {
+        file: JOB_CALL,
+        what: "a job is not stopped at its deadline",
+        find: ": Effect.timeoutOption(ran, Duration.millis(remaining));",
+        replace: ": Effect.asSome(ran);",
+      },
+      {
+        file: JOB_CALL,
+        what: "an input the schema refused reaches the job",
+        find: "if (result.issues !== undefined) {",
+        replace: "if (result.issues === null) {",
+      },
+      {
+        file: JOB_CALL,
+        what: "a body over the limit is read when its length is not declared",
+        find: "return bytes.length > Limit.callBytes",
+        replace: "return bytes.length > Limit.callBytes * 1e6",
+      },
+      {
+        file: JOB_CALL,
+        what: "a large output is sent inline",
+        find: "if (bytes.length <= Limit.inlineAnswerBytes) {",
+        replace: "if (bytes.length >= 0) {",
+      },
+    ],
+  },
+  {
+    name: "client",
+    tests: ["test/client"],
+    faults: [
+      {
+        file: HTTP,
+        what: "a write without a key is sent twice",
+        find: "  if (!safe) {\n    return false;\n  }",
+        replace: "",
+      },
+      {
+        file: HTTP,
+        what: "the idempotency key of the caller is not used",
+        find: 'typeof given === "string"',
+        replace: 'typeof given === "number"',
+      },
+      {
+        file: HTTP,
+        what: "a request is tried once more than asked",
+        find: "if (retry >= settings.attempts || !isRetryable(error, safe)) {",
+        replace:
+          "if (retry > settings.attempts || !isRetryable(error, safe)) {",
+      },
+      {
+        file: HTTP,
+        what: "Retry-After is read as milliseconds",
+        find: "Math.ceil(seconds * 1000)",
+        replace: "Math.ceil(seconds)",
+      },
+      {
+        file: HTTP,
+        what: "a wait longer than the limit is waited for",
+        find: "return error.retryAfterMs <= settings.maxDelayMs",
+        replace: "return error.retryAfterMs <= 1e12",
+      },
+      {
+        file: HTTP,
+        what: "an id with a slash goes to another route",
+        find: "return encodeURIComponent(String(value));",
+        replace: "return String(value);",
+      },
+      {
+        file: HTTP,
+        what: "a request with an empty id is sent",
+        find: 'if (value === undefined || value === null || value === "") {',
+        replace: "if (value === undefined || value === null) {",
+      },
+      {
+        file: HTTP,
+        what: "a rate limited request is not tried again",
+        find: "if (error.status === 429) {",
+        replace: "if (error.status === 430) {",
+      },
+      {
+        file: HTTP,
+        what: "an unavailable API is not tried again",
+        find: "    error.status === 503 ||\n",
+        replace: "",
+      },
+      {
+        file: HTTP,
+        what: "the error does not carry the request id",
+        find: "      requestId: request_id,\n",
+        replace: "",
+      },
+      {
+        file: SSE,
+        what: "an event of several data lines loses its line breaks",
+        find: 'data: frame.data.join("\\n")',
+        replace: 'data: frame.data.join("")',
+      },
+      {
+        file: SSE,
+        what: "a comment line ends up in the message",
+        find: 'if (line.startsWith(":")) {',
+        replace: 'if (line.startsWith("::")) {',
+        survives:
+          "a comment line has an empty field name, which is not data or event, so it is dropped as well",
+      },
+      {
+        file: SSE,
+        what: "a stream that was refused looks empty",
+        find: "if (response.status < 200 || response.status >= 300) {",
+        replace: "if (response.status < 200) {",
+      },
+      {
+        file: "src/composition/paginate.ts",
+        what: "only the first page is given",
+        find: "page.has_more === true && page.next_cursor !== undefined",
+        replace: "page.has_more === false && page.next_cursor !== undefined",
+      },
+      {
+        file: "src/composition/wait.ts",
+        what: "waitForRun gives a run that has not ended",
+        find: "if (isRunEnded(run.status)) {",
+        replace: "if (!isRunEnded(run.status)) {",
+      },
+      {
+        file: "src/composition/wait.ts",
+        what: "waitForRun waits for ever",
+        find: "if (now - started + interval > timeout) {",
+        replace: "if (now - started + interval > timeout * 1e6) {",
+      },
+      {
+        file: "src/composition/trigger-and-wait.ts",
+        what: "a held trigger waits for a run that is not there",
+        find: 'if (triggered.id === undefined || triggered.id === "") {',
+        replace: "if (triggered.id === null) {",
+      },
+      {
+        file: "src/composition/subscribe.ts",
+        what: "subscribe stops at the first stream though the run goes on",
+        find: "isRunEnded(run.status) ? Stream.empty : Stream.suspend(follow)",
+        replace: "isRunEnded(run.status) ? Stream.empty : Stream.empty",
+      },
+    ],
+  },
+];

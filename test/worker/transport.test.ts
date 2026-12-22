@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { create, toJson } from "@bufbuild/protobuf";
-import { timestampMs } from "@bufbuild/protobuf/wkt";
+import { timestampFromMs, timestampMs } from "@bufbuild/protobuf/wkt";
 import { Code } from "@connectrpc/connect";
 import { CryptoHasher, serve } from "bun";
 import type { WorkerHandle, WorkerJob, WorkerOptions } from "../../src/worker";
@@ -14,6 +14,7 @@ import {
   WorkerMessageSchema,
   WorkflowCallSchema,
 } from "../../src/worker/_generated/worker/v1/worker_pb";
+import { callBudgetMs } from "../../src/worker/call";
 import { reconnectDelayMs, retryAfterDelayMs } from "../../src/worker/worker";
 import { defineWorkflow } from "../../src/workflow";
 import type { FakeGateway, FakeStream } from "./fake-gateway";
@@ -1243,5 +1244,129 @@ describe("workflow calls before the workflow module", () => {
     expect(result.workflowOutcome?.error?.retry).toBe(false);
     expect(result.workflowOutcome?.error?.message).toContain('"checkout"');
     expect(notices).toEqual(["workflow_refused"]);
+  });
+});
+
+describe("what a drop or a slow gateway must not break", () => {
+  test("a call the gateway sends again after its answer is acked and does not run again", async () => {
+    const gateway = makeFakeGateway();
+    let runs = 0;
+    const { stream } = await connected(gateway, {
+      jobs: [
+        sendReceipt(() => {
+          runs += 1;
+          return { ok: true };
+        }),
+      ],
+    });
+    stream.send(assignment());
+    await stream.next("taskResult");
+    stream.send(assignment());
+    await stream.next("ack");
+    await sleep(30);
+    expect(stream.all("ack")).toHaveLength(2);
+    expect(runs).toBe(1);
+  });
+
+  test("a save that got no answer before the stream dropped is sent on the next stream, and the step runs once", async () => {
+    const gateway = makeFakeGateway();
+    let runs = 0;
+    const flow = defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      step.run("charge", () => {
+        runs += 1;
+        return 1;
+      })
+    );
+    const { stream } = await connected(gateway, {
+      codeVersion: "v1",
+      workflows: [flow],
+    });
+    const golden = goldenServer("task_assignment_workflow_call").payload
+      .value as TaskAssignment;
+    stream.send(
+      assignment({
+        jobSlug: golden.jobSlug,
+        payloadJson: json(null),
+        workflowCall: create(WorkflowCallSchema, {
+          workflow: "flow",
+          codeVersion: "v1",
+          budgetMs: 30_000n,
+          limits: golden.workflowCall?.limits,
+        }),
+      })
+    );
+    const first = await stream.next("stepSave");
+    stream.end({ code: Code.Unavailable });
+    const next = await gateway.nextStream();
+    await next.next("registration");
+    next.connect();
+    const second = await next.next("stepSave");
+    expect(second).toEqual(first);
+    expect(runs).toBe(1);
+  });
+
+  test("a drain waits for the call that runs before the worker closes its side", async () => {
+    const gateway = makeFakeGateway();
+    const release = gate();
+    const { worker, stream } = await connected(gateway, {
+      jobs: [
+        sendReceipt(async () => {
+          await release.opened;
+          return { ok: true };
+        }),
+      ],
+    });
+    stream.send(assignment());
+    await stream.next("ack");
+    const draining = worker.drain();
+    await stream.next("drain");
+    stream.send(goldenServer("drain_confirmed"));
+    let closed = false;
+    const closing = stream.workerClosed().then(() => {
+      closed = true;
+    });
+    await sleep(80);
+    expect(closed).toBe(false);
+    release.open();
+    expect((await stream.next("taskResult")).status).toBe("success");
+    await closing;
+    stream.end();
+    await draining;
+  });
+
+  test("a gateway that is down says when to come back, and the worker waits that long", async () => {
+    const gateway = makeFakeGateway();
+    const { stream } = await connected(gateway);
+    const ended = Date.now();
+    stream.end({
+      code: Code.Unavailable,
+      detail: { code: ErrorCode.UNAVAILABLE, retryAfterMs: 120n },
+    });
+    await gateway.nextStream();
+    expect(Date.now() - ended).toBeGreaterThanOrEqual(110);
+  });
+
+  test("the time of a call is the nearest of its deadline and its timeout, in milliseconds or in seconds", () => {
+    const budget = (
+      overrides: Partial<Omit<TaskAssignment, "$typeName" | "deadline">> & {
+        readonly deadlineMs?: number;
+      }
+    ) =>
+      callBudgetMs(
+        create(TaskAssignmentSchema, {
+          ...overrides,
+          ...(overrides.deadlineMs === undefined
+            ? {}
+            : { deadline: timestampFromMs(overrides.deadlineMs) }),
+        }),
+        1_000_000
+      );
+    expect(budget({})).toBeUndefined();
+    expect(budget({ timeoutSecs: 30 })).toBe(30_000);
+    expect(budget({ timeoutMs: 1500n, timeoutSecs: 30 })).toBe(1500);
+    expect(budget({ timeoutSecs: 30, deadlineMs: 1_010_000 })).toBe(10_000);
+    expect(budget({ timeoutSecs: 30, deadlineMs: 1_090_000 })).toBe(30_000);
+    // A deadline that has passed leaves no time, not a negative one.
+    expect(budget({ deadlineMs: 999_000 })).toBe(0);
   });
 });

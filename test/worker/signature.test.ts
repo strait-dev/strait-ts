@@ -11,6 +11,7 @@ import {
   ValueRefSchema,
 } from "../../src/worker/_generated/worker/v1/worker_pb";
 import { refDocument, verifyAssignment } from "../../src/worker/signature";
+import { signV1 } from "../serve/harness";
 
 interface Vector {
   readonly body: string;
@@ -72,6 +73,37 @@ describe("worker assignment signatures (signing-vectors.json)", () => {
     });
     expect(await Effect.runPromise(refDocument(ref))).toBe(
       '{"key":"strait-value://01h\\u003cx\\u003e\\u0026","size":5000000,"sha256":"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"}'
+    );
+  });
+
+  test("a call with a payload reference is signed over the reference, so a changed one is refused", async () => {
+    const secret = "whsec_reference";
+    const timestamp = "1700000000";
+    const call = async (uri: string, signedUri: string) => {
+      const refOf = (each: string) =>
+        create(ValueRefSchema, {
+          uri: each,
+          sizeBytes: 3n,
+          sha256: new Uint8Array(32),
+        });
+      const document = await Effect.runPromise(refDocument(refOf(signedUri)));
+      return Effect.runPromise(
+        verifyAssignment(
+          create(TaskAssignmentSchema, {
+            runId: "run_1",
+            payloadRef: refOf(uri),
+            hmacTimestamp: timestamp,
+            hmacSignature: await signV1(secret, timestamp, "run_1", document),
+          }),
+          [Redacted.make(secret)],
+          Number(timestamp)
+        ).pipe(Effect.result, Effect.provide(MacLive))
+      );
+    };
+    const mine = "strait-value://mine";
+    expect(Result.isSuccess(await call(mine, mine))).toBe(true);
+    expect(Result.isFailure(await call("strait-value://other", mine))).toBe(
+      true
     );
   });
 });

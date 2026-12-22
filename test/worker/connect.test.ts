@@ -1,0 +1,176 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { Result } from "effect";
+import type { WorkerOptions } from "../../src/worker";
+import { createWorker, WorkerError } from "../../src/worker";
+import { ErrorDetailSchema } from "../../src/worker/_generated/worker/v1/worker_pb";
+import { parseWorkerAddress, toGatewayClosed } from "../../src/worker/connect";
+import { defineWorkflow } from "../../src/workflow/index";
+import { rejection } from "../client/flavors";
+import { makeFakeGateway } from "./fake-gateway";
+
+describe("parseWorkerAddress", () => {
+  const urls: readonly (readonly [string, string])[] = [
+    ["grpc.strait.dev:443", "https://grpc.strait.dev"],
+    ["  grpc.strait.dev:8443 ", "https://grpc.strait.dev:8443"],
+    ["https://grpc.strait.dev/ignored?x=1", "https://grpc.strait.dev"],
+    // A bare local address is a dev server, which has no certificate.
+    ["localhost:50051", "http://localhost:50051"],
+    ["127.0.0.1:50051", "http://127.0.0.1:50051"],
+    ["[::1]:50051", "http://[::1]:50051"],
+    ["http://localhost:50051", "http://localhost:50051"],
+    ["https://localhost:50051", "https://localhost:50051"],
+    ["HTTPS://localhost:50051", "https://localhost:50051"],
+  ];
+  for (const [address, url] of urls) {
+    test(`${address.trim()} is ${url}`, () => {
+      expect(parseWorkerAddress(address)).toEqual(Result.succeed(url));
+    });
+  }
+
+  test("plain HTTP to another host is refused, so the key is never sent in the clear", () => {
+    for (const address of [
+      "http://grpc.strait.dev",
+      "http://localhost.evil.example:50051",
+      "ftp://localhost",
+    ]) {
+      const parsed = parseWorkerAddress(address);
+      if (Result.isSuccess(parsed)) {
+        throw new Error(`${address} was accepted as ${parsed.success}`);
+      }
+      expect(parsed.failure.message).toContain("Use an https:// address");
+    }
+  });
+
+  test("something that is no host says which setting to change", () => {
+    const parsed = parseWorkerAddress("not a host");
+    expect(Result.isFailure(parsed) && parsed.failure.message).toContain(
+      "STRAIT_WORKER_ADDR"
+    );
+  });
+});
+
+describe("toGatewayClosed", () => {
+  test("carries the detail of the gateway", () => {
+    const error = new ConnectError("raw", Code.ResourceExhausted, undefined, [
+      {
+        desc: ErrorDetailSchema,
+        value: create(ErrorDetailSchema, {
+          message: "too many workers",
+          code: 7,
+          field: "worker_id",
+          retryAfterMs: 1500n,
+          minimumVersion: "1.0",
+          maximumVersion: "1.2",
+        }),
+      },
+    ]);
+    expect(toGatewayClosed(error)).toMatchObject({
+      status: "resource_exhausted",
+      message: "too many workers",
+      code: 7,
+      field: "worker_id",
+      retryAfterMs: 1500,
+      minimumVersion: "1.0",
+      maximumVersion: "1.2",
+    });
+  });
+
+  test("an error with no detail keeps the message of the transport", () => {
+    expect(
+      toGatewayClosed(new ConnectError("no route", Code.Unavailable))
+    ).toMatchObject({
+      status: "unavailable",
+      message: "no route",
+      code: 0,
+      retryAfterMs: 0,
+    });
+    expect(toGatewayClosed(new Error("socket hang up"))).toMatchObject({
+      status: "unknown",
+      message: "socket hang up",
+    });
+  });
+});
+
+describe("createWorker: a setting it cannot use stops the start", () => {
+  const NAMES = [
+    "STRAIT_API_KEY",
+    "STRAIT_WORKER_ADDR",
+    "STRAIT_CODE_VERSION",
+  ] as const;
+  const before = Object.fromEntries(
+    NAMES.map((name) => [name, process.env[name]])
+  );
+  afterEach(() => {
+    for (const name of NAMES) {
+      const value = before[name];
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
+  });
+
+  const refused = async (options: WorkerOptions): Promise<string> => {
+    const worker = createWorker(options);
+    const error = await rejection(worker.start());
+    expect(error).toBeInstanceOf(WorkerError);
+    // The same error ends `closed`, for a program that only awaits that.
+    expect(await rejection(worker.closed)).toBe(error);
+    return (error as WorkerError).message;
+  };
+  const usable: WorkerOptions = {
+    apiKey: "sk_test_worker",
+    transport: makeFakeGateway().transport,
+  };
+
+  test("no key, and a key that is blank", async () => {
+    delete process.env.STRAIT_API_KEY;
+    expect(await refused({ ...usable, apiKey: undefined })).toContain(
+      "Set STRAIT_API_KEY"
+    );
+    process.env.STRAIT_API_KEY = "  ";
+    expect(await refused({ ...usable, apiKey: undefined })).toContain(
+      "Set STRAIT_API_KEY"
+    );
+  });
+
+  test("no address, and an address that is not safe", async () => {
+    delete process.env.STRAIT_WORKER_ADDR;
+    expect(await refused({ apiKey: "sk" })).toContain("Set STRAIT_WORKER_ADDR");
+    process.env.STRAIT_WORKER_ADDR = "http://grpc.example.com";
+    expect(await refused({ apiKey: "sk" })).toContain("plain http://");
+  });
+
+  test("slots, slugs, workflow names, ids and code versions", async () => {
+    for (const slots of [0, 1.5, 1025]) {
+      // biome-ignore lint/performance/noAwaitInLoops: one refusal after the other
+      expect(await refused({ ...usable, slots })).toContain(
+        `slots is ${slots}`
+      );
+    }
+    const job = { slug: "resize", run: () => null };
+    expect(await refused({ ...usable, jobs: [job, job] })).toContain(
+      'Two jobs have the slug "resize"'
+    );
+    const flow = defineWorkflow({ name: "flow" }, () => 1);
+    expect(await refused({ ...usable, workflows: [flow, flow] })).toContain(
+      'Two workflows have the name "flow"'
+    );
+    // 43 characters of three bytes: over the limit in bytes only.
+    expect(
+      await refused({ ...usable, workerId: "\u20ac".repeat(43) })
+    ).toContain("longer than 128 bytes");
+    expect(await refused({ ...usable, codeVersion: "v 1" })).toContain(
+      'The code version "v 1"'
+    );
+  });
+
+  test("drain and stop before start resolve", async () => {
+    const worker = createWorker(usable);
+    await worker.drain();
+    await worker.stop();
+  });
+});

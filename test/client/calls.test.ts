@@ -1,0 +1,525 @@
+/**
+ * One call of the REST client over real HTTP, in both flavors, against a local API whose answers are checked with
+ * `contracts/openapi.json`: what is sent, what is retried and with which key, timeouts, aborts and errors.
+ */
+
+import { afterEach, describe, expect, test } from "bun:test";
+import { deepEquals, sleep } from "bun";
+import { Effect, Fiber, Option } from "effect";
+import { TestClock } from "effect/testing";
+import { operations } from "../../src/client/_generated/operations";
+import { retryAfterMs } from "../../src/client/http";
+import { JobId, RunId } from "../../src/client/ids";
+import type { ContractApi, Handler } from "../support/contract-api";
+import {
+  answer,
+  answerProblems,
+  drop,
+  failure,
+  hang,
+  ROUTES,
+  raw,
+  run,
+  startContractApi,
+} from "../support/contract-api";
+import { problemsOf, sample, sampleOf } from "../support/contract-schema";
+import type { Options } from "./flavors";
+import { API_KEY, FLAVORS, rejection } from "./flavors";
+
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const RUN = { path: { run_id: RunId("run_1") } };
+const TRIGGER = {
+  path: { job_id: JobId("job_1") },
+  body: { payload: { order: 1 } },
+};
+const triggered = answer(
+  201,
+  sample("TriggeredJob", { id: "run_1", status: "queued" })
+);
+
+const open: ContractApi[] = [];
+afterEach(async () => {
+  await Promise.all(open.splice(0).map((api) => api.close()));
+});
+
+const start = async (handlers: Readonly<Record<string, Handler>>) => {
+  const api = await startContractApi(handlers);
+  open.push(api);
+  return api;
+};
+
+describe("the test API", () => {
+  test("refuses an answer that is not in the contract", () => {
+    const route = ROUTES.find((each) => each.id === "get-run");
+    if (route === undefined) {
+      throw new Error("the contract has no get-run");
+    }
+    const good = sample("Run", { status: "queued" });
+    expect(answerProblems(route, 200, good)).toEqual([]);
+    expect(
+      answerProblems(route, 200, { ...good, status: "done" })
+    ).toHaveLength(1);
+    expect(answerProblems(route, 200, { ...good, extra: 1 })).toEqual([
+      "get-run 200 answer $.extra: is not in the contract",
+    ]);
+    expect(answerProblems(route, 200, { ...good, id: undefined })).toEqual([
+      "get-run 200 answer $.id: is required",
+    ]);
+    expect(answerProblems(route, 418, good)).toEqual([
+      "get-run never answers 418",
+    ]);
+  });
+
+  test("a wrong answer or request makes close() throw", async () => {
+    const api = await startContractApi({
+      "get-run": () => answer(200, { id: "run_1" }),
+    });
+    await fetch(`${api.url}/v2/runs/run_1?made_up=1`);
+    await fetch(`${api.url}/v2/nothing`);
+    const error = await rejection(api.close());
+    expect(error.message).toContain("get-run takes no query parameter made_up");
+    expect(error.message).toContain("$.status: is required");
+    expect(error.message).toContain("no operation for GET /v2/nothing");
+  });
+});
+
+for (const [flavor, make] of FLAVORS) {
+  const client = (api: ContractApi, options: Partial<Options> = {}) =>
+    make({ baseUrl: api.url, ...options });
+
+  describe(`one call of the ${flavor} client`, () => {
+    test("sends the key, the headers of the client and the body, and gives the decoded answer", async () => {
+      const api = await start({ "trigger-job": () => triggered });
+      const given = await client(api, {
+        baseUrl: `${api.url}//`,
+        headers: { "x-team": "billing" },
+      }).jobs.trigger({
+        path: { job_id: JobId("job 1/é") },
+        body: { payload: { order: 1 } },
+      });
+      expect(given).toEqual({
+        id: RunId("run_1"),
+        status: "queued",
+        idempotency_hit: false,
+      });
+      const [seen] = api.seen;
+      expect(seen?.path).toEqual({ job_id: "job 1/é" });
+      expect(seen?.body).toEqual({ payload: { order: 1 } });
+      expect(seen?.headers.authorization).toBe(`Bearer ${API_KEY}`);
+      expect(seen?.headers["x-team"]).toBe("billing");
+      expect(seen?.headers.accept).toBe("application/json");
+    });
+
+    test("sends each query value as text, a list with commas, and leaves out what is not set", async () => {
+      const api = await start({
+        "list-runs": () => answer(200, { data: [], has_more: false }),
+      });
+      await client(api).runs.list({
+        query: {
+          limit: "5",
+          top_level: true,
+          status: undefined,
+          statuses: ["failed", "expired"],
+          tag_key: "a&b",
+        },
+      });
+      expect(api.seen[0]?.query).toEqual({
+        limit: "5",
+        top_level: "true",
+        statuses: "failed,expired",
+        tag_key: "a&b",
+      });
+    });
+
+    test("makes an idempotency key for a trigger, and sends the caller's own when there is one", async () => {
+      const api = await start({ "trigger-job": () => triggered });
+      const { jobs } = client(api);
+      await jobs.trigger(TRIGGER);
+      await jobs.trigger(TRIGGER);
+      await jobs.trigger({
+        ...TRIGGER,
+        headers: { "Idempotency-Key": "mine" },
+      });
+      await jobs.trigger({
+        ...TRIGGER,
+        headers: { "X-Idempotency-Key": "older" },
+      });
+      const keys = api.seen.map((seen) => seen.headers["idempotency-key"]);
+      expect(keys[0]).toMatch(UUID);
+      expect(keys[1]).toMatch(UUID);
+      expect(keys[1]).not.toBe(keys[0]);
+      expect(keys.slice(2)).toEqual(["mine", "older"]);
+    });
+
+    test("sends no idempotency key to an operation that takes none", async () => {
+      const api = await start({ "get-run": () => run("queued") });
+      await client(api).runs.get(RUN);
+      expect(api.seen[0]?.headers["idempotency-key"]).toBeUndefined();
+    });
+
+    test("refuses a wrong input before it sends anything", async () => {
+      const api = await start({});
+      const strait = client(api);
+      expect(
+        await rejection(strait.runs.get({ path: { run_id: RunId("") } }))
+      ).toMatchObject({ code: "strait.invalid_input", field: "path.run_id" });
+      expect(
+        await rejection(
+          strait.runs.list({ query: { limit: 5 as unknown as string } })
+        )
+      ).toMatchObject({ code: "strait.invalid_input", field: "query" });
+      expect(
+        await rejection(
+          strait.jobs.trigger({
+            path: TRIGGER.path,
+            body: { priority: "high" } as never,
+          })
+        )
+      ).toMatchObject({ code: "strait.invalid_input", field: "body" });
+      expect(api.seen).toEqual([]);
+    });
+  });
+
+  describe(`retries of the ${flavor} client`, () => {
+    test("a 503 and a dropped connection are retried for a GET", async () => {
+      const api = await start({
+        "get-run": (_, count) =>
+          [failure(503, "service_unavailable"), drop][count] ?? run("queued"),
+      });
+      const given = await client(api).runs.get(RUN);
+      expect(given.status).toBe("queued");
+      expect(api.seen).toHaveLength(3);
+    });
+
+    test("a trigger is retried with the same key and the same body", async () => {
+      const api = await start({
+        "trigger-job": (_, count) =>
+          [drop, failure(503, "service_unavailable")][count] ?? triggered,
+      });
+      await client(api).jobs.trigger(TRIGGER);
+      expect(api.seen).toHaveLength(3);
+      expect(
+        new Set(api.seen.map((seen) => seen.headers["idempotency-key"])).size
+      ).toBe(1);
+      expect(api.seen.map((seen) => seen.body)).toEqual([
+        TRIGGER.body,
+        TRIGGER.body,
+        TRIGGER.body,
+      ]);
+    });
+
+    test("a PATCH without a key is not sent again after a 503 or a dropped connection", async () => {
+      for (const given of [failure(503, "service_unavailable"), drop]) {
+        // biome-ignore lint/performance/noAwaitInLoops: one server after the other
+        const api = await start({ "update-run": () => given });
+        await rejection(client(api).runs.update({ ...RUN, body: {} }));
+        expect(api.seen).toHaveLength(1);
+      }
+    });
+
+    test("a 429 is retried for every method, since the server did not act on it", async () => {
+      const api = await start({
+        "update-run": (_, count) =>
+          count === 0
+            ? failure(429, "rate_limited", { headers: { "retry-after": "0" } })
+            : run("queued"),
+      });
+      await client(api).runs.update({ ...RUN, body: {} });
+      expect(api.seen).toHaveLength(2);
+    });
+
+    test("a client error and a 500 are not retried", async () => {
+      for (const [status, code] of [
+        [400, "bad_request"],
+        [404, "not_found"],
+        [500, "internal_error"],
+      ] as const) {
+        // biome-ignore lint/performance/noAwaitInLoops: one server after the other
+        const api = await start({ "get-run": () => failure(status, code) });
+        expect(await rejection(client(api).runs.get(RUN))).toMatchObject({
+          code,
+          status,
+        });
+        expect(api.seen).toHaveLength(1);
+      }
+    });
+
+    test("retry.attempts counts the retries after the first request, and 0 turns them off", async () => {
+      const api = await start({
+        "get-run": () => failure(503, "service_unavailable"),
+      });
+      for (const [attempts, requests] of [
+        [undefined, 4],
+        [2, 3],
+        [0, 1],
+      ] as const) {
+        const before = api.seen.length;
+        // biome-ignore lint/performance/noAwaitInLoops: one client after the other
+        const error = await rejection(
+          client(api, {
+            retry: {
+              maxDelayMs: 1,
+              ...(attempts === undefined ? {} : { attempts }),
+            },
+          }).runs.get(RUN)
+        );
+        expect(error).toMatchObject({
+          code: "service_unavailable",
+          status: 503,
+        });
+        expect(api.seen.length - before).toBe(requests);
+      }
+    });
+
+    test("waits the Retry-After of the server, and does not wait one over maxDelayMs", async () => {
+      const api = await start({
+        "get-run": (_, count) =>
+          count === 1
+            ? run("queued")
+            : failure(429, "rate_limited", { headers: { "retry-after": "1" } }),
+      });
+      await client(api, { retry: { maxDelayMs: 1000 } }).runs.get(RUN);
+      const [first, second] = api.seen;
+      expect((second?.at ?? 0) - (first?.at ?? 0)).toBeGreaterThanOrEqual(990);
+
+      const error = await rejection(
+        client(api, { retry: { maxDelayMs: 999 } }).runs.get(RUN)
+      );
+      expect(error).toMatchObject({ code: "rate_limited", retryAfterMs: 1000 });
+      expect(api.seen).toHaveLength(3);
+    });
+  });
+
+  describe(`timeouts and aborts of the ${flavor} client`, () => {
+    test("a server that does not answer gives strait.timeout, once per attempt, and the connection is let go", async () => {
+      const api = await start({ "get-run": () => hang() });
+      const started = performance.now();
+      const error = await rejection(
+        client(api, {
+          timeoutMs: 60,
+          retry: { attempts: 1, maxDelayMs: 1 },
+        }).runs.get(RUN)
+      );
+      expect(error.code).toBe("strait.timeout");
+      expect(error.message).toContain("get-run got no answer within 60 ms");
+      expect(api.seen).toHaveLength(2);
+      expect(performance.now() - started).toBeLessThan(1000);
+    });
+
+    test("a PATCH that timed out is not sent again: the server may have acted on it", async () => {
+      const api = await start({ "update-run": () => hang() });
+      const error = await rejection(
+        client(api, { timeoutMs: 40 }).runs.update({ ...RUN, body: {} })
+      );
+      expect(error.code).toBe("strait.timeout");
+      expect(api.seen).toHaveLength(1);
+    });
+  });
+
+  describe(`errors of the ${flavor} client`, () => {
+    test("keeps the code, details and request id of the server, and says the fix and the page", async () => {
+      const api = await start({
+        "trigger-job": () =>
+          failure(422, "validation_failed", {
+            message: "the payload is wrong",
+            details: ["payload.order: must be a string"],
+          }),
+      });
+      const error = await rejection(client(api).jobs.trigger(TRIGGER));
+      expect(error).toMatchObject({
+        code: "validation_failed",
+        status: 422,
+        details: ["payload.order: must be a string"],
+        requestId: "req_1",
+      });
+      expect(error.message).toBe(
+        "the payload is wrong. Fix the field named in `field` and `details`. See https://docs.strait.dev/errors/validation_failed"
+      );
+    });
+
+    test("an error page of a proxy gives strait.http_status with the status", async () => {
+      const api = await start({
+        "get-run": () =>
+          raw(502, "<html>Bad gateway</html>", { "content-type": "text/html" }),
+      });
+      const error = await rejection(client(api).runs.get(RUN));
+      expect(error).toMatchObject({ code: "strait.http_status", status: 502 });
+      expect(error.message).toContain("get-run answered 502");
+      expect(api.seen).toHaveLength(1);
+    });
+
+    test("an answer that breaks the contract gives strait.decode, and is not asked for again", async () => {
+      for (const body of ["not json", '{"id":"run_1"}']) {
+        // biome-ignore lint/performance/noAwaitInLoops: one server after the other
+        const api = await start({ "get-run": () => raw(200, body) });
+        const error = await rejection(client(api).runs.get(RUN));
+        expect(error).toMatchObject({ code: "strait.decode", status: 200 });
+        expect(api.seen).toHaveLength(1);
+      }
+    });
+
+    test("no error of a call names the API key", async () => {
+      const api = await start({
+        "get-run": (_, count) =>
+          [failure(401, "authentication_required"), drop, raw(200, "{}")][
+            count
+          ] ?? hang(),
+      });
+      const strait = client(api, { timeoutMs: 40, retry: { attempts: 0 } });
+      for (const _ of [1, 2, 3, 4]) {
+        // biome-ignore lint/performance/noAwaitInLoops: one failure after the other
+        const error = await rejection(strait.runs.get(RUN));
+        expect(`${String(error)}${JSON.stringify(error)}`).not.toContain(
+          API_KEY
+        );
+      }
+    });
+
+    test("options that are not valid are refused at once, with the field and without the key", () => {
+      for (const [options, field] of [
+        [{ baseUrl: "http://api.example.com" }, "baseUrl"],
+        [{ baseUrl: "api.example.com" }, "baseUrl"],
+        [{ baseUrl: "https://a.dev", apiKey: "  " }, "apiKey"],
+        [{ baseUrl: "https://a.dev", timeoutMs: 0 }, "timeoutMs"],
+        [{ baseUrl: "https://a.dev", retry: { attempts: -1 } }, "retry"],
+      ] as const) {
+        let thrown: unknown;
+        try {
+          make(options);
+        } catch (error) {
+          thrown = error;
+        }
+        expect(thrown).toMatchObject({ code: "strait.invalid_config", field });
+        expect(String(thrown)).not.toContain(API_KEY);
+      }
+    });
+  });
+
+  test(`every operation of the contract goes to its own method and path and decodes its answer (${flavor})`, async () => {
+    const table = Object.values(operations).filter((each) => !each.stream);
+    const success = (id: string) => {
+      const route = ROUTES.find((each) => each.id === id);
+      const [status, response] =
+        Object.entries(route?.responses ?? {}).find(([code]) =>
+          code.startsWith("2")
+        ) ?? [];
+      return {
+        route,
+        status: Number(status),
+        body:
+          response?.schema === undefined
+            ? undefined
+            : sampleOf(response.schema),
+      };
+    };
+    const api = await start(
+      Object.fromEntries(
+        table.map((each) => {
+          const { status, body } = success(each.id);
+          return [each.id, () => answer(status, body)];
+        })
+      )
+    );
+    const strait = client(api, { retry: { attempts: 0 } });
+    const wrong: string[] = [];
+    const check = async (each: (typeof table)[number]) => {
+      const { route, body } = success(each.id);
+      const path = Object.fromEntries(
+        (route?.names ?? []).map((name) => [name, `${name}-1`])
+      );
+      const sent =
+        each.bodyKind === "bytes"
+          ? new Uint8Array([1, 2, 3])
+          : route?.bodySchema && sampleOf(route.bodySchema);
+      try {
+        const given = await strait.any(
+          each.domain,
+          each.name
+        )({ path, body: sent });
+        const [seen] = api.of(each.id);
+        if (!deepEquals(seen?.path, path)) {
+          wrong.push(`${each.id}: path ${JSON.stringify(seen?.path)}`);
+        }
+        if (sent !== undefined && seen?.bytes.length === 0) {
+          wrong.push(`${each.id}: the body was not sent`);
+        }
+        if (!deepEquals(given, body)) {
+          wrong.push(`${each.id}: gave ${JSON.stringify(given)}`);
+        }
+      } catch (error) {
+        wrong.push(`${each.id}: ${String(error).slice(0, 300)}`);
+      }
+    };
+    for (let at = 0; at < table.length; at += 16) {
+      // biome-ignore lint/performance/noAwaitInLoops: a few at a time, so the server keeps up
+      await Promise.all(table.slice(at, at + 16).map(check));
+    }
+    expect(wrong).toEqual([]);
+    expect(api.seen).toHaveLength(table.length);
+  });
+}
+
+describe("the Effect client only", () => {
+  test("interrupting a call closes its connection", async () => {
+    let closed: () => void = () => undefined;
+    const gone = new Promise<void>((resolve) => {
+      closed = resolve;
+    });
+    const api = await start({ "get-run": () => hang() });
+    const { FetchHttpClient } = await import("effect/http");
+    const { makeClient } = await import("../../src/client/client");
+    const { SecureRandom } = await import("effect/crypto");
+    const program = Effect.gen(function* () {
+      const strait = yield* makeClient({ baseUrl: api.url, apiKey: "k" });
+      const fiber = yield* Effect.forkChild(strait.runs.get(RUN));
+      yield* Effect.promise(() => sleep(50));
+      yield* Fiber.interrupt(fiber);
+    }).pipe(
+      Effect.provideService(FetchHttpClient.Fetch, ((
+        input: URL,
+        init: RequestInit
+      ) => {
+        init.signal?.addEventListener("abort", () => closed());
+        return fetch(input, init);
+      }) as typeof fetch),
+      Effect.provide([FetchHttpClient.layer, SecureRandom.layerWebCrypto])
+    );
+    await Effect.runPromise(program);
+    await gone;
+    expect(api.seen).toHaveLength(1);
+  });
+});
+
+describe("the Retry-After header", () => {
+  test("is seconds or a date; anything else is no wait", async () => {
+    const read = (header: string | undefined) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          yield* TestClock.setTime(Date.parse("2026-01-01T00:00:00Z"));
+          return Option.getOrUndefined(yield* retryAfterMs(header));
+        }).pipe(Effect.provide(TestClock.layer()))
+      );
+    expect(await read("2")).toBe(2000);
+    expect(await read("0.0015")).toBe(2);
+    expect(await read("Thu, 01 Jan 2026 00:00:30 GMT")).toBe(30_000);
+    expect(await read("Wed, 31 Dec 2025 23:59:00 GMT")).toBe(0);
+    for (const nothing of [undefined, "", " ", "soon"]) {
+      // biome-ignore lint/performance/noAwaitInLoops: a short list
+      expect(await read(nothing)).toBeUndefined();
+    }
+  });
+});
+
+describe("the check of a value against the contract", () => {
+  test("a sample fits every schema of the contract, and an unknown keyword is refused", async () => {
+    const { default: spec } = await import("../../contracts/openapi.json");
+    const wrong = Object.keys(spec.components.schemas).flatMap((name) =>
+      problemsOf(sample(name), { $ref: `#/components/schemas/${name}` })
+    );
+    expect(wrong).toEqual([]);
+    expect(() => problemsOf("a", { type: "string", pattern: "b" })).toThrow(
+      "does not know the keyword pattern"
+    );
+  });
+});

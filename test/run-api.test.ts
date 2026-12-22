@@ -48,10 +48,10 @@ const routes =
       return json(200, fixtures.status);
     }
     if (tail === "events") {
-      return json(200, { accepted: 1, dropped: 0 });
+      return json(201, { accepted: 1, dropped: 0 });
     }
     if (tail === "progress") {
-      return json(200, fixtures.event);
+      return json(201, fixtures.event);
     }
     if (tail === "checkpoints") {
       return json(201, fixtures.checkpoint);
@@ -63,13 +63,13 @@ const routes =
       return json(200, fixtures.jobRun());
     }
     if (tail === "continue") {
-      return json(200, fixtures.jobRun("queued"));
+      return json(201, fixtures.jobRun("queued"));
     }
     if (tail === "spawn") {
       return json(201, fixtures.spawned);
     }
     if (tail === "wait-for-event") {
-      return json(201, fixtures.wait);
+      return json(200, fixtures.wait);
     }
     if (tail === "cost") {
       return json(200, fixtures.cost);
