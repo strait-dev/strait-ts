@@ -34,6 +34,19 @@ jobs:
       - run: bun run typecheck
       - run: bun run typecheck:packages
 
+  # The type gates T1 to T8: the packed packages, the example app, misuse and speed. The time limit is for the
+  # reference machine, an Apple M1 Pro; a runner gets three times as much.
+  types:
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile
+      - run: bun run check:types
+        env:
+          STRAIT_TYPES_LIMIT_MS: "6000"
+
   build:
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5

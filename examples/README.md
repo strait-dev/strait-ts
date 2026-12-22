@@ -22,6 +22,9 @@ running.
 Each subfolder has the same 6-section README: Description, Prerequisites,
 Run locally, Deploy, Trigger a run, Observe.
 
+[`shop/`](./shop) is a full app in two packages, with jobs, workflows, events, tools, tests and React. The type gates
+of [`type-tests/`](../type-tests) compile it, so its types are checked on every change.
+
 ## Beyond `serve()`
 
 Snippets for capabilities that aren't tied to a host. The `serve-express` example also shows checking a

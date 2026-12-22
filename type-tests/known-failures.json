@@ -1,0 +1,494 @@
+[
+  {
+    "id": "strict.@strait/react/dist/index.d.ts.TS2304.TriggeredJob",
+    "state": "does-not-compile",
+    "why": "The React declarations name a type they do not import, so `skipLibCheck: false` fails, and with `skipLibCheck: true` the hook gives `any`.",
+    "until": "phase 1"
+  },
+  {
+    "id": "strict.@strait/react/dist/index.d.ts.TS2304.RunControlAnswer",
+    "state": "does-not-compile",
+    "why": "The React declarations name a type they do not import, so `skipLibCheck: false` fails, and with `skipLibCheck: true` the hook gives `any`.",
+    "until": "phase 1"
+  },
+  {
+    "id": "strict.examples/shop/web/src/server.ts.TS4023.startCheckout",
+    "state": "does-not-compile",
+    "why": "The answers of the client are only exported in the `Api` namespace, so `declaration: true` cannot name the type of a function that returns one.",
+    "until": "phase 2"
+  },
+  {
+    "id": "effect.invoke.job.errors",
+    "state": "not-exact",
+    "why": "A job or a workflow of the Effect API does not check or keep the errors its code fails with.",
+    "until": "phase 2"
+  },
+  {
+    "id": "step.race",
+    "state": "not-exact",
+    "why": "The label of `step.race` does not say which value came, as it does in the Effect API.",
+    "until": "phase 2"
+  },
+  {
+    "id": "react.use-realtime-trigger",
+    "state": "not-exact",
+    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "react.use-run-status",
+    "state": "not-exact",
+    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "client.trigger-and-wait",
+    "state": "not-exact",
+    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "client.wait-for-run",
+    "state": "not-exact",
+    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "client.subscribe",
+    "state": "not-exact",
+    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "test-job.error.data",
+    "state": "not-exact",
+    "why": "The test helpers do not carry the declared errors, the outputs of children and the payloads of events.",
+    "until": "phase 2"
+  },
+  {
+    "id": "test-workflow.error.data",
+    "state": "not-exact",
+    "why": "The test helpers do not carry the declared errors, the outputs of children and the payloads of events.",
+    "until": "phase 2"
+  },
+  {
+    "id": "effect.job.missing-output-field",
+    "state": "accepted",
+    "why": "The type of the output is inferred from the handler too, so a handler may give a wider type than the schema: a missing field compiles.",
+    "until": "phase 2"
+  },
+  {
+    "id": "effect.workflow.missing-output-field",
+    "state": "accepted",
+    "why": "The type of the output is inferred from the handler too, so a handler may give a wider type than the schema: a missing field compiles.",
+    "until": "phase 2"
+  },
+  {
+    "id": "effect.workflow.undeclared-error",
+    "state": "accepted",
+    "why": "A job or a workflow of the Effect API does not check or keep the errors its code fails with.",
+    "until": "phase 2"
+  },
+  {
+    "id": "effect.step.invoke.job.decoded-input",
+    "state": "twin-refused",
+    "why": "The types of a job take the decoded input where the caller sends the encoded one, so the right value does not compile.",
+    "until": "phase 2"
+  },
+  {
+    "id": "effect.step.select.invoke.wrong-input",
+    "state": "accepted",
+    "why": "The input of an invoke in `step.select` is `unknown`.",
+    "until": "phase 2"
+  },
+  {
+    "id": "effect.step.wait-for-event.misspelled-event",
+    "state": "accepted",
+    "why": "An event has no definition: its key is any string and its payload `unknown`.",
+    "until": "phase 2"
+  },
+  {
+    "id": "effect.ctx.spawn.unknown-slug",
+    "state": "accepted",
+    "why": "`ctx.spawn` takes a slug and any payload, not a job.",
+    "until": "phase 2"
+  },
+  {
+    "id": "effect.ctx.spawn.wrong-input",
+    "state": "accepted",
+    "why": "`ctx.spawn` takes a slug and any payload, not a job.",
+    "until": "phase 2"
+  },
+  {
+    "id": "effect.client.trigger.wrong-input",
+    "state": "accepted",
+    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "effect.client.send-event.wrong-payload",
+    "state": "accepted",
+    "why": "An event has no definition: its key is any string and its payload `unknown`.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.job.missing-output-field",
+    "state": "accepted",
+    "why": "The type of the output is inferred from the handler too, so a handler may give a wider type than the schema: a missing field compiles.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.workflow.missing-output-field",
+    "state": "accepted",
+    "why": "The type of the output is inferred from the handler too, so a handler may give a wider type than the schema: a missing field compiles.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.step.invoke.job.decoded-input",
+    "state": "twin-refused",
+    "why": "The types of a job take the decoded input where the caller sends the encoded one, so the right value does not compile.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.step.select.invoke.wrong-input",
+    "state": "accepted",
+    "why": "The input of an invoke in `step.select` is `unknown`.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.step.wait-for-event.misspelled-event",
+    "state": "accepted",
+    "why": "An event has no definition: its key is any string and its payload `unknown`.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.step.wait-for-event.missing-key-part",
+    "state": "accepted",
+    "why": "An event has no definition: its key is any string and its payload `unknown`.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.ctx.spawn.unknown-slug",
+    "state": "accepted",
+    "why": "`ctx.spawn` takes a slug and any payload, not a job.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.ctx.spawn.wrong-input",
+    "state": "accepted",
+    "why": "`ctx.spawn` takes a slug and any payload, not a job.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.ctx.continue.wrong-input",
+    "state": "accepted",
+    "why": "`ctx.continue` takes any payload, not the input of the job.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.tool.literal-output",
+    "state": "twin-refused",
+    "why": "The output of a tool is a conditional type, so a literal in a returned object becomes a string.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.job.literal-output",
+    "state": "accepted",
+    "why": "The type of the output is inferred from the handler too, so a handler may give a wider type than the schema: a missing field compiles.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.test-job.decoded-input",
+    "state": "twin-refused",
+    "why": "The types of a job take the decoded input where the caller sends the encoded one, so the right value does not compile.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.test-workflow.wrong-event-payload",
+    "state": "accepted",
+    "why": "An event has no definition: its key is any string and its payload `unknown`.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.client.trigger.unknown-slug",
+    "state": "accepted",
+    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.client.trigger.wrong-input",
+    "state": "accepted",
+    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.client.trigger-and-wait.misspelled-output-field",
+    "state": "twin-refused",
+    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.client.workflow-trigger.wrong-input",
+    "state": "accepted",
+    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.client.send-event.misspelled-event",
+    "state": "accepted",
+    "why": "An event has no definition: its key is any string and its payload `unknown`.",
+    "until": "phase 2"
+  },
+  {
+    "id": "promise.client.send-event.wrong-payload",
+    "state": "accepted",
+    "why": "An event has no definition: its key is any string and its payload `unknown`.",
+    "until": "phase 2"
+  },
+  {
+    "id": "react.use-trigger-job.unknown-slug",
+    "state": "accepted",
+    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "react.use-trigger-job.wrong-input",
+    "state": "accepted",
+    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "react.use-realtime-trigger.wrong-input",
+    "state": "accepted",
+    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "react.use-run-status.misspelled-output-field",
+    "state": "twin-refused",
+    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "zod.job.sent",
+    "state": "not-exact",
+    "why": "The types of a job take the decoded input where the caller sends the encoded one, so the right value does not compile.",
+    "until": "phase 2"
+  },
+  {
+    "id": "valibot.job.sent",
+    "state": "not-exact",
+    "why": "The types of a job take the decoded input where the caller sends the encoded one, so the right value does not compile.",
+    "until": "phase 2"
+  },
+  {
+    "id": "arktype.job.sent",
+    "state": "not-exact",
+    "why": "The types of a job take the decoded input where the caller sends the encoded one, so the right value does not compile.",
+    "until": "phase 2"
+  },
+  {
+    "id": "effect-schema.job.sent",
+    "state": "not-exact",
+    "why": "The types of a job take the decoded input where the caller sends the encoded one, so the right value does not compile.",
+    "until": "phase 2"
+  },
+  {
+    "id": "effect-schema.workflow.read",
+    "state": "not-exact",
+    "why": "A parent gets the encoded output of a child whose schema it has.",
+    "until": "phase 2"
+  },
+  {
+    "id": "message.a-workflow-given-to-a-function-that-takes-a-job",
+    "state": "long",
+    "why": "A workflow in the place of a job is refused with the whole type of the workflow, cut with `...`.",
+    "until": "phase 2"
+  },
+  {
+    "id": "message.a-workflow-in-the-list-of-jobs",
+    "state": "long",
+    "why": "A workflow in the place of a job is refused with the whole type of the workflow, cut with `...`.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.any.AnyJob",
+    "state": "public",
+    "why": "The type for any job is `Job<any, any>`, so a job read from a list gives `any`.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.RunContext.continue.payload",
+    "state": "public",
+    "why": "`ctx.continue` takes any payload, not the input of the job.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.RunContext.spawn.payload",
+    "state": "public",
+    "why": "`ctx.spawn` takes a slug and any payload, not a job.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.SelectWait.input",
+    "state": "public",
+    "why": "The input of an invoke in `step.select` is `unknown`.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.RunStreamMessage.result",
+    "state": "public",
+    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.TestError.data",
+    "state": "public",
+    "why": "The test helpers do not carry the declared errors, the outputs of children and the payloads of events.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.InvokeResult.output",
+    "state": "public",
+    "why": "The test helpers do not carry the declared errors, the outputs of children and the payloads of events.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.InvokeResult.error.data",
+    "state": "public",
+    "why": "The test helpers do not carry the declared errors, the outputs of children and the payloads of events.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.TestRun.sendEvent.payload",
+    "state": "public",
+    "why": "The test helpers do not carry the declared errors, the outputs of children and the payloads of events.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.EffectRunContext.continue.payload",
+    "state": "public",
+    "why": "`ctx.continue` takes any payload, not the input of the job.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.EffectRunContext.spawn.payload",
+    "state": "public",
+    "why": "`ctx.spawn` takes a slug and any payload, not a job.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.UseSSEResult.error",
+    "state": "public",
+    "why": "The hooks say `unknown` for an error of the SDK.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.UseRunStatusResult.result",
+    "state": "public",
+    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.UseRunStatusResult.error",
+    "state": "public",
+    "why": "The hooks say `unknown` for an error of the SDK.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.UseLLMStreamResult.error",
+    "state": "public",
+    "why": "The hooks say `unknown` for an error of the SDK.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.UseRunLogsResult.error",
+    "state": "public",
+    "why": "The hooks say `unknown` for an error of the SDK.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.UseWorkflowProgressResult.error",
+    "state": "public",
+    "why": "The hooks say `unknown` for an error of the SDK.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.UseRealtimeTriggerResult.trigger.payload",
+    "state": "public",
+    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.UseRealtimeTriggerResult.error",
+    "state": "public",
+    "why": "The hooks say `unknown` for an error of the SDK.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.TriggerJobInput.payload",
+    "state": "public",
+    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
+    "until": "phase 2"
+  },
+  {
+    "id": "public.unknown.UseStraitConnectionResult.error",
+    "state": "public",
+    "why": "The hooks say `unknown` for an error of the SDK.",
+    "until": "phase 2"
+  },
+  {
+    "id": "casts.examples/serve-express/server.ts",
+    "state": "1",
+    "why": "The Express example casts the raw body.",
+    "until": "phase 2"
+  },
+  {
+    "id": "casts.evals/agents/shared/children.ts",
+    "state": "3",
+    "why": "The hidden checks import an answer that is not there yet, and cast what they get.",
+    "until": "phase 6"
+  },
+  {
+    "id": "casts.evals/agents/tasks/add-job/check/add-job.test.ts",
+    "state": "3",
+    "why": "The hidden checks import an answer that is not there yet, and cast what they get.",
+    "until": "phase 6"
+  },
+  {
+    "id": "casts.evals/agents/tasks/workflow-sleep-event/check/onboard.test.ts",
+    "state": "2",
+    "why": "An event has no definition: its key is any string and its payload `unknown`.",
+    "until": "phase 2"
+  },
+  {
+    "id": "casts.evals/agents/tasks/migrate-v1/check/migrate.test.ts",
+    "state": "1",
+    "why": "The hidden checks import an answer that is not there yet, and cast what they get.",
+    "until": "phase 6"
+  },
+  {
+    "id": "casts.evals/agents/tasks/workflow-all-declared-error/check/checkout.test.ts",
+    "state": "7",
+    "why": "The hidden checks import an answer that is not there yet, and cast what they get.",
+    "until": "phase 6"
+  },
+  {
+    "id": "casts.evals/agents/tasks/serve-next/check/serve-next.test.ts",
+    "state": "2",
+    "why": "The hidden checks import an answer that is not there yet, and cast what they get.",
+    "until": "phase 6"
+  },
+  {
+    "id": "casts.evals/agents/tasks/serve-cloudflare/check/serve-cloudflare.test.ts",
+    "state": "2",
+    "why": "The hidden checks import an answer that is not there yet, and cast what they get.",
+    "until": "phase 6"
+  },
+  {
+    "id": "casts.evals/agents/tasks/worker/check/worker.test.ts",
+    "state": "3",
+    "why": "The hidden checks import an answer that is not there yet, and cast what they get.",
+    "until": "phase 6"
+  }
+]

@@ -1,0 +1,93 @@
+/** T2 for the Effect API: wrong code that must not compile, each with a correct twin. See `type-tests/README.md`. */
+import { effect as shop, orderApproved } from "@shop/jobs";
+import { defineError, defineJob, defineWorkflow, type EffectClient, type EffectStep, JobId, type RunContext } from "@strait/ts/effect";
+import { Effect, Schema } from "effect";
+
+declare const step: EffectStep;
+declare const ctx: RunContext;
+declare const client: EffectClient;
+
+const Order = Schema.Struct({ orderId: Schema.String });
+const Receipt = Schema.Struct({ receiptId: Schema.String });
+const Late = defineError("late");
+/** A job whose caller sends text and whose code gets a number. */
+export const remind = defineJob({ slug: "remind", input: Schema.Struct({ minutes: Schema.NumberFromString }) }, (input) =>
+  Effect.succeed(input.minutes)
+);
+
+export const cases = Effect.gen(function* () {
+  //! [effect.job.wrong-output] TS2375
+  defineJob({ slug: "a", input: Order, output: Receipt }, () => /*!*/Effect.succeed({ receiptId: 1 }));
+  //= twin
+  defineJob({ slug: "a", input: Order, output: Receipt }, () => Effect.succeed({ receiptId: "1" }));
+
+  //! [effect.workflow.wrong-output] TS2375
+  defineWorkflow({ name: "a", input: Order, output: Receipt }, () => /*!*/Effect.succeed({ receiptId: 1 }));
+  //= twin
+  defineWorkflow({ name: "a", input: Order, output: Receipt }, () => Effect.succeed({ receiptId: "1" }));
+
+  //! [effect.job.missing-output-field] TS2375
+  defineJob({ slug: "a", input: Order, output: Receipt }, () => /*!*/Effect.succeed({}));
+  //= twin
+  defineJob({ slug: "a", input: Order, output: Receipt }, () => Effect.succeed({ receiptId: "1" }));
+
+  //! [effect.workflow.missing-output-field] TS2375
+  defineWorkflow({ name: "a", input: Order, output: Receipt }, () => /*!*/Effect.succeed({}));
+  //= twin
+  defineWorkflow({ name: "a", input: Order, output: Receipt }, () => Effect.succeed({ receiptId: "1" }));
+
+  //! [effect.workflow.undeclared-error] TS2322
+  defineWorkflow({ name: "a", input: Order, errors: [] }, () => /*!*/Effect.fail(new Late()));
+  //= twin
+  defineWorkflow({ name: "a", input: Order, errors: [Late] }, () => Effect.fail(new Late()));
+
+  //! [effect.step.invoke.job.wrong-input] TS2322
+  yield* step.invoke("a", shop.sendMail, { /*!*/to: 1 });
+  //= twin
+  yield* step.invoke("a", shop.sendMail, { to: "a@example.com" });
+
+  //! [effect.step.invoke.job.decoded-input] TS2322
+  yield* step.invoke("a", remind, { /*!*/minutes: 5 });
+  //= twin
+  yield* step.invoke("a", remind, { minutes: "5" });
+
+  //! [effect.step.invoke.workflow.wrong-input] TS2322
+  yield* step.invoke("a", shop.pickText, { /*!*/reader: 1 });
+  //= twin
+  yield* step.invoke("a", shop.pickText, { reader: "ada" });
+
+  //! [effect.step.invoke.unknown-error-tag] TS2345
+  yield* step.invoke("a", shop.pickText, { reader: "ada" }).pipe(Effect.catchTag(/*!*/"mailbox_ful", () => Effect.succeed({ text: "" })));
+  //= twin
+  yield* step.invoke("a", shop.pickText, { reader: "ada" }).pipe(Effect.catchTag("mailbox_full", () => Effect.succeed({ text: "" })));
+
+  //! [effect.step.select.invoke.wrong-input] TS2322
+  yield* step.select("a", { sent: { invoke: shop.sendMail, input: { /*!*/to: 1 } } });
+  //= twin
+  yield* step.select("a", { sent: { invoke: shop.sendMail, input: { to: "a@example.com" } } });
+
+  //! [effect.step.wait-for-event.misspelled-event] TS2322
+  yield* step.waitForEvent("a", { /*!*/event: "order.o_1.aproved" });
+  //= twin
+  yield* step.waitForEvent("a", { event: orderApproved("o_1") });
+
+  //! [effect.ctx.spawn.unknown-slug] TS2345
+  yield* ctx.spawn(/*!*/"send-mial", { to: "a@example.com" });
+  //= twin
+  yield* ctx.spawn("send-mail", { to: "a@example.com" });
+
+  //! [effect.ctx.spawn.wrong-input] TS2322
+  yield* ctx.spawn("send-mail", { /*!*/to: 1 });
+  //= twin
+  yield* ctx.spawn("send-mail", { to: "a@example.com" });
+
+  //! [effect.client.trigger.wrong-input] TS2322
+  yield* client.jobs.trigger({ path: { job_id: JobId("send-mail") }, body: { payload: { /*!*/to: 1 } } });
+  //= twin
+  yield* client.jobs.trigger({ path: { job_id: JobId("send-mail") }, body: { payload: { to: "a@example.com" } } });
+
+  //! [effect.client.send-event.wrong-payload] TS2322
+  yield* client.events.send({ body: { key: orderApproved("o_1"), payload: { /*!*/by: 1 } } });
+  //= twin
+  yield* client.events.send({ body: { key: orderApproved("o_1"), payload: { by: "ana" } } });
+});

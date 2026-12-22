@@ -1,0 +1,147 @@
+[
+  {
+    "reason": "A schema or a check takes any value: that is what it is for.",
+    "paths": [
+      "isStandardSchema.value",
+      "StandardSchemaV1.~standard.validate.value",
+      "StandardSchema.~standard.validate.value",
+      "SchemaAdapter.parse.input",
+      "customSchema.parse.input",
+      "ZodSchemaLike.parse.input",
+      "WorkerJob.schema.parse.input",
+      "isStraitError.value",
+      "executeAttempt.input",
+      "runJob.rawInput"
+    ]
+  },
+  {
+    "reason": "The other side of a schema whose own side is typed: a type for \"any schema\", which no caller gets a value from.",
+    "paths": [
+      "StandardSchemaV1",
+      "StandardSchema",
+      "EffectSchemaLike.Encoded",
+      "SchemaInput",
+      "ZodSchemaLike",
+      "ZodSchemaLike.toJSON",
+      "JsonSchemaLike",
+      "OutputOptions.schema",
+      "WorkflowOptions",
+      "WorkflowDefinition.input",
+      "WorkflowDefinition.output",
+      "RegisteredJobLike.input",
+      "RegisteredJobLike.output",
+      "WorkflowRegistration.input",
+      "inputJsonSchema",
+      "effectSchema.schema"
+    ]
+  },
+  {
+    "reason": "A type for \"any job, workflow, tool or branch\", which lists take. The precise type is on the definition.",
+    "paths": [
+      "AnyWorkflow",
+      "InvokeTarget",
+      "ServeJob",
+      "ServeJob.input",
+      "AnyServeJob.input",
+      "AnyServeJob.run",
+      "AnyTool.run",
+      "WorkerJob.run",
+      "WorkerJob.schema.parse",
+      "BranchFunction",
+      "EffectBranchFunction",
+      "Step.defer.cleanup",
+      "EffectStep.defer.cleanup",
+      "Jsonified",
+      "Dropped"
+    ]
+  },
+  {
+    "reason": "No schema was given for the value: run data, job memory, checkpoints, log data and named outputs.",
+    "paths": [
+      "RunMeta.lastCheckpoint",
+      "JobContext.lastCheckpoint",
+      "KeyValue.value",
+      "Store.get",
+      "Store.set.value",
+      "RunContext.checkpoint.state",
+      "RunContext.lastCheckpoint",
+      "RunContext.log.data",
+      "RunContext.output.value",
+      "EffectStore.get",
+      "EffectStore.set.value",
+      "EffectRunContext.checkpoint.state",
+      "EffectRunContext.lastCheckpoint",
+      "EffectRunContext.log.data",
+      "EffectRunContext.output.value",
+      "TestJobOptions.lastCheckpoint",
+      "WaitForEventOptions.filter"
+    ]
+  },
+  {
+    "reason": "An event wait without a schema gives a payload that nothing describes.",
+    "paths": [
+      "Step.waitForEvent",
+      "EffectStep.waitForEvent",
+      "WaitValue",
+      "SelectWait"
+    ]
+  },
+  {
+    "reason": "An error that no definition declares, or what a stranger's code threw.",
+    "paths": [
+      "WorkflowError.data",
+      "WorkflowError.constructor.options.data",
+      "StandardSchemaValidationError.issues.path",
+      "HandlerFailed.cause",
+      "JobOutcome.cause",
+      "ExpressNext.error"
+    ]
+  },
+  {
+    "reason": "The raw wire of the run API, the journal and the recorder, below the typed layer.",
+    "paths": [
+      "RunApiShape.complete.result",
+      "RunApiShape.setData.value",
+      "RunApiShape.setMemory.value",
+      "RunApiCall.input",
+      "JobOutcome.output",
+      "JournalError.data",
+      "JournalRow.result",
+      "TestWait.filter",
+      "TestWait.input",
+      "TestJobCall.input",
+      "RecordedInteraction.request.body",
+      "RecordedInteraction.response.body"
+    ]
+  },
+  {
+    "reason": "The shape of a host's own object, or the environment it gives.",
+    "paths": [
+      "NodeRequest.body",
+      "NodeResponse.setHeader",
+      "NodeResponse.end",
+      "ResolveCodeVersionOptions.env",
+      "ServeOptions.env",
+      "FastifyRequestLike.body",
+      "FastifyReplyLike.send",
+      "FastifyInstanceLike.addContentTypeParser.parser.request",
+      "FastifyInstanceLike.post.handler",
+      "FastifyInstanceLike.post",
+      "toFastifyPlugin._options"
+    ]
+  },
+  {
+    "reason": "A TanStack Query result names its own context type this way.",
+    "paths": [
+      "useTriggerJob",
+      "useCancelRun"
+    ]
+  },
+  {
+    "reason": "The message of a server-sent event of any address, checked by the caller.",
+    "paths": [
+      "UseSSEOptions.onMessage.data",
+      "useSSE"
+    ]
+  }
+]
