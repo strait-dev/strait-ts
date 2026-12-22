@@ -3,7 +3,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { Effect, Logger, References } from "effect";
 import errorsFile from "../../contracts/protocol/workflow/v1/errors.json";
 import { refusalDetail, saveActionOf } from "../../src/workflow/core/saver";
-import { defineWorkflow } from "../../src/workflow/index";
+import type { Step } from "../../src/workflow/index";
+import { defineWorkflow, WorkflowError } from "../../src/workflow/index";
 import { LinkError } from "../../src/workflow/ports/link-error";
 import { Telemetry, TelemetryLog } from "../../src/workflow/ports/telemetry";
 import type * as Wire from "../../src/workflow/protocol/wire";
@@ -275,6 +276,221 @@ describe("a save with no usable answer", () => {
       expect(outcome.error?.type).toBe("strait.protocol_error");
       expect(ran.get("b")).toBe(0);
     }
+  });
+});
+
+describe("the journal of a call", () => {
+  const abcd = (ran: string[]) =>
+    defineWorkflow({ name: "flow" }, async (_input: unknown, step) => {
+      const seen: unknown[] = [];
+      for (const name of ["a", "b", "c", "d"]) {
+        seen.push(
+          // biome-ignore lint/performance/noAwaitInLoops: one step after the other
+          await step.run(name, () => {
+            ran.push(name);
+            return `new ${name}`;
+          })
+        );
+      }
+      return seen;
+    });
+  const saved = (name: string): Wire.Row => ({
+    name,
+    type: "run",
+    state: "completed",
+    result: `old ${name}`,
+  });
+  /** The first row comes with the call, and each page of the rest names the next. */
+  const inPages = (
+    ran: string[],
+    pages: Readonly<Record<string, Wire.StepsPage>>
+  ) =>
+    callWith(
+      new Drive(),
+      abcd(ran),
+      {
+        link: () => ({
+          steps: (query) =>
+            Effect.succeed(pages[query.after ?? ""] ?? { steps: [] }),
+        }),
+      },
+      { journal: [saved("a")], next: "p1", steps: 3 }
+    );
+
+  test("every page is read before the code starts, so no saved step runs again", async () => {
+    const ran: string[] = [];
+    const { outcome } = await inPages(ran, {
+      p1: { steps: [saved("b")], next: "p2" },
+      p2: { steps: [saved("c")] },
+    });
+    expect(outcome.output).toEqual(["old a", "old b", "old c", "new d"]);
+    expect(ran).toEqual(["d"]);
+  });
+
+  test("an old row of a step that is over does not undo it", async () => {
+    const ran: string[] = [];
+    const { outcome } = await inPages(ran, {
+      p1: {
+        steps: [
+          saved("b"),
+          saved("c"),
+          {
+            name: "a",
+            type: "run",
+            state: "running",
+            attempt: 1,
+            retry_in_ms: 0,
+          },
+        ],
+      },
+    });
+    expect(outcome.output).toEqual(["old a", "old b", "old c", "new d"]);
+    expect(ran).toEqual(["d"]);
+  });
+});
+
+describe("the order of saves", () => {
+  test("no save goes out before the first one is accepted: it is the one that says how much of the journal the code met", async () => {
+    const log: string[] = [];
+    let sends = 0;
+    const { outcome } = await callWith(
+      new Drive(),
+      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+        step.all("both", [
+          (branch) => branch.run("a", () => 1),
+          (branch) =>
+            branch.run("b", async () => {
+              await sleep(10);
+              return 2;
+            }),
+        ])
+      ),
+      {
+        link: (link) => ({
+          save: (body) =>
+            Effect.gen(function* () {
+              sends += 1;
+              const id = sends;
+              log.push(`${id} sent`);
+              yield* Effect.sleep(id === 1 ? 40 : 0);
+              const answered = yield* link.save(body);
+              log.push(`${id} accepted`);
+              return answered;
+            }),
+        }),
+      }
+    );
+    expect(outcome.output).toEqual([1, 2]);
+    expect(log.slice(0, 3)).toEqual(["1 sent", "1 accepted", "2 sent"]);
+  });
+
+  test("the pause before a save is sent again doubles", async () => {
+    let failures = 0;
+    const { outcome, events } = await callWith(
+      new Drive(),
+      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+        step.run("a", () => 1)
+      ),
+      {
+        link: (link) => ({
+          save: (body) => {
+            failures += 1;
+            return failures <= 3
+              ? Effect.fail(new LinkError({ message: "down" }))
+              : link.save(body);
+          },
+        }),
+      }
+    );
+    expect(outcome.outcome).toBe("completed");
+    const delays = events.flatMap((event) =>
+      event.kind === "save_sent_again" ? [event.delayMs] : []
+    );
+    expect(delays).toHaveLength(3);
+    // Each is half to all of 100, 200 and 400 ms.
+    for (const [index, most] of [100, 200, 400].entries()) {
+      expect(delays[index]).toBeGreaterThanOrEqual(most / 2);
+      expect(delays[index]).toBeLessThan(most);
+    }
+  });
+
+  test("an error that must not be tried again is saved without a retry policy", async () => {
+    const drive = new Drive();
+    const retry = { max_attempts: 5 };
+    const failing = (final: boolean) =>
+      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+        step.run(
+          "pay",
+          () => {
+            throw new WorkflowError("declined", {
+              type: "declined",
+              ...(final ? { retry: false } : {}),
+            });
+          },
+          { retry }
+        )
+      );
+    await drive.call(failing(true));
+    expect(drive.requests()[0]?.steps[0]).toMatchObject({
+      state: "failed",
+      error: { type: "declined", retry: false },
+    });
+    expect(drive.requests()[0]?.steps[0]).not.toHaveProperty("retry");
+    const again = new Drive();
+    await again.call(failing(false), { budget_ms: 1 });
+    expect(again.requests()[0]?.steps[0]).toMatchObject({ retry });
+  });
+});
+
+describe("groups", () => {
+  test("a branch that lost a race starts no more steps", async () => {
+    const ran: string[] = [];
+    const { outcome } = await callWith(
+      new Drive(),
+      defineWorkflow({ name: "flow" }, async (_input: unknown, step) => {
+        const winner = await step.race("first", {
+          fast: (branch) => branch.run("fast", () => 1),
+          slow: async (branch) => {
+            // Both branches start their first step together: the race is decided while this one sleeps.
+            await branch.run("look", () => 0);
+            await sleep(20);
+            return branch.run("charge", () => {
+              ran.push("charge");
+              return 2;
+            });
+          },
+        });
+        // The workflow goes on long enough for the loser to do harm.
+        await step.run("after", () => sleep(60));
+        return winner.label;
+      }),
+      {}
+    );
+    expect(outcome.output).toBe("fast");
+    expect(ran).toEqual([]);
+  });
+
+  test("a group never runs more branches at once than its concurrency", async () => {
+    let now = 0;
+    let most = 0;
+    const branches = Array.from(
+      { length: 6 },
+      (_, index) => (branch: Step) =>
+        branch.run(`work-${index}`, async () => {
+          now += 1;
+          most = Math.max(most, now);
+          await sleep(5);
+          now -= 1;
+          return index;
+        })
+    );
+    const outcome = await new Drive().call(
+      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+        step.all("six", branches, { concurrency: 2 })
+      )
+    );
+    expect(outcome.output).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(most).toBe(2);
   });
 });
 

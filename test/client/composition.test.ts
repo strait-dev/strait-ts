@@ -319,6 +319,15 @@ for (const [flavor, make] of FLAVORS) {
       expect(messages.map((each) => each.type)).toEqual(["a", "b", "c"]);
     });
 
+    test("the data lines of one event are joined with a line break", async () => {
+      const { messages } = await read([
+        // Joined without one, this would be the valid message { type: "wrong", seq: 12 }.
+        'data: {"type":"wrong","seq":1\ndata: 2}\n\n',
+        'data: {"type":"right",\ndata: "seq":1}\n\n',
+      ]);
+      expect(messages).toEqual([{ type: "right", seq: 1 }]);
+    });
+
     test("skips comments, ids, unknown fields, error events and data that is not a message", async () => {
       const { messages } = await read([
         ": keep-alive\n\n",
