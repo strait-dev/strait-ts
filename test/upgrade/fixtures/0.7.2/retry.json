@@ -1,0 +1,623 @@
+{
+  "title": "A step that waits for its next try, alone and beside a branch that goes on",
+  "recorded_with": "@strait/ts@0.7.2",
+  "calls": [
+    {
+      "note": "The run started.",
+      "workflow": "retry",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 1,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [],
+            "steps": 0,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            }
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "flaky",
+              "attempt": 1,
+              "key": "a43d1075b8a708bcfddfdc86a12dbf9f",
+              "idempotencyKey": "ik_flow_a43d1075b8a708bcfddfdc86a12dbf9f"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 0,
+            "steps": [
+              {
+                "name": "flaky",
+                "type": "run",
+                "state": "failed",
+                "error": {
+                  "message": "try 1"
+                },
+                "retry": {
+                  "max_attempts": 5,
+                  "initial_delay_secs": 60
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "running",
+                "retry_in_ms": 60000
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 1,
+            "blocked": ["a43d1075b8a708bcfddfdc86a12dbf9f"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the next try of flaky came.",
+      "workflow": "retry",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 2,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "flaky",
+                "type": "run",
+                "state": "running",
+                "error": {
+                  "message": "try 1"
+                },
+                "attempt": 1,
+                "retry_in_ms": 0
+              }
+            ],
+            "steps": 1,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            }
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "flaky",
+              "attempt": 2,
+              "key": "a43d1075b8a708bcfddfdc86a12dbf9f",
+              "idempotencyKey": "ik_flow_a43d1075b8a708bcfddfdc86a12dbf9f"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 1,
+            "steps": [
+              {
+                "name": "flaky",
+                "type": "run",
+                "attempt": 2,
+                "state": "failed",
+                "error": {
+                  "message": "try 2"
+                },
+                "retry": {
+                  "max_attempts": 5,
+                  "initial_delay_secs": 60
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "running",
+                "attempt": 2,
+                "retry_in_ms": 60000
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 1,
+            "blocked": ["a43d1075b8a708bcfddfdc86a12dbf9f"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the next try of flaky came.",
+      "workflow": "retry",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 3,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "flaky",
+                "type": "run",
+                "state": "running",
+                "attempt": 2,
+                "error": {
+                  "message": "try 2"
+                },
+                "retry_in_ms": 0
+              }
+            ],
+            "steps": 1,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            }
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "flaky",
+              "attempt": 3,
+              "key": "a43d1075b8a708bcfddfdc86a12dbf9f",
+              "idempotencyKey": "ik_flow_a43d1075b8a708bcfddfdc86a12dbf9f"
+            },
+            {
+              "name": "flaky",
+              "attempt": 1,
+              "key": "df8b656ec964bf45be8ad9b167aec13c",
+              "idempotencyKey": "ik_flow_df8b656ec964bf45be8ad9b167aec13c"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 1,
+            "steps": [
+              {
+                "name": "flaky",
+                "type": "run",
+                "attempt": 3,
+                "state": "completed",
+                "result": {
+                  "attempt": 3,
+                  "key": "ik_flow_a43d1075b8a708bcfddfdc86a12dbf9f"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed",
+                "attempt": 3
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "steps": [
+              {
+                "branch": "both:0:nap",
+                "name": "nap",
+                "type": "sleep",
+                "state": "waiting",
+                "wait": {
+                  "ms": 1000
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "steps": [
+              {
+                "branch": "both:0:flaky",
+                "name": "flaky",
+                "type": "run",
+                "state": "failed",
+                "error": {
+                  "type": "bank_busy",
+                  "message": "bank_busy"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "running",
+                "retry_in_ms": 60000
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 3,
+            "blocked": [
+              "185ef52cc6dedb4b8b6456b64900b6f1",
+              "df8b656ec964bf45be8ad9b167aec13c"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the sleep nap came; the next try of flaky still waits.",
+      "workflow": "retry",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 4,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "flaky",
+                "type": "run",
+                "state": "completed",
+                "attempt": 3,
+                "result": {
+                  "attempt": 3,
+                  "key": "ik_flow_a43d1075b8a708bcfddfdc86a12dbf9f"
+                }
+              },
+              {
+                "branch": "both:0:nap",
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "both:0:flaky",
+                "name": "flaky",
+                "type": "run",
+                "state": "running",
+                "error": {
+                  "type": "bank_busy",
+                  "message": "bank_busy"
+                },
+                "attempt": 1,
+                "retry_in_ms": 45000
+              }
+            ],
+            "steps": 3,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "beside",
+              "attempt": 1,
+              "key": "00f82cc1376991df369199017c0fbfd1",
+              "idempotencyKey": "ik_flow_00f82cc1376991df369199017c0fbfd1"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 3,
+            "seen": 1,
+            "steps": [
+              {
+                "branch": "both:0:nap",
+                "name": "beside",
+                "type": "run",
+                "state": "completed",
+                "result": "ran"
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ],
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 4,
+            "blocked": ["df8b656ec964bf45be8ad9b167aec13c"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the next try of flaky came.",
+      "workflow": "retry",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 5,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "flaky",
+                "type": "run",
+                "state": "completed",
+                "attempt": 3,
+                "result": {
+                  "attempt": 3,
+                  "key": "ik_flow_a43d1075b8a708bcfddfdc86a12dbf9f"
+                }
+              },
+              {
+                "branch": "both:0:nap",
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "both:0:flaky",
+                "name": "flaky",
+                "type": "run",
+                "state": "running",
+                "error": {
+                  "type": "bank_busy",
+                  "message": "bank_busy"
+                },
+                "attempt": 1,
+                "retry_in_ms": 0
+              },
+              {
+                "branch": "both:0:nap",
+                "name": "beside",
+                "type": "run",
+                "state": "completed",
+                "result": "ran"
+              }
+            ],
+            "steps": 4,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "flaky",
+              "attempt": 2,
+              "key": "df8b656ec964bf45be8ad9b167aec13c",
+              "idempotencyKey": "ik_flow_df8b656ec964bf45be8ad9b167aec13c"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 4,
+            "seen": 1,
+            "steps": [
+              {
+                "branch": "both:0:flaky",
+                "name": "flaky",
+                "type": "run",
+                "attempt": 2,
+                "state": "completed",
+                "result": 2
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed",
+                "attempt": 2
+              }
+            ],
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "completed",
+            "met": 4,
+            "output": {
+              "value": {
+                "attempt": 3,
+                "key": "ik_flow_a43d1075b8a708bcfddfdc86a12dbf9f"
+              },
+              "both": {
+                "flaky": 2,
+                "nap": "ran"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

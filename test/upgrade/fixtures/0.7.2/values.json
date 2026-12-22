@@ -1,0 +1,440 @@
+{
+  "title": "Results that JSON changes: Date, undefined, null, what a schema encodes and what it strips",
+  "recorded_with": "@strait/ts@0.7.2",
+  "calls": [
+    {
+      "note": "The run started.",
+      "workflow": "values",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 1,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [],
+            "steps": 0,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            }
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "undefined",
+              "attempt": 1,
+              "key": "f7c648cb963104b8e4d12b8afbdaea21",
+              "idempotencyKey": "ik_flow_f7c648cb963104b8e4d12b8afbdaea21"
+            },
+            {
+              "name": "null",
+              "attempt": 1,
+              "key": "3eaccef0464809806f3929a3f5475ca8",
+              "idempotencyKey": "ik_flow_3eaccef0464809806f3929a3f5475ca8"
+            },
+            {
+              "name": "date",
+              "attempt": 1,
+              "key": "7d17ae8efc6976b4dc834b3cfcbe93b0",
+              "idempotencyKey": "ik_flow_7d17ae8efc6976b4dc834b3cfcbe93b0"
+            },
+            {
+              "name": "mixed",
+              "attempt": 1,
+              "key": "465ad5a38c84ce214b9182192342fcc8",
+              "idempotencyKey": "ik_flow_465ad5a38c84ce214b9182192342fcc8"
+            },
+            {
+              "name": "decoded",
+              "attempt": 1,
+              "key": "be490b39fb34e7a213c376c33ab5a858",
+              "idempotencyKey": "ik_flow_be490b39fb34e7a213c376c33ab5a858"
+            },
+            {
+              "name": "stripped",
+              "attempt": 1,
+              "key": "9d67e6d20f2c78fc2b5c5553283abca6",
+              "idempotencyKey": "ik_flow_9d67e6d20f2c78fc2b5c5553283abca6"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 0,
+            "steps": [
+              {
+                "name": "undefined",
+                "type": "run",
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "steps": [
+              {
+                "name": "null",
+                "type": "run",
+                "state": "completed",
+                "result": null
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "steps": [
+              {
+                "name": "date",
+                "type": "run",
+                "state": "completed",
+                "result": "2026-12-22T10:20:30.456Z"
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "steps": [
+              {
+                "name": "mixed",
+                "type": "run",
+                "state": "completed",
+                "result": {
+                  "at": "2026-12-22T10:20:30.456Z",
+                  "kept": null,
+                  "list": [null, null, "2026-12-22T10:20:30.456Z"],
+                  "zero": 0,
+                  "url": "https://example.com/a?b=c",
+                  "deep": {
+                    "at": "2026-12-22T10:20:30.456Z"
+                  },
+                  "text": "é   🚀"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "steps": [
+              {
+                "name": "decoded",
+                "type": "run",
+                "state": "completed",
+                "result": {
+                  "cents": "12",
+                  "at": "2026-12-22T10:20:30.456Z"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "steps": [
+              {
+                "name": "stripped",
+                "type": "run",
+                "state": "completed",
+                "result": {
+                  "kept": 1,
+                  "extra": 2
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "steps": [
+              {
+                "name": "nap",
+                "type": "sleep",
+                "state": "waiting",
+                "wait": {
+                  "ms": 3600000
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 7,
+            "blocked": ["bbc215fbf40cd1c8d85e03579ed7af54"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the sleep nap came.",
+      "workflow": "values",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 2,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "undefined",
+                "type": "run",
+                "state": "completed"
+              },
+              {
+                "name": "null",
+                "type": "run",
+                "state": "completed",
+                "result": null
+              },
+              {
+                "name": "date",
+                "type": "run",
+                "state": "completed",
+                "result": "2026-12-22T10:20:30.456Z"
+              },
+              {
+                "name": "mixed",
+                "type": "run",
+                "state": "completed",
+                "result": {
+                  "at": "2026-12-22T10:20:30.456Z",
+                  "kept": null,
+                  "list": [null, null, "2026-12-22T10:20:30.456Z"],
+                  "zero": 0,
+                  "url": "https://example.com/a?b=c",
+                  "deep": {
+                    "at": "2026-12-22T10:20:30.456Z"
+                  },
+                  "text": "é   🚀"
+                }
+              },
+              {
+                "name": "decoded",
+                "type": "run",
+                "state": "completed",
+                "result": {
+                  "cents": "12",
+                  "at": "2026-12-22T10:20:30.456Z"
+                }
+              },
+              {
+                "name": "stripped",
+                "type": "run",
+                "state": "completed",
+                "result": {
+                  "kept": 1,
+                  "extra": 2
+                }
+              },
+              {
+                "name": "nap",
+                "type": "sleep",
+                "state": "completed"
+              }
+            ],
+            "steps": 7,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "completed",
+            "met": 7,
+            "output": {
+              "types": [
+                "undefined",
+                "object",
+                "string",
+                "string",
+                "number",
+                "Date"
+              ],
+              "empty": null,
+              "date": "2026-12-22T10:20:30.456Z",
+              "mixed": {
+                "at": "2026-12-22T10:20:30.456Z",
+                "kept": null,
+                "list": [null, null, "2026-12-22T10:20:30.456Z"],
+                "zero": 0,
+                "url": "https://example.com/a?b=c",
+                "deep": {
+                  "at": "2026-12-22T10:20:30.456Z"
+                },
+                "text": "é   🚀"
+              },
+              "decoded": {
+                "cents": 12,
+                "at": "2026-12-22T10:20:30.456Z"
+              },
+              "stripped": {
+                "kept": 1
+              },
+              "branches": [null, null, "2026-12-22T10:20:30.456Z"],
+              "at": "2026-12-22T10:20:30.456Z"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

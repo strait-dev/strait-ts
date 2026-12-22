@@ -92,3 +92,16 @@ jobs:
       - run: bun test test/runtimes
         env:
           STRAIT_RUNTIMES_REQUIRED: "1"
+
+  # Gate C9: @strait/react in a real Chromium, through a proxy that adds the API key.
+  browser:
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright-core install --with-deps chromium
+      - run: bun test test/browser
+        env:
+          STRAIT_BROWSER_REQUIRED: "1"

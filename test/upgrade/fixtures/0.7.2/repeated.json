@@ -1,0 +1,838 @@
+{
+  "title": "One step name and one group name used again and again",
+  "recorded_with": "@strait/ts@0.7.2",
+  "calls": [
+    {
+      "note": "The run started.",
+      "workflow": "repeated",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 1,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [],
+            "steps": 0,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            }
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "page",
+              "attempt": 1,
+              "key": "1d174cb843c4f11ea4a22e23eb57461f",
+              "idempotencyKey": "ik_flow_1d174cb843c4f11ea4a22e23eb57461f"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 0,
+            "steps": [
+              {
+                "name": "page",
+                "type": "run",
+                "state": "completed",
+                "result": 10
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "steps": [
+              {
+                "name": "pause",
+                "type": "sleep",
+                "state": "waiting",
+                "wait": {
+                  "ms": 600000
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 2,
+            "blocked": ["3554691ee28cfc6a99bb982b9fdac797"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the sleep pause came.",
+      "workflow": "repeated",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 2,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "page",
+                "type": "run",
+                "state": "completed",
+                "result": 10
+              },
+              {
+                "name": "pause",
+                "type": "sleep",
+                "state": "completed"
+              }
+            ],
+            "steps": 2,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "page",
+              "attempt": 1,
+              "key": "e66166833da0dfa44e7445c03f531732",
+              "idempotencyKey": "ik_flow_e66166833da0dfa44e7445c03f531732"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 2,
+            "seen": 1,
+            "steps": [
+              {
+                "name": "page",
+                "counter": 1,
+                "type": "run",
+                "state": "completed",
+                "result": 20
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ],
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "seen": 1,
+            "steps": [
+              {
+                "name": "pause",
+                "counter": 1,
+                "type": "sleep",
+                "state": "waiting",
+                "wait": {
+                  "ms": 600000
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 4,
+            "blocked": ["2e5dab4fbecc5f47432b771b632e086d"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the sleep pause came.",
+      "workflow": "repeated",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 3,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "page",
+                "type": "run",
+                "state": "completed",
+                "result": 10
+              },
+              {
+                "name": "pause",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "name": "page",
+                "counter": 1,
+                "type": "run",
+                "state": "completed",
+                "result": 20
+              },
+              {
+                "name": "pause",
+                "counter": 1,
+                "type": "sleep",
+                "state": "completed"
+              }
+            ],
+            "steps": 4,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 2
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "page",
+              "attempt": 1,
+              "key": "f2c1b74e5f530e251b72de9a0f691430",
+              "idempotencyKey": "ik_flow_f2c1b74e5f530e251b72de9a0f691430"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 4,
+            "seen": 2,
+            "steps": [
+              {
+                "name": "page",
+                "counter": 2,
+                "type": "run",
+                "state": "completed",
+                "result": 30
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ],
+            "seen": 2
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "seen": 2,
+            "steps": [
+              {
+                "name": "pause",
+                "counter": 2,
+                "type": "sleep",
+                "state": "waiting",
+                "wait": {
+                  "ms": 600000
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 2
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 6,
+            "blocked": ["da1368480967e1600013c286c88fb0e3"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the sleep pause came.",
+      "workflow": "repeated",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 4,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "page",
+                "type": "run",
+                "state": "completed",
+                "result": 10
+              },
+              {
+                "name": "pause",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "name": "page",
+                "counter": 1,
+                "type": "run",
+                "state": "completed",
+                "result": 20
+              },
+              {
+                "name": "pause",
+                "counter": 1,
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "name": "page",
+                "counter": 2,
+                "type": "run",
+                "state": "completed",
+                "result": 30
+              },
+              {
+                "name": "pause",
+                "counter": 2,
+                "type": "sleep",
+                "state": "completed"
+              }
+            ],
+            "steps": 6,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 3
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "page",
+              "attempt": 1,
+              "key": "2212fb738c68c71403dfdbf8dbc79f9e",
+              "idempotencyKey": "ik_flow_2212fb738c68c71403dfdbf8dbc79f9e"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 6,
+            "seen": 3,
+            "steps": [
+              {
+                "branch": "group:0:1",
+                "name": "pause",
+                "type": "sleep",
+                "state": "waiting",
+                "wait": {
+                  "ms": 10
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 3
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "seen": 3,
+            "steps": [
+              {
+                "branch": "group:0:0",
+                "name": "page",
+                "type": "run",
+                "state": "completed",
+                "result": 1
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ],
+            "seen": 3
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 8,
+            "blocked": ["dc92552360bf00a61da2f28f0e5f73b1"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the sleep pause came.",
+      "workflow": "repeated",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 5,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "page",
+                "type": "run",
+                "state": "completed",
+                "result": 10
+              },
+              {
+                "name": "pause",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "name": "page",
+                "counter": 1,
+                "type": "run",
+                "state": "completed",
+                "result": 20
+              },
+              {
+                "name": "pause",
+                "counter": 1,
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "name": "page",
+                "counter": 2,
+                "type": "run",
+                "state": "completed",
+                "result": 30
+              },
+              {
+                "name": "pause",
+                "counter": 2,
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "group:0:1",
+                "name": "pause",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "group:0:0",
+                "name": "page",
+                "type": "run",
+                "state": "completed",
+                "result": 1
+              }
+            ],
+            "steps": 8,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 4
+          }
+        },
+        {
+          "from": "client",
+          "note": "Step functions that ran.",
+          "ran": [
+            {
+              "name": "page",
+              "attempt": 1,
+              "key": "f313fde6d6e876fce3e4ba7d65af218e",
+              "idempotencyKey": "ik_flow_f313fde6d6e876fce3e4ba7d65af218e"
+            }
+          ]
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 8,
+            "seen": 4,
+            "steps": [
+              {
+                "branch": "group:1:1",
+                "name": "pause",
+                "type": "sleep",
+                "state": "waiting",
+                "wait": {
+                  "ms": 10
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 4
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "seen": 4,
+            "steps": [
+              {
+                "branch": "group:1:0",
+                "name": "page",
+                "type": "run",
+                "state": "completed",
+                "result": 2
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "completed"
+              }
+            ],
+            "seen": 4
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 10,
+            "blocked": ["5e023a1bfd86729ccd2d3265b01fd300"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The time of the sleep pause came.",
+      "workflow": "repeated",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 6,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "page",
+                "type": "run",
+                "state": "completed",
+                "result": 10
+              },
+              {
+                "name": "pause",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "name": "page",
+                "counter": 1,
+                "type": "run",
+                "state": "completed",
+                "result": 20
+              },
+              {
+                "name": "pause",
+                "counter": 1,
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "name": "page",
+                "counter": 2,
+                "type": "run",
+                "state": "completed",
+                "result": 30
+              },
+              {
+                "name": "pause",
+                "counter": 2,
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "group:0:1",
+                "name": "pause",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "group:0:0",
+                "name": "page",
+                "type": "run",
+                "state": "completed",
+                "result": 1
+              },
+              {
+                "branch": "group:1:1",
+                "name": "pause",
+                "type": "sleep",
+                "state": "completed"
+              },
+              {
+                "branch": "group:1:0",
+                "name": "page",
+                "type": "run",
+                "state": "completed",
+                "result": 2
+              }
+            ],
+            "steps": 10,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 5
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "completed",
+            "met": 10,
+            "output": {
+              "pages": [10, 20, 30]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,694 @@
+{
+  "title": "Child runs: a job, a workflow, a declared error, a failure, and an input with a Date",
+  "recorded_with": "@strait/ts@0.7.2",
+  "calls": [
+    {
+      "note": "The run started.",
+      "workflow": "invoke",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 1,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [],
+            "steps": 0,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            }
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 0,
+            "steps": [
+              {
+                "name": "email",
+                "type": "invoke",
+                "state": "waiting",
+                "wait": {
+                  "invoke": {
+                    "kind": "job",
+                    "slug": "send-email"
+                  },
+                  "input": {
+                    "to": "a@b.co"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ]
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 1,
+            "blocked": ["a74d08e0a4e5da74115426cd22ecb8aa"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The child run of email ended.",
+      "workflow": "invoke",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 2,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "email",
+                "type": "invoke",
+                "state": "completed",
+                "child": {
+                  "run_id": "run_child_email",
+                  "state": "completed"
+                },
+                "result": {
+                  "id": "em_1",
+                  "extra": true
+                }
+              }
+            ],
+            "steps": 1,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 1,
+            "seen": 1,
+            "steps": [
+              {
+                "name": "charge",
+                "type": "invoke",
+                "state": "waiting",
+                "wait": {
+                  "invoke": {
+                    "kind": "workflow",
+                    "slug": "charge",
+                    "version": "v7"
+                  },
+                  "input": {
+                    "cents": "1250"
+                  },
+                  "timeout_ms": 3600000
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 1
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 2,
+            "blocked": ["a2ce069adc25bc9f24f52fac9f28df67"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The child run of charge ended.",
+      "workflow": "invoke",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 3,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "email",
+                "type": "invoke",
+                "state": "completed",
+                "child": {
+                  "run_id": "run_child_email",
+                  "state": "completed"
+                },
+                "result": {
+                  "id": "em_1",
+                  "extra": true
+                }
+              },
+              {
+                "name": "charge",
+                "type": "invoke",
+                "state": "completed",
+                "child": {
+                  "run_id": "run_child_charge",
+                  "state": "completed"
+                },
+                "result": {
+                  "paid": "1250"
+                }
+              }
+            ],
+            "steps": 2,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 2
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 2,
+            "seen": 2,
+            "steps": [
+              {
+                "name": "declined",
+                "type": "invoke",
+                "state": "waiting",
+                "wait": {
+                  "invoke": {
+                    "kind": "workflow",
+                    "slug": "charge"
+                  },
+                  "input": {
+                    "cents": "9"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 2
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 3,
+            "blocked": ["4fabe760984d595b21b7cdb85bc38e9a"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The child run of declined ended.",
+      "workflow": "invoke",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 4,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "email",
+                "type": "invoke",
+                "state": "completed",
+                "child": {
+                  "run_id": "run_child_email",
+                  "state": "completed"
+                },
+                "result": {
+                  "id": "em_1",
+                  "extra": true
+                }
+              },
+              {
+                "name": "charge",
+                "type": "invoke",
+                "state": "completed",
+                "child": {
+                  "run_id": "run_child_charge",
+                  "state": "completed"
+                },
+                "result": {
+                  "paid": "1250"
+                }
+              },
+              {
+                "name": "declined",
+                "type": "invoke",
+                "state": "failed",
+                "child": {
+                  "run_id": "run_child_declined",
+                  "state": "failed"
+                },
+                "error": {
+                  "type": "card_declined",
+                  "message": "card_declined",
+                  "data": {
+                    "code": "stolen"
+                  },
+                  "retry": false
+                }
+              }
+            ],
+            "steps": 3,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 3
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 3,
+            "seen": 3,
+            "steps": [
+              {
+                "name": "broken",
+                "type": "invoke",
+                "state": "waiting",
+                "wait": {
+                  "invoke": {
+                    "kind": "job",
+                    "slug": "send-email"
+                  },
+                  "input": {
+                    "to": "c@d.co"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 3
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 4,
+            "blocked": ["3b206a26a0a7b1f850429090fde4c5c2"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The child run of broken ended.",
+      "workflow": "invoke",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 5,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "email",
+                "type": "invoke",
+                "state": "completed",
+                "child": {
+                  "run_id": "run_child_email",
+                  "state": "completed"
+                },
+                "result": {
+                  "id": "em_1",
+                  "extra": true
+                }
+              },
+              {
+                "name": "charge",
+                "type": "invoke",
+                "state": "completed",
+                "child": {
+                  "run_id": "run_child_charge",
+                  "state": "completed"
+                },
+                "result": {
+                  "paid": "1250"
+                }
+              },
+              {
+                "name": "declined",
+                "type": "invoke",
+                "state": "failed",
+                "child": {
+                  "run_id": "run_child_declined",
+                  "state": "failed"
+                },
+                "error": {
+                  "type": "card_declined",
+                  "message": "card_declined",
+                  "data": {
+                    "code": "stolen"
+                  },
+                  "retry": false
+                }
+              },
+              {
+                "name": "broken",
+                "type": "invoke",
+                "state": "failed",
+                "child": {
+                  "run_id": "run_child_broken",
+                  "state": "failed"
+                },
+                "error": {
+                  "type": "strait.child_failed",
+                  "message": "the child run failed"
+                }
+              }
+            ],
+            "steps": 4,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 4
+          }
+        },
+        {
+          "from": "client",
+          "method": "POST",
+          "path": "/v2/sdk/runs/run_01h455vb4pex5vsknk084sn02q/steps",
+          "schema": "save-request",
+          "body": {
+            "met": 4,
+            "seen": 4,
+            "steps": [
+              {
+                "name": "echo",
+                "type": "invoke",
+                "state": "waiting",
+                "wait": {
+                  "invoke": {
+                    "kind": "workflow",
+                    "slug": "audit"
+                  },
+                  "input": {
+                    "at": "2026-12-22T00:00:00.000Z"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "strait",
+          "status": 200,
+          "schema": "save-reply",
+          "body": {
+            "saved": [
+              {
+                "fresh": true,
+                "state": "waiting"
+              }
+            ],
+            "seen": 4
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "waiting",
+            "met": 5,
+            "blocked": ["989837e8cda2e6fc772f6050ee58c98b"]
+          }
+        }
+      ]
+    },
+    {
+      "note": "The child run of echo ended.",
+      "workflow": "invoke",
+      "exchange": [
+        {
+          "from": "strait",
+          "method": "POST",
+          "path": "/api/strait",
+          "schema": "call",
+          "body": {
+            "protocol": "1.0",
+            "run_id": "run_01h455vb4pex5vsknk084sn02q",
+            "workflow": "flow",
+            "code_version": "v1",
+            "claim": 6,
+            "attempt": 1,
+            "idempotency_key": "ik_flow",
+            "budget_ms": 20000,
+            "timeout_ms": 60000,
+            "journal": [
+              {
+                "name": "email",
+                "type": "invoke",
+                "state": "completed",
+                "child": {
+                  "run_id": "run_child_email",
+                  "state": "completed"
+                },
+                "result": {
+                  "id": "em_1",
+                  "extra": true
+                }
+              },
+              {
+                "name": "charge",
+                "type": "invoke",
+                "state": "completed",
+                "child": {
+                  "run_id": "run_child_charge",
+                  "state": "completed"
+                },
+                "result": {
+                  "paid": "1250"
+                }
+              },
+              {
+                "name": "declined",
+                "type": "invoke",
+                "state": "failed",
+                "child": {
+                  "run_id": "run_child_declined",
+                  "state": "failed"
+                },
+                "error": {
+                  "type": "card_declined",
+                  "message": "card_declined",
+                  "data": {
+                    "code": "stolen"
+                  },
+                  "retry": false
+                }
+              },
+              {
+                "name": "broken",
+                "type": "invoke",
+                "state": "failed",
+                "child": {
+                  "run_id": "run_child_broken",
+                  "state": "failed"
+                },
+                "error": {
+                  "type": "strait.child_failed",
+                  "message": "the child run failed"
+                }
+              },
+              {
+                "name": "echo",
+                "type": "invoke",
+                "state": "completed",
+                "child": {
+                  "run_id": "run_child_echo",
+                  "state": "completed"
+                },
+                "result": {
+                  "at": "2026-12-22T00:00:00.000Z"
+                }
+              }
+            ],
+            "steps": 5,
+            "limits": {
+              "inline_bytes": 32768,
+              "steps": 1000,
+              "branches": 200
+            },
+            "seen": 5
+          }
+        },
+        {
+          "from": "client",
+          "status": 200,
+          "schema": "outcome",
+          "body": {
+            "protocol": "1.0",
+            "outcome": "completed",
+            "met": 5,
+            "output": {
+              "email": {
+                "id": "em_1",
+                "extra": true
+              },
+              "paid": {
+                "paid": "1250"
+              },
+              "declined": {
+                "typed": true,
+                "name": "card_declined",
+                "message": "card_declined",
+                "type": "card_declined",
+                "data": {
+                  "code": "stolen"
+                },
+                "retry": false,
+                "step": "4fabe760984d595b21b7cdb85bc38e9a",
+                "childRunId": "run_child_declined"
+              },
+              "broken": {
+                "name": "WorkflowError",
+                "message": "the child run failed",
+                "type": "strait.child_failed",
+                "step": "3b206a26a0a7b1f850429090fde4c5c2",
+                "childRunId": "run_child_broken"
+              },
+              "echo": {
+                "at": "2026-12-22T00:00:00.000Z"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
