@@ -20,12 +20,12 @@ import { JobId, RunId } from "../src/client/ids";
 import { createClient } from "../src/client/promise";
 import { isStraitError } from "../src/job/context";
 import { defineJob } from "../src/job/define";
+import { readStraitEnv, registerFromEnv, writeBundle } from "../src/node/index";
 import {
   createPipelineRequest,
   definePipeline,
   registerPipeline,
 } from "../src/pipeline/index";
-import { readStraitEnv, registerFromEnv, writeBundle } from "../src/node/index";
 import {
   HOST_COMMIT_VARIABLES,
   HOST_URL_VARIABLES,

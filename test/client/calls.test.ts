@@ -2,7 +2,9 @@
  * One call of the REST client over real HTTP, in both flavors, against a local API whose answers are checked with
  * `contracts/openapi.json`: what is sent, what is retried and with which key, timeouts, aborts and errors.
  */
+
 import { afterEach, describe, expect, test } from "bun:test";
+import { deepEquals, sleep } from "bun";
 import { Effect, Fiber, Option } from "effect";
 import { TestClock } from "effect/testing";
 import { operations } from "../../src/client/_generated/operations";
@@ -15,8 +17,8 @@ import {
   drop,
   failure,
   hang,
-  raw,
   ROUTES,
+  raw,
   run,
   startContractApi,
 } from "../support/contract-api";
@@ -55,9 +57,9 @@ describe("the test API", () => {
     }
     const good = sample("Run", { status: "queued" });
     expect(answerProblems(route, 200, good)).toEqual([]);
-    expect(answerProblems(route, 200, { ...good, status: "done" })).toHaveLength(
-      1
-    );
+    expect(
+      answerProblems(route, 200, { ...good, status: "done" })
+    ).toHaveLength(1);
     expect(answerProblems(route, 200, { ...good, extra: 1 })).toEqual([
       "get-run 200 answer $.extra: is not in the contract",
     ]);
@@ -406,7 +408,9 @@ for (const [flavor, make] of FLAVORS) {
         route,
         status: Number(status),
         body:
-          response?.schema === undefined ? undefined : sampleOf(response.schema),
+          response?.schema === undefined
+            ? undefined
+            : sampleOf(response.schema),
       };
     };
     const api = await start(
@@ -420,32 +424,32 @@ for (const [flavor, make] of FLAVORS) {
     const strait = client(api, { retry: { attempts: 0 } });
     const wrong: string[] = [];
     const check = async (each: (typeof table)[number]) => {
-        const { route, body } = success(each.id);
-        const path = Object.fromEntries(
-          (route?.names ?? []).map((name) => [name, `${name}-1`])
-        );
-        const sent =
-          each.bodyKind === "bytes"
-            ? new Uint8Array([1, 2, 3])
-            : route?.bodySchema && sampleOf(route.bodySchema);
-        try {
-          const given = await strait.any(
-            each.domain,
-            each.name
-          )({ path, body: sent });
-          const [seen] = api.of(each.id);
-          if (!Bun.deepEquals(seen?.path, path)) {
-            wrong.push(`${each.id}: path ${JSON.stringify(seen?.path)}`);
-          }
-          if (sent !== undefined && seen?.bytes.length === 0) {
-            wrong.push(`${each.id}: the body was not sent`);
-          }
-          if (!Bun.deepEquals(given, body)) {
-            wrong.push(`${each.id}: gave ${JSON.stringify(given)}`);
-          }
-        } catch (error) {
-          wrong.push(`${each.id}: ${String(error).slice(0, 300)}`);
+      const { route, body } = success(each.id);
+      const path = Object.fromEntries(
+        (route?.names ?? []).map((name) => [name, `${name}-1`])
+      );
+      const sent =
+        each.bodyKind === "bytes"
+          ? new Uint8Array([1, 2, 3])
+          : route?.bodySchema && sampleOf(route.bodySchema);
+      try {
+        const given = await strait.any(
+          each.domain,
+          each.name
+        )({ path, body: sent });
+        const [seen] = api.of(each.id);
+        if (!deepEquals(seen?.path, path)) {
+          wrong.push(`${each.id}: path ${JSON.stringify(seen?.path)}`);
         }
+        if (sent !== undefined && seen?.bytes.length === 0) {
+          wrong.push(`${each.id}: the body was not sent`);
+        }
+        if (!deepEquals(given, body)) {
+          wrong.push(`${each.id}: gave ${JSON.stringify(given)}`);
+        }
+      } catch (error) {
+        wrong.push(`${each.id}: ${String(error).slice(0, 300)}`);
+      }
     };
     for (let at = 0; at < table.length; at += 16) {
       // biome-ignore lint/performance/noAwaitInLoops: a few at a time, so the server keeps up
@@ -469,7 +473,7 @@ describe("the Effect client only", () => {
     const program = Effect.gen(function* () {
       const strait = yield* makeClient({ baseUrl: api.url, apiKey: "k" });
       const fiber = yield* Effect.forkChild(strait.runs.get(RUN));
-      yield* Effect.promise(() => Bun.sleep(50));
+      yield* Effect.promise(() => sleep(50));
       yield* Fiber.interrupt(fiber);
     }).pipe(
       Effect.provideService(FetchHttpClient.Fetch, ((

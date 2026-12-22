@@ -4,7 +4,7 @@
 import { describe, expect } from "bun:test";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import { spawn } from "bun";
+import { sleep, spawn } from "bun";
 import type { WorkerHandle, WorkerJob } from "../../src/worker";
 import { createWorker } from "../../src/worker";
 import type { TaskAssignment } from "../../src/worker/_generated/worker/v1/worker_pb";
@@ -28,7 +28,7 @@ const outcome = (promise: Promise<unknown>, ms = 800): Promise<string> =>
       () => "resolved",
       () => "rejected"
     ),
-    Bun.sleep(ms).then(() => "still waiting"),
+    sleep(ms).then(() => "still waiting"),
   ]);
 
 /** What the worker answers for a job that returns `output`. */
@@ -66,7 +66,11 @@ const outputOnWorker = async (output: unknown) => {
 /** Everything a worker process of its own prints, on both outputs, until it exits. */
 const printedBy = async (scenario: "no-gateway" | "job-throws") => {
   const child = spawn({
-    cmd: [process.execPath, join(import.meta.dir, "worker-process.ts"), scenario],
+    cmd: [
+      process.execPath,
+      join(import.meta.dir, "worker-process.ts"),
+      scenario,
+    ],
     env: { PATH: process.env.PATH, STRAIT_API_KEY: "sk_test_worker" },
     stdout: "pipe",
     stderr: "pipe",
@@ -130,14 +134,16 @@ const endedEarly = async (
 describe("start() of a worker that never connected", () => {
   knownFailure("worker-start-stopped", "rejects when stop() came first", {
     observe: () => endedEarly((worker) => worker.stop(), false),
-    today: (seen) => expect(seen).toEqual({ start: "resolved", end: "resolved" }),
+    today: (seen) =>
+      expect(seen).toEqual({ start: "resolved", end: "resolved" }),
     wanted: (seen) =>
       expect(seen).toEqual({ start: "rejected", end: "resolved" }),
   });
 
   knownFailure("worker-start-drained", "rejects when drain() came first", {
     observe: () => endedEarly((worker) => worker.drain(), true),
-    today: (seen) => expect(seen).toEqual({ start: "resolved", end: "resolved" }),
+    today: (seen) =>
+      expect(seen).toEqual({ start: "resolved", end: "resolved" }),
     wanted: (seen) =>
       expect(seen).toEqual({ start: "rejected", end: "resolved" }),
   });

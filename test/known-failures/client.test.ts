@@ -1,7 +1,9 @@
 /**
  * Bugs of the REST client that are not fixed yet, over real HTTP. See `test/support/known-failure.ts`.
  */
+
 import { describe, expect } from "bun:test";
+import { inspect, sleep } from "bun";
 import { RunId } from "../../src/client/ids";
 import type { StraitClient } from "../../src/client/promise";
 import { createClient } from "../../src/client/promise";
@@ -47,7 +49,7 @@ for (const [flavor, make] of FLAVORS) {
               "stream-run": (_, count) =>
                 stream(async ({ write, drop: cut, end }) => {
                   await write(status(count === 0 ? "running" : "completed"));
-                  await Bun.sleep(20);
+                  await sleep(20);
                   (count === 0 ? cut : end)();
                 }),
               "get-run": (_, count) =>
@@ -90,7 +92,7 @@ for (const [flavor, make] of FLAVORS) {
                 .subscribe(RUN_ID)
                 [Symbol.asyncIterator]();
               const next = messages.next().catch(() => undefined);
-              await Bun.sleep(400);
+              await sleep(400);
               const opened = api.of("stream-run").length;
               await messages.return?.();
               await next;
@@ -116,7 +118,7 @@ for (const [flavor, make] of FLAVORS) {
             }).runs.get(RUN);
             return Promise.race([
               rejection(call).then((error) => error.code),
-              Bun.sleep(600).then(() => "still waiting"),
+              sleep(600).then(() => "still waiting"),
             ]);
           }),
         today: (seen) => expect(seen).toBe("still waiting"),
@@ -142,7 +144,7 @@ knownFailure(
         retry: { attempts: 0 },
       });
       const error = await rejection(client.runs.get(RUN));
-      return { error, text: Bun.inspect(error) };
+      return { error, text: inspect(error) };
     },
     today: ({ error, text }) => {
       expect(error.code).toBe("strait.transport");
@@ -166,9 +168,9 @@ knownFailure(
       // A client that connects again never gives up on its own: the first answer it gives is enough.
       const error = await Promise.race([
         rejection(messages.next()),
-        Bun.sleep(500).then(() => undefined),
+        sleep(500).then(() => undefined),
       ]);
-      return Bun.inspect(error);
+      return inspect(error);
     },
     today: (text) => {
       expect(text).toContain("could not be opened: TransportError");

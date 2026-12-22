@@ -2,7 +2,9 @@
  * The composed functions of the client, `triggerAndWait`, `waitForRun`, `paginate` and `subscribe`, over real HTTP in
  * both flavors, against a local API whose answers are checked with `contracts/openapi.json`.
  */
+
 import { afterEach, describe, expect, test } from "bun:test";
+import { sleep } from "bun";
 import spec from "../../contracts/openapi.json";
 import { JobId, RunId } from "../../src/client/ids";
 import { ENDED_RUN_STATUSES } from "../../src/client/status";
@@ -24,7 +26,10 @@ const TRIGGER = { path: { job_id: JobId("job_1") }, body: { payload: 1 } };
 const FAST = { intervalMs: 5 };
 
 const triggered = (over: Readonly<Record<string, unknown>> = {}) =>
-  answer(201, sample("TriggeredJob", { id: "run_1", status: "queued", ...over }));
+  answer(
+    201,
+    sample("TriggeredJob", { id: "run_1", status: "queued", ...over })
+  );
 
 const page = (ids: readonly string[], more: Record<string, unknown> = {}) => {
   const { items } = spec.components.schemas.PageRunSummary.properties.data;
@@ -398,7 +403,7 @@ for (const [flavor, make] of FLAVORS) {
       }
       const outcome = await Promise.race([
         closed?.then(() => "closed"),
-        Bun.sleep(1500).then(() => "still open"),
+        sleep(1500).then(() => "still open"),
       ]);
       expect(outcome).toBe("closed");
       expect(api.of("get-run")).toEqual([]);

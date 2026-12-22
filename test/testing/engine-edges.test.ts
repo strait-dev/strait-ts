@@ -121,9 +121,13 @@ describe("a select in the test engine", () => {
     const wrongLabel = await rejection(
       run.resolveInvoke("two", { output: 1, label: "c" })
     );
-    expect((wrongLabel as Error).message).toContain('with the label "c"');
+    expect((wrongLabel as unknown as Error).message).toContain(
+      'with the label "c"'
+    );
     // The message says what the run does wait for.
-    expect((wrongLabel as Error).message).toContain('invoke "two" (a)');
+    expect((wrongLabel as unknown as Error).message).toContain(
+      'invoke "two" (a)'
+    );
     expect(
       (await run.resolveInvoke("two", { output: 2, label: "b" })).output
     ).toEqual({ label: "b", value: 2 });
@@ -408,7 +412,7 @@ describe("the retry policy, as Strait counts it", () => {
     expect(
       nextTry(failed({ retry: { max_attempts: 5 } }), 3, { max_attempts: 1 })
     ).toBe(4000);
-    expect(nextTry(failed(), 1, { retry_on: ["timeout"] })).toBeUndefined();
+    expect(nextTry(failed(), 1, { retry_on: ["unreachable"] })).toBeUndefined();
     expect(nextTry(failed(), 1, { retry_on: ["job_error"] })).toBe(1000);
   });
 

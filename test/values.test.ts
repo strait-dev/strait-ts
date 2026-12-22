@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import { Context, Effect, Redacted } from "effect";
 import { Digest } from "effect/crypto";
+import type { HttpClient } from "effect/http";
 import { FetchHttpClient } from "effect/http";
 import { readValue, uploadValue } from "../src/serve/values";
 import { ValueRefSchema } from "../src/worker/_generated/worker/v1/worker_pb";
@@ -39,15 +40,11 @@ interface ValueClient {
   readonly write: (url: string, bytes: Uint8Array) => Promise<Ref>;
 }
 
-const run = <A, E>(
-  effect: Effect.Effect<A, E, FetchHttpClient.Fetch | never>
-): Promise<A> => Effect.runPromise(effect as Effect.Effect<A, E>);
-
-const provided = <A, E, R>(effect: Effect.Effect<A, E, R>): Promise<A> =>
-  run(
-    effect.pipe(
-      Effect.provide([FetchHttpClient.layer, Digest.layerWebCrypto])
-    ) as Effect.Effect<A, E>
+const provided = <A, E>(
+  effect: Effect.Effect<A, E, HttpClient.HttpClient | Digest.Digest>
+): Promise<A> =>
+  Effect.runPromise(
+    effect.pipe(Effect.provide([FetchHttpClient.layer, Digest.layerWebCrypto]))
   );
 
 const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
@@ -60,7 +57,10 @@ const onWorker = <A, E>(
   provided(
     Effect.gen(function* () {
       return yield* use(yield* WorkerValues);
-    }).pipe(Effect.provide(httpWorkerValues(url)))
+    }).pipe(
+      // @effect-diagnostics-next-line strictEffectProvide:off
+      Effect.provide(httpWorkerValues(url))
+    )
   );
 
 const inWorkflow = <A, E>(
@@ -136,7 +136,7 @@ const download = (given: Handler) => ({ "sdk-read-value": given });
 const errorText = async (promise: Promise<unknown>): Promise<string> => {
   const error = await rejection(promise);
   expect(error).toBeInstanceOf(Error);
-  return JSON.stringify(error) + String((error as Error).message);
+  return JSON.stringify(error) + String((error as unknown as Error).message);
 };
 
 for (const client of CLIENTS) {

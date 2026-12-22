@@ -2,7 +2,9 @@
  * Bugs of `@strait/ts/ai` and of `ctx.reportCost` that are not fixed yet, over real HTTP. See
  * `test/support/known-failure.ts`.
  */
+
 import { expect } from "bun:test";
+import { sleep } from "bun";
 import { createStraitProvider } from "../../src/ai/provider";
 import { RunId } from "../../src/client/ids";
 import { createClient } from "../../src/client/promise";
@@ -40,10 +42,7 @@ const withContext = <T>(
 const USAGE = { inputTokens: { total: 100 }, outputTokens: { total: 50 } };
 
 /** A model stream of these texts, read to its end through the middleware. */
-const readStream = async (
-  ctx: RunContext,
-  texts: readonly string[]
-) => {
+const readStream = async (ctx: RunContext, texts: readonly string[]) => {
   const middleware = createStraitProvider(ctx, {
     costMicrousd: () => 700,
     logToolCalls: false,
@@ -72,7 +71,7 @@ const readStream = async (
     // biome-ignore lint/performance/noAwaitInLoops: a stream gives one part after the other
     read = await reader?.read();
   }
-  await Bun.sleep(150);
+  await sleep(150);
 };
 
 knownFailure(
@@ -81,22 +80,22 @@ knownFailure(
   {
     observe: () =>
       withContext(async (ctx, api) => {
-      const middleware = createStraitProvider(ctx, {
-        costMicrousd: ({ inputTokens }) => inputTokens,
-      });
-      for (const total of [100, 250]) {
-        // biome-ignore lint/performance/noAwaitInLoops: one model call after the other
-        await middleware.wrapGenerate?.({
-          doGenerate: () =>
-            Promise.resolve({
-              content: [],
-              usage: { inputTokens: { total }, outputTokens: { total: 0 } },
-            }),
-        } as never);
-      }
-      await ctx.reportCost(50);
-      return api.of("sdk-report-cost").map((call) => call.body);
-    }),
+        const middleware = createStraitProvider(ctx, {
+          costMicrousd: ({ inputTokens }) => inputTokens,
+        });
+        for (const total of [100, 250]) {
+          // biome-ignore lint/performance/noAwaitInLoops: one model call after the other
+          await middleware.wrapGenerate?.({
+            doGenerate: () =>
+              Promise.resolve({
+                content: [],
+                usage: { inputTokens: { total }, outputTokens: { total: 0 } },
+              }),
+          } as never);
+        }
+        await ctx.reportCost(50);
+        return api.of("sdk-report-cost").map((call) => call.body);
+      }),
     today: (sent) =>
       expect(sent).toEqual([
         { cost_microusd: 100 },
@@ -135,7 +134,7 @@ knownFailure(
       await withContext((ctx) => readStream(ctx, ["one ", "two ", "three"]), {
         "sdk-create-chunk": async ({ body }, count) => {
           // The first request is slow, as on a new connection. Strait has the chunk when it answers.
-          await Bun.sleep(count === 0 ? 60 : 1);
+          await sleep(count === 0 ? 60 : 1);
           stored.push((body as { readonly chunk: string }).chunk);
           return ok;
         },

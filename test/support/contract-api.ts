@@ -59,7 +59,10 @@ export type Answer =
   | { readonly kind: "hang"; readonly headersFirst: boolean };
 
 /** Answers an operation; `count` is how many requests of it came before. */
-export type Handler = (call: SeenCall, count: number) => Answer | Promise<Answer>;
+export type Handler = (
+  call: SeenCall,
+  count: number
+) => Answer | Promise<Answer>;
 
 /** A JSON answer the contract has for the operation and status. */
 export const answer = (
@@ -100,8 +103,8 @@ export const raw = (
 
 /** An event stream. */
 export const stream = (
-  run: (writer: StreamWriter) => Promise<void> | void
-): Answer => ({ kind: "stream", run });
+  write: (writer: StreamWriter) => Promise<void> | void
+): Answer => ({ kind: "stream", run: write });
 
 /** Cuts the connection without an answer. */
 export const drop: Answer = { kind: "drop" };
@@ -135,9 +138,14 @@ interface Route {
 
 interface SpecOperation {
   readonly operationId: string;
-  readonly parameters?: readonly { readonly in: string; readonly name: string }[];
+  readonly parameters?: readonly {
+    readonly in: string;
+    readonly name: string;
+  }[];
   readonly requestBody?: {
-    readonly content: Readonly<Record<string, { readonly schema?: JsonSchema }>>;
+    readonly content: Readonly<
+      Record<string, { readonly schema?: JsonSchema }>
+    >;
   };
   readonly responses: Readonly<
     Record<
@@ -329,7 +337,8 @@ export const startContractApi = async (
     const bytes = await readBody(request);
     const url = new URL(request.url ?? "/", "http://local");
     const route = ROUTES.find(
-      (each) => each.method === request.method && each.pattern.test(url.pathname)
+      (each) =>
+        each.method === request.method && each.pattern.test(url.pathname)
     );
     if (route === undefined) {
       problems.push(`no operation for ${request.method} ${url.pathname}`);
@@ -419,7 +428,8 @@ export const withApi = async <T>(
 export const run = (
   status: string,
   over: Readonly<Record<string, unknown>> = {}
-): Answer => answer(200, sample("Run", { id: "run_1", kind: "job", status, ...over }));
+): Answer =>
+  answer(200, sample("Run", { id: "run_1", kind: "job", status, ...over }));
 
 /** One server-sent event with a JSON message. */
 export const event = (message: Readonly<Record<string, unknown>>): string =>

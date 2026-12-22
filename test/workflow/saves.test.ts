@@ -11,6 +11,7 @@ import { Counter } from "./counter";
 import { Drive } from "./drive";
 import { callWith } from "./with-link";
 
+const LONE_SURROGATE = /\p{Surrogate}/u;
 const SMALL = { inline_bytes: 1024, steps: 1000, branches: 200 };
 const big = "x".repeat(2000);
 
@@ -89,7 +90,7 @@ describe("the answer to a save", () => {
     );
     expect([...long].length).toBe(803);
     // A cut in the middle of a surrogate pair would not be valid Unicode.
-    expect(long.isWellFormed()).toBe(true);
+    expect(long).not.toMatch(LONE_SURROGATE);
     expect(long).toEndWith("...)");
   });
 });
@@ -382,6 +383,7 @@ describe("telemetry", () => {
       const telemetry = yield* Telemetry;
       yield* telemetry.emit(event);
     }).pipe(
+      // @effect-diagnostics-next-line strictEffectProvide:off
       Effect.provide(Logger.layer([logger])),
       Effect.provideService(References.MinimumLogLevel, "Debug")
     );

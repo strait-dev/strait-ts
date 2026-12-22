@@ -33,7 +33,11 @@ describe("a run that ends with a step nobody awaited", () => {
       today: (seen) => {
         expect(seen.status).toBe("completed");
         expect(seen.journal).toMatchObject([
-          { name: "charge", state: "running", error: { message: "card refused" } },
+          {
+            name: "charge",
+            state: "running",
+            error: { message: "card refused" },
+          },
         ]);
       },
       wanted: (seen) => {
@@ -68,11 +72,14 @@ knownFailure(
   {
     observe: async () => {
       let name = "charge-card";
-      const flow = defineWorkflow({ name: "renamed" }, async (_: number, step) => {
-        await step.run(name, () => 1);
-        await step.sleep("nap", "1h");
-        return "done";
-      });
+      const flow = defineWorkflow(
+        { name: "renamed" },
+        async (_: number, step) => {
+          await step.run(name, () => 1);
+          await step.sleep("nap", "1h");
+          return "done";
+        }
+      );
       const run = testWorkflow(flow, { input: 1, now: NOW });
       await run.drive();
       name = "take-payment";

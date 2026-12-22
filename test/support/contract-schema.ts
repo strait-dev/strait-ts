@@ -37,7 +37,8 @@ const CHECKED = new Set([
   "type",
 ]);
 
-const DATE_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/u;
+const DATE_TIME =
+  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/u;
 const REF = "#/components/schemas/";
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
@@ -174,7 +175,7 @@ export const problemsOf = (
   }
   problems.push(...checkSize(value, schema, at));
   if (Array.isArray(value) && isRecord(schema.items)) {
-    const items = schema.items;
+    const { items } = schema;
     problems.push(
       ...value.flatMap((item, index) =>
         problemsOf(item, items, `${at}[${index}]`)

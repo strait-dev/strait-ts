@@ -148,9 +148,9 @@ describe("encodeWith", () => {
   });
 
   test("a value the Effect Schema cannot encode is an invalid input that names the label", async () => {
-    const error = await Effect.runPromise(
-      Effect.flip(encodeWith(Placed, { at: "today" } as never, "output"))
-    );
+    const error = (await rejection(
+      Effect.runPromise(encodeWith(Placed as never, { at: "today" }, "output"))
+    )) as StraitError;
     expect(error.code).toBe("strait.invalid_input");
     expect(error.message).toStartWith("The output does not match its schema:");
   });

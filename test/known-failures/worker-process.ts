@@ -2,7 +2,9 @@
  * A worker in a process of its own, for the tests of what a worker prints: `no-gateway` points it at a port nothing
  * listens on, `job-throws` runs a job that throws. It prints `scenario done` itself, and nothing else.
  */
+
 import { create } from "@bufbuild/protobuf";
+import { sleep } from "bun";
 import { createWorker } from "../../src/worker";
 import type { TaskAssignment } from "../../src/worker/_generated/worker/v1/worker_pb";
 import { TaskAssignmentSchema } from "../../src/worker/_generated/worker/v1/worker_pb";
@@ -14,7 +16,7 @@ const noGateway = async () => {
     reconnect: { initialDelayMs: 20, maxDelayMs: 20, jitter: 0 },
   });
   worker.start().catch(() => undefined);
-  await Bun.sleep(400);
+  await sleep(400);
   await worker.stop();
 };
 
