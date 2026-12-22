@@ -649,6 +649,10 @@ describe("cleanups", () => {
 describe("cancel and deadline", () => {
   test("SDK-116: a run canceled while a step runs: the save answer run_ended stops the call and the signal of the step fires", async () => {
     let aborted = false;
+    let started: () => void = () => undefined;
+    const running = new Promise<void>((resolve) => {
+      started = resolve;
+    });
     const drive = new Drive({
       script: { errors: [{ request: 1, status: 410, code: "run_ended" }] },
     });
@@ -657,12 +661,19 @@ describe("cancel and deadline", () => {
       async (_input: unknown, step) =>
         step.all("both", [
           (branch) =>
-            branch.run("long", (info) =>
-              untilAborted(info.signal, () => {
+            branch.run("long", (info) => {
+              const ended = untilAborted(info.signal, () => {
                 aborted = true;
-              })
-            ),
-          (branch) => branch.run("quick", () => 2),
+              });
+              started();
+              return ended;
+            }),
+          // Its save ends the run, so it waits until the long step runs and listens to its signal.
+          (branch) =>
+            branch.run("quick", async () => {
+              await running;
+              return 2;
+            }),
         ])
     );
     const outcome = await drive.call(flow);
