@@ -104,7 +104,8 @@ describe("useFetchSSE", () => {
       },
       today: (seen) =>
         expect(seen).toEqual({ got: [{ n: 1 }, '{"n":1}'], data: '{"n":1}' }),
-      wanted: (seen) => expect(seen).toEqual({ got: [{ n: 1 }], data: { n: 1 } }),
+      wanted: (seen) =>
+        expect(seen).toEqual({ got: [{ n: 1 }], data: { n: 1 } }),
     }
   );
 });
