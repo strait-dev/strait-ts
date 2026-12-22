@@ -1,0 +1,17 @@
+{
+  "$comment": "What does not reach the coverage target yet (95% of lines and functions for a package, 80% for a file), with the numbers it has. They may only go up, and this list may only get shorter. bun run check:coverage checks it; --write updates it.",
+  "held": {
+    "packages/create-strait": {
+      "lines": 46.01,
+      "functions": 50
+    },
+    "packages/create-strait/src/index.ts": {
+      "lines": 46.01,
+      "functions": 50
+    },
+    "src/otel.ts": {
+      "lines": 84.37,
+      "functions": 75
+    }
+  }
+}
