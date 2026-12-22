@@ -1,4 +1,5 @@
 /** The cases of the serve matrix: calls signed as Strait signs them, sent over a real socket to a host process. */
+import { sleep } from "bun";
 import { signV1 } from "../../serve/harness";
 import { Drive, WORKFLOW_SECRET } from "../../workflow/drive";
 import { STRAIT_API } from "../../workflow/http-strait";
@@ -201,6 +202,9 @@ export const runServeCell = async (
       host.output
     );
   } finally {
+    // SIGTERM first, so that the host of workerd stops it too.
+    host.child.kill("SIGTERM");
+    await Promise.race([host.exited, sleep(3000)]);
     host.child.kill("SIGKILL");
   }
 };

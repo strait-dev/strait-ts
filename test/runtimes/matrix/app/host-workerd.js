@@ -12,4 +12,9 @@ const worker = new Miniflare({
   host: "127.0.0.1",
   port: 0,
 });
+// workerd is a process of its own: it goes on when this one is killed.
+process.on("SIGTERM", async () => {
+  await worker.dispose();
+  process.exit(0);
+});
 console.log("LISTENING", new URL(await worker.ready).port);
