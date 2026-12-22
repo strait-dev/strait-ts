@@ -1,0 +1,433 @@
+/**
+ * The composed functions of the client, `triggerAndWait`, `waitForRun`, `paginate` and `subscribe`, over real HTTP in
+ * both flavors, against a local API whose answers are checked with `contracts/openapi.json`.
+ */
+import { afterEach, describe, expect, test } from "bun:test";
+import spec from "../../contracts/openapi.json";
+import { JobId, RunId } from "../../src/client/ids";
+import { ENDED_RUN_STATUSES } from "../../src/client/status";
+import type { ContractApi, Handler } from "../support/contract-api";
+import {
+  answer,
+  drop,
+  event,
+  failure,
+  run,
+  startContractApi,
+  stream,
+} from "../support/contract-api";
+import { sample, sampleOf } from "../support/contract-schema";
+import { API_KEY, collect, FLAVORS, rejection } from "./flavors";
+
+const RUN_ID = RunId("run_1");
+const TRIGGER = { path: { job_id: JobId("job_1") }, body: { payload: 1 } };
+const FAST = { intervalMs: 5 };
+
+const triggered = (over: Readonly<Record<string, unknown>> = {}) =>
+  answer(201, sample("TriggeredJob", { id: "run_1", status: "queued", ...over }));
+
+const page = (ids: readonly string[], more: Record<string, unknown> = {}) => {
+  const { items } = spec.components.schemas.PageRunSummary.properties.data;
+  const each = sampleOf(items) as Record<string, unknown>;
+  return answer(200, {
+    data: ids.map((id) => ({ ...each, id })),
+    has_more: false,
+    ...more,
+  });
+};
+
+/** A status message of a run, as the server sends it. */
+const status = (value: string, seq?: number) =>
+  event({
+    type: "status_change",
+    run_id: "run_1",
+    status: value,
+    ...(seq === undefined ? {} : { seq }),
+  });
+
+const open: ContractApi[] = [];
+afterEach(async () => {
+  await Promise.all(open.splice(0).map((api) => api.close()));
+});
+
+const start = async (handlers: Readonly<Record<string, Handler>>) => {
+  const api = await startContractApi(handlers);
+  open.push(api);
+  return api;
+};
+
+for (const [flavor, make] of FLAVORS) {
+  describe(`waitForRun (${flavor})`, () => {
+    test("reads the run until it has ended, and gives the ended run", async () => {
+      const api = await start({
+        "get-run": (_, count) =>
+          [run("queued"), run("running")][count] ??
+          run("completed", { result: { n: 1 } }),
+      });
+      const ended = await make({ baseUrl: api.url }).waitForRun(RUN_ID, FAST);
+      expect(ended).toMatchObject({ status: "completed", result: { n: 1 } });
+      expect(api.of("get-run")).toHaveLength(3);
+    });
+
+    test("every ended status ends the wait, and a failed run is given, not thrown", async () => {
+      const api = await start({
+        "get-run": (call) => run(call.path.run_id ?? ""),
+      });
+      const strait = make({ baseUrl: api.url });
+      const given = await Promise.all(
+        ENDED_RUN_STATUSES.map((each) => strait.waitForRun(RunId(each), FAST))
+      );
+      expect(given.map((each) => each.status)).toEqual([...ENDED_RUN_STATUSES]);
+    });
+
+    test("waits intervalMs between two reads", async () => {
+      const api = await start({
+        "get-run": (_, count) => run(count === 0 ? "queued" : "completed"),
+      });
+      await make({ baseUrl: api.url }).waitForRun(RUN_ID, { intervalMs: 80 });
+      const [first, second] = api.seen;
+      expect((second?.at ?? 0) - (first?.at ?? 0)).toBeGreaterThanOrEqual(75);
+    });
+
+    test("gives strait.timeout with the run and its status when the run does not end in time", async () => {
+      const api = await start({ "get-run": () => run("waiting") });
+      const error = await rejection(
+        make({ baseUrl: api.url }).waitForRun(RUN_ID, {
+          intervalMs: 20,
+          timeoutMs: 50,
+        })
+      );
+      expect(error.code).toBe("strait.timeout");
+      expect(error.message).toContain(
+        "Run run_1 did not end within 50 ms (it is waiting)"
+      );
+      // It does not start a wait that would pass the timeout.
+      expect(api.seen.length).toBeLessThanOrEqual(3);
+    });
+
+    test("an error of the API ends the wait", async () => {
+      const api = await start({ "get-run": () => failure(404, "not_found") });
+      const error = await rejection(
+        make({ baseUrl: api.url }).waitForRun(RUN_ID, FAST)
+      );
+      expect(error.code).toBe("not_found");
+    });
+  });
+
+  describe(`triggerAndWait (${flavor})`, () => {
+    test("triggers once and waits for the run it started", async () => {
+      const api = await start({
+        "trigger-job": () => triggered(),
+        "get-run": (_, count) =>
+          count === 0 ? run("running") : run("completed", { result: "done" }),
+      });
+      const ended = await make({ baseUrl: api.url }).triggerAndWait(
+        TRIGGER,
+        FAST
+      );
+      expect(ended).toMatchObject({ status: "completed", result: "done" });
+      expect(api.seen.map((seen) => seen.operation)).toEqual([
+        "trigger-job",
+        "get-run",
+        "get-run",
+      ]);
+      expect(api.of("get-run")[0]?.path.run_id).toBe("run_1");
+      expect(api.of("trigger-job")[0]?.body).toEqual({ payload: 1 });
+    });
+
+    test("a trigger that is held has no run: it says so and reads nothing", async () => {
+      for (const id of [undefined, ""]) {
+        // biome-ignore lint/performance/noAwaitInLoops: one server after the other
+        const api = await start({
+          "trigger-job": () =>
+            triggered({ id, status: "debounced", debounced: true }),
+        });
+        const error = await rejection(
+          make({ baseUrl: api.url }).triggerAndWait(TRIGGER, FAST)
+        );
+        expect(error).toMatchObject({
+          code: "strait.invalid_input",
+          field: "body",
+        });
+        expect(error.message).toContain("job_1 is held (debounced)");
+        expect(api.seen).toHaveLength(1);
+      }
+    });
+
+    test("a trigger that is refused waits for nothing", async () => {
+      const api = await start({
+        "trigger-job": () => failure(409, "conflict"),
+      });
+      const error = await rejection(
+        make({ baseUrl: api.url }).triggerAndWait(TRIGGER, FAST)
+      );
+      expect(error.code).toBe("conflict");
+      expect(api.seen).toHaveLength(1);
+    });
+  });
+
+  describe(`paginate (${flavor})`, () => {
+    test("gives every item in order, and asks each page with the cursor of the last and the caller's query", async () => {
+      const api = await start({
+        "list-runs": ({ query }) =>
+          ({
+            c2: page(["r3"], { has_more: true, next_cursor: "c3" }),
+            c3: page(["r4"]),
+          })[query.cursor ?? ""] ??
+          page(["r1", "r2"], { has_more: true, next_cursor: "c2" }),
+      });
+      const runs = await collect(
+        make({ baseUrl: api.url }).allRuns({
+          query: { status: "failed", limit: "2" },
+        })
+      );
+      expect(runs.map((each) => each.id)).toEqual(["r1", "r2", "r3", "r4"]);
+      expect(api.seen.map((seen) => seen.query)).toEqual([
+        { status: "failed", limit: "2" },
+        { status: "failed", limit: "2", cursor: "c2" },
+        { status: "failed", limit: "2", cursor: "c3" },
+      ]);
+    });
+
+    test("works without an input, and starts at the caller's cursor when there is one", async () => {
+      const api = await start({ "list-runs": () => page(["r1"]) });
+      const strait = make({ baseUrl: api.url });
+      await collect(strait.allRuns());
+      await collect(strait.allRuns({ query: { cursor: "mine" } }));
+      expect(api.seen.map((seen) => seen.query)).toEqual([
+        {},
+        { cursor: "mine" },
+      ]);
+    });
+
+    test("stops at has_more false though a cursor came, and goes on over a page without items", async () => {
+      const api = await start({
+        "list-runs": (_, count) =>
+          count === 0
+            ? answer(200, { data: null, has_more: true, next_cursor: "c2" })
+            : page(["r1"], { next_cursor: "c3" }),
+      });
+      const runs = await collect(make({ baseUrl: api.url }).allRuns());
+      expect(runs.map((each) => each.id)).toEqual(["r1"]);
+      expect(api.seen).toHaveLength(2);
+    });
+
+    test("asks for the next page only when it is read", async () => {
+      const api = await start({
+        "list-runs": () =>
+          page(["r1", "r2"], { has_more: true, next_cursor: "again" }),
+      });
+      for await (const each of make({ baseUrl: api.url }).allRuns()) {
+        expect(each.id).toBe("r1");
+        break;
+      }
+      expect(api.seen).toHaveLength(1);
+    });
+
+    test("an error on a later page comes after the items before it, with its code", async () => {
+      const api = await start({
+        "list-runs": (_, count) =>
+          count === 0
+            ? page(["r1"], { has_more: true, next_cursor: "c2" })
+            : failure(403, "forbidden"),
+      });
+      const got: string[] = [];
+      const read = async () => {
+        for await (const each of make({ baseUrl: api.url }).allRuns()) {
+          got.push(each.id);
+        }
+      };
+      expect(await rejection(read())).toMatchObject({
+        code: "forbidden",
+        status: 403,
+      });
+      expect(got).toEqual(["r1"]);
+    });
+  });
+
+  describe(`subscribe (${flavor})`, () => {
+    /** The messages of one stream made of these packets, of a run that has ended when it closes. */
+    const read = async (packets: readonly (string | Uint8Array)[]) => {
+      const api = await start({
+        "stream-run": () =>
+          stream(async ({ write, end }) => {
+            for (const packet of packets) {
+              // biome-ignore lint/performance/noAwaitInLoops: one packet after the other
+              await write(packet);
+            }
+            end();
+          }),
+        "get-run": () => run("completed"),
+      });
+      const messages = await collect(
+        make({ baseUrl: api.url }).subscribe(RUN_ID)
+      );
+      return { api, messages };
+    };
+
+    test("gives the messages of the run and ends when the run has ended", async () => {
+      const { api, messages } = await read([
+        event({
+          type: "status_change",
+          run_id: "run_1",
+          status: "running",
+          attempt: 1,
+          seq: 1,
+          event_id: "evt_1",
+          timestamp: "2026-01-01T00:00:00Z",
+        }),
+        event({ type: "run.completed", status: "completed", result: { n: 1 } }),
+      ]);
+      expect(messages).toEqual([
+        {
+          type: "status_change",
+          run_id: RUN_ID,
+          status: "running",
+          attempt: 1,
+          seq: 1,
+          event_id: "evt_1",
+          timestamp: "2026-01-01T00:00:00Z",
+        },
+        { type: "run.completed", status: "completed", result: { n: 1 } },
+      ]);
+      const [seen] = api.of("stream-run");
+      expect(seen?.headers.accept).toBe("text/event-stream");
+      expect(seen?.headers.authorization).toBe(`Bearer ${API_KEY}`);
+      expect(api.of("get-run")).toHaveLength(1);
+    });
+
+    test("a message cut into packets, also inside a character, is one message", async () => {
+      const bytes = new TextEncoder().encode(
+        event({ type: "log", error: "naïve 🙂 text" })
+      );
+      const { messages } = await read(
+        Array.from(bytes, (byte) => new Uint8Array([byte]))
+      );
+      expect(messages).toEqual([{ type: "log", error: "naïve 🙂 text" }]);
+    });
+
+    test("reads CRLF lines, data over several lines, data without a space, and two events in one packet", async () => {
+      const { messages } = await read([
+        'data: {"type":\r\ndata: "a"}\r\n\r\n',
+        'data:{"type":"b"}\n\ndata: {"type":"c"}\n\n',
+      ]);
+      expect(messages.map((each) => each.type)).toEqual(["a", "b", "c"]);
+    });
+
+    test("skips comments, ids, unknown fields, error events and data that is not a message", async () => {
+      const { messages } = await read([
+        ": keep-alive\n\n",
+        "id: 7\nretry: 10\nnonsense\n",
+        'data: {"type":"kept"}\n\n',
+        'event: error\ndata: {"type":"hidden"}\n\n',
+        "data: not json\n\n",
+        'data: {"status":"no type"}\n\n',
+        "event: only-a-name\n\n",
+        'data: {"type":"last"}\n\n',
+        'data: {"type":"never finished"}',
+      ]);
+      expect(messages.map((each) => each.type)).toEqual(["kept", "last"]);
+    });
+
+    test("a run that has ended already answers 410: no message, no error", async () => {
+      const api = await start({
+        "stream-run": () => failure(410, "gone"),
+        "get-run": () => run("failed"),
+      });
+      expect(
+        await collect(make({ baseUrl: api.url }).subscribe(RUN_ID))
+      ).toEqual([]);
+      expect(api.of("stream-run")).toHaveLength(1);
+    });
+
+    test("opens the stream again when the server closes it before the run has ended", async () => {
+      const api = await start({
+        "stream-run": (_, count) =>
+          stream(async ({ write, end }) => {
+            await write(status(count === 0 ? "running" : "completed"));
+            end();
+          }),
+        "get-run": (_, count) => run(count === 0 ? "running" : "completed"),
+      });
+      const messages = await collect(
+        make({ baseUrl: api.url }).subscribe(RUN_ID)
+      );
+      expect(messages.map((each) => each.status)).toEqual([
+        "running",
+        "completed",
+      ]);
+      expect(api.of("stream-run")).toHaveLength(2);
+    });
+
+    test("a refusal of the stream ends it with the status", async () => {
+      const api = await start({
+        "stream-run": () => failure(404, "not_found"),
+      });
+      const error = await rejection(
+        collect(make({ baseUrl: api.url }).subscribe(RUN_ID))
+      );
+      expect(error).toMatchObject({ code: "strait.http_status", status: 404 });
+      expect(error.message).toContain("The stream of run run_1 answered 404");
+    });
+
+    test("an error while it reads the run ends it with the code of the server", async () => {
+      const api = await start({
+        "stream-run": () => stream(({ end }) => end()),
+        "get-run": () => failure(403, "forbidden"),
+      });
+      const error = await rejection(
+        collect(make({ baseUrl: api.url }).subscribe(RUN_ID))
+      );
+      expect(error).toMatchObject({ code: "forbidden", status: 403 });
+    });
+
+    test("leaving the loop closes the connection", async () => {
+      let closed: Promise<void> | undefined;
+      const api = await start({
+        "stream-run": () =>
+          stream(async (writer) => {
+            ({ closed } = writer);
+            await writer.write(status("running"));
+          }),
+      });
+      for await (const message of make({ baseUrl: api.url }).subscribe(
+        RUN_ID
+      )) {
+        expect(message.status).toBe("running");
+        break;
+      }
+      const outcome = await Promise.race([
+        closed?.then(() => "closed"),
+        Bun.sleep(1500).then(() => "still open"),
+      ]);
+      expect(outcome).toBe("closed");
+      expect(api.of("get-run")).toEqual([]);
+    });
+  });
+}
+
+describe("paginate of the Promise client", () => {
+  test("an error of the caller's own list function is a StraitError with its text", async () => {
+    const { createClient } = await import("../../src/client/promise");
+    const strait = createClient({
+      baseUrl: "http://127.0.0.1:1",
+      apiKey: API_KEY,
+    });
+    const error = await rejection(
+      collect(
+        strait.paginate(() => Promise.reject(new Error("my list is broken")))
+      )
+    );
+    expect(error.code).toBe("strait.transport");
+    expect(error.message).toContain("my list is broken");
+  });
+
+  test("a dropped page is asked for again", async () => {
+    const api = await start({
+      "list-runs": (_, count) => (count === 0 ? drop : page(["r1"])),
+    });
+    const [[, make]] = FLAVORS;
+    const runs = await collect(make({ baseUrl: api.url }).allRuns());
+    expect(runs.map((each) => each.id)).toEqual(["r1"]);
+  });
+});
