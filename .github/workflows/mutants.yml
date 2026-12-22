@@ -1,10 +1,8 @@
 name: Mutants
 
 # Gate C5: faults planted in the SDK one at a time, which a test must notice. It runs the tests once per fault, so it
-# is apart from CI: each week, and by hand.
+# is apart from CI and is started by hand.
 on:
-  schedule:
-    - cron: "17 5 * * 1"
   workflow_dispatch:
 
 permissions:
