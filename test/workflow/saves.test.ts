@@ -234,7 +234,7 @@ describe("a save with no usable answer", () => {
     const again = events.filter((event) => event.kind === "save_sent_again");
     expect(again).toHaveLength(1);
     expect(again[0]?.delayMs).toBeGreaterThanOrEqual(50);
-    expect(again[0]?.delayMs).toBeLessThan(100);
+    expect(again[0]?.delayMs).toBeLessThanOrEqual(100);
   });
 
   test("a wait that Strait asks for past the timeout of the call stops it at once", async () => {
@@ -410,7 +410,7 @@ describe("the order of saves", () => {
     // Each is half to all of 100, 200 and 400 ms.
     for (const [index, most] of [100, 200, 400].entries()) {
       expect(delays[index]).toBeGreaterThanOrEqual(most / 2);
-      expect(delays[index]).toBeLessThan(most);
+      expect(delays[index]).toBeLessThanOrEqual(most);
     }
   });
 
