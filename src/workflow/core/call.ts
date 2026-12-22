@@ -7,9 +7,11 @@ import {
   Option,
   Result,
 } from "effect";
+import { FailureReports } from "../../log/failures";
 import { clientError, isWorkflowFailure } from "../errors";
 import { Telemetry } from "../ports/telemetry";
 import { ErrorType } from "../protocol/errors";
+import { stepKey } from "../protocol/key";
 import { PROTOCOL_VERSION } from "../protocol/limits";
 import type { Call, Outcome } from "../protocol/wire";
 import type { CodeFailure, CoreServices, Ending } from "./branch";
@@ -47,6 +49,7 @@ export const executeCall = (
     const saver = new Saver(state);
     const telemetry = yield* Telemetry;
     const outcome = yield* runCall(state, saver, code);
+    (yield* FailureReports).callEnded(outcome);
     yield* telemetry.emit({
       kind: "call_ended",
       outcome: outcome.outcome,
@@ -90,6 +93,7 @@ const runCall = (
       }
       input = read.success;
     }
+    (yield* FailureReports).input(input);
     const timer = yield* Effect.forkDetach(endTimer(state));
     const outcome = yield* (
       call.cleanup === undefined
@@ -297,6 +301,35 @@ const failed = (
   ...(step === undefined ? {} : { step }),
 });
 
+/** The name of the failed step with a key, for the log. */
+const nameOf = (state: CallState, key: string) =>
+  Effect.gen(function* () {
+    for (const row of state.rows.values()) {
+      if (row.state === "failed") {
+        const id = {
+          branch: row.branch ?? "",
+          name: row.name,
+          counter: row.counter ?? 0,
+        };
+        if ((yield* stepKey(id)) === key) {
+          return row.name;
+        }
+      }
+    }
+  });
+
+/** Tells the log that the function failed, and with the error of which step. */
+const reportFailure = (
+  state: CallState,
+  error: unknown,
+  step: string | undefined
+) =>
+  Effect.gen(function* () {
+    const stepName =
+      step === undefined ? undefined : yield* nameOf(state, step);
+    (yield* FailureReports).callFailed({ error, step, stepName });
+  });
+
 /** Turns the end of the function into the outcome of the call. */
 const outcomeOf = (
   state: CallState,
@@ -323,6 +356,7 @@ const outcomeOf = (
       const { error } = ending;
       const step = isWorkflowFailure(error) ? error.step : undefined;
       const body = yield* errorBodyOf(error);
+      yield* reportFailure(state, error, step);
       return failed(met, body, step);
     }
     const output = yield* jsonOf(

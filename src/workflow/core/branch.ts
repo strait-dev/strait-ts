@@ -1,5 +1,6 @@
 import { Cause, Clock, Deferred, Effect, Exit, Result } from "effect";
 import type { Digest } from "effect/crypto";
+import { FailureReports } from "../../log/failures";
 import type { WorkflowFailure } from "../errors";
 import { cutError, invalidStep, isWorkflowFailure, notJson } from "../errors";
 import type { RunLink } from "../ports/run-link";
@@ -188,7 +189,9 @@ export const errorBodyOf = (failure: unknown): Effect.Effect<StepErrorBody> => {
       )
     );
   }
-  return Effect.succeed(cutError({ message: String(error) }, undefined));
+  return Effect.map(FailureReports, (reports) =>
+    cutError({ message: reports.textOf(error) }, undefined)
+  );
 };
 
 /** The fields of a write that ended: completed with its value, or failed with its error. @internal */
@@ -400,6 +403,17 @@ const runOnce = (
         "The result of the step",
         ending.value
       );
+    }
+    if (fields.state === "failed") {
+      (yield* FailureReports).stepFailed({
+        name: id.name,
+        key: info.key,
+        attempt,
+        error:
+          ending._tag === "Error"
+            ? ending.error
+            : { _tag: "WorkflowFailure", ...fields.error },
+      });
     }
     const retry =
       fields.state === "failed" &&

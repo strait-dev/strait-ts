@@ -6,6 +6,8 @@
  *
  * @module
  */
+import type { LoggerOption } from "../log/logger";
+import { makeLog } from "../log/logger";
 
 /** The part of Node's `IncomingMessage` the adapters read, with what body parsers leave on it. */
 export type NodeRequest = AsyncIterable<Uint8Array | string> & {
@@ -124,10 +126,18 @@ export const writeNodeResponse = async (
  * The answer when a body parser consumed the raw body: 500, so Strait retries after the fix, with the fix
  * in the body and in the host's log.
  */
-export const rawBodyGone = (host: string, fix: string) => {
+export const rawBodyGone = (
+  host: string,
+  fix: string,
+  logger: LoggerOption | undefined
+) => {
   const message = `serve() on ${host} got a body that a JSON parser already parsed, so the signature cannot be checked on the bytes Strait sent. ${fix}`;
-  // biome-ignore lint/suspicious/noConsole: a host adapter; the fix must reach the host's log, where the deploy is seen
-  console.error(`[strait] ${message}`);
+  makeLog(logger, () => [])({
+    level: "error",
+    event: "notice",
+    code: "strait.raw_body_missing",
+    message,
+  });
   return Response.json(
     { error: { code: "strait.raw_body_missing", message } },
     { status: 500 }

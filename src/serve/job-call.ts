@@ -16,6 +16,12 @@ import {
   Schema,
 } from "effect";
 import type { Digest } from "effect/crypto";
+import { jsonOutput, notJsonText } from "../json-output";
+import type { AttemptOf } from "../log/failures";
+import { FailureReports, logFailure, workflowReports } from "../log/failures";
+import type { Log } from "../log/logger";
+import { cutSecrets } from "../log/secrets";
+import { thrownText } from "../log/thrown";
 import type { DefinitionsDocument } from "../register/definitions";
 import type { StandardSchemaV1 } from "../standard-schema";
 import { verifyRequest } from "../verify";
@@ -163,6 +169,9 @@ export type ServeConfig = {
   readonly url: string | undefined;
   /** The origin of this build as the host gives it (`VERCEL_URL` and others), read when `serve()` is built. */
   readonly hostOrigin: string | undefined;
+  readonly log: Log;
+  /** The signing secrets and the API key, which must not be in a log line or an answer. */
+  readonly knownSecrets: readonly string[];
 };
 
 const DEFAULT_API_URL = "https://api.strait.dev";
@@ -258,6 +267,52 @@ const integer = (value: string | null, fallback: number) => {
   return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : fallback;
 };
 
+/** Headers whose values say nothing of the customer, or are in every log entry anyway. */
+const PLAIN_HEADERS: ReadonlySet<string> = new Set([
+  "x-run-id",
+  Header.jobId,
+  Header.attempt,
+  Header.deadline,
+  Header.contentType,
+  Header.traceparent,
+  Header.tracestate,
+  Header.sentryTrace,
+  Header.baggage,
+  // The message of the attempt before: a job that fails twice for one reason must not lose it.
+  Header.previousError,
+  "accept",
+  "accept-encoding",
+  "accept-language",
+  "connection",
+  "content-length",
+  "host",
+  "user-agent",
+]);
+
+/** The attempt of a call, for its log entry: its secrets, and the header values that must not be printed. */
+const attemptOf = (
+  kind: AttemptOf["kind"],
+  slug: string,
+  headers: Headers
+): AttemptOf => ({
+  kind,
+  slug,
+  runId: headers.get("x-run-id") ?? "",
+  attempt: integer(headers.get(Header.attempt), 1),
+  secrets: [
+    headers.get(Header.runToken) ?? "",
+    ...Object.values(secretsOf(headers)),
+  ],
+  headers: [...headers]
+    .filter(([name]) => !PLAIN_HEADERS.has(name))
+    .map(([, value]) => value),
+});
+
+const CallHead = Schema.fromJsonString(
+  Schema.Struct({ workflow: Schema.String })
+);
+const decodeCallHead = Schema.decodeUnknownOption(CallHead);
+
 const secretsOf = (headers: Headers) => {
   const secrets: Record<string, string> = {};
   headers.forEach((value, name) => {
@@ -320,10 +375,17 @@ const payloadBytes = Effect.fn("strait.serve.payloadBytes")(function* (
   );
 });
 
+/** What a job call has read so far, and the attempt its log entry is about. */
+interface Seen {
+  readonly attempt: AttemptOf;
+  input?: unknown;
+}
+
 /** Decodes the payload and checks it against the job's input schema. */
 const decodeInput = Effect.fn("strait.serve.decodeInput")(function* (
   job: AnyServeJob,
-  bytes: Uint8Array
+  bytes: Uint8Array,
+  seen: Seen
 ) {
   const raw =
     bytes.length === 0
@@ -337,6 +399,7 @@ const decodeInput = Effect.fn("strait.serve.decodeInput")(function* (
             )
           )
         );
+  seen.input = raw;
   const schema = job.input;
   if (schema === undefined) {
     return raw;
@@ -374,17 +437,33 @@ class JobThrew extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("JobThrew", { cause: Schema.Unknown }) {}
 
-const failureOf = (thrown: unknown): Effect.Effect<Response> => {
+const report = (
+  config: ServeConfig,
+  seen: Seen,
+  failure: Parameters<typeof logFailure>[2]
+): void => {
+  logFailure(config.log, { ...seen.attempt, input: seen.input }, failure);
+};
+
+const failureOf = (
+  config: ServeConfig,
+  seen: Seen,
+  thrown: unknown
+): Effect.Effect<Response> => {
   const declared = declaredErrorOf(thrown);
   const wire =
     declared === undefined ? undefined : toDeclaredErrorWire(declared);
+  report(config, seen, { error: thrown, code: wire?.type });
   if (wire !== undefined) {
     return declaredResponse(wire);
   }
   const message =
     thrown instanceof Error
       ? `${thrown.name}: ${thrown.message}`
-      : "The job threw a value that is not an Error.";
+      : `The job threw a value that is not an Error: ${cutSecrets(
+          thrownText(thrown),
+          [...config.knownSecrets, ...seen.attempt.secrets]
+        )}`;
   return errorResponse(500, "strait.job_failed", message.slice(0, 1024));
 };
 
@@ -398,17 +477,21 @@ const outputResponse = Effect.fn("strait.serve.outputResponse")(function* (
   if (output === undefined) {
     return new Response(null, { status: 200 });
   }
-  const json = yield* encodeJson(output).pipe(Effect.option);
-  if (Option.isNone(json) || typeof json.value !== "string") {
-    return yield* declaredResponse(
-      strait(
-        "strait.not_json",
-        "The job returned a value that is not JSON. Return plain objects, arrays, strings, numbers, booleans or null.",
-        false
+  const text = yield* Effect.fromResult(jsonOutput(output)).pipe(
+    Effect.mapError((why) => notJsonText("job", why)),
+    Effect.flatMap((json) =>
+      encodeJson(json).pipe(
+        Effect.mapError(() =>
+          notJsonText("job", {
+            place: "output",
+            reason: "it cannot be written as JSON",
+          })
+        )
       )
-    );
-  }
-  const bytes = textEncoder.encode(json.value);
+    ),
+    Effect.mapError((message) => strait("strait.not_json", message, false))
+  );
+  const bytes = textEncoder.encode(text);
   if (bytes.length <= Limit.inlineAnswerBytes) {
     return new Response(bytes, {
       status: 200,
@@ -421,7 +504,7 @@ const outputResponse = Effect.fn("strait.serve.outputResponse")(function* (
     bytes
   ).pipe(Effect.result);
   if (stored._tag === "Failure") {
-    return yield* declaredResponse(
+    return yield* Effect.fail(
       strait(
         stored.failure.code,
         stored.failure.message,
@@ -446,14 +529,15 @@ const runJob = Effect.fn("strait.serve.runJob")(function* (
   job: AnyServeJob,
   runId: string,
   idempotencyKey: string,
-  deadline: DateTime.Utc | undefined
+  deadline: DateTime.Utc | undefined,
+  seen: Seen
 ) {
   const remaining =
     deadline === undefined
       ? undefined
       : DateTime.toEpochMillis(deadline) - (yield* Clock.currentTimeMillis);
   if (remaining !== undefined && remaining <= 0) {
-    return yield* declaredResponse(
+    return yield* Effect.fail(
       strait(
         "strait.deadline_exceeded",
         "The call's deadline (Strait-Deadline) passed before the job started.",
@@ -463,7 +547,7 @@ const runJob = Effect.fn("strait.serve.runJob")(function* (
   }
 
   const bytes = yield* payloadBytes(config, request, body, runId);
-  const input = yield* decodeInput(job, bytes);
+  const input = yield* decodeInput(job, bytes, seen);
   const { headers } = request;
   const lastCheckpoint = yield* decodeJson(
     headers.get(Header.lastCheckpoint) ?? ""
@@ -502,10 +586,10 @@ const runJob = Effect.fn("strait.serve.runJob")(function* (
       : Effect.timeoutOption(ran, Duration.millis(remaining));
   const outcome = yield* Effect.result(timed);
   if (outcome._tag === "Failure") {
-    return yield* failureOf(outcome.failure.cause);
+    return yield* failureOf(config, seen, outcome.failure.cause);
   }
   if (Option.isNone(outcome.success)) {
-    return yield* declaredResponse(
+    return yield* Effect.fail(
       strait(
         "strait.deadline_exceeded",
         `Job "${job.slug}" was stopped at the call's deadline (Strait-Deadline). Long work belongs on a worker, or split it into steps.`,
@@ -584,6 +668,7 @@ const jobCall = Effect.fn("strait.serve.jobCall")(function* (
     );
   }
 
+  const seen: Seen = { attempt: attemptOf("job", job.slug, request.headers) };
   return yield* runJob(
     config,
     request,
@@ -591,8 +676,19 @@ const jobCall = Effect.fn("strait.serve.jobCall")(function* (
     job,
     runId,
     idempotencyKey,
-    deadline === undefined ? undefined : deadline.value
-  ).pipe(Effect.catch((wire: DeclaredErrorWire) => declaredResponse(wire)));
+    deadline === undefined ? undefined : deadline.value,
+    seen
+  ).pipe(
+    Effect.catch((wire: DeclaredErrorWire) => {
+      // Made by the SDK: it names fields and never a value.
+      report(config, seen, {
+        error: wire,
+        code: wire.type,
+        message: wire.message,
+      });
+      return declaredResponse(wire);
+    })
+  );
 });
 
 /** One request to `serve()`, end to end. It never fails: every failure is an answer. */
@@ -696,11 +792,27 @@ export const handle = Effect.fn("strait.serve")(function* (
     mediaType(request.headers.get(Header.contentType)) ===
     ContentType.workflowCall
   ) {
-    return yield* config.workflowCall({
-      headers: request.headers,
-      body: body.value,
-      secrets: config.secrets,
-    });
+    const attempt = attemptOf("workflow", "", request.headers);
+    const reports = workflowReports(
+      config.log,
+      {
+        ...attempt,
+        // Only a call that failed after its checks asks for it.
+        slugOf: () =>
+          Option.match(decodeCallHead(textDecoder.decode(body.value)), {
+            onNone: () => "",
+            onSome: (head) => head.workflow,
+          }),
+      },
+      () => config.knownSecrets
+    );
+    return yield* config
+      .workflowCall({
+        headers: request.headers,
+        body: body.value,
+        secrets: config.secrets,
+      })
+      .pipe(Effect.provideService(FailureReports, reports));
   }
   return yield* jobCall(config, request, body.value);
 });

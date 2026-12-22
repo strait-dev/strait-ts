@@ -31,6 +31,9 @@ const WORKER_CALL = "src/worker/call.ts";
 const SIGNATURE = "src/worker/signature.ts";
 const VERIFY = "src/verify/index.ts";
 const JOB_CALL = "src/serve/job-call.ts";
+const SECRETS = "src/log/secrets.ts";
+const FAILURES = "src/log/failures.ts";
+const CONNECTION_LOG = "src/worker/connection-log.ts";
 const HTTP = "src/client/http.ts";
 const SSE = "src/client/sse.ts";
 
@@ -400,6 +403,48 @@ export const AREAS: readonly Area[] = [
         what: "a large output is sent inline",
         find: "if (bytes.length <= Limit.inlineAnswerBytes) {",
         replace: "if (bytes.length >= 0) {",
+      },
+    ],
+  },
+  {
+    name: "the log",
+    tests: ["test/log", "test/worker/log.test.ts", "test/serve/log.test.ts"],
+    faults: [
+      {
+        file: SECRETS,
+        what: "a secret in base64 is printed",
+        find: "    look(standardBase64(view.bytes), base64);\n",
+        replace: "",
+      },
+      {
+        file: SECRETS,
+        what: "an encoded secret is printed",
+        find: "depth <= DEPTH; depth += 1",
+        replace: "depth < 1; depth += 1",
+      },
+      {
+        file: FAILURES,
+        what: "the input of a call is printed",
+        find: 'cutValues(text, call.input, "[input]")',
+        replace: "text",
+      },
+      {
+        file: FAILURES,
+        what: "a step that ends the call is logged twice",
+        find: "if (step === undefined || !steps.has(step)) {",
+        replace: "if (step !== null) {",
+      },
+      {
+        file: CONNECTION_LOG,
+        what: "every failed try is a line",
+        find: "if (reason === this.said && nowMs < this.silentUntilMs) {",
+        replace: 'if (reason === "") {',
+      },
+      {
+        file: WORKER,
+        what: "a drain without a connection drops a result that waits",
+        find: "(drainTimedOut || (running === 0 && !unansweredWork()))",
+        replace: "(drainTimedOut || running === 0)",
       },
     ],
   },

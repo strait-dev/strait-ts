@@ -1,7 +1,7 @@
 /**
- * Bugs of the worker that are not fixed yet. See `test/support/known-failure.ts`.
+ * Bugs of the worker that were in `test/known-failures.json` and are fixed: one ordinary test for each id.
  */
-import { describe, expect } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { sleep, spawn } from "bun";
@@ -9,7 +9,6 @@ import type { WorkerHandle, WorkerJob } from "../../src/worker";
 import { createWorker } from "../../src/worker";
 import type { TaskAssignment } from "../../src/worker/_generated/worker/v1/worker_pb";
 import { TaskAssignmentSchema } from "../../src/worker/_generated/worker/v1/worker_pb";
-import { knownFailure } from "../support/known-failure";
 import type { FakeGateway } from "../worker/fake-gateway";
 import { goldenServer, makeFakeGateway, server } from "../worker/fake-gateway";
 
@@ -87,29 +86,20 @@ const printedBy = async (scenario: "no-gateway" | "job-throws") => {
 };
 
 describe("a worker says what goes wrong", () => {
-  knownFailure(
-    "worker-silent-connect",
-    "a worker that cannot connect prints the address and why",
-    {
-      observe: () => printedBy("no-gateway"),
-      today: (printed) => expect(printed).toBe(""),
-      wanted: (printed) => expect(printed).toContain("127.0.0.1:1"),
-    }
-  );
+  test("[worker-silent-connect] a worker that cannot connect prints the address and why", async () => {
+    const printed = await printedBy("no-gateway");
+    expect(printed).toContain("127.0.0.1:1");
+    expect(printed).toContain("the connection was refused");
+  });
 
-  knownFailure(
-    "worker-silent-job",
-    "a job that throws prints its run, slug and error",
-    {
-      observe: () => printedBy("job-throws"),
-      today: (printed) => expect(printed).toBe(""),
-      wanted: (printed) => {
-        expect(printed).toContain("send-receipt");
-        expect(printed).toContain("run_01h455vb4pex5vsknk084sn02q");
-        expect(printed).toContain("the printer is on fire");
-      },
-    }
-  );
+  test("[worker-silent-job] a job that throws prints its run, slug and error", async () => {
+    const printed = await printedBy("job-throws");
+    expect(printed).toContain("send-receipt");
+    expect(printed).toContain("run_01h455vb4pex5vsknk084sn02q");
+    expect(printed).toContain("the printer is on fire");
+    // The stack leads to the job.
+    expect(printed).toContain("worker-process.ts");
+  });
 });
 
 /** Starts a worker on a gateway that never accepts it, ends it, and says how `start()` and the end went. */
@@ -132,50 +122,38 @@ const endedEarly = async (
 };
 
 describe("start() of a worker that never connected", () => {
-  knownFailure("worker-start-stopped", "rejects when stop() came first", {
-    observe: () => endedEarly((worker) => worker.stop(), false),
-    today: (seen) =>
-      expect(seen).toEqual({ start: "resolved", end: "resolved" }),
-    wanted: (seen) =>
-      expect(seen).toEqual({ start: "rejected", end: "resolved" }),
+  test("[worker-start-stopped] rejects when stop() came first", async () => {
+    expect(await endedEarly((worker) => worker.stop(), false)).toEqual({
+      start: "rejected",
+      end: "resolved",
+    });
   });
 
-  knownFailure("worker-start-drained", "rejects when drain() came first", {
-    observe: () => endedEarly((worker) => worker.drain(), true),
-    today: (seen) =>
-      expect(seen).toEqual({ start: "resolved", end: "resolved" }),
-    wanted: (seen) =>
-      expect(seen).toEqual({ start: "rejected", end: "resolved" }),
+  test("[worker-start-drained] rejects when drain() came first", async () => {
+    expect(await endedEarly((worker) => worker.drain(), true)).toEqual({
+      start: "rejected",
+      end: "resolved",
+    });
   });
 
-  knownFailure(
-    "worker-drain-hangs",
-    "drain() ends though the gateway never accepted the registration",
-    {
-      observe: () => endedEarly((worker) => worker.drain(), false),
-      today: (seen) => expect(seen.end).toBe("still waiting"),
-      wanted: (seen) => expect(seen.end).toBe("resolved"),
-    }
-  );
+  test("[worker-drain-hangs] drain() ends though the gateway never accepted the registration", async () => {
+    const seen = await endedEarly((worker) => worker.drain(), false);
+    expect(seen.end).toBe("resolved");
+  });
 });
 
 describe("the output of a job on a worker is what serve() and testJob make of it", () => {
-  knownFailure("output-date", "a Date is its ISO string", {
-    observe: () => outputOnWorker({ at: new Date(0) }),
-    today: (seen) =>
-      expect(seen).toMatchObject({ status: "failed", type: "strait.not_json" }),
-    wanted: (seen) =>
-      expect(seen).toMatchObject({
-        status: "success",
-        json: '{"at":"1970-01-01T00:00:00.000Z"}',
-      }),
+  test("[output-date] a Date is its ISO string", async () => {
+    expect(await outputOnWorker({ at: new Date(0) })).toMatchObject({
+      status: "success",
+      json: '{"at":"1970-01-01T00:00:00.000Z"}',
+    });
   });
 
-  knownFailure("output-undefined", "a field that is undefined is left out", {
-    observe: () => outputOnWorker({ note: undefined, id: 1 }),
-    today: (seen) =>
-      expect(seen).toMatchObject({ status: "failed", type: "strait.not_json" }),
-    wanted: (seen) =>
-      expect(seen).toMatchObject({ status: "success", json: '{"id":1}' }),
+  test("[output-undefined] a field that is undefined is left out", async () => {
+    expect(await outputOnWorker({ note: undefined, id: 1 })).toMatchObject({
+      status: "success",
+      json: '{"id":1}',
+    });
   });
 });

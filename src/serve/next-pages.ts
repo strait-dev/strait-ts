@@ -34,7 +34,8 @@ export const toNextPagesHandler = (
       request === undefined
         ? rawBodyGone(
             "Next.js Pages",
-            "Add `export const config = { api: { bodyParser: false } }` to the API route."
+            "Add `export const config = { api: { bodyParser: false } }` to the API route.",
+            options.logger
           )
         : await handler(request);
     await writeNodeResponse(response, res);

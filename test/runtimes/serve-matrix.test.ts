@@ -14,14 +14,7 @@ import { bun, deno, nodes } from "./matrix/runtimes";
 import { runServeCell, SERVE_CASES } from "./matrix/serve-cases";
 
 /** The list may only get shorter. */
-const KNOWN_FAILURES: readonly KnownFailure[] = [
-  {
-    // The parser takes Fastify's default bodyLimit of 1 MiB; serve() reads calls up to 4 MiB.
-    at: "src/serve/fastify.ts:122",
-    cell: /^Fastify/u,
-    case: "a body of 3 MiB, under the call limit, is read",
-  },
-];
+const KNOWN_FAILURES: readonly KnownFailure[] = [];
 
 const app = matrixSkipped === undefined ? await installApp() : undefined;
 afterAll(() => app?.remove());
