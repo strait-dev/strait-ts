@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { JsonValue, MessageInitShape } from "@bufbuild/protobuf";
 import { create, fromBinary, fromJson } from "@bufbuild/protobuf";
-import type { Code, Transport } from "@connectrpc/connect";
+import type { Code, ConnectRouter, Transport } from "@connectrpc/connect";
 import { ConnectError, createRouterTransport } from "@connectrpc/connect";
 import type {
   ServerMessage,
@@ -194,6 +194,8 @@ export class FakeStream {
 export interface FakeGateway {
   /** The next stream a worker opens. */
   readonly nextStream: (timeoutMs?: number) => Promise<FakeStream>;
+  /** The service of the gateway, to put it behind a real server. */
+  readonly routes: (router: ConnectRouter) => void;
   readonly streams: FakeStream[];
   readonly transport: Transport;
 }
@@ -201,8 +203,8 @@ export interface FakeGateway {
 export const makeFakeGateway = (): FakeGateway => {
   const streams: FakeStream[] = [];
   const opened = new Inbox<FakeStream>();
-  const transport = createRouterTransport(({ service }) => {
-    service(WorkerService, {
+  const routes = (router: ConnectRouter) => {
+    router.service(WorkerService, {
       async *streamTasks(requests, context) {
         const stream = new FakeStream(context.requestHeader);
         streams.push(stream);
@@ -233,9 +235,10 @@ export const makeFakeGateway = (): FakeGateway => {
         }
       },
     });
-  });
+  };
   return {
-    transport,
+    transport: createRouterTransport(routes),
+    routes,
     streams,
     nextStream: (timeoutMs = 2000) => opened.take(timeoutMs, "stream"),
   };

@@ -24,6 +24,7 @@ import { createWorker } from "../../src/worker/create";
 import type { AnyWorkflow } from "../../src/workflow/authoring/types";
 import type { SaveAnswer } from "../../src/workflow/ports/run-link";
 import type * as Wire from "../../src/workflow/protocol/wire";
+import type { FakeStream } from "../worker/fake-gateway";
 import { makeFakeGateway, server } from "../worker/fake-gateway";
 
 /** The fields that hold a JSON value, `x` here and `x_json` on the stream. `retry` is one only as an object. */
@@ -115,7 +116,7 @@ const fromProto = (value: unknown): unknown => {
 const ASSIGNMENT_ID = "019b1c5e-7d3a-7c21-9f00-3f1b5a0c7e12";
 
 /** The `task_assignment` of a call, as the gateway sends it. */
-const assignmentOf = (call: Wire.Call, token: string) => {
+const assignmentOf = (call: Wire.Call, token: string, assignmentId: string) => {
   const { cleanup } = call;
   const json = {
     run_id: call.run_id,
@@ -129,7 +130,7 @@ const assignmentOf = (call: Wire.Call, token: string) => {
         }),
     timeout_ms: String(call.timeout_ms),
     run_token_jwt: token,
-    assignment_id: ASSIGNMENT_ID,
+    assignment_id: assignmentId,
     attempt: call.attempt,
     idempotency_key: call.idempotency_key,
     claim_generation: String(call.claim),
@@ -235,6 +236,61 @@ export interface StreamCall {
 const STEP_SAVE_TIMEOUT_MS = 10_000;
 
 /**
+ * Sends one call on the open stream of a worker and plays the gateway until its `task_result`: each `step_save` goes to
+ * `save`, and its answer goes back as the `step_save_reply`.
+ */
+export const callOnStream = async (options: {
+  readonly stream: FakeStream;
+  readonly call: Wire.Call;
+  readonly token: string;
+  readonly save: (body: string) => Promise<SaveAnswer>;
+  /** The id of this assignment; the calls of one stream each need their own. */
+  readonly assignmentId?: string;
+}): Promise<StreamCall> => {
+  const { stream } = options;
+  let read = stream.received.length;
+  stream.send(
+    server({
+      payload: {
+        case: "taskAssignment",
+        value: assignmentOf(
+          options.call,
+          options.token,
+          options.assignmentId ?? ASSIGNMENT_ID
+        ),
+      },
+    })
+  );
+  const saves: StepSave[] = [];
+  const deadline = Date.now() + STEP_SAVE_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const message = stream.received[read];
+    if (message === undefined) {
+      // biome-ignore lint/performance/noAwaitInLoops: the gateway reads the worker's messages one at a time, in order
+      await sleep(1);
+      continue;
+    }
+    read += 1;
+    const { payload } = message;
+    if (payload.case === "stepSave") {
+      saves.push(payload.value);
+      const answer = await options.save(saveBodyOf(payload.value));
+      stream.send(
+        server({
+          payload: {
+            case: "stepSaveReply",
+            value: replyOf(payload.value, answer),
+          },
+        })
+      );
+    } else if (payload.case === "taskResult") {
+      return { outcome: outcomeOf(payload.value), saves };
+    }
+  }
+  throw new Error("the worker sent no task_result in time");
+};
+
+/**
  * Sends one call of the workflow to a worker over the stream and returns its outcome. Saves go to `save`; the pages of
  * the journal and the values go to `apiUrl` with `token`, as the worker sends them.
  */
@@ -264,42 +320,12 @@ export const sendOnStream = async (options: {
     await stream.next("registration");
     stream.connect();
     await started;
-    stream.send(
-      server({
-        payload: {
-          case: "taskAssignment",
-          value: assignmentOf(options.call, options.token),
-        },
-      })
-    );
-    const saves: StepSave[] = [];
-    const deadline = Date.now() + STEP_SAVE_TIMEOUT_MS;
-    let read = 0;
-    while (Date.now() < deadline) {
-      const message = stream.received[read];
-      if (message === undefined) {
-        // biome-ignore lint/performance/noAwaitInLoops: the gateway reads the worker's messages one at a time, in order
-        await sleep(1);
-        continue;
-      }
-      read += 1;
-      const { payload } = message;
-      if (payload.case === "stepSave") {
-        saves.push(payload.value);
-        const answer = await options.save(saveBodyOf(payload.value));
-        stream.send(
-          server({
-            payload: {
-              case: "stepSaveReply",
-              value: replyOf(payload.value, answer),
-            },
-          })
-        );
-      } else if (payload.case === "taskResult") {
-        return { outcome: outcomeOf(payload.value), saves };
-      }
-    }
-    throw new Error("the worker sent no task_result in time");
+    return await callOnStream({
+      stream,
+      call: options.call,
+      token: options.token,
+      save: options.save,
+    });
   } finally {
     await worker.stop();
   }

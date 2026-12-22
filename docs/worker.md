@@ -204,3 +204,8 @@ through the same fake.
 The stubs in `src/worker/_generated` come from `contracts/proto` through
 `bun run generate:proto` (buf with protoc-gen-es 2). See
 [`docs/contracts.md`](./contracts.md#pinned-server-contracts).
+
+`bun run test:matrix` runs the worker of the packed SDK as a process on Node 22,
+24 and 26, Bun and Deno, against the same gateway behind a real HTTP/2 server,
+plain and with TLS. `test/integration/gateway.sh` runs it against the Strait
+server.
