@@ -21,26 +21,39 @@ import {
 } from "effect";
 import { Digest, Mac, SecureRandom } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
-
 import { version as SDK_VERSION } from "../../package.json";
-import { checkCodeVersion } from "../register/request";
+import type { LoggerOption } from "../log/logger";
 import {
   definitionsCodeVersion,
   definitionsOf,
   knownCodeVersion,
 } from "../register/code-version";
+import { checkCodeVersion } from "../register/request";
 import { checkTools } from "../tools/catalog";
 import type { AnyTool } from "../tools/define";
 import { workflowsByName } from "../workflow/authoring/engine";
 import type { AnyWorkflow } from "../workflow/authoring/types";
 import { streamWorkflowCalls } from "../workflow/intake/stream";
 import type { WorkerJob } from "./call";
-import { connectGatewayLink, makeConnectLink } from "./connect";
+import {
+  connectGatewayLink,
+  makeConnectLink,
+  parseWorkerAddress,
+} from "./connect";
 import type { WorkerError } from "./errors";
 import { configError } from "./errors";
 import { GatewayLink } from "./link";
 import { Limits } from "./protocol";
 import { runContextFor } from "./run-context";
+import {
+  checkApiKey,
+  checkApiUrl,
+  checkQueues,
+  checkSigningSecret,
+  drainTimeoutOf,
+  heartbeatOf,
+  reconnectOf,
+} from "./settings";
 import { httpWorkerValues } from "./values";
 import type {
   ReconnectConfig,
@@ -48,7 +61,7 @@ import type {
   WorkerNotice,
   WorkerRuntime,
 } from "./worker";
-import { DEFAULT_RECONNECT, makeWorker } from "./worker";
+import { makeWorker, stoppedEarly } from "./worker";
 import { noWorkflows } from "./workflow";
 
 const DEFAULT_API_URL = "https://api.strait.dev";
@@ -89,16 +102,26 @@ export interface WorkerOptions {
   readonly hostname?: string | undefined;
   /** The jobs the worker runs; it registers their slugs and gets runs of no other job. */
   readonly jobs?: readonly WorkerJob[] | undefined;
+  /**
+   * Where the worker logs: a level for the console, a function that gets each {@link LogEntry}, or `false` for silence.
+   * Default: the console from level `"info"`, as text on a terminal and as one JSON object per line elsewhere. The
+   * worker logs when it connects and loses its connection, and each failed attempt with the message and the stack of
+   * its error. Known secrets, inputs, outputs and headers are never in a line.
+   */
+  readonly logger?: LoggerOption | undefined;
   readonly metadata?: Readonly<Record<string, string>> | undefined;
   /** A name for people. Default: the worker id. */
   readonly name?: string | undefined;
-  /** Hears what the worker should tell a person: an upgrade notice, a message the gateway refused. */
+  /**
+   * Hears what the worker should tell a person: an upgrade notice, a message the gateway refused. The log has them too;
+   * `logger: false` with `onNotice` gives you the notices only.
+   */
   readonly onNotice?: ((notice: WorkerNotice) => void) | undefined;
   /** The queues the worker takes calls from. Default: `["default"]`. */
   readonly queues?: readonly string[] | undefined;
   /** The reconnect curve. Default: 250 ms doubling to 30 s, jitter 25%, no attempt limit. */
   readonly reconnect?: Partial<ReconnectConfig> | undefined;
-  /** The endpoint signing secret of the jobs, or several while one rotates. Default: `STRAIT_SIGNING_SECRET`. Unset accepts unsigned calls. */
+  /** The endpoint signing secret of the jobs, or several while one rotates. Default: `STRAIT_SIGNING_SECRET`. Unset accepts unsigned calls and says so once in the log. */
   readonly signingSecret?: string | readonly string[] | undefined;
   /** How many calls the worker runs at once, 1 to 1024. Default: 8. */
   readonly slots?: number | undefined;
@@ -130,9 +153,15 @@ export interface WorkerOptions {
 export interface WorkerHandle {
   /** Resolves when the worker stopped by `drain` or `stop`; rejects with the {@link WorkerError} that stopped it. */
   readonly closed: Promise<void>;
-  /** Asks for no new calls, lets the running ones end and stops; resolves when stopped. */
+  /**
+   * Asks for no new calls, lets the running ones end and stops; resolves when stopped. Without a connection it ends
+   * when no call runs and no result waits, at the latest after `drainTimeoutMs`.
+   */
   readonly drain: () => Promise<void>;
-  /** Connects and resolves once the gateway accepted the registration; rejects with a {@link WorkerError}. */
+  /**
+   * Connects and resolves once the gateway accepted the registration; rejects with a {@link WorkerError}, also when
+   * `stop` or `drain` ended the worker before it was ever connected (`worker_stopped`).
+   */
   readonly start: () => Promise<void>;
   /** Stops at once; running calls are aborted and Strait gives them to another attempt. */
   readonly stop: () => Promise<void>;
@@ -198,6 +227,15 @@ const orEnv = (given: string | undefined, name: string) =>
     ? envString(name).pipe(Effect.map(Option.getOrUndefined))
     : Effect.succeed(given);
 
+/** Secrets of the environment the worker may not use, but that must not be in its log. */
+const envSecrets = Effect.gen(function* () {
+  const found = yield* Effect.all([
+    envString("STRAIT_API_KEY"),
+    envString("STRAIT_SIGNING_SECRET"),
+  ]);
+  return found.flatMap(Option.toArray);
+});
+
 const apiUrlFromEnv = Effect.gen(function* () {
   const apiUrl = yield* envString("STRAIT_API_URL");
   const baseUrl = yield* envString("STRAIT_BASE_URL");
@@ -244,9 +282,8 @@ const slotsOf = (slots: number): Effect.Effect<number, WorkerError> =>
         )
       );
 
-const configFromEnv = Effect.fn("configFrom")(function* (
-  options: WorkerOptions
-) {
+/** The API key, and the gateway to connect to unless a transport is given. */
+const accessOf = Effect.fn("accessOf")(function* (options: WorkerOptions) {
   const apiKey = yield* orEnv(options.apiKey, "STRAIT_API_KEY");
   if (apiKey === undefined || apiKey === "") {
     return yield* configError(
@@ -254,6 +291,7 @@ const configFromEnv = Effect.fn("configFrom")(function* (
       "Set STRAIT_API_KEY, or pass apiKey, to a key with the workers:connect scope"
     );
   }
+  yield* checkApiKey(apiKey);
   const address = yield* orEnv(options.address, "STRAIT_WORKER_ADDR");
   if (address === undefined && options.transport === undefined) {
     return yield* configError(
@@ -261,7 +299,19 @@ const configFromEnv = Effect.fn("configFrom")(function* (
       "Set STRAIT_WORKER_ADDR, or pass address, such as localhost:50051 for a local server"
     );
   }
-  const apiUrl = options.apiUrl ?? (yield* apiUrlFromEnv);
+  const gateway =
+    options.transport === undefined
+      ? yield* Effect.fromResult(parseWorkerAddress(address ?? ""))
+      : undefined;
+  return { apiKey, gateway };
+});
+
+const configFromEnv = Effect.fn("configFrom")(function* (
+  options: WorkerOptions
+) {
+  const { apiKey, gateway } = yield* accessOf(options);
+  const apiUrl = yield* checkApiUrl(options.apiUrl ?? (yield* apiUrlFromEnv));
+  yield* checkSigningSecret(options.signingSecret);
   const secrets = secretsOf(
     options.signingSecret ?? (yield* orEnv(undefined, "STRAIT_SIGNING_SECRET"))
   );
@@ -298,7 +348,12 @@ const configFromEnv = Effect.fn("configFrom")(function* (
   const config: WorkerConfig = {
     workerId,
     name: options.name ?? workerId,
-    queues: options.queues ?? ["default"],
+    address: gateway,
+    logger: options.logger,
+    knownSecrets: [apiKey, ...(yield* envSecrets)].map((secret) =>
+      Redacted.make(secret)
+    ),
+    queues: yield* checkQueues(options.queues ?? ["default"]),
     slots,
     hostname,
     metadata: options.metadata ?? {},
@@ -310,15 +365,19 @@ const configFromEnv = Effect.fn("configFrom")(function* (
     definitionsVersion,
     secrets: secrets.map((secret) => Redacted.make(secret)),
     runContext: runContextFor(apiUrl),
-    heartbeatIntervalMs: options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_MS,
-    drainTimeoutMs: options.drainTimeoutMs ?? DEFAULT_DRAIN_MS,
-    reconnect: { ...DEFAULT_RECONNECT, ...options.reconnect },
+    heartbeatIntervalMs: yield* heartbeatOf(
+      options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_MS
+    ),
+    drainTimeoutMs: yield* drainTimeoutOf(
+      options.drainTimeoutMs ?? DEFAULT_DRAIN_MS
+    ),
+    reconnect: yield* reconnectOf(options.reconnect ?? {}),
     onNotice: options.onNotice ?? (() => undefined),
   };
   const key = Redacted.make(apiKey);
   const link =
     options.transport === undefined
-      ? connectGatewayLink({ address: address ?? "", apiKey: key })
+      ? connectGatewayLink({ address: gateway ?? "", apiKey: key })
       : Layer.succeed(
           GatewayLink,
           makeConnectLink({ transport: options.transport, apiKey: key })
@@ -386,7 +445,11 @@ export const createWorker = (options: WorkerOptions = {}): WorkerHandle => {
       yield* Deferred.succeed(ready, worker);
       yield* worker.done;
     })
-  ).pipe(Effect.tapError((error) => Deferred.fail(ready, error)));
+  ).pipe(
+    Effect.tapError((error) => Deferred.fail(ready, error)),
+    // stop() may come before the worker is built, and start() waits for it.
+    Effect.ensuring(Effect.suspend(() => Deferred.fail(ready, stoppedEarly())))
+  );
 
   const closedDeferred = Deferred.makeUnsafe<void, WorkerError>();
   const closed = Effect.runPromiseExit(Deferred.await(closedDeferred)).then(

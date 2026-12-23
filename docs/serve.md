@@ -47,7 +47,7 @@ Hosts with their own request shape get a small adapter:
 | AWS Lambda | `@strait/ts/serve/lambda` | `export const handler = toLambdaHandler({ jobs })`: API Gateway REST and HTTP APIs, function URLs, base64 bodies |
 | Express | `@strait/ts/serve/express` | `app.post("/api/strait", toExpressHandler({ jobs }))`, mounted before `express.json()` |
 | Next.js Pages Router | `@strait/ts/serve/next-pages` | `export default toNextPagesHandler({ jobs })` with `export const config = { api: { bodyParser: false } }` |
-| Fastify | `@strait/ts/serve/fastify` | `app.register(toFastifyPlugin({ jobs }), { prefix: "/api/strait" })` |
+| Fastify | `@strait/ts/serve/fastify` | `app.register(toFastifyPlugin({ jobs }), { prefix: "/api/strait" })`. The plugin reads calls up to 4 MiB; a larger `bodyLimit` of the app stays |
 | SvelteKit | `@strait/ts/serve/sveltekit` | `export const POST = toSvelteKitHandler({ jobs })` |
 
 The signature covers the exact bytes Strait sent. When a Node framework
@@ -146,14 +146,25 @@ while the job runs, `signal` aborts and the handler answers
 | returns a JSON value up to 1 MiB | 200 `application/json` with the value |
 | returns `undefined` | 200 with an empty body |
 | returns more than 1 MiB | the value is uploaded to Strait and the answer is a value ref (`application/vnd.strait.value-ref+json`); above 10 MiB it is refused |
-| returns something that is not JSON | declared error `strait.not_json`, not retried |
+| returns something that is not JSON: a BigInt, NaN, Infinity, a cycle, a Map, a Set, a Promise or bytes | declared error `strait.not_json` with the place of the value (`output.items[0].total`), not retried |
 | throws a declared error | `application/vnd.strait.error+json` with `{ type, message, retry, retry_after_ms, data }`: 422 when `retry: false`, 503 otherwise |
-| throws anything else | 500 `strait.job_failed`, which Strait retries |
+| throws anything else | 500 `strait.job_failed`, which Strait retries; a value that is no `Error` is written out in the message |
 | gets input its schema rejects | declared error `strait.invalid_input`, not retried, with the failing paths (not the values) |
 
 A payload over the inline limit arrives as a value ref; the handler reads
 it from Strait with the run token and checks its size and SHA-256 before
 the job sees it.
+
+## The log
+
+`serve()` logs one entry for each failed attempt of a job, a workflow call or a
+step: run id, slug, attempt, step, code, the message and the stack. It goes to
+the console, as text on a terminal and as one JSON object per line elsewhere.
+`serve({ logger })` takes a level, a function that gets each entry, or `false`
+for silence. Signing secrets, the run token, the `X-Secret-*` values and the
+values of the input and the headers are cut out of every line; the rules are
+those of [the log of a worker](./worker.md#the-log). A call that is refused
+(401, 404) is not logged.
 
 ## Workflow calls
 

@@ -24,8 +24,10 @@ import {
   Fiber,
   FiberHandle,
   FiberMap,
+  Logger,
   Option,
   Random,
+  Redacted,
   Result,
   Schedule,
   Schema,
@@ -33,6 +35,10 @@ import {
   Stream,
 } from "effect";
 import type { Mac } from "effect/crypto";
+import { FailureReports, workflowReports } from "../log/failures";
+import type { LoggerOption } from "../log/logger";
+import { guarded, makeLog } from "../log/logger";
+import { cutSecrets } from "../log/secrets";
 import { RunningCode } from "../running-code";
 import type {
   ErrorDetail,
@@ -58,11 +64,13 @@ import {
   WorkerRegistrationSchema,
 } from "./_generated/worker/v1/worker_pb";
 import type { JobCallDeps, TaskResultInit } from "./call";
-import { runJobCall } from "./call";
+import { attemptOf, runJobCall } from "./call";
+import { ConnectionLog } from "./connection-log";
 import { describe, stopError, WorkerError } from "./errors";
 import type { GatewayStream } from "./link";
 import { GatewayClosed, GatewayLink } from "./link";
 import { Limits, PROTOCOL_VERSION, ruleOf, SDK_LANGUAGE } from "./protocol";
+import { closedReason } from "./reasons";
 import type { WorkerValues } from "./values";
 import type {
   StepSaveInit,
@@ -144,6 +152,8 @@ export interface WorkerNotice {
 
 /** Everything the worker core needs; the Promise API fills it from options and the environment. */
 export interface WorkerConfig {
+  /** The gateway, for the log lines of the connection. */
+  readonly address?: string | undefined;
   /** The code version the worker registers with; `""` lets the workflow module give one. */
   readonly codeVersion: string;
   /** The code version when neither `codeVersion` nor the workflow module gives one: the hash of the definitions. */
@@ -153,6 +163,10 @@ export interface WorkerConfig {
   readonly heartbeatIntervalMs: number;
   readonly hostname: string;
   readonly jobs: JobCallDeps["jobs"];
+  /** Secrets that must not be in a log line or a notice, such as the API key. Those of `secrets` are known. */
+  readonly knownSecrets?: readonly Redacted.Redacted<string>[] | undefined;
+  /** Where the lines of the worker go. Default: the console, from level `info`. */
+  readonly logger?: LoggerOption | undefined;
   readonly metadata: Readonly<Record<string, string>>;
   readonly name: string;
   /** Told when the gateway asks for an upgrade or refuses a message. */
@@ -177,7 +191,7 @@ export interface WorkerRuntime {
   readonly done: Effect.Effect<void, WorkerError>;
   /** Asks the gateway for no new calls, waits for the calls to end, and stops the worker. */
   readonly drain: Effect.Effect<void, WorkerError>;
-  /** Succeeds once the first stream is registered; fails if the worker stops before. */
+  /** Succeeds once the first stream is registered; fails if the worker stops or drains before. */
   readonly registered: Effect.Effect<void, WorkerError>;
 }
 
@@ -187,6 +201,10 @@ const ANSWER_RETENTION_MS = 60_000;
 const MAX_REPORTED_CALLS = 256;
 /** How long the worker waits for the gateway to end a stream it closed. */
 const CLOSE_GRACE_MS = 5000;
+/** How long the gateway may take to answer a registration. */
+const REGISTRATION_TIMEOUT_MS = 30_000;
+/** How many connection tokens the worker keeps to cut them out of its log lines. */
+const KNOWN_TOKENS = 8;
 const POLL = Schedule.spaced(Duration.millis(10));
 
 /** A stream that must be replaced: wait `delayMs` (or back off) and connect again. */
@@ -196,6 +214,7 @@ class Reconnect extends Schema.TaggedError<
 >()("Reconnect", {
   delayMs: Schema.optional(Schema.Finite),
   immediate: Schema.Boolean,
+  reason: Schema.String,
 }) {}
 
 interface Call {
@@ -227,6 +246,10 @@ type Payload = WorkerMessage["payload"];
 const message = (payload: Payload): WorkerMessage =>
   create(WorkerMessageSchema, { payload });
 
+/** What Effect's logger was given, as text. */
+const textOfLog = (said: unknown): string =>
+  (Array.isArray(said) ? said : [said]).map(String).join(" ");
+
 const isGatewayClosed = Schema.is(GatewayClosed);
 const isWorkerError = Schema.is(WorkerError);
 
@@ -240,6 +263,7 @@ const classify = (
     | "retryAfterMs"
     | "minimumVersion"
     | "maximumVersion"
+    | "reason"
   >
 ): WorkerError | Reconnect => {
   const code = closed.code as ErrorCode;
@@ -254,22 +278,42 @@ const classify = (
         maximumVersion: "",
       });
     }
-    return Reconnect.make({ immediate: false });
+    return Reconnect.make({ immediate: false, reason: closedReason(closed) });
   }
   const rule = ruleOf(code);
+  const reason = `${rule.what}${closed.message === "" ? "" : `: ${closed.message}`}`;
   switch (rule.action) {
     case "stop":
       return stopError(rule, closed);
     case "stop_unless_retry_after":
       return closed.retryAfterMs > 0
-        ? Reconnect.make({ delayMs: closed.retryAfterMs, immediate: false })
+        ? Reconnect.make({
+            delayMs: closed.retryAfterMs,
+            immediate: false,
+            reason,
+          })
         : stopError(rule, closed);
     default:
       return closed.retryAfterMs > 0
-        ? Reconnect.make({ delayMs: closed.retryAfterMs, immediate: false })
-        : Reconnect.make({ immediate: false });
+        ? Reconnect.make({
+            delayMs: closed.retryAfterMs,
+            immediate: false,
+            reason,
+          })
+        : Reconnect.make({ immediate: false, reason });
   }
 };
+
+/** What `start()` rejects with when the worker ended before it was ever connected. */
+export const stoppedEarly = (lastReason?: string): WorkerError =>
+  WorkerError.make({
+    code: "worker_stopped",
+    message: describe(
+      `The worker was stopped before it was connected${lastReason === undefined ? "" : `. The last try failed: ${lastReason}`}`,
+      "Call drain() or stop() after start() resolved, or handle this error when the process ends early",
+      "worker_stopped"
+    ),
+  });
 
 const outputFields = (
   output: WorkflowAnswer["output"]
@@ -362,12 +406,63 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
   let current: Session | undefined;
   let gen = 0;
   let lastRegisteredGen = 0;
+  let drainTimedOut = false;
+
+  const tokens: string[] = [];
+  const configSecrets = [...config.secrets, ...(config.knownSecrets ?? [])].map(
+    Redacted.value
+  );
+  const knownSecrets = (): readonly string[] => [
+    ...configSecrets,
+    ...tokens,
+    ...[...calls.values()].map((call) => call.assignment.runTokenJwt),
+  ];
+  const log = makeLog(config.logger, knownSecrets);
+  const connection = new ConnectionLog(log, {
+    address: config.address,
+    queues: config.queues,
+    jobs: config.jobs.size,
+    workflows: workflows.definitions.length,
+    tools: config.tools.size,
+    slots: config.slots,
+  });
+  // What the workflow module logs through Effect goes where the other lines of the worker go.
+  const forwarded: ReadonlySet<Logger.Logger<unknown, unknown>> = new Set([
+    Logger.make(({ message: said }) => {
+      log({ level: "warn", event: "notice", message: textOfLog(said) });
+    }),
+  ]);
+  const rememberToken = (token: string) => {
+    tokens.push(token);
+    tokens.splice(0, tokens.length - KNOWN_TOKENS);
+  };
+
+  /** Gives a notice to the customer, without the secrets the worker knows. */
+  const notify = (notice: WorkerNotice, secrets: readonly string[] = []) => {
+    guarded(() =>
+      config.onNotice({
+        ...notice,
+        message: cutSecrets(notice.message, [...knownSecrets(), ...secrets]),
+      })
+    );
+  };
+  const notifyAndLog = (notice: WorkerNotice) => {
+    log({
+      level: "warn",
+      event: "notice",
+      message: notice.message,
+      code: notice.code,
+    });
+    notify(notice);
+  };
 
   const deps: JobCallDeps = {
     jobs: config.jobs,
     tools: config.tools,
     secrets: config.secrets,
     runContext: config.runContext,
+    knownSecrets,
+    log,
   };
 
   const send = (session: Session, payload: Payload) =>
@@ -499,18 +594,27 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
     scope: WorkflowCallScope
   ) {
     const startedMs = yield* Clock.currentTimeMillis;
+    const reports = workflowReports(
+      log,
+      { ...attemptOf(scope.assignment, "workflow"), slug: scope.call.workflow },
+      knownSecrets
+    );
     const answer = yield* versionGone(scope).pipe(
       Option.match({
         onNone: () => workflows.run(scope),
         onSome: Effect.succeed,
-      })
+      }),
+      Effect.provideService(FailureReports, reports)
     );
     const endedMs = yield* Clock.currentTimeMillis;
     const { outcome, output } = answer;
     if (outcome.outcome === "failed" && outcome.error?.message) {
-      config.onNotice({
+      reports.callRefused(outcome.error);
+      // The secrets go before the values of the input, which may be a part of one.
+      const secrets = [...knownSecrets(), scope.assignment.runTokenJwt];
+      notify({
         kind: "workflow_refused",
-        message: outcome.error.message,
+        message: reports.cut(cutSecrets(outcome.error.message, secrets)),
       });
     }
     const result: TaskResultInit = {
@@ -739,11 +843,21 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
   ) {
     session.registered = true;
     lastRegisteredGen = session.gen;
-    if (connected.upgradeNotice !== "") {
-      config.onNotice({ kind: "upgrade", message: connected.upgradeNotice });
-      yield* Effect.logWarning(`strait worker: ${connected.upgradeNotice}`);
+    connection.connected(yield* Clock.currentTimeMillis);
+    if (!(yield* Deferred.isDone(registered)) && config.secrets.length === 0) {
+      log({
+        level: "warn",
+        event: "unsigned_calls",
+        message:
+          "The worker has no signing secret, so it runs calls whose signature nobody checked. Set STRAIT_SIGNING_SECRET, or pass signingSecret, to the signing secret of the endpoint",
+      });
     }
-    yield* workflows.registered(connected.workflows);
+    if (connected.upgradeNotice !== "") {
+      notifyAndLog({ kind: "upgrade", message: connected.upgradeNotice });
+    }
+    yield* workflows
+      .registered(connected.workflows)
+      .pipe(Effect.provideService(Logger.CurrentLoggers, forwarded));
     yield* send(session, {
       case: "credits",
       value: create(CreditsSchema, { total: config.slots }),
@@ -764,6 +878,7 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
     }
     const token = connected.connectionToken;
     if (token !== undefined && token.token !== "") {
+      rememberToken(token.token);
       yield* FiberHandle.run(
         side.token,
         tokenRefresher(session, token.token, token.refreshAfterMs)
@@ -796,7 +911,7 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
         if (call?.answer !== undefined) {
           calls.delete(detail.assignmentId);
         }
-        config.onNotice({
+        notifyAndLog({
           kind: "refused",
           code: rule.code,
           message: describe(
@@ -842,6 +957,7 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
         return;
       case "connectionToken":
         if (payload.value.token !== "") {
+          rememberToken(payload.value.token);
           yield* FiberHandle.run(
             side.token,
             tokenRefresher(
@@ -921,9 +1037,26 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
       Effect.repeat({ until: (closing) => closing, schedule: POLL }),
       Effect.andThen(Effect.sleep(Duration.millis(CLOSE_GRACE_MS)))
     );
+    const registrationTimeout = Effect.sleep(
+      Duration.millis(REGISTRATION_TIMEOUT_MS)
+    ).pipe(
+      Effect.andThen(
+        Effect.suspend(() =>
+          state.registered
+            ? Effect.never
+            : Effect.fail(
+                Reconnect.make({
+                  immediate: false,
+                  reason: `the connection timed out: the gateway did not answer within ${REGISTRATION_TIMEOUT_MS / 1000} s`,
+                })
+              )
+        )
+      )
+    );
     yield* stream.messages.pipe(
       Stream.interruptWhen(closeTimeout),
-      Stream.runForEach((incoming) => handle(state, incoming, side))
+      Stream.runForEach((incoming) => handle(state, incoming, side)),
+      Effect.raceFirst(registrationTimeout)
     );
     if (state.serverDraining) {
       return "server_drained" satisfies SessionEnd;
@@ -939,11 +1072,16 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
     if (max === undefined || failures < max) {
       return Effect.void;
     }
+    const to = config.address === undefined ? "" : ` at ${config.address}`;
+    const why =
+      connection.lastReason === undefined
+        ? ""
+        : `. The last reason: ${connection.lastReason}`;
     return Effect.fail(
       WorkerError.make({
         code: "reconnects_exhausted",
         message: describe(
-          `The worker could not keep a stream to the gateway after ${failures} attempts`,
+          `The worker could not keep a stream to the gateway${to} after ${failures} attempts${why}`,
           "Check STRAIT_WORKER_ADDR and the network, or raise reconnect.maxAttempts",
           "reconnects_exhausted"
         ),
@@ -951,14 +1089,23 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
     );
   };
 
-  /** The wait before the next stream after `failure` (`undefined`: the backoff), or the stop it means. */
-  const delayAfter = (
-    failure: GatewayClosed | Reconnect | WorkerError
-  ): Effect.Effect<number | undefined, WorkerError> => {
+  /**
+   * Why a stream ended and the wait before the next one (`undefined`: the backoff), or the stop that its failure means.
+   */
+  const lossOf = (
+    outcome: Result.Result<unknown, GatewayClosed | Reconnect | WorkerError>
+  ): Effect.Effect<
+    { readonly delayMs?: number | undefined; readonly reason: string },
+    WorkerError
+  > => {
+    if (Result.isSuccess(outcome)) {
+      return Effect.succeed({ reason: "the gateway ended the stream" });
+    }
+    const { failure } = outcome;
     const decision = isGatewayClosed(failure) ? classify(failure) : failure;
     return isWorkerError(decision)
       ? Effect.fail(decision)
-      : Effect.succeed(decision.delayMs);
+      : Effect.succeed(decision);
   };
 
   const loop = Effect.fn("loop")(function* () {
@@ -973,19 +1120,19 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
       if (Result.isSuccess(outcome) && outcome.success === "server_drained") {
         continue;
       }
-      const delay = Result.isFailure(outcome)
-        ? yield* delayAfter(outcome.failure)
-        : undefined;
+      const { reason, delayMs } = yield* lossOf(outcome);
+      connection.lastReason = reason;
       if ((yield* isDraining) && running === 0 && !unansweredWork()) {
         return;
       }
       yield* checkAttempts(failures);
       const random = yield* Random.next;
       const wait =
-        delay === undefined
+        delayMs === undefined
           ? reconnectDelayMs(failures, config.reconnect, random)
-          : retryAfterDelayMs(delay, config.reconnect.jitter, random);
+          : retryAfterDelayMs(delayMs, config.reconnect.jitter, random);
       failures += 1;
+      connection.lost({ reason, nowMs: now, nextTryMs: wait });
       yield* Effect.sleep(Duration.millis(wait));
     }
   });
@@ -993,12 +1140,67 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
   /** Stops the calls that are still running when the drain timeout passes. */
   const stopLateCalls = Effect.sleep(
     Duration.millis(config.drainTimeoutMs)
-  ).pipe(Effect.andThen(FiberMap.clear(callFibers)));
+  ).pipe(
+    Effect.andThen(
+      Effect.suspend(() => {
+        drainTimedOut = true;
+        const late = [...calls.values()].filter(
+          (call) => call.answer === undefined
+        ).length;
+        if (late > 0) {
+          log({
+            level: "warn",
+            event: "notice",
+            message: `The drain took longer than drainTimeoutMs (${config.drainTimeoutMs} ms): the worker stopped ${late} of its calls, and Strait gives them to another attempt`,
+          });
+        }
+        return FiberMap.clear(callFibers);
+      })
+    )
+  );
+
+  /**
+   * A drain while there is no connection: nothing asks the gateway, so the worker ends once its calls have ended and
+   * their answers were sent on a later stream, or when the drain timeout passes.
+   */
+  const drainedOffline = Deferred.await(drainRequested).pipe(
+    Effect.andThen(
+      Effect.sync(
+        () =>
+          current?.registered !== true &&
+          (drainTimedOut || (running === 0 && !unansweredWork()))
+      ).pipe(Effect.repeat({ until: (over) => over, schedule: POLL }))
+    )
+  );
+
+  const withoutSecrets = (error: WorkerError): WorkerError =>
+    WorkerError.make({
+      ...error,
+      message: cutSecrets(error.message, knownSecrets()),
+    });
 
   const main = yield* Effect.forkScoped(
     loop().pipe(
-      Effect.tapError((error) => Deferred.fail(registered, error)),
-      Effect.ensuring(Deferred.succeed(registered, undefined)),
+      Effect.raceFirst(drainedOffline),
+      Effect.mapError(withoutSecrets),
+      Effect.tapError((error) => {
+        log({
+          level: "error",
+          event: "stopped",
+          message: `The worker stopped. ${error.message}`,
+          code: error.code,
+          address: config.address,
+        });
+        return Deferred.fail(registered, error);
+      }),
+      Effect.ensuring(
+        Effect.suspend(() =>
+          Deferred.fail(
+            registered,
+            withoutSecrets(stoppedEarly(connection.lastReason))
+          )
+        )
+      ),
       Effect.asVoid
     )
   );

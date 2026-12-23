@@ -59,45 +59,56 @@ describe("createStraitProvider", () => {
     expect(seen.named("reportCost")).toEqual([400]);
   });
 
-  test("wrapGenerate logs tool calls from content", async () => {
-    const { ctx, record } = recordingContext("run_ai");
-    const provider = createStraitProvider(ctx, { providerName: "anthropic" });
+  test.each([
+    { logToolInputs: undefined, given: {} },
+    { logToolInputs: false, given: {} },
+    { logToolInputs: true, given: { input: { query: "caf\u00e9" } } },
+  ])(
+    "wrapGenerate logs the name and the size of each tool call, and its input with logToolInputs: $logToolInputs",
+    async ({ logToolInputs, given }) => {
+      const { ctx, record } = recordingContext("run_ai");
+      const provider = createStraitProvider(ctx, {
+        providerName: "anthropic",
+        logToolInputs,
+      });
 
-    await provider.wrapGenerate?.({
-      doGenerate: (async () => ({
-        content: [
-          {
-            type: "tool-call" as const,
-            toolCallId: "tc_1",
-            toolName: "search",
-            input: JSON.stringify({ query: "test" }),
-          },
-          {
-            type: "tool-call" as const,
-            toolCallId: "tc_2",
-            toolName: "calculate",
-            input: JSON.stringify({ expression: "1+1" }),
-          },
-        ],
-        finishReason: "tool-calls" as const,
-        warnings: [],
-        usage: mockUsage(50, 25),
-      })) as never,
-      doStream: (async () => ({ stream: new ReadableStream() })) as never,
-      params: {} as never,
-      model: {} as never,
-    });
+      await provider.wrapGenerate?.({
+        doGenerate: (async () => ({
+          content: [
+            {
+              type: "tool-call" as const,
+              toolCallId: "tc_1",
+              toolName: "search",
+              input: JSON.stringify({ query: "caf\u00e9" }),
+            },
+            {
+              type: "tool-call" as const,
+              toolCallId: "tc_2",
+              toolName: "calculate",
+              input: JSON.stringify({ expression: "1+1" }),
+            },
+          ],
+          finishReason: "tool-calls" as const,
+          warnings: [],
+          usage: mockUsage(50, 25),
+        })) as never,
+        doStream: (async () => ({ stream: new ReadableStream() })) as never,
+        params: {} as never,
+        model: {} as never,
+      });
 
-    const tools = (await record()).events.filter((event) =>
-      event.message?.startsWith("tool call")
-    );
-    expect(tools).toHaveLength(2);
-    expect(tools[0]?.data).toEqual({
-      toolName: "search",
-      input: { query: "test" },
-    });
-    expect(tools[1]?.message).toBe("tool call calculate");
-  });
+      const tools = (await record()).events.filter((event) =>
+        event.message?.startsWith("tool call")
+      );
+      expect(tools).toHaveLength(2);
+      expect(tools[0]?.data).toEqual({
+        toolName: "search",
+        inputBytes: 17,
+        ...given,
+      });
+      expect(tools[1]?.message).toBe("tool call calculate");
+    }
+  );
 
   test("wrapGenerate skips usage when reportUsage is false", async () => {
     const { ctx, record } = recordingContext("run_ai");

@@ -51,12 +51,8 @@ const CONSOLE_KNOWN: Readonly<Record<string, readonly Planted[]>> = {};
 const ELSEWHERE: Readonly<
   Record<string, Partial<Record<Sink, readonly Planted[]>>>
 > = {
-  // The text of the error that ended a workflow is the message of its notice, as the code of the customer wrote it.
-  worker: { notices: ["API key", "signing secret", "run token", "input"] },
   // The text of a refusal is the text of the server, which repeats a value in this test.
   client: { errors: ["input"] },
-  // `withStrait` logs each tool call with its input to the logs of the run, in Strait.
-  ai: { "run logs": ["input"] },
 };
 
 /** A part of what each surface must have run, so that no silent surface passes. */
@@ -99,8 +95,8 @@ test("C10: the places that must hold something were read", async () => {
   expect(client?.report["debug log"].length).toBeGreaterThan(0);
   expect(client?.report.errors.length).toBeGreaterThan(0);
   expect(ai?.report["run logs"].length).toBeGreaterThan(0);
-  // The two lines that serve() prints itself today.
-  expect(serve?.stdout).toContain("STRAIT SIGNATURE CHECK IS OFF");
+  // The two lines that serve() prints for the settings of this test.
+  expect(serve?.stderr).toContain("STRAIT SIGNATURE CHECK IS OFF");
   expect(serve?.stderr).toContain("bodyParser: false");
 });
 

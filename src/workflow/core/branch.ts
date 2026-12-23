@@ -1,5 +1,6 @@
 import { Cause, Clock, Deferred, Effect, Exit, Result } from "effect";
 import type { Digest } from "effect/crypto";
+import { FailureReports } from "../../log/failures";
 import type { WorkflowFailure } from "../errors";
 import { cutError, invalidStep, isWorkflowFailure, notJson } from "../errors";
 import type { RunLink } from "../ports/run-link";
@@ -202,7 +203,9 @@ export const errorBodyOf = (failure: unknown): Effect.Effect<StepErrorBody> => {
       )
     );
   }
-  return Effect.succeed(cutError({ message: String(error) }, undefined));
+  return Effect.map(FailureReports, (reports) =>
+    cutError({ message: reports.textOf(error) }, undefined)
+  );
 };
 
 /** The fields of a write that ended: completed with its value, or failed with its error. @internal */
@@ -375,6 +378,20 @@ export const runStep = (
     }
   });
 
+/** Tells the log that a try of a step failed. */
+const reportTry = (id: StepId, key: string, attempt: number, error: unknown) =>
+  Effect.map(FailureReports, (reports) =>
+    reports.stepFailed({ name: id.name, key, attempt, error })
+  );
+
+/** The retry rule of a failed try, unless its error says that another try cannot help. */
+const retryOf = (fields: EndFields, { retry }: RunOptions) =>
+  fields.state === "failed" &&
+  fields.error.retry !== false &&
+  retry !== undefined
+    ? { retry }
+    : {};
+
 /** Runs one try and returns what to save. */
 const runOnce = (
   branch: Branch,
@@ -422,13 +439,18 @@ const runOnce = (
         ending.value
       );
     }
-    const retry =
-      fields.state === "failed" &&
-      fields.error.retry !== false &&
-      options.retry !== undefined
-        ? { retry: options.retry }
-        : {};
-    return { ...base, ...fields, ...retry } satisfies StepWrite;
+    if (fields.state === "failed") {
+      const error =
+        ending._tag === "Error"
+          ? ending.error
+          : { _tag: "WorkflowFailure", ...fields.error };
+      yield* reportTry(id, info.key, attempt, error);
+    }
+    return {
+      ...base,
+      ...fields,
+      ...retryOf(fields, options),
+    } satisfies StepWrite;
   });
 
 /** The result of a final row as the code sees it: its value, or its error with the step key. @internal */

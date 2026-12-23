@@ -8,6 +8,7 @@ import {
   Result,
 } from "effect";
 import type { Digest } from "effect/crypto";
+import { FailureReports } from "../../log/failures";
 import { clientError, isWorkflowFailure } from "../errors";
 import { Telemetry } from "../ports/telemetry";
 import { ErrorType } from "../protocol/errors";
@@ -49,6 +50,7 @@ export const executeCall = (
     const saver = new Saver(state);
     const telemetry = yield* Telemetry;
     const outcome = yield* runCall(state, saver, code);
+    (yield* FailureReports).callEnded(outcome);
     yield* telemetry.emit({
       kind: "call_ended",
       outcome: outcome.outcome,
@@ -92,6 +94,7 @@ const runCall = (
       }
       input = read.success;
     }
+    (yield* FailureReports).input(input);
     const timer = yield* Effect.forkDetach(endTimer(state));
     const outcome = yield* (
       call.cleanup === undefined
@@ -327,6 +330,28 @@ const failedStepOf = (
     }
   });
 
+/** The name of the failed step with a key, for the log. */
+const nameOf = (state: CallState, key: string) =>
+  Effect.gen(function* () {
+    for (const row of state.rows.values()) {
+      if (row.state === "failed" && (yield* stepKey(rowId(row))) === key) {
+        return row.name;
+      }
+    }
+  });
+
+/** Tells the log that the function failed, and with the error of which step. */
+const reportFailure = (
+  state: CallState,
+  error: unknown,
+  step: string | undefined
+) =>
+  Effect.gen(function* () {
+    const stepName =
+      step === undefined ? undefined : yield* nameOf(state, step);
+    (yield* FailureReports).callFailed({ error, step, stepName });
+  });
+
 /** Turns the end of the function into the outcome of the call. */
 const outcomeOf = (
   state: CallState,
@@ -352,10 +377,13 @@ const outcomeOf = (
     if (ending._tag === "Error") {
       const { error } = ending;
       const body = yield* errorBodyOf(error);
-      return failed(met, body, yield* failedStepOf(state, error));
+      const step = yield* failedStepOf(state, error);
+      yield* reportFailure(state, error, step);
+      return failed(met, body, step);
     }
     const lost = state.notAwaitedError();
     if (lost !== undefined) {
+      yield* reportFailure(state, lost, undefined);
       return failed(met, yield* errorBodyOf(lost));
     }
     const output = yield* jsonOf(

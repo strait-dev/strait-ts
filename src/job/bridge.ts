@@ -7,6 +7,8 @@
  */
 import { Effect, Option, Predicate } from "effect";
 import type { EffectDomains } from "../client/_generated/effect-domains";
+import type { Caller } from "../client/caller";
+import { callerOf } from "../client/caller";
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import type { StraitClient } from "../client/promise";
@@ -24,20 +26,31 @@ import { makeMemoryRunApi, runApiFromSdk } from "./run-api";
 import type { SchemaInput } from "./schema";
 import type { RunMeta } from "./types";
 
-/** Runs a call of the run context. */
-type Runner = <A>(effect: Effect.Effect<A, StraitError>) => Promise<A>;
+/** Runs a call of the run context. The stack of its error starts at `caller`. */
+type Runner = <A>(
+  effect: Effect.Effect<A, StraitError>,
+  caller: Caller
+) => Promise<A>;
+
+/** The Promise form of a call of the run context: its errors show the line that called it first. */
+const sending = <Args extends readonly unknown[], A>(
+  run: Runner,
+  effectOf: (...args: Args) => Effect.Effect<A, StraitError>
+): ((...args: Args) => Promise<A>) => {
+  const send = (...args: Args) => run(effectOf(...args), callerOf(send));
+  return send;
+};
 
 const toStore = <S>(store: EffectStore<S>, run: Runner): Store<S> => ({
-  get: ((key: string, schema?: SchemaInput<unknown>) =>
-    run(
-      Effect.map(
-        schema === undefined ? store.get(key) : store.get(key, schema),
-        Option.getOrUndefined
-      )
-    )) as Store<S>["get"],
-  set: (key, value, options) => run(store.set(key, value, options)),
-  delete: (key) => run(store.delete(key)),
-  list: () => run(store.list),
+  get: sending(run, (key: string, schema?: SchemaInput<unknown>) =>
+    Effect.map(
+      schema === undefined ? store.get(key) : store.get(key, schema),
+      Option.getOrUndefined
+    )
+  ) as Store<S>["get"],
+  set: sending(run, store.set),
+  delete: sending(run, store.delete),
+  list: sending(run, () => store.list),
 });
 
 /**
@@ -61,7 +74,7 @@ export const toPromiseContext = (
       once: true,
     });
   }
-  const run: Runner = (effect) =>
+  const run: Runner = (effect, caller) =>
     runPromise(
       Effect.tapError(effect, (error) =>
         Effect.sync(() => {
@@ -69,7 +82,8 @@ export const toPromiseContext = (
             controller.abort(error);
           }
         })
-      )
+      ),
+      caller
     );
   return contextWith(ctx, controller.signal, run);
 };
@@ -93,20 +107,18 @@ const contextWith = (
     warn: (message, data) => Effect.runSync(ctx.log.warn(message, data)),
     error: (message, data) => Effect.runSync(ctx.log.error(message, data)),
   },
-  annotate: (annotations) => run(ctx.annotate(annotations)),
-  progress: (percent, message, options) =>
-    run(ctx.progress(percent, message, options)),
-  heartbeat: () => run(ctx.heartbeat),
-  checkpoint: (state) => run(ctx.checkpoint(state)),
-  output: (key, value, options) => run(ctx.output(key, value, options)),
+  annotate: sending(run, ctx.annotate),
+  progress: sending(run, ctx.progress),
+  heartbeat: sending(run, () => ctx.heartbeat),
+  checkpoint: sending(run, ctx.checkpoint),
+  output: sending(run, ctx.output),
   data: toStore(ctx.data, run),
   memory: toStore(ctx.memory, run),
-  spawn: (jobSlug, payload, options) =>
-    run(ctx.spawn(jobSlug, payload, options)),
-  continue: (payload) => run(ctx.continue(payload)),
-  waitForEvent: (eventKey, options) => run(ctx.waitForEvent(eventKey, options)),
-  reportCost: (costMicrousd) => run(ctx.reportCost(costMicrousd)),
-  chunk: (chunk, options) => run(ctx.chunk(chunk, options)),
+  spawn: sending(run, ctx.spawn),
+  continue: sending(run, ctx.continue),
+  waitForEvent: sending(run, ctx.waitForEvent),
+  reportCost: sending(run, ctx.reportCost),
+  chunk: sending(run, ctx.chunk),
 });
 
 const fromPromiseSdk = (

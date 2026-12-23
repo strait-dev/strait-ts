@@ -31,6 +31,8 @@ export class GatewayClosed extends Schema.TaggedError<
   retryAfterMs: Schema.Finite,
   minimumVersion: Schema.String,
   maximumVersion: Schema.String,
+  /** Why the connection failed, in plain words, when the network or TLS failed. */
+  reason: Schema.optional(Schema.String),
 }) {}
 
 /** One open stream to a gateway. */

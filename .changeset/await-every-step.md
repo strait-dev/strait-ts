@@ -11,3 +11,4 @@ Workflows, child outputs and AI reports no longer fail in silence.
 - `ctx.reportCost` keeps the sum of the execution and sends the total, as the API asks. Before, each report replaced the one before, so a run kept only its last cost.
 - `@strait/ts/ai`: the text of a stream arrives in order with the last chunk last, and a streamed call reports its usage and cost. A report that fails is logged once and never breaks the call of the model.
 - `@strait/ts/testing`: `resolveInvoke` refuses an output that the output schema of the child refuses, with `strait.test_invalid_output`.
+- `@strait/ts/ai` logs the name of each tool call and the size of its input. The input itself, which may hold personal data, is logged only with `logToolInputs: true`. Before, it always was.
