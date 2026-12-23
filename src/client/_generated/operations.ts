@@ -327,6 +327,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: ApprovalStats,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-cost-analytics": {
@@ -345,6 +346,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: CostAnalytics,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-cost-by-tag": {
@@ -364,6 +366,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageTagCost,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-cost-by-trigger": {
@@ -382,6 +385,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageCostByTrigger,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-cost-forecast": {
@@ -400,6 +404,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: CostForecast,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-cost-insights": {
@@ -419,6 +424,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: CostInsights,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-cost-trends": {
@@ -437,6 +443,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageCostTrendPoint,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-event-latency": {
@@ -455,6 +462,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: EventLatencyStats,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-event-volume": {
@@ -474,6 +482,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageEventVolumeBucket,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-job-comparison": {
@@ -493,6 +502,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageJobComparison,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-job-history": {
@@ -513,6 +523,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageJobHistoryBucket,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-job-reliability": {
@@ -532,6 +543,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageJobReliability,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-performance-analytics": {
@@ -549,6 +561,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PerformanceAnalytics,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-pipeline-analytics-summary": {
@@ -567,6 +580,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PipelineSummary,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-pipeline-completion-rates": {
@@ -586,6 +600,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PagePipelineCompletionBucket,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-pipeline-step-durations": {
@@ -605,6 +620,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageStepDuration,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-run-duration-distribution": {
@@ -623,6 +639,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageRunDurationBucket,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-run-failure-reasons": {
@@ -642,6 +659,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageRunFailureReason,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-run-summary": {
@@ -660,6 +678,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: RunSummary,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-runs-by-trigger": {
@@ -678,6 +697,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageRunsByTrigger,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-runs-by-version": {
@@ -697,6 +717,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageRunsByVersion,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-runs-over-time": {
@@ -716,6 +737,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageRunTimelineBucket,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-tag-summary": {
@@ -735,6 +757,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageTagSummary,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-top-costs": {
@@ -754,6 +777,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageTopCostItem,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-top-failing-jobs": {
@@ -773,6 +797,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageTopFailingJob,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-top-failing-tags": {
@@ -792,6 +817,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageTopFailingTag,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-top-failing-webhooks": {
@@ -811,6 +837,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageTopFailingEndpoint,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-webhook-delivery-stats": {
@@ -829,6 +856,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageWebhookEndpointStats,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-webhook-endpoint-health": {
@@ -848,6 +876,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageWebhookHealthBucket,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-api-key": {
@@ -863,6 +892,7 @@ export const operations = {
     body: CreateAPIKeyRequest,
     bodyKind: "json",
     response: CreateAPIKeyResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-api-key": {
@@ -880,6 +910,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: APIKey,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-api-keys": {
@@ -903,6 +934,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageAPIKey,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "revoke-api-key": {
@@ -920,6 +952,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "rotate-api-key": {
@@ -937,6 +970,7 @@ export const operations = {
     body: RotateAPIKeyRequest,
     bodyKind: "json",
     response: RotatedAPIKey,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-approval-route": {
@@ -952,6 +986,7 @@ export const operations = {
     body: ApprovalRouteRequest,
     bodyKind: "json",
     response: ApprovalRouteResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "decide-approval": {
@@ -975,6 +1010,7 @@ export const operations = {
     body: DecideApprovalRequest,
     bodyKind: "json",
     response: DecideApprovalResponse,
+    responseKind: "json",
     idempotencyHeader: "Idempotency-Key",
   },
   "delete-approval-route": {
@@ -992,6 +1028,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "get-approval": {
@@ -1009,6 +1046,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: ApprovalResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-approval-route": {
@@ -1026,6 +1064,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: ApprovalRouteResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-approval-settings": {
@@ -1041,6 +1080,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: ApprovalSettingsBody,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-approval-routes": {
@@ -1059,6 +1099,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageApprovalRouteResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-approvals": {
@@ -1082,6 +1123,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageApprovalResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-approval-route": {
@@ -1099,6 +1141,7 @@ export const operations = {
     body: UpdateApprovalRouteRequest,
     bodyKind: "json",
     response: ApprovalRouteResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-approval-settings": {
@@ -1114,6 +1157,7 @@ export const operations = {
     body: UpdateApprovalSettingsRequest,
     bodyKind: "json",
     response: ApprovalSettingsBody,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "export-audit-events": {
@@ -1139,6 +1183,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: Schema.Unknown,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-audit-event": {
@@ -1156,6 +1201,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: AuditEvent,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-audit-events": {
@@ -1180,6 +1226,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageAuditEvent,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "verify-audit-events": {
@@ -1197,6 +1244,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: AuditChainVerification,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-stream-token": {
@@ -1212,6 +1260,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: CreateSSETokenOutputBody,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-bulk-trigger": {
@@ -1229,6 +1278,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: BatchOperation,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-bulk-triggers": {
@@ -1247,6 +1297,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageBatchOperation,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "apply-bundle": {
@@ -1262,6 +1313,7 @@ export const operations = {
     body: ApplyBundleRequest,
     bodyKind: "json",
     response: BundleResult,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "check-bundle": {
@@ -1277,6 +1329,7 @@ export const operations = {
     body: CheckBundleRequest,
     bodyKind: "json",
     response: BundleResult,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-job-canary": {
@@ -1294,6 +1347,7 @@ export const operations = {
     body: CreateJobCanaryRequest,
     bodyKind: "json",
     response: CanaryDeployment,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-pipeline-canary": {
@@ -1311,6 +1365,7 @@ export const operations = {
     body: CreateCanaryDeploymentRequest,
     bodyKind: "json",
     response: CanaryDeployment,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-job-canary": {
@@ -1328,6 +1383,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: CanaryDeployment,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-pipeline-canary": {
@@ -1345,6 +1401,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: CanaryDeployment,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "rollback-job-canary": {
@@ -1362,6 +1419,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: CanaryDeployment,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "rollback-pipeline-canary": {
@@ -1379,6 +1437,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: RolledBackCanary,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-job-canary": {
@@ -1396,6 +1455,7 @@ export const operations = {
     body: UpdateCanaryRequest,
     bodyKind: "json",
     response: CanaryDeployment,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-pipeline-canary": {
@@ -1413,6 +1473,7 @@ export const operations = {
     body: UpdateCanaryRequest,
     bodyKind: "json",
     response: CanaryDeployment,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "purge-dead-letter": {
@@ -1430,6 +1491,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: AdminDLQAckOutputBody,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "unhide-dead-letter": {
@@ -1447,6 +1509,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: AdminDLQAckOutputBody,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-deployment": {
@@ -1462,6 +1525,7 @@ export const operations = {
     body: CreateDeploymentVersionRequest,
     bodyKind: "json",
     response: DeploymentResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "finalize-deployment": {
@@ -1479,6 +1543,7 @@ export const operations = {
     body: FinalizeDeploymentVersionRequest,
     bodyKind: "json",
     response: DeploymentResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-deployment": {
@@ -1496,6 +1561,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: DeploymentResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-deployments": {
@@ -1515,6 +1581,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageDeploymentResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "promote-deployment": {
@@ -1532,6 +1599,7 @@ export const operations = {
     body: DeploymentVersionMutationRequest,
     bodyKind: "json",
     response: PromotedDeployment,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "rollback-deployment": {
@@ -1549,6 +1617,7 @@ export const operations = {
     body: DeploymentVersionMutationRequest,
     bodyKind: "json",
     response: PromotedDeployment,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "archive-environment": {
@@ -1566,6 +1635,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: EnvironmentResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-environment": {
@@ -1581,6 +1651,7 @@ export const operations = {
     body: CreateEnvironmentRequest,
     bodyKind: "json",
     response: EnvironmentResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "delete-environment": {
@@ -1598,6 +1669,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "get-environment": {
@@ -1615,6 +1687,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: EnvironmentResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-environment-variables": {
@@ -1632,6 +1705,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-environments": {
@@ -1650,6 +1724,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageEnvironmentResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "unarchive-environment": {
@@ -1667,6 +1742,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: EnvironmentResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-environment": {
@@ -1684,6 +1760,7 @@ export const operations = {
     body: UpdateEnvironmentRequest,
     bodyKind: "json",
     response: EnvironmentResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-event-source": {
@@ -1699,6 +1776,7 @@ export const operations = {
     body: CreateEventSourceRequest,
     bodyKind: "json",
     response: EventSource,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-event-trigger": {
@@ -1714,6 +1792,7 @@ export const operations = {
     body: CreateEventTriggerRequest,
     bodyKind: "json",
     response: EventTriggerResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "delete-event-source": {
@@ -1731,6 +1810,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "delete-event-trigger": {
@@ -1748,6 +1828,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "get-event-source": {
@@ -1765,6 +1846,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: EventSource,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-event-trigger": {
@@ -1782,6 +1864,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: EventTriggerResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-event-sources": {
@@ -1797,6 +1880,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageEventSource,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-event-triggers": {
@@ -1827,6 +1911,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageEventTriggerResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-event-source": {
@@ -1844,6 +1929,7 @@ export const operations = {
     body: UpdateEventSourceRequest,
     bodyKind: "json",
     response: EventSource,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-event-trigger": {
@@ -1861,6 +1947,7 @@ export const operations = {
     body: UpdateEventTriggerRequest,
     bodyKind: "json",
     response: EventTriggerResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "cancel-wait": {
@@ -1878,6 +1965,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: EventTrigger,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-event": {
@@ -1895,6 +1983,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: EventDetail,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-event-storage": {
@@ -1910,6 +1999,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: EventStorageResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-wait": {
@@ -1927,6 +2017,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: EventTrigger,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-wait-stats": {
@@ -1942,6 +2033,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: EventTriggerStats,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-events": {
@@ -1976,6 +2068,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageEventResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-waits": {
@@ -2004,6 +2097,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageEventTrigger,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "purge-waits": {
@@ -2019,6 +2113,7 @@ export const operations = {
     body: PurgeEventTriggersRequest,
     bodyKind: "json",
     response: PurgedWaits,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "send-event": {
@@ -2034,6 +2129,7 @@ export const operations = {
     body: SendEventsRequest,
     bodyKind: "json",
     response: SendEventsResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "stream-wait": {
@@ -2054,6 +2150,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "export-jobs": {
@@ -2071,6 +2168,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: Schema.Unknown,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "export-pipelines": {
@@ -2088,6 +2186,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: Schema.Unknown,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "export-runs": {
@@ -2107,6 +2206,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: Schema.Unknown,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "health-check": {
@@ -2122,6 +2222,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: HealthCheckOutputBody,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "health-ready": {
@@ -2137,6 +2238,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: HealthCheckOutputBody,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-job-group": {
@@ -2152,6 +2254,7 @@ export const operations = {
     body: CreateJobGroupRequest,
     bodyKind: "json",
     response: JobGroup,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "delete-job-group": {
@@ -2169,6 +2272,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "get-job-group": {
@@ -2186,6 +2290,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: JobGroup,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-job-group-stats": {
@@ -2203,6 +2308,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: JobGroupStats,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-job-groups": {
@@ -2221,6 +2327,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageJobGroup,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "pause-job-group": {
@@ -2238,6 +2345,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: StatusAnswer,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "resume-job-group": {
@@ -2255,6 +2363,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: StatusAnswer,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-job-group": {
@@ -2272,6 +2381,7 @@ export const operations = {
     body: UpdateJobGroupRequest,
     bodyKind: "json",
     response: JobGroup,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "bulk-create-jobs": {
@@ -2287,6 +2397,7 @@ export const operations = {
     body: BatchCreateJobsRequest,
     bodyKind: "json",
     response: BatchCreateJobsResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "bulk-disable-jobs": {
@@ -2302,6 +2413,7 @@ export const operations = {
     body: BatchJobIDsRequest,
     bodyKind: "json",
     response: BatchUpdateResult,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "bulk-enable-jobs": {
@@ -2317,6 +2429,7 @@ export const operations = {
     body: BatchJobIDsRequest,
     bodyKind: "json",
     response: BatchUpdateResult,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "bulk-trigger-job": {
@@ -2339,6 +2452,7 @@ export const operations = {
     body: BulkTriggerRequest,
     bodyKind: "json",
     response: BulkTriggerResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "clone-job": {
@@ -2356,6 +2470,7 @@ export const operations = {
     body: CloneJobRequest,
     bodyKind: "json",
     response: Job,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-job": {
@@ -2371,6 +2486,7 @@ export const operations = {
     body: CreateJobRequest,
     bodyKind: "json",
     response: Job,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-job-dependency": {
@@ -2388,6 +2504,7 @@ export const operations = {
     body: CreateJobDependencyRequest,
     bodyKind: "json",
     response: JobDependency,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "delete-job": {
@@ -2405,6 +2522,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "delete-job-dependency": {
@@ -2423,6 +2541,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "get-job": {
@@ -2440,6 +2559,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: Job,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-job-health": {
@@ -2459,6 +2579,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: JobHealthResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-job-version": {
@@ -2477,6 +2598,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: JobVersion,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-job-dependencies": {
@@ -2497,6 +2619,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageJobDependency,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-job-versions": {
@@ -2517,6 +2640,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageJobVersion,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-jobs": {
@@ -2542,6 +2666,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageJob,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "pause-job": {
@@ -2559,6 +2684,7 @@ export const operations = {
     body: PauseJobRequest,
     bodyKind: "json",
     response: Job,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "resume-job": {
@@ -2576,6 +2702,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: Job,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "trigger-job": {
@@ -2603,6 +2730,7 @@ export const operations = {
     body: TriggerRequest,
     bodyKind: "json",
     response: TriggeredJob,
+    responseKind: "json",
     idempotencyHeader: "Idempotency-Key",
   },
   "update-job": {
@@ -2620,6 +2748,7 @@ export const operations = {
     body: UpdateJobRequest,
     bodyKind: "json",
     response: Job,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-job-endpoint": {
@@ -2637,6 +2766,7 @@ export const operations = {
     body: SetJobEndpointRequest,
     bodyKind: "json",
     response: SetJobEndpointResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "verify-job-endpoint": {
@@ -2654,6 +2784,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: VerifyJobEndpointResult,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-log-drain": {
@@ -2669,6 +2800,7 @@ export const operations = {
     body: CreateLogDrainRequest,
     bodyKind: "json",
     response: LogDrain,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "delete-log-drain": {
@@ -2686,6 +2818,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "get-log-drain": {
@@ -2703,6 +2836,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: LogDrain,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-log-drains": {
@@ -2718,6 +2852,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageLogDrain,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-log-drain": {
@@ -2735,6 +2870,7 @@ export const operations = {
     body: UpdateLogDrainRequest,
     bodyKind: "json",
     response: LogDrain,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-notification-channel": {
@@ -2750,6 +2886,7 @@ export const operations = {
     body: CreateNotificationChannelRequest,
     bodyKind: "json",
     response: NotificationChannel,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "delete-notification-channel": {
@@ -2767,6 +2904,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "get-notification-channel": {
@@ -2784,6 +2922,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: NotificationChannel,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-notification-channels": {
@@ -2799,6 +2938,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageNotificationChannel,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-notification-deliveries": {
@@ -2817,6 +2957,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageNotificationDelivery,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-notification-channel": {
@@ -2834,6 +2975,7 @@ export const operations = {
     body: UpdateNotificationChannelRequest,
     bodyKind: "json",
     response: NotificationChannel,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-organization-cost-budget": {
@@ -2851,6 +2993,7 @@ export const operations = {
     body: CreateOrgCostBudgetRequest,
     bodyKind: "json",
     response: CostBudget,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "delete-organization-cost-budget": {
@@ -2869,6 +3012,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "get-organization-cost-budget": {
@@ -2887,6 +3031,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: CostBudget,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-organization-cost-budget-timezone": {
@@ -2904,6 +3049,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: OrgCostTimezone,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-organization-cost-budgets": {
@@ -2926,6 +3072,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageCostBudget,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-organization-jobs": {
@@ -2946,6 +3093,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageJob,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-organization-runs": {
@@ -2966,6 +3114,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageRunSummary,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-organization-cost-budget": {
@@ -2984,6 +3133,7 @@ export const operations = {
     body: UpdateCostBudgetRequest,
     bodyKind: "json",
     response: CostBudget,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-organization-cost-budget-timezone": {
@@ -3001,6 +3151,7 @@ export const operations = {
     body: OrgCostTimezone,
     bodyKind: "json",
     response: OrgCostTimezone,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-pipeline-dead-letters": {
@@ -3019,6 +3170,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PagePipelineDeadLetter,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "replay-pipeline-dead-letter": {
@@ -3036,6 +3188,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PipelineDeadLetter,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-pipeline-settings": {
@@ -3051,6 +3204,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PipelinePolicy,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-pipeline-settings": {
@@ -3066,6 +3220,7 @@ export const operations = {
     body: UpsertPipelinePolicyRequest,
     bodyKind: "json",
     response: PipelinePolicy,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "clone-pipeline": {
@@ -3083,6 +3238,7 @@ export const operations = {
     body: ClonePipelineRequest,
     bodyKind: "json",
     response: PipelineResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-pipeline": {
@@ -3098,6 +3254,7 @@ export const operations = {
     body: CreatePipelineRequest,
     bodyKind: "json",
     response: PipelineResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-pipeline-simulation": {
@@ -3115,6 +3272,7 @@ export const operations = {
     body: SimulatePipelineRequest,
     bodyKind: "json",
     response: PipelineSimulation,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "delete-pipeline": {
@@ -3132,6 +3290,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "delete-pipeline-draft": {
@@ -3149,6 +3308,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "diff-pipeline-versions": {
@@ -3169,6 +3329,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PipelineVersionDiff,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "dry-run-pipeline": {
@@ -3186,6 +3347,7 @@ export const operations = {
     body: DryRunPipelineRequest,
     bodyKind: "json",
     response: CheckedPipeline,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-pipeline": {
@@ -3203,6 +3365,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PipelineResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-pipeline-draft": {
@@ -3220,6 +3383,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PipelineDraftResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-pipeline-graph": {
@@ -3239,6 +3403,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PipelineGraphResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-pipeline-simulation": {
@@ -3257,6 +3422,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PipelineSimulation,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-pipeline-version": {
@@ -3275,6 +3441,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PipelineVersionDetail,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-shared-pipeline-simulation": {
@@ -3290,6 +3457,7 @@ export const operations = {
     body: GetSharedPipelineSimulationInputBody,
     bodyKind: "json",
     response: SharedPipelineSimulation,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-active-pipeline-versions": {
@@ -3307,6 +3475,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: ActiveVersionsResponseBody,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-pipeline-versions": {
@@ -3327,6 +3496,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PagePipelineVersion,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-pipelines": {
@@ -3347,6 +3517,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PagePipeline,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "plan-pipeline": {
@@ -3364,6 +3535,7 @@ export const operations = {
     body: PipelinePlanRequest,
     bodyKind: "json",
     response: PipelinePlan,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "publish-pipeline-draft": {
@@ -3381,6 +3553,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: UpdatePipelineResponseBody,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "run-pipeline-test-suite": {
@@ -3405,6 +3578,7 @@ export const operations = {
     body: TestSuite,
     bodyKind: "json",
     response: SuiteResult,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "save-pipeline-draft": {
@@ -3422,6 +3596,7 @@ export const operations = {
     body: SavePipelineDraftRequest,
     bodyKind: "json",
     response: PipelineDraftResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "share-pipeline-simulation": {
@@ -3440,6 +3615,7 @@ export const operations = {
     body: SharePipelineSimulationInputBody,
     bodyKind: "json",
     response: SharePipelineSimulationOutputBody,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "simulate-pipeline": {
@@ -3457,6 +3633,7 @@ export const operations = {
     body: SimulatePipelineRequest,
     bodyKind: "json",
     response: PipelineSimulationBody,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "trigger-pipeline": {
@@ -3474,6 +3651,7 @@ export const operations = {
     body: TriggerPipelineRequest,
     bodyKind: "json",
     response: PipelineRun,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "unshare-pipeline-simulation": {
@@ -3492,6 +3670,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PipelineSimulation,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-pipeline": {
@@ -3509,6 +3688,7 @@ export const operations = {
     body: UpdatePipelineRequest,
     bodyKind: "json",
     response: UpdatePipelineResponseBody,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "validate-pipeline-draft": {
@@ -3526,6 +3706,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PipelineDraftValidation,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-project": {
@@ -3541,6 +3722,7 @@ export const operations = {
     body: CreateProjectRequest,
     bodyKind: "json",
     response: Project,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "delete-project": {
@@ -3558,6 +3740,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "get-general-settings": {
@@ -3573,6 +3756,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: ProjectSettingsResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-project": {
@@ -3590,6 +3774,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: Project,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-projects": {
@@ -3607,6 +3792,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageProject,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "stream-activity": {
@@ -3622,6 +3808,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "update-general-settings": {
@@ -3637,6 +3824,7 @@ export const operations = {
     body: UpdateProjectSettingsRequest,
     bodyKind: "json",
     response: ProjectSettingsResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-project": {
@@ -3654,6 +3842,7 @@ export const operations = {
     body: UpdateProjectRequest,
     bodyKind: "json",
     response: Project,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "bulk-assign-members": {
@@ -3669,6 +3858,7 @@ export const operations = {
     body: BulkAssignMembersRequest,
     bodyKind: "json",
     response: BulkAssignMembersResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-oidc-mapping": {
@@ -3684,6 +3874,7 @@ export const operations = {
     body: CreateOIDCMappingRequest,
     bodyKind: "json",
     response: OIDCClaimMapping,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-resource-policy": {
@@ -3699,6 +3890,7 @@ export const operations = {
     body: CreateResourcePolicyRequest,
     bodyKind: "json",
     response: ResourcePolicy,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-role": {
@@ -3714,6 +3906,7 @@ export const operations = {
     body: CreateRoleRequest,
     bodyKind: "json",
     response: ProjectRole,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-tag-policy": {
@@ -3729,6 +3922,7 @@ export const operations = {
     body: CreateTagPolicyRequest,
     bodyKind: "json",
     response: TagPolicy,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "delete-oidc-mapping": {
@@ -3746,6 +3940,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "delete-resource-policy": {
@@ -3763,6 +3958,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "delete-role": {
@@ -3780,6 +3976,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "delete-tag-policy": {
@@ -3797,6 +3994,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "get-me": {
@@ -3812,6 +4010,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: Me,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-member": {
@@ -3829,6 +4028,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: MemberResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-role": {
@@ -3848,6 +4048,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: RoleAnswer,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-members": {
@@ -3866,6 +4067,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageMemberResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-oidc-mappings": {
@@ -3881,6 +4083,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageOIDCClaimMapping,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-resource-policies": {
@@ -3901,6 +4104,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageResourcePolicy,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-roles": {
@@ -3919,6 +4123,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageProjectRole,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-tag-policies": {
@@ -3939,6 +4144,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageTagPolicy,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "put-member": {
@@ -3956,6 +4162,7 @@ export const operations = {
     body: MemberRoleRequest,
     bodyKind: "json",
     response: MemberResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "remove-member": {
@@ -3973,6 +4180,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "self-grant-role": {
@@ -3988,6 +4196,7 @@ export const operations = {
     body: SelfGrantRoleRequest,
     bodyKind: "json",
     response: MemberResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-role": {
@@ -4005,6 +4214,7 @@ export const operations = {
     body: UpdateRoleRequest,
     bodyKind: "json",
     response: ProjectRole,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "bulk-cancel-runs": {
@@ -4020,6 +4230,7 @@ export const operations = {
     body: BulkCancelRunsRequest,
     bodyKind: "json",
     response: BulkCancelResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "bulk-replay-runs": {
@@ -4035,6 +4246,7 @@ export const operations = {
     body: BulkReplayRunsRequest,
     bodyKind: "json",
     response: BulkReplayResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "cancel-run": {
@@ -4052,6 +4264,7 @@ export const operations = {
     body: CancelRunRequest,
     bodyKind: "json",
     response: RunControlAnswer,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "compare-runs": {
@@ -4074,6 +4287,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: RunComparison,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "delete-run-idempotency-key": {
@@ -4091,6 +4305,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "download-run-payload": {
@@ -4110,7 +4325,8 @@ export const operations = {
     headers: undefined,
     body: undefined,
     bodyKind: undefined,
-    response: Schema.String,
+    response: undefined,
+    responseKind: "bytes",
     idempotencyHeader: undefined,
   },
   "download-run-result": {
@@ -4130,7 +4346,8 @@ export const operations = {
     headers: undefined,
     body: undefined,
     bodyKind: undefined,
-    response: Schema.String,
+    response: undefined,
+    responseKind: "bytes",
     idempotencyHeader: undefined,
   },
   "force-complete-run-step": {
@@ -4149,6 +4366,7 @@ export const operations = {
     body: ForceCompleteStepRequest,
     bodyKind: "json",
     response: RunStep,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-debug-bundle": {
@@ -4166,6 +4384,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: DebugBundle,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-run": {
@@ -4183,6 +4402,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: Run,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-run-debug-view": {
@@ -4200,6 +4420,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: DebugView,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-run-dependencies": {
@@ -4217,6 +4438,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: RunDependencies,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-run-graph": {
@@ -4234,6 +4456,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: RunGraph,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-run-timeline": {
@@ -4251,6 +4474,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: RunTimeline,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-run-undo-plan": {
@@ -4268,6 +4492,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: UndoPlan,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-dead-letters": {
@@ -4310,6 +4535,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageRunSummary,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-run-checkpoints": {
@@ -4330,6 +4556,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageRunCheckpoint,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-run-events": {
@@ -4352,6 +4579,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageRunEvent,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-run-lineage": {
@@ -4372,6 +4600,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageRunSummary,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-run-outputs": {
@@ -4392,6 +4621,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageRunOutput,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-run-resource-snapshots": {
@@ -4413,6 +4643,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageRunResourceSnapshot,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-run-state": {
@@ -4430,6 +4661,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageRunState,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-run-step-decisions": {
@@ -4452,6 +4684,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PagePipelineStepDecision,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-run-steps": {
@@ -4472,6 +4705,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageRunStep,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-runs": {
@@ -4518,6 +4752,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageRunSummary,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "pause-run": {
@@ -4535,6 +4770,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: RunControlAnswer,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "replay-run": {
@@ -4552,6 +4788,7 @@ export const operations = {
     body: ReplayRunRequest,
     bodyKind: "json",
     response: Run,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "reschedule-run": {
@@ -4569,6 +4806,7 @@ export const operations = {
     body: RescheduleRunRequest,
     bodyKind: "json",
     response: Run,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "resume-run": {
@@ -4586,6 +4824,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: RunControlAnswer,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "skip-run-step": {
@@ -4604,6 +4843,7 @@ export const operations = {
     body: SkipStepRequest,
     bodyKind: "json",
     response: RunStep,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "stream-run": {
@@ -4624,6 +4864,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "stream-run-chunks": {
@@ -4644,6 +4885,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "stream-run-logs": {
@@ -4664,6 +4906,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "undo-run": {
@@ -4681,6 +4924,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: Run,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-run": {
@@ -4698,6 +4942,7 @@ export const operations = {
     body: UpdateRunRequest,
     bodyKind: "json",
     response: Run,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-schedule": {
@@ -4713,6 +4958,7 @@ export const operations = {
     body: CreateScheduleRequest,
     bodyKind: "json",
     response: ScheduleResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "delete-schedule": {
@@ -4730,6 +4976,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "get-schedule": {
@@ -4747,6 +4994,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: ScheduleResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-schedules": {
@@ -4773,6 +5021,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageScheduleResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "pause-schedule": {
@@ -4790,6 +5039,7 @@ export const operations = {
     body: PauseScheduleRequest,
     bodyKind: "json",
     response: ScheduleResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "resume-schedule": {
@@ -4807,6 +5057,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: ScheduleResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-schedule": {
@@ -4824,6 +5075,7 @@ export const operations = {
     body: UpdateScheduleRequest,
     bodyKind: "json",
     response: ScheduleResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-complete": {
@@ -4841,6 +5093,7 @@ export const operations = {
     body: SDKCompleteRequest,
     bodyKind: "json",
     response: JobRun,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-continue": {
@@ -4858,6 +5111,7 @@ export const operations = {
     body: SDKContinueRequest,
     bodyKind: "json",
     response: JobRun,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-create-checkpoint": {
@@ -4875,6 +5129,7 @@ export const operations = {
     body: SDKCheckpointRequest,
     bodyKind: "json",
     response: RunCheckpoint,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-create-chunk": {
@@ -4892,6 +5147,7 @@ export const operations = {
     body: SDKStreamChunkRequest,
     bodyKind: "json",
     response: StatusAnswer,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-create-events": {
@@ -4909,6 +5165,7 @@ export const operations = {
     body: SDKEventsRequest,
     bodyKind: "json",
     response: SDKEventsResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-create-output": {
@@ -4926,6 +5183,7 @@ export const operations = {
     body: SDKOutputRequest,
     bodyKind: "json",
     response: RunOutput,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-create-resource-snapshot": {
@@ -4943,6 +5201,7 @@ export const operations = {
     body: SDKResourceSnapshotRequest,
     bodyKind: "json",
     response: SDKResourceSnapshotResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-delete-memory": {
@@ -4961,6 +5220,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "sdk-delete-state": {
@@ -4979,6 +5239,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "sdk-fail": {
@@ -4996,6 +5257,7 @@ export const operations = {
     body: SDKFailRequest,
     bodyKind: "json",
     response: JobRun,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-get-memory": {
@@ -5014,6 +5276,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: JobMemory,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-get-payload": {
@@ -5031,6 +5294,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: Schema.Unknown,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-get-state": {
@@ -5049,6 +5313,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: RunState,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-heartbeat": {
@@ -5066,6 +5331,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: StatusAnswer,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-list-memory": {
@@ -5083,6 +5349,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageJobMemory,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-list-state": {
@@ -5100,6 +5367,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageRunState,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-read-value": {
@@ -5123,7 +5391,8 @@ export const operations = {
     headers: undefined,
     body: undefined,
     bodyKind: undefined,
-    response: Schema.String,
+    response: undefined,
+    responseKind: "bytes",
     idempotencyHeader: undefined,
   },
   "sdk-read-workflow-steps": {
@@ -5153,6 +5422,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: WorkflowStepsPageDoc,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-report-cost": {
@@ -5170,6 +5440,7 @@ export const operations = {
     body: SDKCostRequest,
     bodyKind: "json",
     response: SDKCostResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-report-progress": {
@@ -5187,6 +5458,7 @@ export const operations = {
     body: SDKProgressRequest,
     bodyKind: "json",
     response: RunEvent,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-save-workflow-steps": {
@@ -5207,6 +5479,7 @@ export const operations = {
     body: WorkflowSaveDoc,
     bodyKind: "json",
     response: WorkflowSaveReplyDoc,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-set-memory": {
@@ -5225,6 +5498,7 @@ export const operations = {
     body: SDKSetMemoryRequest,
     bodyKind: "json",
     response: JobMemory,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-set-state": {
@@ -5242,6 +5516,7 @@ export const operations = {
     body: SDKSetStateRequest,
     bodyKind: "json",
     response: RunState,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-spawn": {
@@ -5259,6 +5534,7 @@ export const operations = {
     body: SDKSpawnRequest,
     bodyKind: "json",
     response: SpawnedRun,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-upload-value": {
@@ -5284,6 +5560,7 @@ export const operations = {
     body: Schema.Uint8Array,
     bodyKind: "bytes",
     response: ValueRef,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "sdk-wait-for-event": {
@@ -5301,6 +5578,7 @@ export const operations = {
     body: SDKWaitForEventRequest,
     bodyKind: "json",
     response: OpenedWait,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-secret": {
@@ -5316,6 +5594,7 @@ export const operations = {
     body: CreateSecretRequest,
     bodyKind: "json",
     response: JobSecret,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "delete-secret": {
@@ -5333,6 +5612,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "get-secret": {
@@ -5350,6 +5630,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: JobSecret,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-secrets": {
@@ -5370,6 +5651,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageJobSecret,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-secret": {
@@ -5387,6 +5669,7 @@ export const operations = {
     body: UpdateSecretRequest,
     bodyKind: "json",
     response: JobSecret,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-stats": {
@@ -5402,6 +5685,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: QueueStats,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-support-grant": {
@@ -5417,6 +5701,7 @@ export const operations = {
     body: CreateSupportGrantRequest,
     bodyKind: "json",
     response: CreateSupportGrantResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-support-grants": {
@@ -5435,6 +5720,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageSupportGrant,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "revoke-support-grant": {
@@ -5452,6 +5738,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "approve-cost-hold": {
@@ -5469,6 +5756,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: StatusAnswer,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-cost-budget": {
@@ -5484,6 +5772,7 @@ export const operations = {
     body: CreateCostBudgetRequest,
     bodyKind: "json",
     response: CostBudget,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "delete-cost-budget": {
@@ -5501,6 +5790,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "export-usage": {
@@ -5522,6 +5812,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: Schema.Unknown,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-anomaly-settings": {
@@ -5539,6 +5830,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: AnomalyConfigResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-cost-budget": {
@@ -5556,6 +5848,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: BudgetStatus,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-usage-by-project": {
@@ -5576,6 +5869,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageProjectCostEntry,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-usage-history": {
@@ -5596,6 +5890,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageCostHistoryEntry,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-usage-meters": {
@@ -5624,6 +5919,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: UsageMetersResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-cost-budgets": {
@@ -5648,6 +5944,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageBudgetStatus,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-cost-holds": {
@@ -5663,6 +5960,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageCostHold,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-usage-anomalies": {
@@ -5680,6 +5978,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageAnomalyAlert,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-anomaly-settings": {
@@ -5697,6 +5996,7 @@ export const operations = {
     body: UpdateAnomalyConfigRequest,
     bodyKind: "json",
     response: AnomalyConfigResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-cost-budget": {
@@ -5714,6 +6014,7 @@ export const operations = {
     body: UpdateCostBudgetRequest,
     bodyKind: "json",
     response: CostBudget,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "approve-url-review": {
@@ -5734,6 +6035,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: ApproveWebhookURLResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "create-webhook-subscription": {
@@ -5749,6 +6051,7 @@ export const operations = {
     body: CreateWebhookSubscriptionRequest,
     bodyKind: "json",
     response: CreateWebhookSubscriptionResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "delete-webhook-subscription": {
@@ -5766,6 +6069,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: undefined,
+    responseKind: undefined,
     idempotencyHeader: undefined,
   },
   "get-url-review-settings": {
@@ -5781,6 +6085,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: WebhookURLReviewResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-webhook-delivery": {
@@ -5798,6 +6103,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: WebhookDelivery,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-webhook-secret": {
@@ -5813,6 +6119,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: WebhookSecretDates,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-webhook-subscription": {
@@ -5830,6 +6137,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: WebhookSubscriptionResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-url-reviews": {
@@ -5845,6 +6153,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageWaitingWebhookURLResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-webhook-deliveries": {
@@ -5868,6 +6177,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageWebhookDelivery,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-webhook-subscriptions": {
@@ -5886,6 +6196,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageWebhookSubscriptionResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "replay-webhook-delivery": {
@@ -5903,6 +6214,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: WebhookDelivery,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "rotate-webhook-secret": {
@@ -5918,6 +6230,7 @@ export const operations = {
     body: RotateProjectWebhookSecretRequest,
     bodyKind: "json",
     response: RotatedWebhookSecret,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "rotate-webhook-subscription-secret": {
@@ -5935,6 +6248,7 @@ export const operations = {
     body: RotateWebhookSecretRequest,
     bodyKind: "json",
     response: RotateWebhookSecretResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "test-webhook": {
@@ -5950,6 +6264,7 @@ export const operations = {
     body: TestWebhookRequest,
     bodyKind: "json",
     response: TestedWebhook,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "test-webhook-subscription": {
@@ -5970,6 +6285,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: TestedWebhook,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-url-review-settings": {
@@ -5985,6 +6301,7 @@ export const operations = {
     body: SetWebhookURLReviewInputBody,
     bodyKind: "json",
     response: WebhookURLReviewResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-webhook-subscription": {
@@ -6002,6 +6319,7 @@ export const operations = {
     body: UpdateWebhookSubscriptionRequest,
     bodyKind: "json",
     response: WebhookSubscriptionResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "disconnect-worker": {
@@ -6019,6 +6337,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: StatusAnswer,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-worker": {
@@ -6036,6 +6355,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: Worker,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-worker-tasks": {
@@ -6056,6 +6376,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageWorkerTask,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-workers": {
@@ -6074,6 +6395,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageWorker,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "archive-workflow": {
@@ -6091,6 +6413,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: WorkflowResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-workflow": {
@@ -6108,6 +6431,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: WorkflowResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "get-workflow-version": {
@@ -6126,6 +6450,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: WorkflowVersionDetail,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-workflow-versions": {
@@ -6146,6 +6471,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageWorkflowVersionResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "list-workflows": {
@@ -6172,6 +6498,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageWorkflowResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "register-workflows": {
@@ -6187,6 +6514,7 @@ export const operations = {
     body: RegisterWorkflowsRequest,
     bodyKind: "json",
     response: RegisterWorkflowsResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "trigger-workflow": {
@@ -6210,6 +6538,7 @@ export const operations = {
     body: TriggerWorkflowRequest,
     bodyKind: "json",
     response: WorkflowRunResponse,
+    responseKind: "json",
     idempotencyHeader: "Idempotency-Key",
   },
   "unarchive-workflow": {
@@ -6227,6 +6556,7 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: WorkflowResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
   "update-workflow": {
@@ -6244,6 +6574,7 @@ export const operations = {
     body: UpdateWorkflowRequest,
     bodyKind: "json",
     response: WorkflowResponse,
+    responseKind: "json",
     idempotencyHeader: undefined,
   },
 } as const;

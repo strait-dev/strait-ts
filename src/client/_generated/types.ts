@@ -9979,7 +9979,7 @@ export interface Operations {
       };
     };
     readonly inputOptional: false;
-    readonly output: string;
+    readonly output: Uint8Array;
   };
   /**
    * `GET /v2/runs/{run_id}/result`
@@ -9997,7 +9997,7 @@ export interface Operations {
       };
     };
     readonly inputOptional: false;
-    readonly output: string;
+    readonly output: Uint8Array;
   };
   /**
    * `POST /v2/runs/{run_id}/steps/{step_ref}/force-complete`
@@ -10974,7 +10974,7 @@ export interface Operations {
       };
     };
     readonly inputOptional: false;
-    readonly output: string;
+    readonly output: Uint8Array;
   };
   /**
    * `GET /v2/sdk/runs/{run_id}/steps`

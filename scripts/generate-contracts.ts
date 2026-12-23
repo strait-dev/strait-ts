@@ -109,6 +109,7 @@ export interface JsonSchema {
   readonly additionalProperties?: boolean | JsonSchema | undefined;
   readonly allOf?: readonly JsonSchema[] | undefined;
   readonly anyOf?: readonly JsonSchema[] | undefined;
+  readonly contentEncoding?: string | undefined;
   readonly description?: string | undefined;
   readonly enum?: readonly (string | number | boolean | null)[] | undefined;
   readonly items?: JsonSchema | undefined;
@@ -121,6 +122,7 @@ export interface JsonSchema {
 
 const JsonSchemaCodec: Schema.Codec<JsonSchema> = Schema.Struct({
   $ref: Schema.optional(Schema.String),
+  contentEncoding: Schema.optional(Schema.String),
   type: Schema.optional(
     Schema.Union([Schema.String, Schema.Array(Schema.String)])
   ),
@@ -600,6 +602,8 @@ export interface ParsedOperation {
   readonly pathParams: readonly Parameter[];
   readonly query: readonly Parameter[];
   readonly response: JsonSchema | undefined;
+  /** `bytes`: the answer is a stored value as it is, which the spec writes as a base64 string. */
+  readonly responseKind: "json" | "bytes" | undefined;
   readonly stream: boolean;
   readonly summary: string | undefined;
   readonly tag: string;
@@ -649,6 +653,12 @@ const parseOperation = (
     bodyKind = "bytes";
   }
   const headers = parameters.filter((parameter) => parameter.in === "header");
+  const response = successResponse(operation);
+  const isBytes = response?.contentEncoding === "base64";
+  let responseKind: ParsedOperation["responseKind"];
+  if (response) {
+    responseKind = isBytes ? "bytes" : "json";
+  }
   return {
     id: operation.operationId,
     tag,
@@ -664,7 +674,8 @@ const parseOperation = (
     body: jsonBody ?? (bytesBody ? { type: "string" } : undefined),
     bodyKind,
     bodyRequired: operation.requestBody?.required === true,
-    response: successResponse(operation),
+    response: isBytes ? undefined : response,
+    responseKind,
     idempotencyHeader: IDEMPOTENCY_HEADERS.find((name) =>
       headers.some((header) => header.name === name)
     ),
@@ -869,14 +880,18 @@ const inputOptional = (operation: ParsedOperation): boolean =>
   !hasRequired(operation.headers) &&
   !(operation.body && operation.bodyRequired);
 
-const outputType = (operation: ParsedOperation): string =>
-  operation.response
+const outputType = (operation: ParsedOperation): string => {
+  if (operation.responseKind === "bytes") {
+    return "Uint8Array";
+  }
+  return operation.response
     ? expr(operation.response, undefined, {
         emit: typeEmitter,
         component: undefined,
         indent: "    ",
       })
     : "void";
+};
 
 const renderTypes = (
   doc: OpenApiDocument,
@@ -965,6 +980,7 @@ const renderOperations = (operations: readonly ParsedOperation[]): string => {
     body: ${body},
     bodyKind: ${operation.bodyKind ? quote(operation.bodyKind) : "undefined"},
     response: ${response},
+    responseKind: ${operation.responseKind ? quote(operation.responseKind) : "undefined"},
     idempotencyHeader: ${operation.idempotencyHeader ? quote(operation.idempotencyHeader) : "undefined"},
   },`;
   });

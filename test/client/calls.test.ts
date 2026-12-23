@@ -4,7 +4,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { deepEquals, sleep } from "bun";
+import { CryptoHasher, deepEquals, sleep } from "bun";
 import { Effect, Fiber, Option } from "effect";
 import { TestClock } from "effect/testing";
 import { operations } from "../../src/client/_generated/operations";
@@ -33,6 +33,8 @@ const TRIGGER = {
   path: { job_id: JobId("job_1") },
   body: { payload: { order: 1 } },
 };
+/** A stored value that is no text: reading it as text would change it. */
+const STORED = new Uint8Array([0, 255, 254, 195, 40]);
 const triggered = answer(
   201,
   sample("TriggeredJob", { id: "run_1", status: "queued" })
@@ -396,6 +398,41 @@ for (const [flavor, make] of FLAVORS) {
     });
   });
 
+  describe(`a download (${flavor})`, () => {
+    const download = async (
+      body: string | Uint8Array,
+      headers?: Readonly<Record<string, string>>
+    ) => {
+      const api = await start({
+        "download-run-payload": () => raw(200, body, headers),
+      });
+      return client(api, { retry: { attempts: 0 } }).any(
+        "runs",
+        "downloadPayload"
+      )(RUN);
+    };
+
+    test("[client-download-bytes] gives the bytes that were stored, also when they are empty or no text", async () => {
+      expect(await download(STORED)).toEqual(STORED);
+      expect(await download(new Uint8Array())).toEqual(new Uint8Array());
+      expect(await download('{"order":1}')).toEqual(
+        new TextEncoder().encode('{"order":1}')
+      );
+    });
+
+    test("is checked with the hash the server sends", async () => {
+      const hash = new CryptoHasher("sha256").update(STORED).digest("hex");
+      expect(await download(STORED, { "strait-value-sha256": hash })).toEqual(
+        STORED
+      );
+      const error = await rejection(
+        download(STORED, { "strait-value-sha256": "0".repeat(64) })
+      );
+      expect(error).toMatchObject({ code: "strait.transport", status: 200 });
+      expect(error.message).toContain("is not what was stored");
+    });
+  });
+
   test(`every operation of the contract goes to its own method and path and decodes its answer (${flavor})`, async () => {
     const table = Object.values(operations).filter((each) => !each.stream);
     const success = (id: string) => {
@@ -417,7 +454,13 @@ for (const [flavor, make] of FLAVORS) {
       Object.fromEntries(
         table.map((each) => {
           const { status, body } = success(each.id);
-          return [each.id, () => answer(status, body)];
+          return [
+            each.id,
+            () =>
+              each.responseKind === "bytes"
+                ? raw(status, STORED)
+                : answer(status, body),
+          ];
         })
       )
     );
@@ -444,7 +487,8 @@ for (const [flavor, make] of FLAVORS) {
         if (sent !== undefined && seen?.bytes.length === 0) {
           wrong.push(`${each.id}: the body was not sent`);
         }
-        if (!deepEquals(given, body)) {
+        const wanted = each.responseKind === "bytes" ? STORED : body;
+        if (!deepEquals(given, wanted)) {
           wrong.push(`${each.id}: gave ${JSON.stringify(given)}`);
         }
       } catch (error) {

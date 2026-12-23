@@ -21,9 +21,10 @@ import {
   Redacted,
   Schema,
 } from "effect";
-import { SecureRandom } from "effect/crypto";
+import { Digest, SecureRandom } from "effect/crypto";
 import type { HttpClientError, HttpClientResponse } from "effect/http";
 import { Headers, HttpClient, HttpClientRequest } from "effect/http";
+import { withDigest } from "../register/digest";
 import type { operations } from "./_generated/operations";
 import type { StraitError } from "./errors";
 import { straitError } from "./errors";
@@ -230,20 +231,44 @@ const errorFromResponse = Effect.fn("errorFromResponse")(function* (
   );
 });
 
+/** The bytes of a stored value, checked with the hash the server sends for one that is in object storage. */
+const readBytes = Effect.fn("readBytes")(function* (
+  operation: Operation,
+  response: HttpClientResponse.HttpClientResponse
+) {
+  const bytes = new Uint8Array(yield* response.arrayBuffer);
+  const hash = Headers.get(response.headers, "strait-value-sha256");
+  if (Option.isNone(hash)) {
+    return bytes;
+  }
+  const digest = yield* Digest.Digest;
+  const found = yield* digest.digestHex(Digest.sha256, bytes);
+  return found === hash.value.toLowerCase()
+    ? bytes
+    : yield* straitError(
+        "strait.transport",
+        `The answer of ${operation.id} from ${hostOf(response.request.url)} is not what was stored: its SHA-256 is another one`,
+        { status: response.status }
+      );
+}, withDigest);
+
 const decodeResponse = Effect.fn("decodeResponse")(function* (
   settings: ClientSettings,
   operation: Operation,
   response: HttpClientResponse.HttpClientResponse
 ) {
-  const text = yield* response.text.pipe(
-    Effect.mapError((error) =>
-      straitError(
-        "strait.transport",
-        `The answer of ${operation.id} from ${hostOf(response.request.url)} could not be read: ${networkReason(error.reason.cause)}`,
-        { status: response.status, cause: causeOf(settings, error) }
-      )
-    )
-  );
+  const unread = (error: HttpClientError.HttpClientError) =>
+    straitError(
+      "strait.transport",
+      `The answer of ${operation.id} from ${hostOf(response.request.url)} could not be read: ${networkReason(error.reason.cause)}`,
+      { status: response.status, cause: causeOf(settings, error) }
+    );
+  if (operation.responseKind === "bytes") {
+    return yield* readBytes(operation, response).pipe(
+      Effect.catchTag("HttpClientError", (error) => Effect.fail(unread(error)))
+    );
+  }
+  const text = yield* response.text.pipe(Effect.mapError(unread));
   if (operation.response === undefined) {
     return;
   }
