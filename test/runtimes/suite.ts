@@ -467,7 +467,10 @@ const cases: readonly {
       );
       const run = testWorkflow(flow);
       check((await run.drive()).status === "waiting", "the run did not wait");
-      const paid = await run.sendEvent("order.paid:ord_1", { amount: 5 });
+      const paid = await run.sendEvent(
+        { event: "order.paid:ord_1" },
+        { amount: 5 }
+      );
       check(paid.status === "waiting", `after the event ${paid.status}`);
       const timedOut = await run.advance("1h");
       check(

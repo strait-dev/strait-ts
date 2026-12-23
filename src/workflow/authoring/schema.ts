@@ -6,8 +6,8 @@
  * @module
  */
 import { Effect, Predicate, Result, Schema, SchemaIssue } from "effect";
+import type { AnySchema } from "../../definition/carried";
 import { isStandard } from "../../job/codec";
-import type { SchemaInput } from "../../job/schema";
 import { toStandardSchema } from "../../job/schema";
 import { encodeCodec, hasCodec, outputToSend } from "../../job/two-way";
 import type { StandardIssue, StandardSchemaV1 } from "../../standard-schema";
@@ -22,7 +22,7 @@ import { toJson } from "../protocol/json";
  *
  * @internal
  */
-export const isSchemaInput = (value: unknown): value is SchemaInput<unknown> =>
+export const isSchemaInput = (value: unknown): value is AnySchema =>
   Schema.isSchema(value) ||
   isStandard(value) ||
   (Predicate.hasProperty(value, "parse") &&
@@ -35,9 +35,7 @@ type Issues = readonly StandardIssue[];
 const standards = new WeakMap<object, StandardSchemaV1<unknown, unknown>>();
 
 /** The schema as a Standard Schema, made once per schema. */
-const standardOf = (
-  schema: SchemaInput<unknown>
-): StandardSchemaV1<unknown, unknown> => {
+const standardOf = (schema: AnySchema): StandardSchemaV1<unknown, unknown> => {
   const known = standards.get(schema);
   if (known !== undefined) {
     return known;
@@ -72,7 +70,7 @@ const fieldOf = (issues: Issues): string | undefined => {
 
 /** Checks a value against a schema: what the schema gives, or its issues. */
 const decode = (
-  schema: SchemaInput<unknown>,
+  schema: AnySchema,
   value: unknown
 ): Effect.Effect<Result.Result<unknown, Issues>> =>
   Effect.gen(function* () {
@@ -90,7 +88,7 @@ const toStandardIssues = SchemaIssue.makeFormatterStandardSchemaV1();
 
 /** Turns a value of the code into its JSON side: an Effect Schema or a Zod codec encodes it. */
 const encode = (
-  schema: SchemaInput<unknown>,
+  schema: AnySchema,
   value: unknown
 ): Effect.Effect<Result.Result<unknown, Issues>> =>
   Schema.isSchema(schema)
@@ -130,7 +128,7 @@ const RESULT_FIX =
  * it, and the value is saved as it is. A value that JSON cannot hold is left to the rules of strict JSON.
  */
 const toSaved = (
-  schema: SchemaInput<unknown>,
+  schema: AnySchema,
   value: unknown
 ): Effect.Effect<Result.Result<unknown, Issues>> => {
   if (Schema.isSchema(schema) || hasCodec(schema)) {
@@ -150,7 +148,7 @@ const toSaved = (
  * @internal
  */
 export const resultToSave = (
-  schema: SchemaInput<unknown>,
+  schema: AnySchema,
   value: unknown
 ): Effect.Effect<unknown, WorkflowFailure> =>
   toSaved(schema, value).pipe(
@@ -175,7 +173,7 @@ export const resultToSave = (
  * @internal
  */
 export const dataToSend = (
-  schema: SchemaInput<unknown>,
+  schema: AnySchema,
   data: unknown
 ): Effect.Effect<Result.Result<unknown, string>> =>
   toSaved(schema, data).pipe(Effect.map(Result.mapError(issuesText)));
@@ -188,7 +186,7 @@ export const dataToSend = (
  * @internal
  */
 export const checkResult = (
-  schema: SchemaInput<unknown>,
+  schema: AnySchema,
   value: unknown,
   name: string,
   step: string
@@ -212,7 +210,7 @@ export const checkResult = (
  * @internal
  */
 export const checkPayload = (
-  schema: SchemaInput<unknown>,
+  schema: AnySchema,
   payload: unknown,
   wait: string,
   step: string
@@ -237,7 +235,7 @@ export const checkPayload = (
  * @internal
  */
 export const outputCheck =
-  (schema: SchemaInput<unknown>): OutputCheck =>
+  (schema: AnySchema): OutputCheck =>
   (output) =>
     Effect.gen(function* () {
       const result = yield* decode(schema, output);
@@ -281,7 +279,7 @@ export const checkChildOutput = (
  * @internal
  */
 export const validate = (
-  schema: SchemaInput<unknown>,
+  schema: AnySchema,
   value: unknown
 ): Effect.Effect<Result.Result<unknown, string>> =>
   decode(schema, value).pipe(Effect.map(Result.mapError(issuesText)));
@@ -294,7 +292,7 @@ export const validate = (
  * @internal
  */
 export const checkInput = (
-  schema: SchemaInput<unknown>,
+  schema: AnySchema,
   input: unknown,
   workflow: string
 ): Effect.Effect<unknown, WorkflowFailure> =>
@@ -320,7 +318,7 @@ export const checkInput = (
  * @internal
  */
 export const checkOutput = (
-  schema: SchemaInput<unknown>,
+  schema: AnySchema,
   output: unknown,
   workflow: string
 ): Effect.Effect<unknown, WorkflowFailure> =>

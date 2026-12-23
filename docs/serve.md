@@ -112,22 +112,22 @@ it serves. Two jobs with one slug throw `ServeConfigError`
 
 ## The job context
 
-`run(input, ctx)` gets:
+The handler of `defineJob` gets the whole [run context](./authoring.md#the-run-context). These fields of it say something
+about the call, and a plain `{ slug, run }` job gets only them:
 
 | `ctx` field | From |
 | -- | -- |
-| `runId`, `jobId`, `attempt` | `X-Run-Id`, `X-Job-Id`, `X-Attempt` |
+| `runId`, `attempt` | `X-Run-Id`, `X-Attempt` |
 | `idempotencyKey` | `Strait-Idempotency-Key`, the same on every attempt of a run |
 | `deadline`, `signal` | `Strait-Deadline`; `signal` aborts when the deadline passes |
-| `runToken` | `X-Run-Token`, for calls back to Strait as this run |
-| `signed` | `true` when `serve()` checked the signature of the call |
-| `apiUrl` | `serve({ apiUrl })`, then `STRAIT_API_URL`, then `STRAIT_BASE_URL`, then `https://api.strait.dev`: where the run context sends its calls |
 | `secrets` | `X-Secret-<name>` headers, as a `{ name: value }` map |
 | `previousError`, `lastCheckpoint`, `lastCheckpointAt` | `X-Previous-Error`, `X-Last-Checkpoint`, `X-Checkpoint-At` on retries |
 | `trace` | `traceparent`, `tracestate`, `sentry-trace`, `baggage` |
 
 The run context of a job (`ctx.data`, checkpoints, memory, logs) calls the
-Strait API at `apiUrl` with the run token. A signed call always carries
+Strait API at `serve({ apiUrl })`, then `STRAIT_API_URL`, then
+`STRAIT_BASE_URL`, then `https://api.strait.dev`, with the run token of the
+call. A signed call always carries
 `X-Run-Token`; when a proxy, load balancer or host in front of `serve()` drops
 it, the first call of the run context fails with the declared error
 `strait.missing_run_token`, which is not retried (422), so the data does not

@@ -9,6 +9,7 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import {
   Clock,
+  DateTime,
   Duration,
   Effect,
   Option,
@@ -48,7 +49,6 @@ export type TaskResultInit = MessageInitShape<typeof TaskResultSchema>;
  * The key under which a thrown error carries its declared form: the one `serve()` reads, so a job
  * declares an error the same way on a worker and over HTTP.
  */
-export { DeclaredErrorTypeId } from "../serve/protocol";
 
 const DeclaredErrorInfo = Schema.Struct({
   type: Schema.String,
@@ -102,12 +102,8 @@ export const declaredErrorOf = (
  * ```
  */
 export type WorkerRunContext = RunContext & {
-  /** The same on every attempt of the run, so the handler can dedupe its effects. */
-  readonly idempotencyKey: string;
   /** The call; a later attempt of the run has another one. */
   readonly assignmentId: string;
-  /** When the attempt ends, if the gateway said. */
-  readonly deadline: Date | undefined;
 };
 
 /**
@@ -143,7 +139,8 @@ export interface JobCallDeps {
   /** Builds the run API of a call; the run API module owns `RunContext`. */
   readonly runContext: (
     assignment: TaskAssignment,
-    signal: AbortSignal
+    signal: AbortSignal,
+    deadline: Date | undefined
   ) => RunContext;
   readonly secrets: readonly Redacted.Redacted<string>[];
   /** The typed tools, by name. A call whose job slug is a tool's name runs the tool. */
@@ -402,17 +399,19 @@ const callJob = Effect.fn("callJob")(function* (
               `The input does not match the schema of the job${schemaPaths(error)}. Fix: trigger the run with an input that matches the schema`
             ),
         });
+  const budget = callBudgetMs(assignment, startedMs);
+  // The deadline or the timeout of the call, the first of the two: the time the signal aborts.
+  const deadline =
+    budget === undefined
+      ? undefined
+      : DateTime.toDateUtc(DateTime.makeUnsafe(startedMs + budget));
   const running = yield* RunningCode;
   const handler = Effect.tryPromise({
     try: (signal) => {
       const code = Promise.resolve(
         run(input, {
-          ...deps.runContext(assignment, signal),
-          idempotencyKey: assignment.idempotencyKey,
+          ...deps.runContext(assignment, signal, deadline),
           assignmentId: assignment.assignmentId,
-          deadline: assignment.deadline
-            ? timestampDate(assignment.deadline)
-            : undefined,
         })
       );
       running.track(code);
@@ -420,11 +419,7 @@ const callJob = Effect.fn("callJob")(function* (
     },
     catch: (error) => failedThrown(error, secretsNow(assignment, deps)),
   });
-  const output = yield* within(
-    handler,
-    callBudgetMs(assignment, startedMs),
-    "job"
-  );
+  const output = yield* within(handler, budget, "job");
   return yield* writeOutput(assignment, "job", output);
 });
 

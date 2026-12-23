@@ -20,11 +20,17 @@ import {
   Schema,
 } from "effect";
 import type { Digest } from "effect/crypto";
+import type { AnySchema } from "../definition/carried";
 import type { Duration } from "../duration";
 import { durationToMs } from "../duration";
-import type { WorkflowRetry } from "../register/request";
+import type { RetryPolicy } from "../retry";
+import { retryBody } from "../retry";
 import { InMemoryStrait } from "../workflow/adapters/in-memory-strait";
+import type { AnyDeclaredError } from "../workflow/authoring/declared";
+import { isErrorList } from "../workflow/authoring/declared";
 import { workflowCode } from "../workflow/authoring/engine";
+import { isSchemaInput, validate } from "../workflow/authoring/schema";
+import type { WorkflowError } from "../workflow/authoring/workflow-error";
 import type { WorkflowCode } from "../workflow/core/call";
 import { executeCall } from "../workflow/core/call";
 import { rowId } from "../workflow/core/state";
@@ -34,7 +40,6 @@ import type { LinkError } from "../workflow/ports/link-error";
 import type { SaveAnswer } from "../workflow/ports/run-link";
 import { RunLink } from "../workflow/ports/run-link";
 import { ValueStore } from "../workflow/ports/value-store";
-import { ErrorType } from "../workflow/protocol/errors";
 import type { Json } from "../workflow/protocol/json";
 import {
   jsonSize,
@@ -47,10 +52,11 @@ import { Limits, PROTOCOL_VERSION } from "../workflow/protocol/limits";
 import * as Wire from "../workflow/protocol/wire";
 import type { TestEngineErrorCode } from "./errors";
 import { TestEngineErrorClass } from "./errors";
+import type { GivenError } from "./failure";
+import { childErrorOf, testErrorOf } from "./failure";
 import { DEFAULT_ATTEMPTS, fits, nextTry, retryDelay } from "./rules";
 import type {
   CrashPoint,
-  InvokeResult,
   JournalRow,
   TestCleanup,
   TestEndReason,
@@ -106,6 +112,74 @@ interface Timer {
 /** What one call gave: its outcome, or a crash. */
 type CallEnd = Wire.Outcome | "crash";
 
+/** What a test sends, read without its types: JavaScript may give anything. */
+interface GivenEvent {
+  readonly event?: unknown;
+  readonly schema?: unknown;
+}
+
+/** How a child ended, read without its types. */
+interface GivenEnd {
+  readonly error?: GivenError;
+  readonly label?: string | undefined;
+  readonly output?: unknown;
+}
+
+/** The definition of a child, read without its types. */
+interface GivenChild {
+  readonly errors: readonly AnyDeclaredError[];
+  readonly kind: string;
+  readonly slug: string;
+}
+
+const isChild = (child: unknown): child is GivenChild =>
+  typeof child === "object" &&
+  child !== null &&
+  "slug" in child &&
+  typeof child.slug === "string" &&
+  "kind" in child &&
+  "errors" in child &&
+  isErrorList(child.errors);
+
+/** What was given in place of an event, for the message. */
+const notAnEvent = (given: unknown): string => {
+  if (typeof given === "string") {
+    return `, not the text "${given}"`;
+  }
+  return typeof given === "function" ? ", not the definition itself" : "";
+};
+
+/** The key and the schema of an event a test sends, or what is wrong with it. */
+const eventOf = (
+  given: unknown
+): Effect.Effect<
+  { readonly event: string; readonly schema?: AnySchema },
+  TestEngineErrorClass
+> => {
+  const { event, schema } = (
+    typeof given === "object" && given !== null ? given : {}
+  ) as GivenEvent;
+  if (typeof event !== "string") {
+    return Effect.fail(
+      fail(
+        "strait.test_invalid_option",
+        `sendEvent takes an event of defineEvent called with the parts of its key, or { event: "the.key", schema }${notAnEvent(given)}.`
+      )
+    );
+  }
+  if (schema === undefined) {
+    return Effect.succeed({ event });
+  }
+  return isSchemaInput(schema)
+    ? Effect.succeed({ event, schema })
+    : Effect.fail(
+        fail(
+          "strait.test_invalid_option",
+          `The schema of the event "${event}" is not a schema.`
+        )
+      );
+};
+
 /** The milliseconds of a duration of `advance`. */
 const durationMs = (
   by: Duration
@@ -122,25 +196,17 @@ const durationMs = (
 };
 
 /** The retry policy of the protocol, from the options of the engine. */
-const policyOf = (retry: WorkflowRetry | undefined): Wire.RetryPolicy => ({
-  ...(retry?.maxAttempts === undefined
-    ? {}
-    : { max_attempts: retry.maxAttempts }),
-  ...(retry?.backoff === undefined ? {} : { backoff: retry.backoff }),
-  ...(retry?.initialDelaySecs === undefined
-    ? {}
-    : { initial_delay_secs: retry.initialDelaySecs }),
-  ...(retry?.maxDelaySecs === undefined
-    ? {}
-    : { max_delay_secs: retry.maxDelaySecs }),
-  ...(retry?.delaysSecs === undefined
-    ? {}
-    : { delays_secs: [...retry.delaysSecs] }),
-  ...(retry?.giveUpAfterSecs === undefined
-    ? {}
-    : { give_up_after_secs: retry.giveUpAfterSecs }),
-  ...(retry?.retryOn === undefined ? {} : { retry_on: [...retry.retryOn] }),
-});
+const policyOf = (
+  retry: RetryPolicy | undefined
+): Effect.Effect<Wire.RetryPolicy, TestEngineErrorClass> => {
+  const read =
+    retry === undefined ? { body: {} } : retryBody(retry, "testWorkflow");
+  return "body" in read
+    ? Effect.succeed(read.body)
+    : Effect.fail(
+        fail("strait.test_invalid_option", `${read.what}. ${read.fix}.`)
+      );
+};
 
 /** One wait of an open row, as the outcome says it. */
 const waitOf = (
@@ -218,6 +284,7 @@ const decided = (
  */
 export class TestEngine {
   private code: WorkflowCode;
+  private errors: readonly AnyDeclaredError[];
   private readonly slug: string;
   readonly strait: InMemoryStrait;
   private readonly input: Json | undefined;
@@ -228,7 +295,7 @@ export class TestEngine {
   private due: number;
   private dueIsCall = false;
   private output: Json | undefined;
-  private error: TestError | undefined;
+  private error: TestError<WorkflowError> | undefined;
   private reason: TestEndReason | undefined;
   private cleanup: TestCleanup | undefined;
   private calls = 0;
@@ -246,6 +313,7 @@ export class TestEngine {
 
   private constructor(fields: {
     readonly code: WorkflowCode;
+    readonly errors: readonly AnyDeclaredError[];
     readonly slug: string;
     readonly input: Json | undefined;
     readonly codeVersion: string;
@@ -254,6 +322,7 @@ export class TestEngine {
     readonly journal: readonly Wire.Row[];
   }) {
     this.code = fields.code;
+    this.errors = fields.errors;
     this.slug = fields.slug;
     this.input = fields.input;
     this.codeVersion = fields.codeVersion;
@@ -322,10 +391,11 @@ export class TestEngine {
       const now = yield* nowOf(options.now);
       return new TestEngine({
         code,
+        errors: errorsOf(workflow),
         slug: (workflow as { readonly slug: string }).slug,
         input: input.success,
         codeVersion,
-        policy: policyOf(options.retry),
+        policy: yield* policyOf(options.retry),
         now,
         journal,
       });
@@ -382,19 +452,32 @@ export class TestEngine {
     });
   }
 
-  /** Sends an event: the oldest open wait for its key whose filter fits takes it, or it is kept. */
+  /**
+   * Sends an event: the oldest open wait for its key whose filter fits takes it, or it is kept. The payload is checked
+   * with the schema of the event first, as `strait.sendEvent` checks it.
+   */
   sendEvent(
-    event: string,
+    given: unknown,
     payload: unknown
   ): Effect.Effect<void, TestEngineErrorClass, Digest.Digest> {
     const engine = this;
     return Effect.gen(function* () {
+      const { event, schema } = yield* eventOf(given);
       const json = toJson(payload);
       if (Result.isFailure(json)) {
         return yield* fail(
           "strait.test_not_json",
           `The payload of the event "${event}" is not JSON: ${json.failure}. Send a payload that JSON can carry.`
         );
+      }
+      if (schema !== undefined) {
+        const checked = yield* validate(schema, json.success);
+        if (Result.isFailure(checked)) {
+          return yield* fail(
+            "strait.test_invalid_payload",
+            `The payload of the event "${event}" does not fit its schema: ${checked.failure}. Strait would not be sent this event.`
+          );
+        }
       }
       const value: Json = json.success ?? null;
       if (!(engine.ended() || engine.giveEvent(event, value))) {
@@ -407,10 +490,17 @@ export class TestEngine {
   /** Ends the oldest open invoke of a step with the output or the error of its child. */
   resolveInvoke(
     step: string,
-    result: InvokeResult
+    child: unknown,
+    result: GivenEnd | undefined
   ): Effect.Effect<void, TestEngineErrorClass, Digest.Digest> {
     const engine = this;
     return Effect.gen(function* () {
+      if (!isChild(child) || typeof result !== "object" || result === null) {
+        return yield* fail(
+          "strait.test_invalid_option",
+          `resolveInvoke("${step}") takes the job or the workflow that the step invokes, then { output } or { error }: resolveInvoke("${step}", sendEmail, { output }).`
+        );
+      }
       const found = engine.openInvoke(step, result.label);
       if (found === undefined) {
         return yield* fail(
@@ -418,7 +508,17 @@ export class TestEngine {
           `No invoke of the step "${step}"${result.label === undefined ? "" : ` with the label "${result.label}"`} is open. ${engine.describe()} Call drive() first, or name a step the run waits on.`
         );
       }
-      const fields = yield* childEnd(found.child, result);
+      const { target } = found;
+      if (
+        target !== undefined &&
+        (target.slug !== child.slug || target.kind !== child.kind)
+      ) {
+        return yield* fail(
+          "strait.test_no_wait",
+          `The step "${step}" invokes the ${target.kind} "${target.slug}", not the ${child.kind} "${child.slug}". Give resolveInvoke the definition that the step invokes.`
+        );
+      }
+      const fields = yield* childEnd(found.child, child, result);
       const check = engine.checks.get(childKey(found.key, found.label));
       if (check !== undefined && fields.state === "completed") {
         const checked = yield* check(fields.result);
@@ -452,6 +552,7 @@ export class TestEngine {
         );
       }
       engine.code = code;
+      engine.errors = errorsOf(workflow);
     });
   }
 
@@ -461,7 +562,7 @@ export class TestEngine {
   }
 
   /** Where the run stands. */
-  outcome(): TestOutcome<unknown> {
+  outcome(): TestOutcome<unknown, WorkflowError> {
     return {
       status: this.status,
       calls: this.calls,
@@ -594,14 +695,23 @@ export class TestEngine {
     step: string,
     label: string | undefined
   ):
-    | { readonly key: string; readonly child: string; readonly label?: string }
+    | {
+        readonly key: string;
+        readonly child: string;
+        readonly label?: string;
+        readonly target: Wire.WaitBody["invoke"];
+      }
     | undefined {
     for (const { key, row, opened } of this.openRows()) {
       if (row.name !== step) {
         continue;
       }
       if (row.type === "invoke" && label === undefined) {
-        return { key, child: this.childOf.get(key) ?? `${RUN_ID}_child` };
+        return {
+          key,
+          child: this.childOf.get(key) ?? `${RUN_ID}_child`,
+          target: opened?.step.wait?.invoke,
+        };
       }
       const branches = Object.entries(opened?.step.branches ?? {}).filter(
         ([name, wait]) =>
@@ -615,6 +725,7 @@ export class TestEngine {
         return {
           key,
           label: first[0],
+          target: first[1].invoke,
           child: this.childOf.get(childKey(key, first[0])) ?? `${RUN_ID}_child`,
         };
       }
@@ -943,16 +1054,23 @@ export class TestEngine {
       error.type !== undefined &&
       !error.type.startsWith("strait.") &&
       error.retry === false;
-    return this.endRun(
-      declared ? "failed" : "dead_letter",
-      declared ? "non_retryable" : "job_error",
+    return testErrorOf<WorkflowError>(
       {
         message: error.message,
         ...(error.type === undefined ? {} : { type: error.type }),
         ...(error.data === undefined ? {} : { data: error.data }),
         ...(error.retry === undefined ? {} : { retry: error.retry }),
         ...(step === undefined ? {} : { step }),
-      }
+      },
+      this.errors
+    ).pipe(
+      Effect.flatMap((ended) =>
+        this.endRun(
+          declared ? "failed" : "dead_letter",
+          declared ? "non_retryable" : "job_error",
+          ended
+        )
+      )
     );
   }
 
@@ -1028,7 +1146,7 @@ export class TestEngine {
   private endRun(
     status: "completed" | "failed" | "dead_letter",
     reason: TestEndReason | undefined,
-    error: TestError | undefined
+    error: TestError<WorkflowError> | undefined
   ): Effect.Effect<void, never, Digest.Digest> {
     this.status = status;
     this.reason = reason;
@@ -1115,47 +1233,36 @@ const nowOf = (
         onSome: (time) => Effect.succeed(DateTime.toEpochMillis(time)),
       });
 
+/** The errors a workflow declares. */
+const errorsOf = (workflow: object): readonly AnyDeclaredError[] =>
+  "errors" in workflow && isErrorList(workflow.errors) ? workflow.errors : [];
+
 /** The row of an invoke whose child ended, as Strait writes it. */
 const childEnd = (
-  child: string,
-  result: InvokeResult
+  runId: string,
+  child: GivenChild,
+  result: GivenEnd
 ): Effect.Effect<Partial<Wire.Row>, TestEngineErrorClass> => {
-  if ("output" in result) {
-    const output = toJson(result.output);
-    return Result.isFailure(output)
-      ? Effect.fail(
-          fail(
-            "strait.test_not_json",
-            `The output of the child is not JSON: ${output.failure}. A child run ends with a JSON output.`
-          )
+  if (result.error !== undefined) {
+    return Effect.map(childErrorOf(child, result.error), (error) => ({
+      state: "failed",
+      error,
+      child: { run_id: runId, state: "failed" },
+    }));
+  }
+  const output = toJson(result.output);
+  return Result.isFailure(output)
+    ? Effect.fail(
+        fail(
+          "strait.test_not_json",
+          `The output of the child is not JSON: ${output.failure}. A child run ends with a JSON output.`
         )
-      : Effect.succeed({
-          state: "completed",
-          result: output.success ?? null,
-          child: { run_id: child, state: "completed" },
-        });
-  }
-  const data = toJson(result.error.data);
-  if (Result.isFailure(data)) {
-    return Effect.fail(
-      fail(
-        "strait.test_not_json",
-        `The data of the child's error is not JSON: ${data.failure}.`
       )
-    );
-  }
-  return Effect.succeed({
-    state: "failed",
-    error: {
-      type: result.error.type ?? ErrorType.childFailed,
-      message: result.error.message,
-      ...(data.success === undefined ? {} : { data: data.success }),
-      ...(result.error.retry === undefined
-        ? {}
-        : { retry: result.error.retry }),
-    },
-    child: { run_id: child, state: "failed" },
-  });
+    : Effect.succeed({
+        state: "completed",
+        result: output.success ?? null,
+        child: { run_id: runId, state: "completed" },
+      });
 };
 
 /** Runs an effect of the engine and gives its value, or throws its error as it is. @internal */

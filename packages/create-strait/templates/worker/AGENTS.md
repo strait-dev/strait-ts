@@ -14,7 +14,7 @@ Strait and runs the runs of its jobs. It has no public URL.
 2. Add it to the `jobs` list: the worker registers the slugs when it connects.
 3. Run `bun run typecheck`, then restart the worker.
 
-In `run`, `ctx` has `runId`, `attempt`, a `signal` that aborts when the run is canceled or times out, and the run API: `ctx.log`, `ctx.checkpoint`, `ctx.progress`, `ctx.heartbeat` and more. For a failure that must not be retried, throw an error that carries `[DeclaredErrorTypeId]: { type: "card_declined", retry: false }` (`DeclaredErrorTypeId` from `@strait/ts/worker`).
+In `run`, `ctx` has `runId`, `attempt`, a `signal` that aborts when the run is canceled or times out, and the run API: `ctx.log`, `ctx.checkpoint`, `ctx.progress`, `ctx.heartbeat` and more. For a failure that must not be retried, throw an error of a class of `defineError("card_declined", { retry: false })` (`defineError` from `@strait/ts`).
 
 ## Environment
 

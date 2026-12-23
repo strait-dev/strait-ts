@@ -184,7 +184,7 @@ _Avoid_: Run timeout, time budget
 
 **Run timeout**:
 How long a whole run may take, its waits included, before it ends.
-_Avoid_: Call timeout, deadline
+_Avoid_: Call timeout
 
 **Attempt deadline**:
 When the current attempt of a job must have ended. The context of a job has it as `deadline`. The next attempt has a new one.

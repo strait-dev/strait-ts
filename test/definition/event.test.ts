@@ -68,8 +68,9 @@ describe("a wait takes the event", () => {
     expect((await run.drive()).waits).toMatchObject([
       { kind: "event", event: key, timeoutAt: expect.any(String) },
     ]);
-    await run.sendEvent(key, { by: "ana", extra: true });
-    expect(await run.sendEvent(key, { by: "bo" })).toMatchObject({
+    const extra = { by: "ana", extra: true };
+    await run.sendEvent(approved(parts), extra);
+    expect(await run.sendEvent(approved(parts), { by: "bo" })).toMatchObject({
       status: "completed",
       output: ["ana", "bo"],
     });
@@ -87,7 +88,9 @@ describe("a wait takes the event", () => {
     );
     const run = testWorkflow(flow, { input: null });
     await run.drive();
-    expect((await run.sendEvent(key, { by: "ana" })).output).toBe("ana");
+    expect((await run.sendEvent(approved(parts), { by: "ana" })).output).toBe(
+      "ana"
+    );
     const late = testWorkflow(flow, { input: null });
     await late.drive();
     expect((await late.advance("2h")).output).toBe("nobody");
@@ -108,7 +111,7 @@ describe("the payload null is not a timeout", () => {
   };
 
   test("the Effect API gives Some(null) for one, and None for the other", async () => {
-    expect((await (await start()).sendEvent("maybe", null)).output).toBe(true);
+    expect((await (await start()).sendEvent(maybe(), null)).output).toBe(true);
     expect((await (await start()).advance("2h")).output).toBe(false);
   });
 
@@ -124,7 +127,7 @@ describe("the payload null is not a timeout", () => {
         retry: { maxAttempts: 1 },
       });
       await run.drive();
-      const { error } = await run.sendEvent("day-closed", null);
+      const { error } = await run.sendEvent({ event: "day-closed" }, null);
       expect(error?.type).toBe("strait.invalid_result");
     });
   }

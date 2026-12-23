@@ -6,9 +6,9 @@
  * @module
  */
 import { Effect, Equal, Predicate, Result, Schema } from "effect";
+import type { AnySchema } from "../definition/carried";
 import type { StandardIssue } from "../standard-schema";
 import { toJson } from "../workflow/protocol/json";
-import type { SchemaInput } from "./schema";
 
 type Issues = readonly StandardIssue[];
 
@@ -222,7 +222,7 @@ const checkedToSend = (
  * hold is given as it is: the rules of strict JSON name the place.
  */
 export const outputToSend = (
-  schema: SchemaInput<unknown>,
+  schema: AnySchema,
   value: unknown,
   encode: Decode,
   decode: Decode

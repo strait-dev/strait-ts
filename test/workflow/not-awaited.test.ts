@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sleep } from "bun";
 import { Effect, Fiber } from "effect";
 import { z } from "zod";
-import type { EffectStep, UndeclaredError } from "../../src/effect";
+import type { Step as EffectStep, UndeclaredError } from "../../src/effect";
 import { defineWorkflow as defineEffectWorkflow } from "../../src/effect";
 import { defineJob } from "../../src/job/define";
 import { testWorkflow } from "../../src/testing";

@@ -4,6 +4,7 @@
  * run API. Run inside `test/conformance-app` after `bun install`, it tests the installed tarball.
  */
 import { afterAll, describe, expect, test } from "bun:test";
+import type { JsonValue } from "@strait/ts/testing";
 import { testJob, testWorkflow } from "@strait/ts/testing";
 import { serve as bunServe } from "bun";
 import { crashSwitch, makeFetch, workflowSlugs, workflowsFor } from "./app";
@@ -380,14 +381,14 @@ const childOutputs = async (flavor: Flavor) => {
   });
   const job = await testJob(echoJob, { message: ORDER });
   expect(job).toMatchObject({ status: "completed", output: { echo: ORDER } });
-  return { child: child.output, job: { echo: ORDER } };
+  return { child: { child: ORDER }, job: { echo: ORDER } };
 };
 
 /** Drives a run of the flow to its end: the sleep, the event (or its timeout), the child and the job. */
 const driveFlow = async (
   flow: ReturnType<typeof flowOf>,
   flavor: Flavor,
-  options: { readonly event?: unknown; readonly input?: FlowInput } = {}
+  options: { readonly event?: JsonValue; readonly input?: FlowInput } = {}
 ) => {
   const outputs = await childOutputs(flavor);
   const run = testWorkflow(flow, {
@@ -405,7 +406,7 @@ const driveFlow = async (
   const afterEvent =
     options.event === undefined
       ? await run.advance("10s")
-      : await run.sendEvent(shippedEvent(ORDER), options.event);
+      : await run.sendEvent({ event: shippedEvent(ORDER) }, options.event);
   expect(afterEvent).toMatchObject({
     status: "waiting",
     waits: [
@@ -418,7 +419,7 @@ const driveFlow = async (
     ],
   });
   expect(
-    await run.resolveInvoke("child", { output: outputs.child })
+    await run.resolveInvoke("child", childOf(flavor), { output: outputs.child })
   ).toMatchObject({
     status: "waiting",
     waits: [
@@ -430,7 +431,9 @@ const driveFlow = async (
       },
     ],
   });
-  const outcome = await run.resolveInvoke("job", { output: outputs.job });
+  const outcome = await run.resolveInvoke("job", echoJob, {
+    output: outputs.job,
+  });
   return { run, outcome };
 };
 
@@ -521,10 +524,15 @@ for (const flavor of ["promise", "effect"] as const) {
       await moved.drive();
       await moved.advance("2s");
       moved.replaceCode(flowOf(flavor, "v2"));
-      await moved.sendEvent(shippedEvent(ORDER), { carrier: "conformance" });
-      await moved.resolveInvoke("child", { output: outputs.child });
+      await moved.sendEvent(
+        { event: shippedEvent(ORDER) },
+        { carrier: "conformance" }
+      );
+      await moved.resolveInvoke("child", childOf(flavor), {
+        output: outputs.child,
+      });
       expect(
-        await moved.resolveInvoke("job", { output: outputs.job })
+        await moved.resolveInvoke("job", echoJob, { output: outputs.job })
       ).toMatchObject({
         status: "completed",
         output: expectedOutput(flavor, "v2", "v2", { carrier: "conformance" }),

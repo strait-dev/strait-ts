@@ -12,7 +12,8 @@ import type { Jsonified } from "../workflow/authoring/types";
 
 /**
  * Any schema a definition takes: an Effect Schema, a Standard Schema (Zod, Valibot, ArkType, ...) or a
- * `SchemaAdapter`. A definition infers its schema and not the value of it: a value would widen to what the code gives.
+ * `SchemaAdapter`. `AnySchema<A>` is one that gives an `A`. A definition infers its schema and not the value of it: a
+ * value would widen to what the code gives.
  *
  * @example
  * ```ts
@@ -22,10 +23,8 @@ import type { Jsonified } from "../workflow/authoring/types";
  * const input: AnySchema = z.object({ orderId: z.string() });
  * ```
  */
-export type AnySchema =
-  | EffectSchemaLike<unknown>
-  | StandardSchemaV1<unknown, unknown>
-  | SchemaAdapter<unknown>;
+export type AnySchema<A = unknown> =
+  EffectSchemaLike<A> | StandardSchemaV1<unknown, A> | SchemaAdapter<A>;
 
 /** The decoded side of a schema: what the code gets, and what a reader who has the schema gets. @internal */
 export type Handled<S> =

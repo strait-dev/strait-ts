@@ -324,8 +324,18 @@
     {
       "part": "jobs",
       "on": "job_context",
+      "word": "deadline"
+    },
+    {
+      "part": "jobs",
+      "on": "job_context",
       "word": "heartbeat",
       "arguments": []
+    },
+    {
+      "part": "jobs",
+      "on": "job_context",
+      "word": "idempotency_key"
     },
     {
       "part": "jobs",
@@ -357,7 +367,7 @@
       "on": "job_context",
       "word": "progress",
       "arguments": ["percent", "message", "options"],
-      "options": ["eta_secs", "step"]
+      "options": ["eta", "step"]
     },
     {
       "part": "jobs",
@@ -469,7 +479,7 @@
       "on": "job_context.memory",
       "word": "set",
       "arguments": ["key", "value", "options"],
-      "options": ["ttl_secs"]
+      "options": ["ttl"]
     },
     {
       "part": "worker",
@@ -562,7 +572,7 @@
       "on": "package",
       "word": "test_job",
       "arguments": ["job", "input", "options"],
-      "options": ["attempt", "last_checkpoint", "secrets"]
+      "options": ["attempt", "deadline", "idempotency_key", "last_checkpoint", "secrets"]
     },
     {
       "part": "testing",
@@ -611,7 +621,7 @@
       "part": "testing",
       "on": "test_run",
       "word": "resolve_invoke",
-      "arguments": ["step", "result"]
+      "arguments": ["step", "child", "result"]
     },
     {
       "part": "testing",

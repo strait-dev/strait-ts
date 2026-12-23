@@ -8,11 +8,14 @@ import { Data } from "effect";
 /**
  * The stable codes of {@link TestEngineError}:
  *
- * - `strait.test_no_wait`: `resolveInvoke` found no open invoke of that step.
+ * - `strait.test_no_wait`: `resolveInvoke` found no open invoke of that step, or the step invokes another child.
  * - `strait.test_not_json`: an input, a payload or an output that is not JSON.
  * - `strait.test_invalid_output`: `resolveInvoke` got an output that the output schema of the child refuses.
+ * - `strait.test_invalid_error`: `resolveInvoke` got an error that the child does not declare, or whose data does not
+ *   fit its schema.
+ * - `strait.test_invalid_payload`: `sendEvent` got a payload that the schema of the event refuses.
  * - `strait.test_invalid_journal`: a row of `options.journal` breaks the rules of the protocol.
- * - `strait.test_invalid_option`: an option of `testWorkflow` or a duration of `advance` that cannot be read.
+ * - `strait.test_invalid_option`: an option of `testWorkflow`, or an argument of a method, that cannot be read.
  * - `strait.test_not_a_workflow`: a value that `defineWorkflow` did not make, or a workflow of another name.
  * - `strait.test_runaway`: the run took 1,000 calls without waiting or ending.
  *
@@ -27,6 +30,8 @@ export type TestEngineErrorCode =
   | "strait.test_no_wait"
   | "strait.test_not_json"
   | "strait.test_invalid_output"
+  | "strait.test_invalid_error"
+  | "strait.test_invalid_payload"
   | "strait.test_invalid_journal"
   | "strait.test_invalid_option"
   | "strait.test_not_a_workflow"
@@ -46,6 +51,7 @@ export class TestEngineErrorClass extends Data.TaggedError("TestEngineError")<{
  * ```ts
  * import { defineWorkflow } from "@strait/ts";
  * import { testWorkflow, TestEngineError } from "@strait/ts/testing";
+ * import { sendEmail } from "./jobs";
  *
  * const checkout = defineWorkflow({ slug: "checkout" }, async (input: { orderId: string }, step) => {
  *   await step.waitForEvent("paid", { event: `order.paid:${input.orderId}` });
@@ -55,7 +61,7 @@ export class TestEngineErrorClass extends Data.TaggedError("TestEngineError")<{
  *
  * const run = testWorkflow(checkout, { input: { orderId: "ord_1" } });
  * await run.drive();
- * await run.resolveInvoke("send-receipt", { output: { sent: true } }).catch((error: unknown) => {
+ * await run.resolveInvoke("send-receipt", sendEmail, { error: { message: "it bounced" } }).catch((error: unknown) => {
  *   if (error instanceof TestEngineError && error.code === "strait.test_no_wait") console.log(error.message);
  * });
  * ```

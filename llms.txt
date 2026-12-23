@@ -62,6 +62,7 @@ Strait runs your code on your infrastructure. Two modes:
 ## Registration and code versions
 
 - `syncJobs(client, { url, jobs, signingSecret?, environmentId? })`: each job on `/v2/jobs` at `jobEndpointUrl(url, slug)` (`?strait_job=<slug>`), with `payload_schema` and `result_schema` from the JSON Schema of its input and output. Created, updated (only the changed fields) or `unchanged`; the same code twice writes nothing.
+- `RetryPolicy`: `{ maxAttempts?, backoff?, initialDelay?, maxDelay?, delays?, giveUpAfter?, jitterPct?, retryOn? }`, for `step.run(name, fn, { retry })`, a workflow of `register` and `testWorkflow({ retry })`. Its times are durations such as `"5m"`, in whole seconds.
 - `registerWorkflows(client, { url, codeVersion, workflows, signingSecret?, activate? })`: `POST /v2/workflows/register` with protocol `1.0`. Each workflow is `{ slug, name?, description?, input?, retry?, budget?, callTimeout?, runTimeout?, versionGonePolicy? }`. `budget`: how long one call may start new steps. `callTimeout`: when a call that is still open is ended; the run goes on. `runTimeout`: how long the whole run may take. The same code version with the same workflows answers `unchanged`; with others `code_version_conflict`.
 - `register(client, { url, codeVersion?, jobs?, workflows?, ... })`: both. A bad key rejects with `authentication_required` before anything is written. The same three names in `@strait/ts/effect` take the Effect client and return Effects.
 - Code version, one rule on `serve()`, every runtime and the worker: the `codeVersion` option, else `STRAIT_CODE_VERSION`, else the host's git commit (`VERCEL_GIT_COMMIT_SHA`, `CF_PAGES_COMMIT_SHA`, `RENDER_GIT_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`, `COMMIT_REF`, `GITHUB_SHA`), else `sha256:` and the hex of the canonical JSON of the job and workflow definitions. No file system needed. `resolveCodeVersion({ codeVersion?, jobs?, workflows?, env? })` gives it (Promise in `@strait/ts/node`, Effect in `@strait/ts/effect`); `register` sends it when `codeVersion` is left out.
@@ -85,7 +86,7 @@ Strait runs your code on your infrastructure. Two modes:
 ## Serve Handler (HTTP push mode)
 
 - `serve({ jobs, signingSecret?, apiUrl? })`: a Web `(Request) => Promise<Response>` handler. Verifies `X-Strait-Signature: v1=<hex>` (HMAC-SHA256 of `timestamp.run_id.body`, 300 seconds either way, one secret or a list, WebCrypto constant-time compare, no nonce store), routes by `?strait_job=<slug>` then `X-Job-Id`, validates input with the job's Standard Schema, and calls `run(input, ctx)`. The secret defaults to `STRAIT_SIGNING_SECRET`; without one `serve()` throws `ServeConfigError` unless `NODE_ENV=development`.
-- A job is `{ slug, id?, input?, run(input, ctx) }`. `ctx` has `runId`, `jobId`, `attempt`, `idempotencyKey`, `deadline`, `signal`, `runToken`, `signed`, `apiUrl`, `secrets`, `previousError`, `lastCheckpoint`, `lastCheckpointAt`, `trace`.
+- A job is `{ slug, id?, input?, run(input, ctx) }`. `defineJob` makes one, with the whole run context; a plain object gets the values of it: `runId`, `attempt`, `idempotencyKey`, `deadline`, `signal`, `secrets`, `previousError`, `lastCheckpoint`, `lastCheckpointAt`, `trace`.
 - Answers: JSON output up to 1 MiB inline, larger output uploaded as a value ref (10 MiB cap), declared errors as `application/vnd.strait.error+json` (422 when not retried, 503 otherwise), other throws as 500 `strait.job_failed`.
 - The run context calls the Strait API at `apiUrl` (`serve({ apiUrl })`, then `STRAIT_API_URL`, then `STRAIT_BASE_URL`) with the run token. A signed call whose `X-Run-Token` a proxy dropped fails its first run context call with `strait.missing_run_token` (declared, not retried); an unsigned local call without a token runs on an in-memory run API.
 - `verifyRequest(request, secret)`: checks a signed request outside `serve()`; resolves `{ runId, timestamp }` or throws `SignatureRefusal`.
@@ -107,7 +108,7 @@ Strait runs your code on your infrastructure. Two modes:
   - `start()` resolves on `connected`; `closed` rejects with a `WorkerError` (stable `code`) when a bad key, an old protocol version or a quota stops the worker.
   - Sends credits, the tool catalog, heartbeats and token refreshes; acknowledges each assignment and echoes its claim generation.
   - Output over 1 MiB is uploaded and sent by reference; payload references are read and checked by SHA-256.
-  - A schema failure is `NON_RETRYABLE`; a thrown error is `JOB_ERROR`; an error carrying `DeclaredErrorTypeId` is a declared error.
+  - A schema failure is `NON_RETRYABLE`; a thrown error is `JOB_ERROR`; an error of a class of `defineError` is a declared error.
   - Reconnects with backoff (250 ms to 30 s, jittered) and reports running calls on the next registration.
   - `drain()` stops new calls, waits for running ones up to `drainTimeout` and waits for `drain_confirmed`.
 - `defineTool({ name, input, output, description?, hiddenFields?, timeout? }, (input, ctx) => output)` (import from `@strait/ts`): a typed tool; `input` and `output` take any Standard Schema library or an Effect `Schema`. Pass tools to `createWorker({ tools, codeVersion? })`: the worker checks them at start (`tool_catalog_invalid` for a repeated name, a name a model provider refuses, an input that is not an object, a hidden field the input lacks, or a size over the limits) and sends the catalog, with the input's JSON Schema from Standard JSON Schema, after `connected`.
@@ -144,7 +145,7 @@ Strait runs your code on your infrastructure. Two modes:
 
 ## Testing Utilities
 
-- `testWorkflow(workflow, { input })` (import from `@strait/ts/testing`): runs a workflow offline on the production engine. `drive()`, `advance("1d")`, `sendEvent(event, payload)`, `resolveInvoke(step, { output } | { error })`, `crash()`, `replaceCode(workflow)`, `journal()`, `outcome()`. The clock moves only with `advance()`.
+- `testWorkflow(workflow, { input })` (import from `@strait/ts/testing`): runs a workflow offline on the production engine. `drive()`, `advance("1d")`, `sendEvent(approved({ orderId }), payload)`, `resolveInvoke(step, child, { output } | { error })`, `crash()`, `replaceCode(workflow)`, `journal()`, `outcome()`. The clock moves only with `advance()`.
 - `testJob(job, input)` (import from `@strait/ts/testing`): runs a job offline; `{ status: "completed", output }` or a failed result.
 - `createRecordingFetch(baseFetch)` (import from `@strait/ts/node`): Record HTTP interactions for replay testing
 - `createReplayFetch(recording, { strict })` (import from `@strait/ts/node`): Replay recorded interactions deterministically
@@ -161,7 +162,7 @@ Strait runs your code on your infrastructure. Two modes:
 
 ## Run Context
 
-- The handler's `ctx`: `runId`, `attempt`, `signal`, `secrets`, `previousError`, `lastCheckpoint`, `lastCheckpointAt`, `trace`, `log.{debug,info,warn,error}`, `annotate`, `progress`, `heartbeat`, `checkpoint`, `output`, `data` (run data) and `memory` (job memory) stores with `get/set/delete/list`, `spawn`, `continue`, `waitForEvent`, `reportCost`, `chunk`. Every call goes to `/v2/sdk/runs/{run_id}/...` with the run token. Heartbeats are sent every 30 seconds; logs are batched, 500 per call.
+- `RunContext`, the handler's `ctx` in `serve()`, on a worker and in `testJob`: `runId`, `attempt`, `idempotencyKey` (the same on every attempt), `deadline`, `signal`, `secrets`, `previousError`, `lastCheckpoint`, `lastCheckpointAt`, `trace`, `log.{debug,info,warn,error}`, `annotate`, `progress(percent, message, { step?, eta? })`, `heartbeat`, `checkpoint`, `saveOutput`, `data` (run data) and `memory` (job memory) stores with `get/set/delete/list` (`memory.set` takes `{ ttl: "1d" }`), `spawn`, `continueAsNew`, `reportCost`, `chunk`. Every call goes to `/v2/sdk/runs/{run_id}/...` with the run token. Heartbeats are sent every 30 seconds; logs are batched, 500 per call.
 
 ## React Hooks (`@strait/react`)
 
@@ -192,7 +193,7 @@ Every hook gives its error as `StraitError | null`: read `error.code` and `error
 ## Effect API (import from `@strait/ts/effect`)
 
 - `@strait/ts` is Promise-only: no public type names an Effect type, so async users never import `effect`. `@strait/ts/effect` has the same names returning Effects.
-- `makeClient(options)` gives an `EffectClient`; `clientLayer(options)` builds the `StraitClient` service on the `HttpClient` of the context.
+- `makeClient(options)` gives a `Client`; `clientLayer(options)` builds the `StraitClient` service on the `HttpClient` of the context.
 - `defineJob(definition, (input, ctx) => Effect)`: the handler's `ctx` is the run context with Effects. The job goes to `serve()` and `createWorker()` like any other.
 - `RunApi` service and `httpRunApiLayer(options)`, `makeHttpRunApi`, `makeMemoryRunApi` (for tests), `runJob` and `executeAttempt` run one attempt on a run API.
 - `StraitError` is a `Schema.TaggedError`: `Effect.catchTag("StraitError", ...)`. `isStraitError(value)` checks one.

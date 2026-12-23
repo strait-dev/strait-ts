@@ -113,13 +113,16 @@ describe("in a select", () => {
     const run = await start();
     expect(
       await run
-        .resolveInvoke("first", { label: "child", output: { size: 3 } })
+        .resolveInvoke("first", child, {
+          label: "child",
+          output: { size: 3 } as never,
+        })
         .catch((error: unknown) => error)
     ).toMatchObject({ code: "strait.test_invalid_output" });
     expect(
-      await run.resolveInvoke("first", {
+      await run.resolveInvoke("first", child, {
         label: "child",
-        output: { size: "3", at: AT },
+        output: { size: "3", at: AT } as never,
       })
     ).toMatchObject({
       status: "completed",
@@ -128,7 +131,10 @@ describe("in a select", () => {
   });
 
   test("a wrong payload is a typed error that names the wait", async () => {
-    const { error } = await (await start()).sendEvent("paid", { amount: "1" });
+    const { error } = await (await start()).sendEvent(
+      { event: "paid" },
+      { amount: "1" }
+    );
     expect(error?.type).toBe("strait.invalid_result");
     expect(error?.message).toContain('the wait "paid" of step.select("first")');
     expect(error?.message).toContain("amount");

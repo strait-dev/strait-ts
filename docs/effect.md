@@ -12,7 +12,7 @@ services with layers:
 
 | `@strait/ts` | `@strait/ts/effect` |
 | -- | -- |
-| `createClient(options)`, a `StraitClient` of Promises | `makeClient(options)`, an `EffectClient`; the `StraitClient` service built by `clientLayer(options)` |
+| `createClient(options)`, a `StraitClient` of Promises | `makeClient(options)`, a `Client`; the `StraitClient` service built by `clientLayer(options)` |
 | `client.trigger(definition, input)`, a run with `output()`, `result()` and `messages()` | the same, with `output()` as an Effect that fails with the declared errors, and `messages` as a `Stream` |
 | `defineJob(definition, async (input, ctx) => ...)` | `defineJob(definition, (input, ctx) => Effect)`, the same kind of job |
 | `RunContext` and `Store` of Promises | `RunContext` and `Store` of Effects |

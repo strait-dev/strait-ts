@@ -55,8 +55,7 @@ export {
   type SignatureRefusalReason,
   type Verified,
 } from "../verify";
-export type { AnyServeJob, JobContext, ServeJob } from "./job-call";
-export { type DeclaredError, DeclaredErrorTypeId } from "./protocol";
+export type { AnyServeJob, ServeJob } from "./job-call";
 
 /**
  * Options of {@link serve}.
@@ -365,7 +364,7 @@ const configOf = (options: ServeOptions): ServeConfig => {
 /**
  * Builds the handler of an HTTP endpoint that runs `jobs` and `workflows` when Strait calls it. Each call is verified
  * (HMAC-SHA256 on WebCrypto, within 300 seconds) before any job code runs; a call that does not verify
- * gets 401 and its body is never echoed. The job gets the decoded input and a {@link JobContext} with the
+ * gets 401 and its body is never echoed. The job gets the decoded input and a context with the
  * run's idempotency key; its return value is the answer, as is. The job is stopped at `Strait-Deadline`.
  * A thrown declared error is answered as `application/vnd.strait.error+json`, so Strait records its type
  * and its retry choice. A workflow call runs the steps of the workflow that are not saved yet, saves them, and

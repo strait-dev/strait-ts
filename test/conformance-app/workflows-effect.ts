@@ -2,7 +2,7 @@
  * The workflows of the conformance app in the Effect API: `conformance-flow-effect` and its child
  * `conformance-child-effect`. The same steps as `workflows.ts`, so both flavors leave the same journal.
  */
-import type { EffectStep } from "@strait/ts/effect";
+import type { Step } from "@strait/ts/effect";
 import { defineWorkflow } from "@strait/ts/effect";
 import { Effect, Option } from "effect";
 import type { CodeVersion } from "./config";
@@ -15,12 +15,7 @@ import {
 } from "./workflows";
 
 /** A run step that tells `onSaved` once its value is saved, when this process ran it (not on a replay). */
-const saved = <A>(
-  step: EffectStep,
-  onSaved: OnSaved,
-  name: string,
-  value: () => A
-) =>
+const saved = <A>(step: Step, onSaved: OnSaved, name: string, value: () => A) =>
   Effect.suspend(() => {
     let ran = false;
     return step

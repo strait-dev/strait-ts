@@ -9,8 +9,9 @@ stay as they are: `path: { job_id }`, `run.started_at`.
 2. Run `tsc`. An old name does not compile.
 3. Rename it by the table below.
 4. Start the app once. In JavaScript, and in options the compiler does not see, an old name is refused at run time:
-   `createClient`, `createWorker`, `serve`, `register`, `defineTool`, `waitForRun`, `triggerAndWait`, `StraitProvider`,
-   `useTriggerJob` and `useStraitConnection` give an error that says the new name.
+   `createClient`, `createWorker`, `serve`, `register`, `defineTool`, `waitForRun`, `triggerAndWait`, `step.run`,
+   `ctx.memory.set`, `ctx.progress`, `StraitProvider`, `useTriggerJob` and `useStraitConnection` give an error that says
+   the new name.
 
 A coding agent can do this move: point it at this file and the root `AGENTS.md`.
 
@@ -36,6 +37,19 @@ A coding agent can do this move: point it at this file and the root `AGENTS.md`.
 | `register`, `registerWorkflows`: a workflow | `budgetMs: 10_000` | `budget: "10s"` |
 | | `timeoutMs: 60_000` | `callTimeout: "1m"` |
 | | `runTimeoutMs: 3_600_000` | `runTimeout: "1h"` |
+| `step.run`, in [`retry`](#one-retry-policy) | `retry: { max_attempts: 5 }` | `retry: { maxAttempts: 5 }` |
+| | `retry: { initial_delay_secs: 1 }` | `retry: { initialDelay: "1s" }` |
+| | `retry: { max_delay_secs: 300 }` | `retry: { maxDelay: "5m" }` |
+| | `retry: { delays_secs: [1, 10] }` | `retry: { delays: ["1s", "10s"] }` |
+| | `retry: { give_up_after_secs: 3600 }` | `retry: { giveUpAfter: "1h" }` |
+| | `retry: { jitter_pct: 10 }` | `retry: { jitterPct: 10 }` |
+| | `retry: { retry_on: ["crash"] }` | `retry: { retryOn: ["crash"] }` |
+| `register`, `registerWorkflows`, `testWorkflow`, in [`retry`](#one-retry-policy) | `retry: { initialDelaySecs: 1 }` | `retry: { initialDelay: "1s" }` |
+| | `retry: { maxDelaySecs: 300 }` | `retry: { maxDelay: "5m" }` |
+| | `retry: { delaysSecs: [1, 10] }` | `retry: { delays: ["1s", "10s"] }` |
+| | `retry: { giveUpAfterSecs: 3600 }` | `retry: { giveUpAfter: "1h" }` |
+| `ctx.memory.set` | `ttlSecs: 3600` | `ttl: "1h"` |
+| `ctx.progress` | `etaSecs: 30` | `eta: "30s"` |
 | `makeHttpRunApi`, `httpRunApiLayer` of `@strait/ts/effect` | `baseUrl: "https://..."` | `apiUrl: "https://..."` |
 | | `timeoutMs: 30_000` | `timeout: "30s"` |
 | `useStraitConnection` of `@strait/react` | `intervalMs: 30_000` | `pollInterval: "30s"` |
@@ -71,11 +85,20 @@ A coding agent can do this move: point it at this file and the root `AGENTS.md`.
 | `verifyRequest`, `Verified`, `SignatureRefusal`, `SignatureRefusalReason`, `SIGNATURE_TOLERANCE_SECONDS` of `@strait/ts` | the same names of `@strait/ts/serve` |
 | `ClientOptions` of `@strait/ts` | `CreateClientOptions` of `@strait/ts` |
 | `errorLink(code)` | gone; the link is at the end of `error.message` |
+| `StepRetryPolicy`, `WorkflowRetry` | [`RetryPolicy`](#one-retry-policy) |
+| `SchemaInput<A>` of `@strait/ts` and `@strait/ts/effect` | `AnySchema<A>` |
+| `JobContext` | [`RunContext`](#one-run-context) |
+| `DeclaredErrorTypeId`, `DeclaredError` | gone; throw an error of [`defineError`](#errors-are-declared) |
+| `EffectClient`, `EffectHelpers` of `@strait/ts/effect` | `Client`, `Helpers` |
+| `EffectStep`, `EffectStepInfo`, `EffectStepCode` of `@strait/ts/effect` | `Step`, `StepInfo`, `StepCode` |
+| `EffectBranches`, `EffectBranchFunction`, `EffectBranchErrors`, `EffectBranchServices` of `@strait/ts/effect` | `Branches`, `BranchFunction`, `BranchErrors`, `BranchServices` |
+| `EffectAllResult`, `EffectRaceResult` of `@strait/ts/effect` | `AllResult`, `RaceResult` |
 | `RunMeta` | gone; read the fields on `ctx` |
 | `zodSchema(schema)`, `valibotSchema(schema)`, `standardSchema(schema)` | `schema`, as it is; see [the trap](#a-removed-wrapper-can-change-the-code-version) |
 | `isStandardSchema(value)`, `ZodSchemaLike` | gone; `"~standard" in value` |
 | `StandardSchemaValidationError` | the `StraitError` of code `strait.invalid_input` |
 | `straitError(code, message)` | `new StraitError({ code, message })` |
+| `run.sendEvent(key, payload)`, `run.resolveInvoke(step, result)` of `@strait/ts/testing` | [`run.sendEvent(event, payload)`, `run.resolveInvoke(step, child, result)`](#tests-take-the-definitions) |
 | `detachedRunContext()` | `testJob` of `@strait/ts/testing` |
 | `createRunContextFromClient(...)`, `CreateRunContextOptions`, `StraitClientLike` | gone; the handler gets its `ctx` |
 | `createPipelineRequest(...)` of `@strait/ts` | `registerPipeline`, or `createPipelineRequest` of `@strait/ts/effect` |
@@ -185,6 +208,16 @@ They do what they did, on the same routes.
   Declare the others, catch them, or end with `Effect.orDie`.
 - A job takes `errors` too, and `step.invoke` gives them as their classes.
 
+- `DeclaredErrorTypeId` is gone. A class that set that symbol by hand becomes a class of `defineError`.
+
+### One run context
+
+`ctx` of `defineJob` has `idempotencyKey` and `deadline` now, in `serve()`, on a worker and in `testJob`. The key is the
+same on every attempt of the run: give it to a payment service, and a retry does not charge twice.
+
+A job for `serve()` that is a plain object with `run` gets the fields of `RunContext` that are values. It no longer gets
+`runToken`, `apiUrl`, `signed` and `jobId`: use `defineJob`, whose `ctx` makes the calls for you.
+
 ### An event with a `null` payload
 
 In 0.7 a wait for an event with a schema gave `null` for a payload that was `null`, without asking the schema. Now the
@@ -255,10 +288,44 @@ const { run } = useRunStatus("send-receipt", runId); // run.output, run.error
 your team in. `initialRetryDelay` and `maxRetryDelay` of `useSSE` take a duration such as `"2s"`; a number still means
 milliseconds.
 
+## One retry policy
+
+`retry` of `step.run`, of `register` and of `testWorkflow` is one type, `RetryPolicy`, with one spelling. It was
+`StepRetryPolicy` in snake_case and `WorkflowRetry` in camelCase.
+
+```ts
+import type { RetryPolicy } from "@strait/ts";
+
+// 0.7: { max_attempts: 5, initial_delay_secs: 2, max_delay_secs: 300 }
+const retry: RetryPolicy = { maxAttempts: 5, initialDelay: "2s", maxDelay: "5m" };
+```
+
+**A number changes its meaning**: it was seconds and is now milliseconds, so write the unit. Strait counts whole seconds:
+part of a second is rounded up, and a delay under one second is refused. So is a number of tries that is not from 1 to
+100. An old name in JavaScript ends the step with `strait.invalid_step`. What is sent to Strait does not change.
+
+## Tests take the definitions
+
+```ts fragment
+// 0.7
+await run.sendEvent("order.o_1.approved", { by: "ana" });
+await run.resolveInvoke("charge", { error: { type: "card_declined", message: "declined", data: { last4: "4242" } } });
+
+// 0.8
+await run.sendEvent(approved({ orderId: "o_1" }), { by: "ana" });
+await run.resolveInvoke("charge", chargeCard, { error: new CardDeclined({ last4: "4242" }) });
+```
+
+- A wait with a plain key takes `run.sendEvent({ event: "order.o_1.approved", schema }, payload)`.
+- `error.data` of `testJob` and `testWorkflow` has the type of the errors the definition declares, decoded by their
+  schema. The data of an error that it does not declare is in `error.undeclaredData`.
+- A child error that the child does not declare is `{ error: { message } }`: the step fails with `strait.child_failed`,
+  as in Strait.
+
 ## Durations
 
 Every option that is a length of time takes a number of milliseconds, or a number and `ms`, `s`, `m`, `h` or `d`:
-`"1.5s"`, `"30s"`, `"7d"`. A number means what it meant before, so `timeoutMs: 30_000` may become `timeout: 30_000`.
+`"1.5s"`, `"30s"`, `"7d"`. A number of an option that ended with `Ms` means what it meant before, so `timeoutMs: 30_000` may become `timeout: 30_000`.
 A wrong text such as `"3 days"` does not compile, and at run time the error names the option.
 
 ```ts

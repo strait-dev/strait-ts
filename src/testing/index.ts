@@ -10,6 +10,7 @@ import { Effect } from "effect";
 import { Digest } from "effect/crypto";
 import type {
   AnyDefinition,
+  ErrorOf,
   InputOf,
   OutputJsonOf,
 } from "../definition/carried";
@@ -26,9 +27,11 @@ export type {
   InvokeResult,
   JournalError,
   JournalRow,
+  JsonValue,
   TestCleanup,
   TestEndReason,
   TestError,
+  TestEvent,
   TestJobCall,
   TestJobOptions,
   TestJobResult,
@@ -62,20 +65,22 @@ type OptionsArgs<W extends AnyDefinition> =
  * @example
  * ```ts
  * import { expect, test } from "bun:test";
- * import { defineWorkflow } from "@strait/ts";
+ * import { defineEvent, defineWorkflow } from "@strait/ts";
  * import { testWorkflow } from "@strait/ts/testing";
+ * import { z } from "zod";
  *
+ * const paid = defineEvent("order.{orderId}.paid", z.object({ amount: z.number() }));
  * const checkout = defineWorkflow({ slug: "checkout" }, async (input: { orderId: string }, step) => {
  *   await step.run("charge", () => ({ charged: input.orderId }));
- *   const paid = await step.waitForEvent("paid", { event: `order.paid:${input.orderId}` });
+ *   const payment = await step.waitForEvent("paid", paid({ orderId: input.orderId }));
  *   await step.sleep("cool-off", "10m");
- *   return step.run("ship", () => ({ shipped: paid !== null }));
+ *   return step.run("ship", () => ({ shipped: payment !== null }));
  * });
  *
  * test("a paid order ships after the cool-off", async () => {
  *   const run = testWorkflow(checkout, { input: { orderId: "ord_1" } });
  *   expect(await run.drive()).toMatchObject({ status: "waiting" });
- *   await run.sendEvent("order.paid:ord_1", { amount: 30 });
+ *   await run.sendEvent(paid({ orderId: "ord_1" }), { amount: 30 });
  *   expect(await run.advance("10m")).toMatchObject({ status: "completed", output: { shipped: true } });
  *   expect(run.journal().map((row) => row.name)).toEqual(["charge", "paid", "cool-off", "ship"]);
  * });
@@ -84,7 +89,7 @@ type OptionsArgs<W extends AnyDefinition> =
 export const testWorkflow = <W extends AnyWorkflow>(
   workflow: W,
   ...[options]: OptionsArgs<W>
-): TestRun<OutputJsonOf<W>> => {
+): TestRun<OutputJsonOf<W>, ErrorOf<W>> => {
   const engine = runSyncOrThrow(
     TestEngine.make(workflow, (options ?? {}) as TestWorkflowOptions<unknown>)
   );
@@ -92,14 +97,16 @@ export const testWorkflow = <W extends AnyWorkflow>(
   /** Runs one step of the test after the one before it, and gives where the run stands then. */
   const step = (
     effect: Effect.Effect<void, TestEngineErrorClass, Digest.Digest>
-  ): Promise<TestOutcome<OutputJsonOf<W>>> => {
+  ): Promise<TestOutcome<OutputJsonOf<W>, ErrorOf<W>>> => {
     const next = queue.then(() =>
       Effect.runPromise(
         effect.pipe(
           // Each method of the handle is an entry point: it provides WebCrypto once.
           // @effect-diagnostics-next-line strictEffectProvide:off
           Effect.provide(Digest.layerWebCrypto),
-          Effect.map(() => engine.outcome() as TestOutcome<OutputJsonOf<W>>)
+          Effect.map(
+            () => engine.outcome() as TestOutcome<OutputJsonOf<W>, ErrorOf<W>>
+          )
         )
       )
     );
@@ -110,10 +117,11 @@ export const testWorkflow = <W extends AnyWorkflow>(
     drive: () => step(engine.drive),
     advance: (by) => step(engine.advance(by)),
     sendEvent: (event, payload) => step(engine.sendEvent(event, payload)),
-    resolveInvoke: (name, result) => step(engine.resolveInvoke(name, result)),
+    resolveInvoke: (name, child, result) =>
+      step(engine.resolveInvoke(name, child, result)),
     crash: (at = {}) => engine.crash(at),
     replaceCode: (next) => runSyncOrThrow(engine.replaceCode(next)),
     journal: () => engine.journal(),
-    outcome: () => engine.outcome() as TestOutcome<OutputJsonOf<W>>,
+    outcome: () => engine.outcome() as TestOutcome<OutputJsonOf<W>, ErrorOf<W>>,
   };
 };

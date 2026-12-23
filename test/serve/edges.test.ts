@@ -4,14 +4,17 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { build, serve as bunServe, sleep } from "bun";
+import { Redacted } from "effect";
 import express from "express";
 import { Hono } from "hono";
 import { mount } from "hono/mount";
-import { DeclaredErrorTypeId, ServeConfigError, serve } from "../../src/serve";
+import { ServeConfigError, serve } from "../../src/serve";
 import { toExpressHandler } from "../../src/serve/express";
+import { callAccessOf } from "../../src/serve/job-call";
 import type { LambdaEvent } from "../../src/serve/lambda";
 import { toLambdaHandler } from "../../src/serve/lambda";
 import { toNextPagesHandler } from "../../src/serve/next-pages";
+import { DeclaredErrorTypeId } from "../../src/serve/protocol";
 import {
   answerOf,
   IDEMPOTENCY_KEY,
@@ -166,7 +169,11 @@ describe("SDK-029: AWS Lambda event shapes", () => {
     for (const recorded of calls) {
       expect(recorded.input).toEqual({ name: "Zoë", emoji: "✓" });
       expect(recorded.ctx.idempotencyKey).toBe(IDEMPOTENCY_KEY);
-      expect(recorded.ctx.runToken).toBe(RUN_TOKEN);
+      expect(
+        Redacted.value(
+          callAccessOf(recorded.ctx)?.runToken ?? Redacted.make("")
+        )
+      ).toBe(RUN_TOKEN);
     }
   });
 });

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { JobContext, ServeJob } from "../../src/serve";
-import { DeclaredErrorTypeId, serve } from "../../src/serve";
+import type { ServeJob } from "../../src/serve";
+import { serve } from "../../src/serve";
+import type { CallContext } from "../../src/serve/job-call";
+import { DeclaredErrorTypeId } from "../../src/serve/protocol";
 import {
   IDEMPOTENCY_KEY,
   JOB_ID,
@@ -92,9 +94,8 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
         },
       })
     );
-    const ctx = calls[0]?.ctx as JobContext;
-    expect(ctx.runId).toBe("run_01J9Z3V6Q7RUN");
-    expect(ctx.jobId).toBe(JOB_ID);
+    const ctx = calls[0]?.ctx as CallContext;
+    expect<string>(ctx.runId).toBe("run_01J9Z3V6Q7RUN");
     expect(ctx.attempt).toBe(3);
     expect(ctx.idempotencyKey).toBe(IDEMPOTENCY_KEY);
     expect(ctx.deadline?.toISOString()).toBe(deadline.toISOString());
@@ -102,7 +103,7 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
     expect(ctx.previousError).toBe("boom");
     expect(ctx.lastCheckpoint).toEqual({ page: 4 });
     expect(ctx.lastCheckpointAt).toBe("2026-12-21T10:00:00Z");
-    expect(ctx.trace.traceparent).toBe(
+    expect(ctx.trace?.traceparent).toBe(
       "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
     );
     expect(ctx.signal.aborted).toBe(false);

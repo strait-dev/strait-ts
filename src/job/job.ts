@@ -18,7 +18,7 @@ import {
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import type { AnySchema } from "../definition/carried";
-import type { JobContext } from "../serve/job-call";
+import type { CallContext } from "../serve/job-call";
 import type { AnyDeclaredError } from "../workflow/authoring/declared";
 import { isErrorList } from "../workflow/authoring/declared";
 import { decodeWith, outputWith } from "./codec";
@@ -30,7 +30,6 @@ import {
   makeLogBuffer,
   makeRunContext,
 } from "./context";
-import type { RunContext } from "./promise";
 import type { RunApiShape } from "./run-api";
 import { toSchemaAdapter, toStandardSchema } from "./schema";
 import type { AnyJob, Job, JobDefinition, RunMeta } from "./types";
@@ -76,11 +75,7 @@ export const makeJob = <
 >(
   definition: JobDefinition<Slug, AnySchema, AnySchema | undefined, Errors>,
   run: Runner,
-  serveCall: (
-    job: AnyJob,
-    input: unknown,
-    ctx: JobContext | RunContext
-  ) => Promise<unknown>
+  serveCall: (job: AnyJob, input: unknown, ctx: CallContext) => Promise<unknown>
 ): Job<Slug, Input, Output, Errors, Json, "always"> => {
   if (!SLUG.test(definition.slug)) {
     throw straitError(

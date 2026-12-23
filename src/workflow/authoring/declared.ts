@@ -5,7 +5,7 @@
  * @module
  */
 import { Effect, Result } from "effect";
-import type { SchemaInput } from "../../job/schema";
+import type { AnySchema } from "../../definition/carried";
 import { keepThrown } from "../../log/thrown";
 import type { DeclaredError } from "../../serve/protocol";
 import { DeclaredErrorTypeId, declaredErrorOf } from "../../serve/protocol";
@@ -102,7 +102,7 @@ export interface DeclaredErrorOptions<Data> {
    * The schema of the data of the error: an Effect Schema or any Standard Schema. Data that does not fit it when the
    * error is thrown makes the error undeclared: it is sent with its message only, and Strait follows the retry policy.
    */
-  readonly data?: SchemaInput<Data>;
+  readonly data?: AnySchema<Data>;
   /** The message when the code gives none. Left out, the type. */
   readonly message?: string;
   /** `false`: Strait does not try the step or the run again after this error. Left out, it follows the retry policy. */
@@ -121,7 +121,7 @@ export const isErrorList = (
   );
 
 const typePattern = /^[A-Za-z][A-Za-z0-9_.:-]*$/u;
-const schemas = new WeakMap<object, SchemaInput<unknown>>();
+const schemas = new WeakMap<object, AnySchema>();
 
 /**
  * Declares a type of error of workflows and jobs: one class, with `_tag` equal to `type`, for both API flavors. Throw
@@ -192,13 +192,13 @@ export const defineError = <const Type extends string, Data = undefined>(
     }
   };
   if (options.data !== undefined) {
-    schemas.set(declared, options.data as SchemaInput<unknown>);
+    schemas.set(declared, options.data as AnySchema);
   }
   return declared as unknown as DeclaredErrorClass<Type, Data>;
 };
 
 /** The schema of data of the class of a declared error, or of a class it extends. */
-const schemaOf = (value: object): SchemaInput<unknown> | undefined => {
+const schemaOf = (value: object): AnySchema | undefined => {
   let current: unknown = value.constructor;
   while (typeof current === "function") {
     const schema = schemas.get(current);
@@ -249,6 +249,34 @@ const declaredFailure = (
       ...originOf(thrown),
     });
   });
+
+/**
+ * What a job threw, as `serve()` and the worker send it: a declared error with the JSON side of its data. Data that does
+ * not fit its schema makes the error undeclared, as in a workflow. Any other value is given as it is.
+ *
+ * @internal
+ */
+export const errorToSend = (thrown: unknown): Effect.Effect<unknown> => {
+  const declared = declaredErrorOf(thrown);
+  if (
+    declared === undefined ||
+    typeof thrown !== "object" ||
+    thrown === null ||
+    schemaOf(thrown) === undefined
+  ) {
+    return Effect.succeed(thrown);
+  }
+  return Effect.map(
+    declaredFailure(thrown, declared),
+    ({ data, message, type }) =>
+      type === undefined
+        ? new Error(message, { cause: thrown })
+        : // The error itself, with its class, message and stack, and other data for the wire.
+          Object.create(thrown, {
+            [DeclaredErrorTypeId]: { value: { ...declared, data } },
+          })
+  );
+};
 
 /**
  * What the core gets for a value that customer code threw or failed with: a declared error with its type and data, a

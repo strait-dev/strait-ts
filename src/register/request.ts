@@ -14,11 +14,14 @@ import type {
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import type { EnvironmentId } from "../client/ids";
+import type { AnySchema } from "../definition/carried";
 import type { Duration, DurationRange } from "../duration";
 import { readDuration } from "../duration";
-import type { JsonSchemaLike, SchemaInput } from "../job/schema";
+import type { JsonSchemaLike } from "../job/schema";
 import { jsonSchemaOf } from "../job/schema";
 import { renamedOption } from "../renamed";
+import type { RetryBody, RetryPolicy } from "../retry";
+import { retryBody } from "../retry";
 import { WORKFLOW_PROTOCOL } from "../serve/protocol-version";
 import type { AnyWorkflow } from "../workflow/authoring/types";
 
@@ -50,36 +53,13 @@ export interface RegisteredJobLike {
   /** What the job does. */
   readonly description?: string | undefined;
   /** The schema of the input, sent as `payload_schema` when it has a JSON Schema form. */
-  readonly input?: SchemaInput<unknown> | undefined;
+  readonly input?: AnySchema | undefined;
   /** A name for people. Default: the slug. */
   readonly name?: string | undefined;
   /** The schema of the output, sent as `result_schema` when it has a JSON Schema form. */
-  readonly output?: SchemaInput<unknown> | undefined;
+  readonly output?: AnySchema | undefined;
   /** The slug, as `?strait_job=` names it. */
   readonly slug: string;
-}
-
-/**
- * How Strait retries a workflow run, as the `retry` of a registered workflow.
- *
- * @example
- * ```ts
- * import type { WorkflowRetry } from "@strait/ts";
- *
- * const retry: WorkflowRetry = { maxAttempts: 5, backoff: "exponential", initialDelaySecs: 10 };
- * ```
- */
-export interface WorkflowRetry {
-  readonly backoff?: "exponential" | "fixed" | "linear" | "custom" | undefined;
-  readonly delaysSecs?: readonly number[] | undefined;
-  readonly giveUpAfterSecs?: number | undefined;
-  readonly initialDelaySecs?: number | undefined;
-  readonly jitterPct?: number | undefined;
-  readonly maxAttempts?: number | undefined;
-  readonly maxDelaySecs?: number | undefined;
-  readonly retryOn?:
-    | readonly ("job_error" | "unreachable" | "crash" | "system_error")[]
-    | undefined;
 }
 
 /**
@@ -110,9 +90,10 @@ export interface WorkflowRegistration {
   readonly callTimeout?: Duration | undefined;
   readonly description?: string | undefined;
   /** The schema of the input, sent as `input_schema` when it has a JSON Schema form. */
-  readonly input?: SchemaInput<unknown> | undefined;
+  readonly input?: AnySchema | undefined;
   readonly name?: string | undefined;
-  readonly retry?: WorkflowRetry | undefined;
+  /** How often Strait tries a step again that has no policy of its own, and a call that fails. */
+  readonly retry?: RetryPolicy | undefined;
   /** How long a whole run may take, its waits included, `"1s"` to `"30d"`. Then the run ends. */
   readonly runTimeout?: Duration | undefined;
   readonly slug: string;
@@ -130,7 +111,7 @@ export interface WorkflowRegistration {
  * @internal
  */
 export type WorkflowEntry = WorkflowRegistration & {
-  readonly output?: SchemaInput<unknown> | undefined;
+  readonly output?: AnySchema | undefined;
 };
 
 /**
@@ -260,22 +241,16 @@ export const createJobBody = (
     : { environment_id: options.environmentId }),
 });
 
-const retryBody = (retry: WorkflowRetry): Record<string, unknown> => {
-  const body: Record<string, unknown> = {};
-  const set = (key: string, value: unknown) => {
-    if (value !== undefined) {
-      body[key] = value;
-    }
-  };
-  set("max_attempts", retry.maxAttempts);
-  set("backoff", retry.backoff);
-  set("initial_delay_secs", retry.initialDelaySecs);
-  set("max_delay_secs", retry.maxDelaySecs);
-  set("delays_secs", retry.delaysSecs);
-  set("jitter_pct", retry.jitterPct);
-  set("retry_on", retry.retryOn);
-  set("give_up_after_secs", retry.giveUpAfterSecs);
-  return body;
+/** The retry policy of a workflow in the form of the wire, checked. */
+const workflowRetry = (retry: RetryPolicy, slug: string): RetryBody => {
+  const read = retryBody(retry, `The workflow "${slug}"`);
+  if ("body" in read) {
+    return read.body;
+  }
+  throw invalid(
+    "workflows",
+    `In the workflow "${slug}", ${read.what}. ${read.fix}`
+  );
 };
 
 /** A duration of a workflow in whole milliseconds, or `undefined` when it is left out. */
@@ -329,7 +304,7 @@ export const workflowBody = (
     ...(input === undefined ? {} : { input_schema: input }),
     ...(workflow.retry === undefined
       ? {}
-      : { retry: retryBody(workflow.retry) }),
+      : { retry: workflowRetry(workflow.retry, workflow.slug) }),
     ...(budget === undefined ? {} : { budget_ms: budget }),
     ...(callTimeout === undefined ? {} : { timeout_ms: callTimeout }),
     ...(runTimeout === undefined ? {} : { run_timeout_ms: runTimeout }),

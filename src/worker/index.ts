@@ -6,11 +6,7 @@
  */
 
 export type { LogEntry, LoggerOption } from "../log/logger";
-export {
-  DeclaredErrorTypeId,
-  type WorkerJob,
-  type WorkerRunContext,
-} from "./call";
+export type { WorkerJob, WorkerRunContext } from "./call";
 export {
   createWorker,
   type WorkerHandle,

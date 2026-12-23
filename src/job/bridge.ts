@@ -13,6 +13,7 @@ import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import type { StraitClient } from "../client/promise";
 import { runPromise } from "../client/run-promise";
+import type { AnySchema } from "../definition/carried";
 import type { EffectRunContext, EffectStore } from "./context";
 import {
   isEnding,
@@ -23,7 +24,6 @@ import {
 } from "./context";
 import type { RunContext, Store } from "./promise";
 import { makeMemoryRunApi, runApiFromSdk } from "./run-api";
-import type { SchemaInput } from "./schema";
 import type { RunMeta } from "./types";
 
 /** Runs a call of the run context. The stack of its error starts at `caller`. */
@@ -42,7 +42,7 @@ const sending = <Args extends readonly unknown[], A>(
 };
 
 const toStore = <S>(store: EffectStore<S>, run: Runner): Store<S> => ({
-  get: sending(run, (key: string, schema?: SchemaInput<unknown>) =>
+  get: sending(run, (key: string, schema?: AnySchema) =>
     Effect.map(
       schema === undefined ? store.get(key) : store.get(key, schema),
       Option.getOrUndefined
@@ -95,6 +95,8 @@ const contextWith = <Input>(
 ): RunContext<Input> => ({
   runId: ctx.runId,
   attempt: ctx.attempt,
+  idempotencyKey: ctx.idempotencyKey,
+  deadline: ctx.deadline,
   signal,
   secrets: ctx.secrets,
   previousError: ctx.previousError,

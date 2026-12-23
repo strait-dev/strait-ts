@@ -7,9 +7,8 @@
 import type { JobRun, SpawnedRun } from "../client/_generated/types";
 import type { RunId } from "../client/ids";
 import type { StraitClient } from "../client/promise";
-import type { InputOf } from "../definition/carried";
+import type { AnySchema, InputOf } from "../definition/carried";
 import { contextOnSdk, detachedContext } from "./bridge";
-import type { SchemaInput } from "./schema";
 import type {
   AnyJob,
   ChunkOptions,
@@ -39,7 +38,7 @@ export interface Store<SetOptions> {
   /** The value of a key, or `undefined` when it is not set. With a schema, the value is checked. */
   readonly get: {
     (key: string): Promise<unknown>;
-    <A>(key: string, schema: SchemaInput<A>): Promise<A | undefined>;
+    <A>(key: string, schema: AnySchema<A>): Promise<A | undefined>;
   };
   /** Every key and its value. */
   readonly list: () => Promise<readonly KeyValue[]>;
@@ -85,8 +84,12 @@ export interface RunContext<Input = never> {
   readonly continueAsNew: (input: Input) => Promise<JobRun>;
   /** The run data: keys that live as long as the run. */
   readonly data: Store<never>;
+  /** When this attempt must have ended, or `undefined` when it has no deadline. `signal` aborts at that time. */
+  readonly deadline: Date | undefined;
   /** Renews the lease of the attempt. It never rejects. */
   readonly heartbeat: () => Promise<void>;
+  /** The same on every attempt of the run. Give it to a service you call, so that a retry does the work once. */
+  readonly idempotencyKey: string;
   /** The last checkpoint the run saved. */
   readonly lastCheckpoint: unknown;
   /** When the last checkpoint was saved. */

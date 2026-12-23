@@ -83,7 +83,7 @@ describe("a wrong value from the network gives a typed error", () => {
       retry: { maxAttempts: 1 },
     });
     await run.drive();
-    return run.sendEvent("paid", payload);
+    return run.sendEvent({ event: "paid" }, payload);
   };
 
   test("the payload of an event never reaches the code", () =>

@@ -150,8 +150,8 @@ Each `WorkerError` has a stable `code` and a message that says the fix.
 - A thrown error fails the call with `failure_reason: JOB_ERROR` and is retried
   by the job's policy. An input the job's schema refuses fails with
   `NON_RETRYABLE`. Error text is cut at 8192 bytes.
-- An error that carries `DeclaredErrorTypeId` is sent as a declared error with
-  its type, retry choice and data.
+- An error of a class of `defineError` is sent as a declared error with its type,
+  retry choice and data.
 - The call gets an `AbortSignal` that fires at the deadline, at the job timeout
   and when the gateway cancels the call. A canceled call sends no result.
 - **Follow the signal.** It only asks your code to stop. A canceled call keeps its

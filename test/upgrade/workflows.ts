@@ -245,7 +245,7 @@ export const makeWorkflows = (ran: OnRan) => {
           }
           return { attempt: info.attempt, key: info.idempotencyKey };
         },
-        { retry: { max_attempts: 5, initial_delay_secs: 60 } }
+        { retry: { maxAttempts: 5, initialDelay: "1m" } }
       );
       const both = await step.all("both", {
         flaky: (branch) =>

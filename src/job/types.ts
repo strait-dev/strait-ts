@@ -6,11 +6,11 @@
  */
 import type { RunId } from "../client/ids";
 import type { AnySchema, Carried, Starts } from "../definition/carried";
-import type { JobContext } from "../serve/job-call";
+import type { Duration } from "../duration";
+import type { CallContext } from "../serve/job-call";
 import type { StandardSchemaV1 } from "../standard-schema";
 import type { AnyDeclaredError } from "../workflow/authoring/declared";
 import type { Jsonified } from "../workflow/authoring/types";
-import type { RunContext } from "./promise";
 import type { SchemaAdapter } from "./schema";
 
 /**
@@ -38,6 +38,10 @@ export interface TraceContext {
 export interface RunMeta {
   /** The attempt, from 1. */
   readonly attempt: number;
+  /** When the attempt must have ended, when it has a deadline. */
+  readonly deadline?: Date | undefined;
+  /** The idempotency key of the run. Default: the id of the run, which is the same on every attempt too. */
+  readonly idempotencyKey?: string | undefined;
   /** The last checkpoint the run saved, when there is one. */
   readonly lastCheckpoint?: unknown;
   /** When the last checkpoint was saved. */
@@ -69,12 +73,12 @@ export type LogLevel = "debug" | "info" | "warn" | "error";
  *
  * @example
  * ```ts
- * await ctx.progress(50, "resizing", { step: "resize", etaSecs: 30 });
+ * await ctx.progress(50, "resizing", { step: "resize", eta: "30s" });
  * ```
  */
 export interface ProgressOptions {
-  /** Seconds until the job expects to end. */
-  readonly etaSecs?: number | undefined;
+  /** How long until the job expects to end. Strait keeps whole seconds, rounded up. */
+  readonly eta?: Duration | undefined;
   /** The step the job is at. */
   readonly step?: string | undefined;
 }
@@ -97,12 +101,12 @@ export interface SaveOutputOptions {
  *
  * @example
  * ```ts
- * await ctx.memory.set("last-sync", "2026-12-21", { ttlSecs: 86_400 });
+ * await ctx.memory.set("last-sync", "2026-12-21", { ttl: "1d" });
  * ```
  */
 export interface MemorySetOptions {
-  /** Seconds the key lives. */
-  readonly ttlSecs?: number | undefined;
+  /** How long the key lives. Strait keeps whole seconds, rounded up. Default: until it is deleted. */
+  readonly ttl?: Duration | undefined;
 }
 
 /**
@@ -216,10 +220,7 @@ export interface Job<
    * token of the call (or takes the worker's), sends heartbeats and logs, and stops when the server answers
    * `claim_lost` or `run_ended`. `serve()` and `createWorker()` call it; your code does not.
    */
-  readonly run: (
-    input: unknown,
-    ctx: JobContext | RunContext
-  ) => Promise<unknown>;
+  readonly run: (input: unknown, ctx: CallContext) => Promise<unknown>;
   /** The input schema as an adapter, which `createWorker()` checks the payload with. */
   readonly schema: SchemaAdapter<unknown>;
   /** The slug, as Strait knows it and as `?strait_job=` names it. */

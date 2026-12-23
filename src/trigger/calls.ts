@@ -22,9 +22,9 @@ import type { JobId, RunId, WorkflowId } from "../client/ids";
 import type { RunStatus } from "../client/status";
 import { RUN_STATUSES } from "../client/status";
 import type { RunStreamMessage, WaitOptions } from "../client/types";
+import type { AnySchema } from "../definition/carried";
 import type { Duration } from "../duration";
 import { readDuration } from "../duration";
-import type { SchemaInput } from "../job/schema";
 import type { AnyDeclaredError } from "../workflow/authoring/declared";
 import { errorForCode, isErrorList } from "../workflow/authoring/declared";
 import {
@@ -50,9 +50,9 @@ import type {
 export interface Target {
   /** The declared errors, or `undefined` when only the type of the definition is there. */
   readonly errors?: readonly AnyDeclaredError[] | undefined;
-  readonly input?: SchemaInput<unknown> | undefined;
+  readonly input?: AnySchema | undefined;
   readonly kind: "job" | "workflow";
-  readonly output?: SchemaInput<unknown> | undefined;
+  readonly output?: AnySchema | undefined;
   readonly slug: string;
 }
 
@@ -142,7 +142,7 @@ export const targetOf = (
 /** The JSON of a value that is sent, checked with its schema when there is one. The schema sees what will arrive. */
 const jsonToSend = Effect.fn("strait.jsonToSend")(function* (
   value: unknown,
-  schema: SchemaInput<unknown> | undefined,
+  schema: AnySchema | undefined,
   what: string,
   field: string
 ) {

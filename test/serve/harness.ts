@@ -7,7 +7,8 @@ import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import vectors from "../../contracts/testdata/signing-vectors.json" with {
   type: "json",
 };
-import type { AnyServeJob, JobContext, ServeJob } from "../../src/serve";
+import type { AnyServeJob, ServeJob } from "../../src/serve";
+import type { CallContext } from "../../src/serve/job-call";
 
 const encoder = new TextEncoder();
 
@@ -125,12 +126,12 @@ export const signedRequest = async (options: CallOptions = {}) => {
   });
 };
 
-export type Recorded = { input: unknown; ctx: JobContext };
+export type Recorded = { input: unknown; ctx: CallContext };
 
 /** A job that records each call and answers with `answer(input)`. */
 export const recordingJob = <O>(
   slug: string,
-  answer: (input: unknown, ctx: JobContext) => O | Promise<O>
+  answer: (input: unknown, ctx: CallContext) => O | Promise<O>
 ) => {
   const calls: Recorded[] = [];
   const job: ServeJob<unknown, O> = {
@@ -223,7 +224,7 @@ export const hostSuite = (
         output: { sent: true, to: "ada@example.com" },
       });
       expect(other.calls.length).toBe(0);
-      expect(calls[0]?.ctx.runId).toBe("run_01J9Z3V6Q7RUN");
+      expect<string | undefined>(calls[0]?.ctx.runId).toBe("run_01J9Z3V6Q7RUN");
     });
 
     test(`${rows.refused}: an unsigned or badly signed call on ${host} gets 401 before any job code runs, with no body echo`, async () => {

@@ -2,7 +2,7 @@
  * T2 for the Promise API: wrong code that must not compile, each with a correct twin. How to read and add a case:
  * `type-tests/README.md`.
  */
-import { type App, CardDeclined, checkout, orderApproved, reserveStock, sendReceipt } from "@shop/jobs";
+import { type App, CardDeclined, chargeCard, checkout, orderApproved, reserveStock, sendReceipt } from "@shop/jobs";
 import { createClient, defineApp, defineEvent, defineJob, defineTool, defineWorkflow, register, type RunContext, RunId, type Step, type StraitClient } from "@strait/ts";
 import { toCloudflareHandler } from "@strait/ts/serve/cloudflare";
 import { testJob, testWorkflow } from "@strait/ts/testing";
@@ -223,10 +223,91 @@ export const cases = async () => {
   //= twin
   testWorkflow(reserveStock, { input: { orderId: "1", items: [] } });
 
-  //! [promise.test-workflow.wrong-event-payload] TS2322
-  await testWorkflow(reserveStock, { input: { orderId: "1", items: [] } }).sendEvent(orderApproved({ orderId: "1" }).event, { /*!*/by: 1 });
+  const test = testWorkflow(checkout, { input: { orderId: "1", email: "a@example.com", last4: "4242", total: 5, items: [] } });
+
+  //! [promise.step.retry.old-name] TS2769
+  await step.run("a", () => 1, { retry: { /*!*/max_attempts: 5 } });
   //= twin
-  await testWorkflow(reserveStock, { input: { orderId: "1", items: [] } }).sendEvent(orderApproved({ orderId: "1" }).event, { by: "ana" });
+  await step.run("a", () => 1, { retry: { maxAttempts: 5 } });
+
+  //! [promise.step.retry.old-seconds] TS2769
+  await step.run("a", () => 1, { retry: { /*!*/initialDelaySecs: 5 } });
+  //= twin
+  await step.run("a", () => 1, { retry: { initialDelay: "5s" } });
+
+  //! [promise.step.retry.wrong-duration] TS2769
+  await step.run("a", () => 1, { retry: { /*!*/maxDelay: "5 minutes" } });
+  //= twin
+  await step.run("a", () => 1, { retry: { maxDelay: "5m" } });
+
+  //! [promise.ctx.memory.ttl-secs] TS2353
+  await ctx.memory.set("seen", 1, { /*!*/ttlSecs: 60 });
+  //= twin
+  await ctx.memory.set("seen", 1, { ttl: "1m" });
+
+  //! [promise.ctx.progress.eta-secs] TS2353
+  await ctx.progress(50, "half", { /*!*/etaSecs: 60 });
+  //= twin
+  await ctx.progress(50, "half", { eta: "1m" });
+
+  //! [promise.ctx.run-token] TS2339
+  String(ctx./*!*/runToken);
+  //= twin
+  String(ctx.idempotencyKey);
+
+  //! [promise.test-workflow.wrong-event-payload] TS2322
+  await test.sendEvent(orderApproved({ orderId: "1" }), { /*!*/by: 1 });
+  //= twin
+  await test.sendEvent(orderApproved({ orderId: "1" }), { by: "ana" });
+
+  //! [promise.test-workflow.wrong-payload-of-a-plain-key] TS2322
+  await test.sendEvent({ event: "order.1.signed", schema: z.object({ name: z.string() }) }, { /*!*/name: 1 });
+  //= twin
+  await test.sendEvent({ event: "order.1.signed", schema: z.object({ name: z.string() }) }, { name: "ana" });
+
+  //! [promise.test-workflow.payload-that-is-no-json] TS2345
+  await test.sendEvent({ event: "order.1.signed" }, /*!*/{ at: new Date() });
+  //= twin
+  await test.sendEvent({ event: "order.1.signed" }, { at: "2030-01-01" });
+
+  //! [promise.test-workflow.event-as-text] TS2345
+  await test.sendEvent(/*!*/"order.1.approved", { by: "ana" });
+  //= twin
+  await test.sendEvent({ event: "order.1.approved" }, { by: "ana" });
+
+  //! [promise.test-workflow.event-without-its-key] TS2741
+  await test.sendEvent(/*!*/orderApproved, { by: "ana" });
+  //= twin
+  await test.sendEvent(orderApproved({ orderId: "1" }), { by: "ana" });
+
+  //! [promise.test-workflow.wrong-child-output] TS2322
+  await test.resolveInvoke("receipt", sendReceipt, { output: { /*!*/receiptId: 1 } });
+  //= twin
+  await test.resolveInvoke("receipt", sendReceipt, { output: { receiptId: "r_1" } });
+
+  //! [promise.test-workflow.child-error-of-another] TS2322
+  await test.resolveInvoke("reserve", reserveStock, { /*!*/error: new CardDeclined({ last4: "4242" }) });
+  //= twin
+  await test.resolveInvoke("charge", chargeCard, { error: new CardDeclined({ last4: "4242" }) });
+
+  //! [promise.test-workflow.child-slug] TS2345
+  await test.resolveInvoke("receipt", /*!*/"send-receipt", { output: { receiptId: "r_1" } });
+  //= twin
+  await test.resolveInvoke("receipt", sendReceipt, { output: { receiptId: "r_1" } });
+
+  const stocked = await testWorkflow(reserveStock, { input: { orderId: "1", items: [] } }).drive();
+  //! [promise.test-workflow.misspelled-error-field] TS2551
+  String(stocked.error?.data?./*!*/skuu);
+  //= twin
+  String(stocked.error?.data?.sku);
+
+  const charged = await testJob(chargeCard, { orderId: "1", last4: "4242", total: 5 });
+  if (charged.status === "failed") {
+    //! [promise.test-job.misspelled-error-field] TS2551
+    String(charged.error.data?./*!*/last5);
+    //= twin
+    String(charged.error.data?.last4);
+  }
 
   //! [promise.client.trigger.unknown-slug] TS2551
   await strait.app.jobs[/*!*/"send-recept"].trigger({ orderId: "1", email: "a@example.com" });

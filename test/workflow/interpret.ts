@@ -1,7 +1,10 @@
 import { Data, Effect, Option } from "effect";
 import { Digest } from "effect/crypto";
 import { z } from "zod";
-import type { EffectStep, UndeclaredError } from "../../src/effect/index";
+import type {
+  Step as EffectStep,
+  UndeclaredError,
+} from "../../src/effect/index";
 import { defineWorkflow as defineEffectWorkflow } from "../../src/effect/index";
 import { defineJob } from "../../src/job/define";
 import type { SelectWait, Step } from "../../src/workflow/index";

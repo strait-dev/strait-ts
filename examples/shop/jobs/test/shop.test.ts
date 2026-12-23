@@ -1,7 +1,7 @@
 import { testJob, testWorkflow } from "@strait/ts/testing";
 import { expect, test } from "bun:test";
 
-import { chargeCard, checkout, orderApproved, reserveStock, sendReceipt } from "../src/index.js";
+import { CardDeclined, chargeCard, checkout, orderApproved, reserveStock, sendReceipt } from "../src/index.js";
 
 const order = {
   orderId: "o_1",
@@ -45,13 +45,21 @@ test("a sold-out item fails the reservation", async () => {
 test("a large order ships after a person approves it", async () => {
   const run = testWorkflow(checkout, { input: order });
   await run.drive();
-  await run.resolveInvoke("reserve", { output: { reservationId: "res_1" } });
-  await run.sendEvent(orderApproved({ orderId: "o_1" }).event, { by: "ana" });
-  await run.resolveInvoke("charge", { output: { chargeId: "ch_1", total: 2000 } });
+  await run.resolveInvoke("reserve", reserveStock, { output: { reservationId: "res_1" } });
+  await run.sendEvent(orderApproved({ orderId: "o_1" }), { by: "ana" });
+  await run.resolveInvoke("charge", chargeCard, { output: { chargeId: "ch_1", total: 2000 } });
   await run.advance("1m");
-  const outcome = await run.resolveInvoke("picked-up", { label: "receipt", output: { receiptId: "rcpt_1" } });
+  const outcome = await run.resolveInvoke("picked-up", sendReceipt, { label: "receipt", output: { receiptId: "rcpt_1" } });
   const { output } = outcome;
   //=> [test-workflow.output] output: { status: "shipped" | "sold-out" | "declined" | "refused"; receiptId?: string } | undefined
   expect(outcome.status).toBe("completed");
   expect(output).toEqual({ status: "shipped", receiptId: "rcpt_1" });
+});
+
+test("an order whose card is declined ends as declined", async () => {
+  const run = testWorkflow(checkout, { input: { ...order, total: 5 } });
+  await run.drive();
+  await run.resolveInvoke("reserve", reserveStock, { output: { reservationId: "res_1" } });
+  const { output } = await run.resolveInvoke("charge", chargeCard, { error: new CardDeclined({ last4: "4242" }) });
+  expect(output).toEqual({ status: "declined" });
 });

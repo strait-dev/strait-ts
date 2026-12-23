@@ -60,7 +60,8 @@ export const sendWelcomeEmail = defineJob(
 - A thrown `defineError` class is a declared error: `retry: false` stops retries. Any other throw is retried by the
   job's policy in Strait.
 - `ctx` is the run: `ctx.log`, `ctx.progress`, `ctx.heartbeat()`, `ctx.checkpoint()`, `ctx.lastCheckpoint` (on a
-  retry), `ctx.data` (run data), `ctx.memory` (job memory), `ctx.spawn(job, input)` (starts a child by its definition, never its slug, and does not wait), `ctx.continueAsNew(input)`, `ctx.saveOutput(key, value)`, `ctx.secrets`, `ctx.signal` (aborted at the
+  retry), `ctx.idempotencyKey` (the same on every attempt: pass it to a payment API), `ctx.deadline` (a `Date` or
+  `undefined`), `ctx.data` (run data), `ctx.memory` (job memory), `ctx.spawn(job, input)` (starts a child by its definition, never its slug, and does not wait), `ctx.continueAsNew(input)`, `ctx.saveOutput(key, value)`, `ctx.secrets`, `ctx.signal` (aborted at the
   deadline, or when Strait ended the run: pass it to `fetch`).
 - A job has no waits. To wait for an event or for the output of a child, write a workflow.
 
@@ -171,7 +172,9 @@ The rules that matter:
    inside a branch.
 4. **Await every step.** A run that ends with a step nobody awaited fails with `strait.step_not_awaited`, also when
    the step worked. `step.defer` and the losers of `step.race` are fine.
-5. **Declared errors cross runs.** A child that throws `CardDeclined` makes `step.invoke` in the parent throw
+5. **A step has a retry policy.** `step.run(name, fn, { retry: { maxAttempts: 5, initialDelay: "2s", maxDelay: "5m" } })`.
+   Write the unit: a number is in milliseconds.
+6. **Declared errors cross runs.** A child that throws `CardDeclined` makes `step.invoke` in the parent throw
    `CardDeclined`; catch it with `instanceof`. In Effect code, `Effect.catchTag("card_declined", ...)`.
 6. **Values are JSON.** A step's value is what JSON makes of it: a `Date` comes back as a string unless you pass
    `options.schema`.
@@ -208,7 +211,7 @@ compile.
 ```ts
 import { expect, test } from "bun:test";
 import { testJob, testWorkflow } from "@strait/ts/testing";
-import { onboardUser } from "../src/workflows";
+import { onboardUser, verified } from "../src/workflows";
 import { sendWelcomeEmail } from "../src/jobs";
 
 test("a user who never verifies gets a reminder", async () => {
@@ -223,7 +226,7 @@ test("an event ends the wait", async () => {
   const run = testWorkflow(onboardUser, { input: { userId: "u_1" } });
   await run.drive();
   await run.advance("1d");
-  expect(await run.sendEvent("user.u_1.verified", { at: "2026-01-02" })).toMatchObject({ status: "completed" });
+  expect(await run.sendEvent(verified({ userId: "u_1" }), { at: "2026-01-02" })).toMatchObject({ status: "completed" });
 });
 
 test("a job", async () => {
@@ -232,7 +235,8 @@ test("a job", async () => {
 ```
 
 The clock moves only with `advance()`, so a 3-day wait takes no real time. A child run of `step.invoke` waits until
-the test calls `run.resolveInvoke(stepName, { output })` or `{ error: { type, message, data, retry } }`. A failing
+the test calls `run.resolveInvoke(stepName, child, { output })` or `{ error: new CardDeclined({ last4 }) }`, where `child`
+is the job or workflow the step invokes. `error.data` of an outcome has the type of the declared errors. A failing
 expectation prints the whole outcome, including what the run waits for.
 
 ## Call the API

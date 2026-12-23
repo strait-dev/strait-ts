@@ -4,7 +4,10 @@
  */
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
-import type { EffectStep, UndeclaredError } from "../../src/effect/index";
+import type {
+  Step as EffectStep,
+  UndeclaredError,
+} from "../../src/effect/index";
 import { defineWorkflow as defineEffectWorkflow } from "../../src/effect/index";
 import type { LogEntry } from "../../src/serve";
 import { serve } from "../../src/serve";

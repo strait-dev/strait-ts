@@ -18,13 +18,9 @@
       "StandardSchemaV1",
       "StandardSchema",
       "EffectSchemaLike.Encoded",
-      "SchemaInput",
       "ToolSchema",
       "JsonSchemaLike",
       "SaveOutputOptions.schema",
-      "RegisteredJobLike.input",
-      "RegisteredJobLike.output",
-      "WorkflowRegistration.input",
       "inputJsonSchema",
       "effectSchema.schema",
       "AnySchema"
@@ -55,7 +51,6 @@
     "reason": "No schema was given for the value: run data, job memory, checkpoints, log data and named outputs.",
     "paths": [
       "RunMeta.lastCheckpoint",
-      "JobContext.lastCheckpoint",
       "KeyValue.value",
       "Store.get",
       "Store.set.value",
@@ -86,6 +81,7 @@
     "paths": [
       "WorkflowError.data",
       "WorkflowError.constructor.options.data",
+      "UndeclaredTestError.undeclaredData",
       "HandlerFailed.cause",
       "JobOutcome.cause",
       "straitError.extra.cause",

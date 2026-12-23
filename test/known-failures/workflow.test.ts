@@ -88,12 +88,15 @@ test("[testing-invoke-output] resolveInvoke refuses an output the schema of the 
   const run = testWorkflow(parent, { input: 1, now: NOW });
   await run.drive();
   const refused = await run
-    .resolveInvoke("send", { output: { sent: "not a boolean" } })
+    .resolveInvoke("send", child, {
+      // @ts-expect-error: the output of the child is a boolean
+      output: { sent: "not a boolean" },
+    })
     .catch((error: unknown) => error);
   expect(refused).toMatchObject({ code: "strait.test_invalid_output" });
   expect(String(refused)).toContain("sent");
   // The wait is still open, so the test can go on.
   expect(
-    await run.resolveInvoke("send", { output: { sent: true } })
+    await run.resolveInvoke("send", child, { output: { sent: true } })
   ).toMatchObject({ status: "completed", output: { sent: true } });
 });

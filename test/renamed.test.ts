@@ -10,15 +10,19 @@ import { FetchHttpClient } from "effect/http";
 import { makeClient, makeHttpRunApi } from "../src/effect/index";
 import {
   createClient,
+  defineJob,
   defineTool,
+  defineWorkflow,
   JobId,
   RunId,
   register,
   StraitError,
   serve,
+  WorkflowError,
 } from "../src/index";
 import { RENAMED, renamedOption } from "../src/renamed";
 import { ServeConfigError } from "../src/serve/index";
+import { TestEngineError, testJob, testWorkflow } from "../src/testing/index";
 import { createWorker, WorkerError } from "../src/worker/index";
 
 type Place = keyof typeof RENAMED;
@@ -57,11 +61,26 @@ const client = createClient({
 const Order = Schema.Struct({ orderId: Schema.String });
 const access = { apiKey: "sk_test_do_not_print_me" };
 
+/** What code inside a run failed with: the run itself keeps only its text. */
+const rethrown = async (
+  run: (fail: (error: unknown) => void) => Promise<unknown>
+): Promise<void> => {
+  const failed: unknown[] = [];
+  await run((error) => {
+    failed.push(error);
+  });
+  if (failed.length > 0) {
+    throw failed[0];
+  }
+};
+
 interface Caller {
   readonly code: string;
   readonly error:
     | typeof StraitError
     | typeof ServeConfigError
+    | typeof TestEngineError
+    | typeof WorkflowError
     | typeof WorkerError;
   readonly name: string;
   readonly place: Exclude<Place, "connection" | "streams" | "triggerJob">;
@@ -158,6 +177,74 @@ const CALLERS: readonly Caller[] = [
       }),
   },
   {
+    name: "retry of register",
+    place: "retry",
+    code: "strait.invalid_config",
+    error: StraitError,
+    run: (old) =>
+      register(client, {
+        url: "https://app.example.com/api/strait",
+        codeVersion: "v1",
+        workflows: [{ slug: "checkout", ...old }],
+      }),
+  },
+  {
+    name: "retry of testWorkflow",
+    place: "retry",
+    code: "strait.test_invalid_option",
+    error: TestEngineError,
+    run: (old) =>
+      testWorkflow(
+        defineWorkflow({ slug: "flow" }, async () => 1),
+        old
+      ).drive(),
+  },
+  {
+    name: "retry of step.run",
+    place: "retry",
+    code: "strait.invalid_step",
+    error: WorkflowError,
+    run: (old) =>
+      rethrown((fail) =>
+        testWorkflow(
+          defineWorkflow({ slug: "flow" }, (_: null, step) =>
+            step.run("charge", () => 1, old).catch(fail)
+          ),
+          { input: null }
+        ).drive()
+      ),
+  },
+  {
+    name: "ctx.memory.set",
+    place: "memory",
+    code: "strait.invalid_input",
+    error: StraitError,
+    run: (old) =>
+      rethrown((fail) =>
+        testJob(
+          defineJob({ slug: "job", input: Schema.Null }, async (_, ctx) => {
+            await ctx.memory.set("seen", 1, old).catch(fail);
+          }),
+          null
+        )
+      ),
+  },
+  {
+    name: "ctx.progress",
+    place: "progress",
+    code: "strait.invalid_input",
+    error: StraitError,
+    run: (old) =>
+      rethrown((fail) =>
+        testJob(
+          defineJob({ slug: "job", input: Schema.Null }, async (_, ctx) => {
+            await ctx.progress(50, "half", old).catch(fail);
+          }),
+          null
+        )
+      ),
+  },
+  {
     name: "defineTool",
     place: "tool",
     code: "strait.invalid_config",
@@ -182,10 +269,19 @@ describe("an option by its name of 0.7", () => {
     // A value of its own, which no message may repeat.
     const error = await thrownBy(() => caller.run(withOption(old, "s3cret")));
     expect(error).toBeInstanceOf(caller.error);
-    expect(error).toMatchObject({ code: caller.code });
+    // A `WorkflowError` has its code as `type`.
+    expect(error).toMatchObject(
+      caller.error === WorkflowError
+        ? { type: caller.code }
+        : { code: caller.code }
+    );
     const text = String((error as Error).message);
     expect(text).toContain(`has no option ${old} since 0.8: it is ${now} now`);
-    expect(text).toContain(`Rename ${old} to ${now} and keep its value`);
+    expect(text).toContain(
+      old.toLowerCase().endsWith("secs")
+        ? `Rename ${old} to ${now} and write its seconds as a duration`
+        : `Rename ${old} to ${now} and keep its value`
+    );
     expect(text).not.toContain("s3cret");
     expect(requests).toBe(0);
   });

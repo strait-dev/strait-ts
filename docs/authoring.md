@@ -91,15 +91,17 @@ server sent with the call.
 ctx.runId, ctx.attempt, ctx.signal       // the attempt
 ctx.secrets, ctx.previousError           // from the server
 ctx.lastCheckpoint, ctx.lastCheckpointAt // resume after a retry
+ctx.idempotencyKey                       // the same on every attempt of the run: give it to a service you call
+ctx.deadline                             // when the attempt must have ended, a Date, or undefined
 ctx.trace                                // the inbound trace context
 ctx.log.info(message, data)              // batched to POST events, 500 per call
 ctx.annotate({ customer: "acme" })       // at most 50, keys 128 and values 1024 characters
-ctx.progress(percent, message, { step, etaSecs })
+ctx.progress(percent, message, { step, eta: "30s" })
 ctx.heartbeat()                          // also sent every 30 seconds while the handler runs
 ctx.checkpoint(state)
 ctx.saveOutput(key, value, { schema })   // a named value next to the output
 ctx.data.get/set/delete/list(key)        // run data
-ctx.memory.get/set/delete/list(key)      // job memory, set takes { ttlSecs }
+ctx.memory.get/set/delete/list(key)      // job memory, set takes { ttl: "1d" }
 ctx.spawn(sendReceipt, input)            // starts a child run by its definition, and does not wait for it
 ctx.continueAsNew(input)                 // ends this run and starts a new one of this job
 ctx.reportCost(costMicrousd) // adds to the cost of this execution; the SDK sends the sum

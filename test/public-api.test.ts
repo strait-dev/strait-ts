@@ -14,7 +14,6 @@ const SURFACE: Record<
   "@strait/ts": {
     path: "../src/index.ts",
     exports: [
-      "DeclaredErrorTypeId",
       "DeploymentId",
       "ENDED_RUN_STATUSES",
       "EnvironmentId",
@@ -116,7 +115,6 @@ const SURFACE: Record<
   "@strait/ts/serve": {
     path: "../src/serve/index.ts",
     exports: [
-      "DeclaredErrorTypeId",
       "SIGNATURE_TOLERANCE_SECONDS",
       "ServeConfigError",
       "SignatureRefusal",
@@ -150,12 +148,7 @@ const SURFACE: Record<
   },
   "@strait/ts/worker": {
     path: "../src/worker/index.ts",
-    exports: [
-      "DeclaredErrorTypeId",
-      "PROTOCOL_VERSION",
-      "WorkerError",
-      "createWorker",
-    ],
+    exports: ["PROTOCOL_VERSION", "WorkerError", "createWorker"],
   },
   "@strait/ts/testing": {
     path: "../src/testing/index.ts",

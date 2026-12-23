@@ -87,8 +87,12 @@ describe("a select in the test engine", () => {
   test("an event that fits, a child by its label, and a time that passed each win under their label", async () => {
     const byEvent = await start(first);
     await byEvent.drive();
-    expect((await byEvent.sendEvent("paid", { n: 2 })).status).toBe("waiting");
-    expect((await byEvent.sendEvent("paid", { n: 1 })).output).toEqual({
+    expect((await byEvent.sendEvent({ event: "paid" }, { n: 2 })).status).toBe(
+      "waiting"
+    );
+    expect(
+      (await byEvent.sendEvent({ event: "paid" }, { n: 1 })).output
+    ).toEqual({
       label: "paid",
       value: { n: 1 },
     });
@@ -96,7 +100,7 @@ describe("a select in the test engine", () => {
     const byChild = await start(first);
     await byChild.drive();
     expect(
-      (await byChild.resolveInvoke("first", { output: 7, label: "child" }))
+      (await byChild.resolveInvoke("first", job, { output: 7, label: "child" }))
         .output
     ).toEqual({ label: "child", value: 7 });
 
@@ -121,10 +125,10 @@ describe("a select in the test engine", () => {
     );
     await run.drive();
     expect(
-      codeOf(await rejection(run.resolveInvoke("two", { output: 1 })))
+      codeOf(await rejection(run.resolveInvoke("two", job, { output: 1 })))
     ).toBe("strait.test_no_wait");
     const wrongLabel = await rejection(
-      run.resolveInvoke("two", { output: 1, label: "c" })
+      run.resolveInvoke("two", job, { output: 1, label: "c" })
     );
     expect((wrongLabel as unknown as Error).message).toContain(
       'with the label "c"'
@@ -134,7 +138,7 @@ describe("a select in the test engine", () => {
       'invoke "two" (a)'
     );
     expect(
-      (await run.resolveInvoke("two", { output: 2, label: "b" })).output
+      (await run.resolveInvoke("two", job, { output: 2, label: "b" })).output
     ).toEqual({ label: "b", value: 2 });
 
     const one = await start((step) =>
@@ -144,24 +148,33 @@ describe("a select in the test engine", () => {
       })
     );
     await one.drive();
-    expect((await one.resolveInvoke("one", { output: 1 })).output).toEqual({
-      label: "child",
-      value: 1,
-    });
+    expect((await one.resolveInvoke("one", job, { output: 1 })).output).toEqual(
+      {
+        label: "child",
+        value: 1,
+      }
+    );
   });
 
   test("the failure of a child reaches the code with its run", async () => {
+    const TooBig = defineError("too_big", {
+      data: Schema.Struct({ most: Schema.Number }),
+    });
+    const child = defineJob(
+      { slug: "big", input: Schema.Struct({}), errors: [TooBig] },
+      async () => 1
+    );
     const run = await start(async (step) => {
       try {
-        await step.invoke("child", job, { n: 1 });
+        await step.invoke("child", child, {});
       } catch (error) {
         const { type, data, childRunId } = error as WorkflowError;
         return { type, data, childRunId };
       }
     });
     await run.drive();
-    const done = await run.resolveInvoke("child", {
-      error: { message: "no", type: "too_big", data: { most: 3 } },
+    const done = await run.resolveInvoke("child", child, {
+      error: new TooBig({ most: 3 }, "no"),
     });
     expect(done.output).toMatchObject({ type: "too_big", data: { most: 3 } });
     expect((done.output as { childRunId?: string }).childRunId).toBeString();
@@ -188,14 +201,16 @@ describe("a wait that has nothing to wait for", () => {
       const two = await step.waitForEvent("two", { event: "e", timeout: "1h" });
       return { one, two };
     });
-    await run.sendEvent("e", { n: 1 });
+    await run.sendEvent({ event: "e" }, { n: 1 });
     expect((await run.drive()).status).toBe("waiting");
     expect((await run.advance("1h")).output).toEqual({
       one: { n: 1 },
       two: null,
     });
     // An event after the end changes nothing.
-    expect((await run.sendEvent("e", { n: 2 })).status).toBe("completed");
+    expect((await run.sendEvent({ event: "e" }, { n: 2 })).status).toBe(
+      "completed"
+    );
   });
 });
 
@@ -220,7 +235,7 @@ describe("calls that end badly", () => {
         calls += 1;
         throw new Error("no luck");
       },
-      { retry: { maxAttempts: 3, backoff: "linear", initialDelaySecs: 2 } }
+      { retry: { maxAttempts: 3, backoff: "linear", initialDelay: "2s" } }
     );
     expect((await run.drive()).waits).toEqual([
       { kind: "call", at: at(2 * SECOND) },
@@ -335,9 +350,9 @@ describe("options the engine cannot use", () => {
         "strait.test_invalid_option"
       );
     }
-    expect(codeOf(await rejection(run.sendEvent("e", { n: 1n })))).toBe(
-      "strait.test_not_json"
-    );
+    expect(
+      codeOf(await rejection(run.sendEvent({ event: "e" }, { n: 1n as never })))
+    ).toBe("strait.test_not_json");
     const other = defineWorkflow({ slug: "other" }, () => 1);
     expect(() => run.replaceCode(other)).toThrow('the run is of "flow"');
     expect((await run.advance("1.5m")).status).toBe("completed");

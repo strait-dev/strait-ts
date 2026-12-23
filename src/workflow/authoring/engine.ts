@@ -13,7 +13,9 @@
 
 import { DateTime, Deferred, Effect, Option, Result } from "effect";
 import { RunId } from "../../client/ids";
-import type { SchemaInput } from "../../job/schema";
+import type { AnySchema } from "../../definition/carried";
+import type { RetryPolicy } from "../../retry";
+import { retryBody } from "../../retry";
 import type { Branch, CoreServices, StepCode } from "../core/branch";
 import { keyOf, resultOf, runStep } from "../core/branch";
 import type { WorkflowCode } from "../core/call";
@@ -71,7 +73,6 @@ import type {
   EventWait,
   EventWaitOptions,
   InvokeOptions,
-  StepRetryPolicy,
   WorkflowContext,
 } from "./types";
 import { WorkflowError } from "./workflow-error";
@@ -98,8 +99,8 @@ export type AnySelectWait =
 
 /** The options of a run step in the engine. @internal */
 export interface EngineRunOptions {
-  readonly retry?: StepRetryPolicy | undefined;
-  readonly schema?: SchemaInput<unknown> | undefined;
+  readonly retry?: RetryPolicy | undefined;
+  readonly schema?: AnySchema | undefined;
 }
 
 /** The value of a race or a select. @internal */
@@ -169,8 +170,8 @@ const codes = new WeakMap<object, WorkflowCode>();
 
 /** What `registerCode` reads of a workflow: its slug and its schemas. */
 interface CheckedWorkflow {
-  readonly input?: SchemaInput<unknown> | undefined;
-  readonly output?: SchemaInput<unknown> | undefined;
+  readonly input?: AnySchema | undefined;
+  readonly output?: AnySchema | undefined;
   readonly slug: string;
 }
 
@@ -718,15 +719,23 @@ export const makeEngine = (
       );
     });
 
-  const run: Engine["run"] = (name, code, options) =>
-    call(
+  const run: Engine["run"] = (name, code, options) => {
+    const retry =
+      options?.retry === undefined
+        ? { body: undefined }
+        : retryBody(options.retry, `The step "${name}"`);
+    return call(
       "run",
       name,
       stepShape,
-      () =>
-        code === undefined
-          ? invalidStep(`step.run("${name}") needs a function to run.`)
-          : undefined,
+      () => {
+        if (code === undefined) {
+          return invalidStep(`step.run("${name}") needs a function to run.`);
+        }
+        return "body" in retry
+          ? undefined
+          : invalidStep(`In the step "${name}", ${retry.what}. ${retry.fix}.`);
+      },
       (id) =>
         Effect.gen(function* () {
           const schema = options?.schema;
@@ -737,7 +746,7 @@ export const makeEngine = (
                   Effect.flatMap((result) => resultToSave(schema, result))
                 );
           const row = yield* runStep(branch, id, "run", checked, {
-            retry: options?.retry,
+            retry: "body" in retry ? retry.body : undefined,
           });
           const value = yield* resultOf(branch, id, row);
           if (schema === undefined) {
@@ -747,6 +756,7 @@ export const makeEngine = (
           return yield* checkResult(schema, value, name, key);
         })
     );
+  };
 
   const sleep: Engine["sleep"] = (name, duration) => {
     const ms = durationMs(duration, `The duration of the sleep "${name}"`);
