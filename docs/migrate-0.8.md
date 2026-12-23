@@ -34,7 +34,7 @@ A coding agent can do this move: point it at this file and the root `AGENTS.md`.
 | | `reconnect: { maxDelayMs: 30_000 }` | `reconnect: { maxDelay: "30s" }` |
 | `defineTool` | `describe: "Finds an order."` | `description: "Finds an order."` |
 | | `timeoutMs: 30_000` | `timeout: "30s"` |
-| `register`, `registerWorkflows`: a workflow | `budgetMs: 10_000` | `budget: "10s"` |
+| `defineWorkflow`, before in a workflow of [`register`](#settings-are-next-to-the-code) | `budgetMs: 10_000` | `budget: "10s"` |
 | | `timeoutMs: 60_000` | `callTimeout: "1m"` |
 | | `runTimeoutMs: 3_600_000` | `runTimeout: "1h"` |
 | `step.run`, in [`retry`](#one-retry-policy) | `retry: { max_attempts: 5 }` | `retry: { maxAttempts: 5 }` |
@@ -44,7 +44,7 @@ A coding agent can do this move: point it at this file and the root `AGENTS.md`.
 | | `retry: { give_up_after_secs: 3600 }` | `retry: { giveUpAfter: "1h" }` |
 | | `retry: { jitter_pct: 10 }` | `retry: { jitterPct: 10 }` |
 | | `retry: { retry_on: ["crash"] }` | `retry: { retryOn: ["crash"] }` |
-| `register`, `registerWorkflows`, `testWorkflow`, in [`retry`](#one-retry-policy) | `retry: { initialDelaySecs: 1 }` | `retry: { initialDelay: "1s" }` |
+| `defineWorkflow` (before `register`), `testWorkflow`, in [`retry`](#one-retry-policy) | `retry: { initialDelaySecs: 1 }` | `retry: { initialDelay: "1s" }` |
 | | `retry: { maxDelaySecs: 300 }` | `retry: { maxDelay: "5m" }` |
 | | `retry: { delaysSecs: [1, 10] }` | `retry: { delays: ["1s", "10s"] }` |
 | | `retry: { giveUpAfterSecs: 3600 }` | `retry: { giveUpAfter: "1h" }` |
@@ -101,6 +101,9 @@ A coding agent can do this move: point it at this file and the root `AGENTS.md`.
 | `run.sendEvent(key, payload)`, `run.resolveInvoke(step, result)` of `@strait/ts/testing` | [`run.sendEvent(event, payload)`, `run.resolveInvoke(step, child, result)`](#tests-take-the-definitions) |
 | `detachedRunContext()` | `testJob` of `@strait/ts/testing` |
 | `createRunContextFromClient(...)`, `CreateRunContextOptions`, `StraitClientLike` | gone; the handler gets its `ctx` |
+| `syncJobs(client, { url, jobs })`, `registerWorkflows(client, { url, workflows })` | [`register(client, app, { url })`](#settings-are-next-to-the-code) |
+| `SyncJobsOptions`, `RegisterWorkflowsOptions`, `WorkflowRegistration`, `RegisteredJobLike`, `SyncedJob` | `RegisterServeOptions`, `RegisterWorkerOptions`, `WorkflowSettings`, `RegisteredJob` |
+| `registerFromEnv({ url, jobs, workflows })` | `registerFromEnv(app, { url })` |
 | `createPipelineRequest(...)` of `@strait/ts` | `registerPipeline`, or `createPipelineRequest` of `@strait/ts/effect` |
 | `useRealtimeTrigger(jobId)` of `@strait/react` | [`useTrigger(slug)`](#the-react-hooks) of `createHooks` |
 | `useRunStatus(runId)`, `useTriggerJob()` of `@strait/react` | `useRunStatus(slug, runId)`, `useTriggerJob()` of `createHooks` |
@@ -288,9 +291,46 @@ const { run } = useRunStatus("send-receipt", runId); // run.output, run.error
 your team in. `initialRetryDelay` and `maxRetryDelay` of `useSSE` take a duration such as `"2s"`; a number still means
 milliseconds.
 
+## Settings are next to the code
+
+`register` takes the app of `defineApp`, and the settings are options of `defineWorkflow` and `defineJob`:
+
+```ts fragment
+// 0.7
+await register(client, {
+  url,
+  jobs: [chargeCard],
+  workflows: [{ slug: "checkout", input: Cart, runTimeoutMs: 604_800_000, versionGonePolicy: "hold" }],
+});
+
+// 0.8
+const checkout = defineWorkflow({ slug: "checkout", input: Cart, runTimeout: "7d", versionGonePolicy: "hold" }, run);
+const app = defineApp({ jobs: [chargeCard], workflows: [checkout] });
+await register(client, app, { url, signingSecret: process.env.STRAIT_SIGNING_SECRET });
+```
+
+- The settings that you moved give the same code version as before, so runs in flight go on.
+- `serve({ workflows })` takes only workflows of `defineWorkflow`. A plain object with a slug throws
+  `strait.invalid_workflow`.
+- **Pass `signingSecret` when something is new in Strait.** Without it, a new job or a new URL of workflows was given a
+  secret that your handler did not know. `register` refuses that now with `strait.invalid_config`.
+- The answer has another form. `jobs`, `workflows` and `schedules` each have `status` and `changes`; before,
+  `result.workflows` was the answer of the API.
+- Workflows are sent only when something differs. With the code version that is current, a new `signingSecret` alone is
+  not sent: pass `activate: true` once to rotate it.
+- A worker sends the settings and the description of its workflows when it connects. **If you add one of them without a new
+  code version, Strait refuses the registration** with `code_version_conflict`. An app that sets its own code version
+  gives it a new value with each deploy.
+- An app on a worker is registered with `register(client, app, { worker: true })`, which creates its jobs.
+- A job that you gave a debounce window or a batch in the dashboard keeps it. Write it as `debounce` or `batch` too: then
+  the types of a trigger say that it may give no run yet. With `batch` the handler gets a list of inputs, so change the
+  handler in the same step.
+
+[`register.md`](./register.md) has every setting.
+
 ## One retry policy
 
-`retry` of `step.run`, of `register` and of `testWorkflow` is one type, `RetryPolicy`, with one spelling. It was
+`retry` of `step.run`, of `defineJob`, of `defineWorkflow` and of `testWorkflow` is one type, `RetryPolicy`, with one spelling. It was
 `StepRetryPolicy` in snake_case and `WorkflowRetry` in camelCase.
 
 ```ts
@@ -355,7 +395,7 @@ server that adds the key.
 
 ## The three times of a workflow
 
-`register` had `timeoutMs` and `runTimeoutMs`, and it was easy to take one for the other. The names say now what each
+`register` had `timeoutMs` and `runTimeoutMs`, which are options of `defineWorkflow` now, and it was easy to take one for the other. The names say now what each
 time ends:
 
 | Option | From, to | What happens when it is over |
@@ -364,7 +404,7 @@ time ends:
 | `callTimeout` | `"1s"` to `"1d"` | Strait ends this call. The run goes on with another call. |
 | `runTimeout` | `"1s"` to `"30d"` | The run ends. |
 
-`register` checks these ranges before it sends anything.
+`defineWorkflow` checks these ranges when it is called.
 
 ## A removed wrapper can change the code version
 
@@ -391,6 +431,10 @@ The renames of this page change no code version, no step key and nothing that is
   and the output through JSON now: a test with an output that is not JSON fails with `strait.not_json`, as it does in
   Strait.
 - [An agent](./agents.md) that streams its answer, calls a tool and waits for a person.
+- [Settings and schedules in code](./register.md): retries, timeouts, limits, a queue, a debounce window or a batch, and
+  typed schedules, on `defineJob` and `defineWorkflow`. A `description` of a workflow too.
+- `register` has `dryRun: true`, which writes nothing and says what would change.
+- `testWorkflow` takes the `retry` and the `runTimeout` of the workflow when the test gives none.
 - A workflow gets a third argument, `ctx`, with `runId` and `idempotencyKey`. It changes no step key and no code version.
 - `client.jobs.bulkTrigger` is sent again after a `503` or an error of the network when each of its items has an
   `idempotency_key`. Before, only a `429` was.

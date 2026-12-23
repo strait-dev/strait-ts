@@ -27,11 +27,14 @@ const sendEmail = defineJob(
   },
   async (input) => ({ sent: input.to })
 );
-const checkout = {
-  slug: "checkout",
-  input: Schema.Struct({ cartId: Schema.String }),
-  versionGonePolicy: "hold",
-} as const;
+const checkout = defineWorkflow(
+  {
+    slug: "checkout",
+    input: Schema.Struct({ cartId: Schema.String }),
+    versionGonePolicy: "hold",
+  },
+  () => null
+);
 const definitions = { jobs: [sendEmail], workflows: [checkout] };
 
 /** A describe call as Strait sends it, signed with `SECRET` unless the options say otherwise. */
@@ -51,7 +54,13 @@ const describeCall = (
 const handlerWith = (
   env: Readonly<Record<string, string>>,
   extra: { readonly url?: string; readonly codeVersion?: string } = {}
-) => serve({ ...definitions, ...extra, signingSecret: SECRET, env });
+) =>
+  serve({
+    ...definitions,
+    ...extra,
+    signingSecret: [SECRET, WORKFLOW_SECRET],
+    env,
+  });
 
 describe("the describe call (CLI-041)", () => {
   test("CLI-041: a signed describe call answers the protocol, the SDK, the code version, the URL, the workflows and the jobs", async () => {
@@ -88,7 +97,7 @@ describe("the describe call (CLI-041)", () => {
     ]);
   });
 
-  test("CLI-041: a workflow of defineWorkflow is described as its name and runs; a registration next to it is only described", async () => {
+  test("CLI-041: a workflow of defineWorkflow is described by its slug and runs", async () => {
     const refund = defineWorkflow({ slug: "refund" }, async () => ({
       refunded: true,
     }));
@@ -105,7 +114,7 @@ describe("the describe call (CLI-041)", () => {
     expect(answer.code_version).toBe(
       await resolveCodeVersion({
         jobs: [sendEmail],
-        workflows: [checkout, { slug: "refund" }],
+        workflows: [refund, checkout],
         env: {},
       })
     );
@@ -114,8 +123,7 @@ describe("the describe call (CLI-041)", () => {
       drive.request(
         drive.nextCall({ workflow, code_version: answer.code_version })
       );
-    // The registration has no code here: its call is refused before any code runs.
-    const unknown = await handler(await callOf("checkout"));
+    const unknown = await handler(await callOf("other"));
     expect(unknown.status).toBe(404);
     expect(unknown.headers.get("strait-refusal")).toBe("unknown_workflow");
     // The workflow of defineWorkflow runs, and its outcome is the answer.
@@ -159,7 +167,10 @@ describe("the describe call (CLI-041)", () => {
       await resolveCodeVersion({ workflows: [charge], env: {} })
     );
     expect(answer.code_version).not.toBe(
-      await resolveCodeVersion({ workflows: [{ slug: "charge" }], env: {} })
+      await resolveCodeVersion({
+        workflows: [defineWorkflow({ slug: "charge" }, () => null)],
+        env: {},
+      })
     );
   });
 
@@ -170,15 +181,11 @@ describe("the describe call (CLI-041)", () => {
     expect(answer.code_version).toBe(expected);
     expect(answer.code_version).toMatch(SHA256_VERSION);
     // A workflow call for another version is refused with the same version.
+    const drive = new Drive();
     const gone = await handler(
-      await signedRequest({
-        contentType: "application/vnd.strait.workflow-call+json",
-        body: JSON.stringify({
-          protocol: "1.0",
-          workflow: "checkout",
-          code_version: "sha256:0011",
-        }),
-      })
+      await drive.request(
+        drive.nextCall({ workflow: "checkout", code_version: "sha256:0011" })
+      )
     );
     expect(gone.status).toBe(410);
     expect((await gone.json()).code_version).toBe(expected);

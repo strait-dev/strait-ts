@@ -335,6 +335,7 @@ export const startMany = Effect.fn("strait.startMany")(function* (
 
   const oneByOne =
     target.kind === "workflow" ||
+    target.holds !== undefined ||
     options.batchKey !== undefined ||
     options.debounceKey !== undefined;
   const batches = oneByOne

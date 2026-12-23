@@ -21,6 +21,7 @@ import {
 } from "effect";
 import type { Digest } from "effect/crypto";
 import type { AnySchema } from "../definition/carried";
+import type { WorkflowSettings } from "../definition/settings";
 import type { Duration } from "../duration";
 import { durationToMs, readDuration } from "../duration";
 import type { RetryPolicy } from "../retry";
@@ -423,14 +424,19 @@ export class TestEngine {
         )
       );
       const now = yield* nowOf(options.now);
+      const { settings } = workflow as {
+        readonly settings?: WorkflowSettings;
+      };
       return new TestEngine({
         code,
         errors: errorsOf(workflow),
         slug: (workflow as { readonly slug: string }).slug,
         input: input.success,
         codeVersion,
-        policy: yield* policyOf(options.retry),
-        runTimeoutMs: yield* runTimeoutOf(options.runTimeout),
+        policy: yield* policyOf(options.retry ?? settings?.retry),
+        runTimeoutMs: yield* runTimeoutOf(
+          options.runTimeout ?? settings?.runTimeout
+        ),
         now,
         journal,
       });

@@ -7,12 +7,8 @@ import { atCaller, callerOf } from "../../src/client/caller";
 import { StraitError } from "../../src/client/errors";
 import { JobId, RunId } from "../../src/client/ids";
 import { createClient } from "../../src/client/promise";
-import {
-  register,
-  registerWorkflows,
-  resolveCodeVersion,
-  syncJobs,
-} from "../../src/register/index";
+import { defineApp } from "../../src/definition/app";
+import { register, resolveCodeVersion } from "../../src/register/index";
 import { recordingContext } from "../support/recording-context";
 import { collect } from "./flavors";
 
@@ -50,17 +46,11 @@ const CALLS: Readonly<Record<string, () => Promise<unknown>>> = {
     const wrong = createClient({ apiUrl: "nowhere", apiKey: "k" });
     await wrong.runs.list();
   },
-  registerWorkflows: async function userCode() {
-    await registerWorkflows(client, {
-      ...HANDLER,
-      workflows: [{ slug: "a" }],
-    });
-  },
   register: async function userCode() {
-    await register(client, { ...HANDLER, workflows: [{ slug: "a" }] });
+    await register(client, defineApp({ jobs: [] }), HANDLER);
   },
-  syncJobs: async function userCode() {
-    await syncJobs(client, { url: "not a url", jobs: [] });
+  "register with a wrong option": async function userCode() {
+    await register(client, defineApp({ jobs: [] }), { url: "not a url" });
   },
   "ctx.reportCost": async function userCode() {
     await recordingContext("run_1").ctx.reportCost(-1);

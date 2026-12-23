@@ -2,10 +2,10 @@
  * Starts the conformance app, or registers it: `bun main.ts start` and `bun main.ts register`. Configured only by
  * the environment; see the README.
  */
-import { createClient, register } from "@strait/ts";
+import { createClient, defineApp, register } from "@strait/ts";
 import { createWorker } from "@strait/ts/worker";
 import { serve as bunServe } from "bun";
-import { crashSwitch, makeFetch, workflowSlugs, workflowsFor } from "./app";
+import { crashSwitch, makeFetch, workflowsFor } from "./app";
 import type { Config } from "./config";
 import { CRASH_EXIT_CODE, configError, readConfig } from "./config";
 import { jobs } from "./jobs";
@@ -98,11 +98,13 @@ const registerApp = async (config: Config) => {
     apiUrl: required(config.apiUrl, "STRAIT_API_URL"),
     apiKey: required(config.apiKey, "STRAIT_API_KEY"),
   });
-  const result = await register(client, {
+  const app = defineApp({
+    jobs,
+    workflows: workflowsFor(config.codeVersion, () => undefined),
+  });
+  const result = await register(client, app, {
     url: config.publicUrl,
     codeVersion: config.codeVersion,
-    jobs,
-    workflows: workflowSlugs.map((slug) => ({ slug })),
     signingSecret: required(config.signingSecret, "STRAIT_SIGNING_SECRET"),
   });
   log("registered", { result });

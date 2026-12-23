@@ -195,19 +195,23 @@ There is no config file.
 
 ## Registration and code versions
 
-A `serve()` handler is registered after each deploy, with an API key of the project:
+Retries, timeouts, limits, queues and schedules are options of `defineJob` and `defineWorkflow`, next to the handler. After
+each deploy, `register` brings Strait in line with the code, with an API key of the project:
 
 ```ts
 import { createClient, register } from "@strait/ts";
-import { jobs } from "./jobs";
+import { app } from "./app";
 
-const client = createClient();
-await register(client, { url: "https://shop.example.com/api/strait", jobs });
+await register(createClient(), app, {
+  url: "https://shop.example.com/api/strait",
+  signingSecret: process.env.STRAIT_SIGNING_SECRET,
+});
 ```
 
-`syncJobs` keeps each job on `/v2/jobs` at the handler URL with `?strait_job=<slug>` and the JSON Schema of its input
-and output: it creates, updates or leaves each one alone, so the same code a second time writes nothing.
-`registerWorkflows` sends the workflows and the code version to `/v2/workflows/register`. `register` does both.
+It creates or updates each job at the handler URL with `?strait_job=<slug>`, sends the workflows with their code version,
+and creates, updates and deletes the schedules that code made. The same code a second time writes nothing, a setting that
+the code leaves out stays as the dashboard has it, and `dryRun: true` only says what would change. For an app on
+`createWorker()` pass `worker: true` in place of `url`. See [`docs/register.md`](./docs/register.md).
 
 The code version is what the running code reports, by one rule on `serve()`, every runtime and the worker: the
 `codeVersion` option, else `STRAIT_CODE_VERSION`, else the host's git commit (`VERCEL_GIT_COMMIT_SHA`,
@@ -224,7 +228,7 @@ speaks.
 
 | API | Where | Description |
 | -- | -- | -- |
-| `defineJob` | `@strait/ts` | A slug, an input schema and a handler; give it to `serve()` or `createWorker()`. |
+| `defineJob` | `@strait/ts` | A slug, an input schema, [settings](./docs/register.md) and a handler; give it to `serve()` or `createWorker()`. |
 | `definePipeline` | `@strait/ts` | Steps of jobs with their dependencies; `registerPipeline` creates it on `/v2/pipelines`. |
 
 Schema adapters bridge any validator (Zod, Effect Schema, Valibot,

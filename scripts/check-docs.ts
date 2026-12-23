@@ -117,8 +117,9 @@ const DOLLAR = /\$/gu;
 const OWN_JOBS = /from "(?:(?:\.\.?\/)+|\$lib\/|@\/)(?:src\/)?jobs"/gu;
 const OWN_WORKFLOWS =
   /from "(?:(?:\.\.?\/)+|\$lib\/|@\/)(?:src\/)?workflows"/gu;
+const OWN_APP = /from "(?:(?:\.\.?\/)+|\$lib\/|@\/)(?:src\/)?app"/gu;
 const COMPILER_ERROR =
-  /(?<file>example-\d+\.ts|jobs\.ts|workflows\.ts|prelude\.d\.ts)\((?<at>\d+,\d+)\): (?<message>.*)/u;
+  /(?<file>example-\d+\.ts|app\.ts|jobs\.ts|workflows\.ts|prelude\.d\.ts)\((?<at>\d+,\d+)\): (?<message>.*)/u;
 
 const unresolved = (message: string) =>
   CheckDocsError.make({ code: "docs.unresolved", message });
@@ -523,6 +524,7 @@ export const compileExamples = Effect.fn("compileExamples")(function* (
         code
           .replace(OWN_JOBS, 'from "./jobs"')
           .replace(OWN_WORKFLOWS, 'from "./workflows"')
+          .replace(OWN_APP, 'from "./app"')
       );
     }
   }

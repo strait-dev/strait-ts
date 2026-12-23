@@ -40,7 +40,7 @@ bun run register   # bun main.ts register
 `200 {"ok":true,"mode":"serve","codeVersion":"v1"}` once it is ready. In worker mode the HTTP server starts only after
 the gateway answered `connected`, so `/healthz` is the readiness check in both modes.
 
-`register` (serve mode) registers the five jobs with `syncJobs` at `STRAIT_CONFORMANCE_URL?strait_job=<slug>` and the
+`register` (serve mode) registers the five jobs at `STRAIT_CONFORMANCE_URL?strait_job=<slug>` and the
 four workflows with `POST /v2/workflows/register`, at `STRAIT_CONFORMANCE_URL`, with the code version
 `STRAIT_CODE_VERSION` and the signing secret `STRAIT_SIGNING_SECRET`. Run it once per code version: `v1` and `v2` have
 the same slugs and other definitions. It prints the result as JSON. In worker mode it registers nothing and exits 0:

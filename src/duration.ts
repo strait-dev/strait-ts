@@ -62,7 +62,7 @@ export interface DurationRange {
 }
 
 /** `90s` for 90 000: the largest unit that gives a whole number. */
-const inWords = (ms: number): string => {
+export const inWords = (ms: number): string => {
   let words = `${ms}ms`;
   for (const [unit, size] of Object.entries(UNITS)) {
     if (ms >= size && ms % size === 0) {

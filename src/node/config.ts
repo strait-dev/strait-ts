@@ -7,15 +7,15 @@
  */
 import { Cause, Config, ConfigProvider, Effect, Exit, Option } from "effect";
 import { straitError } from "../client/errors";
-import type { EnvironmentId } from "../client/ids";
 import type { FetchLike, StraitClient } from "../client/promise";
 import { createClient } from "../client/promise";
+import type { AnyApp } from "../definition/app";
 import { register, resolveCodeVersion } from "../register/index";
 import type {
-  RegisteredJobLike,
-  WorkflowRegistration,
-} from "../register/request";
-import type { RegisterResult } from "../register/types";
+  RegisterResult,
+  RegisterServeOptions,
+  RegisterWorkerOptions,
+} from "../register/types";
 
 /** The API when `STRAIT_API_URL` is not set. */
 const DEFAULT_API_URL = "https://api.strait.dev";
@@ -143,73 +143,65 @@ const clientOf = (
   });
 };
 
+/** What {@link registerFromEnv} reads besides the options of `register`. */
+interface FromEnv {
+  /** The variables to read. Default: the environment of the process. */
+  readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+  /** The fetch to send with, for tests. */
+  readonly fetch?: FetchLike | undefined;
+}
+
 /**
- * Options of {@link registerFromEnv}.
+ * Options of {@link registerFromEnv}: those of `register`, without the signing secret, which comes from the
+ * environment.
  *
  * @example
  * ```ts
  * import type { RegisterFromEnvOptions } from "@strait/ts/node";
- * import { jobs } from "./jobs";
  *
- * const options: RegisterFromEnvOptions = { url: "http://localhost:3000/api/strait", jobs };
+ * const options: RegisterFromEnvOptions = { url: "http://localhost:3000/api/strait" };
  * ```
  */
-export interface RegisterFromEnvOptions {
-  /**
-   * The code version. Default: the one `serve()` reports, by the rule of `resolveCodeVersion()`:
-   * `STRAIT_CODE_VERSION`, else the host's git commit, else the hash of these definitions.
-   */
-  readonly codeVersion?: string | undefined;
-  /** The variables to read. Default: the environment of the process. */
-  readonly env?: Readonly<Record<string, string | undefined>> | undefined;
-  readonly environmentId?: EnvironmentId | undefined;
-  readonly fetch?: FetchLike | undefined;
-  readonly jobs?: readonly RegisteredJobLike[] | undefined;
-  /** The URL Strait reaches the `serve()` handler at, such as the tunnel `strait dev` opens. */
-  readonly url: string;
-  readonly workflows?: readonly WorkflowRegistration[] | undefined;
-}
+export type RegisterFromEnvOptions = FromEnv &
+  (
+    | Omit<RegisterServeOptions, "signingSecret">
+    | Omit<RegisterWorkerOptions, "signingSecret">
+  );
 
 /**
- * Registers a `serve()` handler with the settings of the environment, for dev: a client from `STRAIT_API_KEY`,
- * `STRAIT_API_URL` and `STRAIT_TIMEOUT_MS`, `STRAIT_SIGNING_SECRET` as the signing secret, and the code version `serve()` reports
- * (`STRAIT_CODE_VERSION`, the host's git commit or the hash of the definitions). Call it when the dev server starts: a reload runs the module again, which
- * registers again, and the same definitions answer `unchanged`.
+ * `register` with the settings of the environment, for dev: a client from `STRAIT_API_KEY`, `STRAIT_API_URL` and
+ * `STRAIT_TIMEOUT_MS`, `STRAIT_SIGNING_SECRET` as the signing secret, and the code version `serve()` reports
+ * (`STRAIT_CODE_VERSION`, the host's git commit or the hash of the definitions). Call it when the dev server starts: a
+ * reload runs the module again, which registers again, and the same definitions write nothing.
  *
  * @example
  * ```ts
  * import { registerFromEnv } from "@strait/ts/node";
- * import { jobs } from "./jobs";
+ * import { app } from "./app";
  *
  * if (process.env.NODE_ENV === "development") {
- *   await registerFromEnv({ url: "http://localhost:3000/api/strait", jobs });
+ *   await registerFromEnv(app, { url: "http://localhost:3000/api/strait" });
  * }
  * ```
  */
 export const registerFromEnv = (
+  app: AnyApp,
   options: RegisterFromEnvOptions
 ): Promise<RegisterResult> =>
   Promise.resolve(options).then((given) => {
-    const env = readStraitEnv(given.env);
-    const client = clientOf(env, given.fetch);
-    const workflows = given.workflows ?? [];
-    const codeVersion =
-      workflows.length === 0
-        ? Promise.resolve(given.codeVersion)
-        : resolveCodeVersion({
-            codeVersion: given.codeVersion,
-            env: given.env,
-            jobs: given.jobs,
-            workflows,
-          });
-    return codeVersion.then((version) =>
-      register(client, {
-        url: given.url,
-        jobs: given.jobs,
-        workflows,
-        codeVersion: version,
-        signingSecret: env.signingSecret,
-        environmentId: given.environmentId,
-      })
+    const { env: variables, fetch, ...rest } = given;
+    const env = readStraitEnv(variables);
+    const client = clientOf(env, fetch);
+    const { signingSecret } = env;
+    if (rest.worker === true) {
+      return register(client, app, { ...rest, signingSecret });
+    }
+    return resolveCodeVersion({
+      codeVersion: rest.codeVersion,
+      env: variables,
+      jobs: app.jobs,
+      workflows: app.workflows,
+    }).then((codeVersion) =>
+      register(client, app, { ...rest, codeVersion, signingSecret })
     );
   });

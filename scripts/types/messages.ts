@@ -1,5 +1,5 @@
 /**
- * T8: what the compiler says of 15 common mistakes. The texts are saved, so a change to the types that makes one
+ * T8: what the compiler says of 18 common mistakes. The texts are saved, so a change to the types that makes one
  * worse shows in the diff, and a text that is too long to read fails.
  *
  * @module

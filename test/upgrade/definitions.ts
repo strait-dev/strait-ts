@@ -61,25 +61,29 @@ const schemaWorkflow = defineWorkflow(
   },
   async () => ({ ok: true })
 );
-const registration = {
-  slug: "registered-flow",
-  name: "Registered",
-  description: "A workflow with every setting 0.7.2 takes.",
-  input: z.object({ cart: z.string() }),
-  budget: "10s",
-  callTimeout: "1m",
-  runTimeout: "1h",
-  versionGonePolicy: "hold",
-  retry: {
-    maxAttempts: 5,
-    backoff: "exponential",
-    initialDelay: "2s",
-    maxDelay: "1m",
-    jitterPct: 10,
-    giveUpAfter: "10m",
-    retryOn: ["crash", "job_error"],
+/** 0.7.2 took these settings in a plain object of `register`. Since 0.8.0 they are options of `defineWorkflow`. */
+const registration = defineWorkflow(
+  {
+    slug: "registered-flow",
+    name: "Registered",
+    description: "A workflow with every setting 0.7.2 takes.",
+    input: z.object({ cart: z.string() }),
+    budget: "10s",
+    callTimeout: "1m",
+    runTimeout: "1h",
+    versionGonePolicy: "hold",
+    retry: {
+      maxAttempts: 5,
+      backoff: "exponential",
+      initialDelay: "2s",
+      maxDelay: "1m",
+      jitterPct: 10,
+      giveUpAfter: "10m",
+      retryOn: ["crash", "job_error"],
+    },
   },
-} as const;
+  async () => null
+);
 
 /** The sets of definitions whose code version and describe answer are golden, by name. */
 export const definitions = {

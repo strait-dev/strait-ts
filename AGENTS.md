@@ -204,7 +204,7 @@ export const app = defineApp({ jobs: [sendWelcomeEmail], workflows: [onboardUser
 export type App = typeof app;
 ```
 
-Give `app.jobs` and `app.workflows` to `serve()`, `createWorker()` and `register()`. Two definitions with one slug do not
+Give `app.jobs` and `app.workflows` to `serve()` and `createWorker()`, and the app itself to `register()`. Two definitions with one slug do not
 compile.
 
 ## Test without a server
@@ -345,9 +345,34 @@ export const Welcome = ({ userId, email }: { readonly userId: string; readonly e
 
 ## Register and code versions
 
-- `register()` (or `bun run register` in a `create-strait` project) syncs jobs and workflows to Strait after a deploy;
-  the same code a second time changes nothing. The CLI's `strait deploy` does the same through a signed describe call
-  that `serve()` answers.
+Settings are options of the definition, never calls of the REST API:
+
+```ts
+import { defineJob } from "@strait/ts";
+import { z } from "zod";
+
+export const syncOrders = defineJob(
+  {
+    slug: "sync-orders",
+    input: z.object({ full: z.boolean() }),
+    retry: { maxAttempts: 5, initialDelay: "2s" },
+    attemptTimeout: "10m",
+    concurrency: { total: 20, perKey: 1 },
+    schedules: { nightly: { cron: "0 3 * * *", timezone: "Europe/Lisbon", input: { full: true } } },
+  },
+  async (input) => ({ full: input.full })
+);
+```
+
+- A job takes `retry`, `attemptTimeout`, `runTimeout`, `ttl`, `queue`, `concurrency`, `rateLimit`, `debounce` or `batch`
+  (one of them), and `schedules`. A workflow takes `retry`, `budget`, `callTimeout`, `runTimeout`, `versionGonePolicy` and
+  `schedules`.
+- The handler of a job with a `batch` gets a list of inputs.
+- After a deploy run `register(createClient(), app, { url, signingSecret })`, or `{ worker: true }` for an app on
+  `createWorker()`. The same code a second time writes nothing. `dryRun: true` says what would change.
+- A setting that the code leaves out stays as it is in Strait, also one that you delete from the code.
+- `strait sync` and `strait deploy` of the CLI do not apply the settings of jobs or schedules yet. `register` does.
+- Start a worker once before you register the schedule of one of its new workflows. More: `docs/register.md`.
 - The code version comes from the running code: the `codeVersion` option or `STRAIT_CODE_VERSION`, else the host's
   git commit (Vercel, Cloudflare Pages, Render, Railway, Netlify, GitHub Actions), else a hash of the definitions.
   Runs are pinned to the version they started on.
@@ -395,7 +420,8 @@ Never print or commit `STRAIT_API_KEY` or `STRAIT_SIGNING_SECRET`.
 | `strait.missing_run_token` | A proxy dropped `X-Run-Token`: forward headers unchanged. |
 | `strait.invalid_step` | Two steps at once on one branch, the outer `step` in a branch, or a bad name or duration. |
 | `strait.run_failed` | The run ended without an output: the message says why. Declare the error to get it typed. |
-| `strait.trigger_buffered` | The job buffers its triggers, with a debounce window or a batch. Pass `debounceKey` or `batchKey`, and do not trigger again. |
+| `strait.trigger_buffered` | The job buffers its triggers, with a debounce window or a batch that its code does not set. Set `debounce` or `batch` on the job, or pass `debounceKey` or `batchKey`, and do not trigger again. |
+| `strait.workflow_not_registered` | A schedule waits for a workflow of a worker that never connected. Start the worker, then run `register` again. |
 | `strait.trigger_many_failed` | Some inputs of `triggerMany` have a run and some do not. Read `error.items` and send the others again, each with its `idempotencyKey` from there. |
 | `strait.step_not_awaited` | `await` the step the message names, or give parallel steps to `step.all`. |
 | `strait.invalid_result` | A saved result, an event payload or the output of a child does not fit its schema. The message names the step and the field. |

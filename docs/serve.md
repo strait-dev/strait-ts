@@ -101,8 +101,8 @@ const verified = await verifyRequest(request, process.env.STRAIT_SIGNING_SECRET!
 ## Routing
 
 1. `?strait_job=<slug>` in the endpoint URL. Register one endpoint URL per
-   job, each with its slug, and serve them all from one route. `syncJobs` and
-   `register` from `@strait/ts` write these URLs (`jobEndpointUrl(url, slug)`).
+   job, each with its slug, and serve them all from one route. `register`
+   from `@strait/ts` writes these URLs (`jobEndpointUrl(url, slug)`).
 2. `X-Job-Id`, matched against `job.id`.
 3. A single job, when the handler serves one.
 
@@ -170,10 +170,8 @@ those of [the log of a worker](./worker.md#the-log). A call that is refused
 
 A call with content type `application/vnd.strait.workflow-call+json` is a
 call of a [workflow](./workflows.md) run, not a job call. Pass the workflows of
-`defineWorkflow`, of either API flavor, in `workflows`. A `WorkflowRegistration`
-there (a slug, as `registerWorkflows` takes it) is only described: a call of it
-is refused with `unknown_workflow`, as for a workflow whose code runs on a
-worker.
+`defineWorkflow`, of either API flavor, in `workflows`. A call of a workflow that is not
+there is refused with `unknown_workflow`.
 
 ```ts
 import { serve } from "@strait/ts/serve";
@@ -240,11 +238,14 @@ like any call and answers `200`:
 }
 ```
 
-`workflows` has the shape of `POST /v2/workflows/register`, from
-`serve({ workflows })`: a workflow of `defineWorkflow` as `{ "slug": slug }`
-with the JSON Schema of its `input` as `input_schema`, a registration as it is.
-A workflow with an `output` schema also has its JSON Schema as `result_schema`,
-which registration has no field for. `url` is the URL of this build: the `url` option,
+`workflows` has the shape of `POST /v2/workflows/register`: the slug of each
+workflow, the JSON Schema of its `input` as `input_schema`, and the settings that
+its code sets. A workflow with an `output` schema also has its JSON Schema as
+`result_schema`, and one with schedules has `schedules`; registration has no field
+for these two. A job has the settings that its code sets under the names of
+`POST /v2/jobs`, such as `timeout_secs`, and its `schedules`. Strait does not apply
+the settings of jobs and the schedules of this answer yet:
+[`register`](./register.md) does. `url` is the URL of this build: the `url` option,
 else the host's (`VERCEL_URL`, `CF_PAGES_URL`, `DEPLOY_URL`,
 `RENDER_EXTERNAL_URL`) with the path the call came in on, else `null`.
 

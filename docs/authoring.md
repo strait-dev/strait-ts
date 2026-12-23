@@ -39,8 +39,9 @@ invokes the job gets each one as its class.
 The job carries its types: `InputOf`, `OutputOf` and `ErrorOf` read what a
 caller sends, what a reader gets and how it can fail. Give the job to `serve()` (see [`serve.md`](./serve.md)) or
 to `createWorker()` (see [`worker.md`](./worker.md)). The server routes a call
-to a job with `?strait_job=<slug>` on the endpoint URL. Retries, timeouts and
-queues are settings of the job on the server, not of the code.
+to a job with `?strait_job=<slug>` on the endpoint URL. Retries, timeouts,
+limits, the queue and schedules are options of `defineJob` too; see
+[`register.md`](./register.md).
 
 From Effect, `defineJob` of `@strait/ts/effect` takes a handler that returns
 an `Effect`; its `ctx` is the run context with every call as an `Effect`. The

@@ -17,10 +17,12 @@ import {
 } from "effect";
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
-import type { AnySchema } from "../definition/carried";
+import type { AnySchema, Starts } from "../definition/carried";
+import { jobSettingsOf } from "../definition/settings";
 import type { CallContext } from "../serve/job-call";
 import type { AnyDeclaredError } from "../workflow/authoring/declared";
 import { isErrorList } from "../workflow/authoring/declared";
+import { collects, listOf, receivedBy } from "./batch";
 import { decodeWith, outputWith } from "./codec";
 import type { EffectRunContext } from "./context";
 import {
@@ -72,11 +74,12 @@ export const makeJob = <
   Input,
   Output,
   Json,
+  S extends Starts,
 >(
   definition: JobDefinition<Slug, AnySchema, AnySchema | undefined, Errors>,
   run: Runner,
   serveCall: (job: AnyJob, input: unknown, ctx: CallContext) => Promise<unknown>
-): Job<Slug, Input, Output, Errors, Json, "always"> => {
+): Job<Slug, Input, Output, Errors, Json, S> => {
   if (!SLUG.test(definition.slug)) {
     throw straitError(
       "strait.invalid_input",
@@ -91,18 +94,25 @@ export const makeJob = <
       { field: "errors" }
     );
   }
-  const job: Job<Slug, Input, Output, Errors, Json, "always"> = {
+  const settings = jobSettingsOf(definition, definition.slug);
+  const input = toStandardSchema(definition.input);
+  const received = settings.batch === undefined ? undefined : listOf(input);
+  const job: Job<Slug, Input, Output, Errors, Json, S> = {
     kind: "job",
     errors: (definition.errors ?? []) as Errors,
     slug: definition.slug,
     name: definition.name ?? definition.slug,
     description: definition.description,
-    input: toStandardSchema(definition.input),
-    schema: toSchemaAdapter(definition.input),
+    input,
+    schema: toSchemaAdapter(received ?? definition.input),
     output: definition.output,
-    run: (input, ctx) => serveCall(job, input, ctx),
+    settings,
+    run: (value, ctx) => serveCall(job, value, ctx),
   };
   runners.set(job, run);
+  if (received !== undefined) {
+    collects(job, received);
+  }
   return job;
 };
 
@@ -360,7 +370,7 @@ export const runJob = Effect.fn("strait.runJob")(function* (
 ) {
   return yield* attemptOf(
     job,
-    decodeWith(job.input, rawInput, "input"),
+    decodeWith(receivedBy(job) ?? job.input, rawInput, "input"),
     api,
     meta,
     options

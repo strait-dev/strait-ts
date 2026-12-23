@@ -23,6 +23,7 @@ import {
 import type { Digest } from "effect/crypto";
 import { Hex } from "effect/encoding";
 import type { HttpClient } from "effect/http";
+import type { WorkflowSettingsBody } from "../../definition/settings";
 import type {
   JournalStep,
   SavedStep,
@@ -58,8 +59,15 @@ export interface StreamIntakeOptions {
   readonly apiUrl: string;
   /** The code version of the worker, registered with its workflows. The worker answers a call of another one `version_gone`. */
   readonly codeVersion: string;
+  /** What the code sets of each workflow, by slug: only that is registered besides the slug. */
+  readonly settings?: ReadonlyMap<string, WorkerWorkflowSettings> | undefined;
   /** The workflows, by name. */
   readonly workflows: ReadonlyMap<string, WorkflowCode>;
+}
+
+/** The settings of a workflow that a worker registers, with the names of `POST /v2/workflows/register`. */
+export interface WorkerWorkflowSettings extends WorkflowSettingsBody {
+  readonly description?: string | undefined;
 }
 
 /** A call the worker cannot read as a call of the protocol. */
@@ -539,6 +547,30 @@ export const runStreamCall = (
       : yield* answerOfOutcome(outcome);
   });
 
+/**
+ * A workflow as the worker registers it: its slug and the settings of its code. A field that is not set is left out,
+ * so a workflow without settings is registered as before and its code version does not conflict.
+ */
+const definitionOf = Effect.fnUntraced(function* (
+  slug: string,
+  settings: WorkerWorkflowSettings = {}
+) {
+  const { description, retry } = settings;
+  const ms = (value: number | undefined) =>
+    value === undefined ? undefined : BigInt(value);
+  return Object.fromEntries(
+    Object.entries({
+      slug,
+      description,
+      retryJson: retry === undefined ? undefined : yield* jsonBytes(retry),
+      budgetMs: ms(settings.budget_ms),
+      timeoutMs: ms(settings.timeout_ms),
+      runTimeoutMs: ms(settings.run_timeout_ms),
+      versionGonePolicy: settings.version_gone_policy,
+    }).filter(([, value]) => value !== undefined)
+  );
+});
+
 /** Says what the gateway refused of the workflows the worker registered. */
 const registered = (workflows: readonly WorkflowRegistered[]) =>
   Effect.forEach(
@@ -565,7 +597,9 @@ export const streamWorkflowCalls = (
         HttpClient.HttpClient | Digest.Digest
       >();
       return WorkflowCalls.of({
-        definitions: [...options.workflows.keys()].map((slug) => ({ slug })),
+        definitions: yield* Effect.forEach(options.workflows.keys(), (slug) =>
+          definitionOf(slug, options.settings?.get(slug))
+        ),
         codeVersion: options.codeVersion,
         registered,
         run: (scope) =>

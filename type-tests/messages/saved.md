@@ -9,8 +9,8 @@ export const noInput = defineJob({ slug: "a" }, async () => null);
 ```
 
 ```text
-TS2345: Argument of type '{ slug: "a"; }' is not assignable to parameter of type 'JobDefinition<"a", AnySchema, undefined, readonly []> & { readonly output?: undefined; }'.
-  Property 'input' is missing in type '{ slug: "a"; }' but required in type 'JobDefinition<"a", AnySchema, undefined, readonly []>'.
+TS2345: Argument of type '{ slug: "a"; }' is not assignable to parameter of type 'JobDefinition<"a", AnySchema, undefined, readonly [], undefined, undefined> & { readonly output?: undefined; }'.
+  Property 'input' is missing in type '{ slug: "a"; }' but required in type 'JobDefinition<"a", AnySchema, undefined, readonly [], undefined, undefined>'.
 ```
 
 ## an output that does not match the schema
@@ -33,7 +33,7 @@ export const wrongOption = defineJob({ slug: "a", inputs: z.object({}) }, async 
 ```
 
 ```text
-TS2561: Object literal may only specify known properties, but 'inputs' does not exist in type 'JobDefinition<string, AnySchema, undefined, readonly []> & { readonly output?: undefined; }'. Did you mean to write 'input'?
+TS2561: Object literal may only specify known properties, but 'inputs' does not exist in type 'JobDefinition<string, AnySchema, undefined, readonly [], undefined, undefined> & { readonly output?: undefined; }'. Did you mean to write 'input'?
 ```
 
 ## the input of a job without a field
@@ -154,4 +154,38 @@ export const jobAsApp = createClient<typeof sendReceipt>();
 
 ```text
 TS2739: Type 'Job<"send-receipt", { orderId: string; email: string; }, { receiptId: string; }, readonly [], { receiptId: string; }, "always">' is missing the following properties from type 'App<readonly AnyJob[], readonly AnyWorkflow[], readonly AnyEvent[]>': events, jobs, workflows
+```
+
+## a job with a debounce window and a batch
+
+```ts
+export const twoWindows = defineJob({ slug: "a", input: z.object({}), debounce: "10s", batch: { window: "10s" } }, async () => null);
+```
+
+```text
+TS2322: Type '{ window: "10s"; }' is not assignable to type '{ readonly window: "10s"; } & AJobHasDebounceOrBatchNotBoth'.
+  Property '"~mistake"' is missing in type '{ window: "10s"; }' but required in type 'AJobHasDebounceOrBatchNotBoth'.
+```
+
+## a schedule without its input
+
+```ts
+export const noInputOfSchedule = defineJob({ slug: "a", input: z.object({ id: z.string() }), schedules: { nightly: { cron: "@daily" } } }, async () => null);
+```
+
+```text
+TS2322: Type '{ cron: string; }' is not assignable to type 'Schedule<NoInfer<{ id: string; }>>'.
+  Property 'input' is missing in type '{ cron: string; }' but required in type '{ readonly input: NoInfer<{ id: string; }>; }'.
+```
+
+## an app registered for serve() and for a worker
+
+```ts
+export const twoPlaces = register(createClient(), defineApp({ jobs: [sendReceipt] }), { url: "https://a.example.com", worker: true });
+```
+
+```text
+TS2345: Argument of type '{ url: string; worker: true; }' is not assignable to parameter of type 'RegisterOptions'.
+  Types of property 'url' are incompatible.
+    Type 'string' is not assignable to type 'PassUrlForServeOrWorkerNotBoth'.
 ```

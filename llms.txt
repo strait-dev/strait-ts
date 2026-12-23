@@ -7,6 +7,7 @@
 - [AGENTS.md](./AGENTS.md): How to do the common tasks right the first time. Read it first.
 - [docs/authoring.md](./docs/authoring.md): Define jobs: slug, input schema, handler, the run context, declared errors.
 - [docs/client.md](./docs/client.md): Trigger jobs and workflows, read their runs and send events, all typed.
+- [docs/register.md](./docs/register.md): Settings and schedules in code: retries, timeouts, limits, batches, and `register`.
 - [docs/serve.md](./docs/serve.md): Serve jobs and workflows over HTTPS on every host, and verify signed requests.
 - [docs/worker.md](./docs/worker.md): Run jobs and workflows from a long-lived worker over a gRPC stream.
 - [docs/workflows.md](./docs/workflows.md): Durable workflows: steps, sleeps, events, child runs, parallel branches.

@@ -45,9 +45,7 @@ const SURFACE: Record<
       "jobEndpointUrl",
       "register",
       "registerPipeline",
-      "registerWorkflows",
       "serve",
-      "syncJobs",
     ],
   },
   "@strait/ts/effect": {
@@ -92,11 +90,9 @@ const SURFACE: Record<
       "makeHttpRunApi",
       "makeMemoryRunApi",
       "register",
-      "registerWorkflows",
       "resolveCodeVersion",
       "runJob",
       "straitError",
-      "syncJobs",
     ],
   },
   "@strait/ts/node": {

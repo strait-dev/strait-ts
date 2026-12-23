@@ -70,7 +70,7 @@ values after the select, or wait for one thing at a time.
 ### Retries of a step
 
 `step.run` takes the retry policy of the step as `retry`. A field you leave out comes from the policy of the workflow,
-which `register` sends, else from Strait.
+the `retry` of `defineWorkflow`, else from Strait.
 
 ```ts
 import { defineWorkflow } from "@strait/ts";
@@ -242,7 +242,7 @@ so the second of them is refused with `strait.invalid_step`. Give a patch an id 
   for every error of its own types. Only a type of yours with `retry: false` ends a run `failed`.
 - The JSON Schema of `input` is the `input_schema` of the workflow in registration and in the describe answer. The
   JSON Schema of `output` is its `result_schema` in the describe answer; registration has no field for it. Both count
-  in the hash of the code version. `register`, `registerWorkflows` and `resolveCodeVersion` take the workflows of
+  in the hash of the code version. `register` and `resolveCodeVersion` take the workflows of
   `defineWorkflow` as `serve()` does, so they send and hash what `serve()` reports.
 
 The output of a child is checked too: `step.invoke`, and an `invoke` of `step.select`, check it with the output schema

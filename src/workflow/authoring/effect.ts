@@ -20,6 +20,7 @@ import type {
   OutputType,
   Returned,
 } from "../../definition/output";
+import { workflowSettingsOf } from "../../definition/settings";
 import type {
   Branch,
   CodeFailure,
@@ -320,7 +321,7 @@ export const defineWorkflow = <
   Out extends AnySchema | undefined = undefined,
   const Errors extends readonly AnyDeclaredError[] = readonly [],
 >(
-  options: WorkflowOptions<Slug, In, Out, Errors> & {
+  options: WorkflowOptions<Slug, In, Out, Errors, WorkflowInput<In, Input>> & {
     readonly input?: AnySchema<Input>;
     readonly output?: Out & Readable<Out>;
   },
@@ -350,6 +351,10 @@ export const defineWorkflow = <
     kind: "workflow",
     slug: options.slug,
     errors,
+    settings: workflowSettingsOf(options, options.slug),
+    ...(options.description === undefined
+      ? {}
+      : { description: options.description }),
     ...(options.name === undefined ? {} : { name: options.name }),
     ...(options.input === undefined ? {} : { input: options.input }),
     ...(options.output === undefined ? {} : { output: options.output }),

@@ -62,9 +62,11 @@ const typesOf = (schema: JsonSchema): readonly string[] => {
   if (schema.type === undefined) {
     return [];
   }
-  return Array.isArray(schema.type)
+  const types = Array.isArray(schema.type)
     ? (schema.type as string[])
     : [schema.type as string];
+  // The contract writes an empty type for any JSON value, as in `payload` of `UpdateScheduleRequest`.
+  return types.includes("") ? [] : types;
 };
 
 const isOfType = (value: unknown, type: string): boolean => {

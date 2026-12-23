@@ -414,8 +414,9 @@ export interface TestWorkflowOptions<Input> {
   /** The time of the engine when the run starts. Default: the time of the machine. */
   readonly now?: Date | string | number;
   /**
-   * The retry policy of the workflow, as `register()` sends it: how often a failed try of a step without a policy of
-   * its own is tried, and how many calls in a row may fail and save nothing. Default: 3 tries, 1 second doubling.
+   * A retry policy in place of the `retry` of the workflow: how often a failed try of a step without a policy of its
+   * own is tried, and how many calls in a row may fail and save nothing. Default: the one of `defineWorkflow`, else 3
+   * tries, 1 second doubling.
    */
   readonly retry?: RetryPolicy;
   /**

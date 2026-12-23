@@ -78,6 +78,7 @@ export const SDK_ERROR_CODES = [
   "strait.invalid_output",
   "strait.replay_exhausted",
   "strait.replay_mismatch",
+  "strait.workflow_not_registered",
 ] as const;
 
 /**
@@ -143,7 +144,7 @@ const FIXES: Readonly<Record<string, string>> = {
   "strait.decode":
     "The answer did not match the API contract. Upgrade @strait/ts to match the server.",
   "strait.invalid_input": "Fix the field named in `field`.",
-  "strait.invalid_config": "Fix the client options named in `field`.",
+  "strait.invalid_config": "Fix the option named in `field`.",
   "strait.http_status": "See the status and the request id.",
   "strait.already_finished":
     "complete() or fail() was already called for this attempt. Call one of them once.",
@@ -161,6 +162,8 @@ const FIXES: Readonly<Record<string, string>> = {
     "The code under test sends more requests than the recording has. Record it again with createRecordingFetch.",
   "strait.replay_mismatch":
     "The code under test sends other requests than the recording has, in another order. Record it again with createRecordingFetch.",
+  "strait.workflow_not_registered":
+    "A worker registers its workflows when it connects. Start the worker once, then run register again.",
 };
 
 const SDK_PREFIX = /^strait\./u;

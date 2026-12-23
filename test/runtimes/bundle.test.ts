@@ -25,9 +25,12 @@ const EDGE_ENTRIES = [
  * serve() began to run workflows (the workflow core, its wire schemas and the HTTP intake), to the 87_815
  * measured then, plus 10%. Raised by 103 bytes for checkDeploy, with 11 bytes left: the workflow core keeps which
  * saved step the code did not fit, beside the text it had. It is measured with rolldown, the bundler tsdown builds the package with, pinned by
- * the lockfile, so the number does not move with the Bun version. Raise it only with a reason in the commit.
+ * the lockfile, so the number does not move with the Bun version. Raised in phase 3 of 0.8.0 by the bytes of
+ * the settings: the describe answer and the code version hash have the settings and the schedules that code sets, so
+ * the module that checks them and gives their wire form is in serve() now. No code of `register` is, which the test
+ * below checks. Raise it only with a reason in the commit.
  */
-const SERVE_GZIP_BUDGET = 96_700;
+const SERVE_GZIP_BUDGET = 98_100;
 
 const NODE_BUILTINS = new Set(builtinModules);
 
@@ -84,6 +87,9 @@ describe("SDK-045: the core bundle contains no node: import", () => {
   });
 });
 
+/** What only `register` needs: its calls, its plan and its comparison. */
+const REGISTER_ONLY = /src\/register\/(?:api|core|diff)\.ts$/u;
+
 describe("SDK-046: serve() runs under the Edge size budget", () => {
   test(`SDK-046: serve() and the verifier are at most ${SERVE_GZIP_BUDGET} bytes gzipped`, async () => {
     const graph = await rolldown({
@@ -97,6 +103,15 @@ describe("SDK-046: serve() runs under the Edge size budget", () => {
       .flatMap((file) => (file.type === "chunk" ? [file.code] : []))
       .join("\n");
     expect(gzipSync(code).length).toBeLessThanOrEqual(SERVE_GZIP_BUDGET);
+    const modules = output.flatMap((file) =>
+      file.type === "chunk"
+        ? Object.entries(file.modules)
+            .filter(([, { code: kept }]) => (kept ?? "") !== "")
+            .map(([module]) => module)
+        : []
+    );
+    expect(modules.join("\n")).toContain("src/definition/settings.ts");
+    expect(modules.filter((module) => REGISTER_ONLY.test(module))).toEqual([]);
   });
 });
 

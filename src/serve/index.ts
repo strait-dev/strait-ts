@@ -29,7 +29,6 @@ import {
   knownCodeVersion,
 } from "../register/code-version";
 import type { DefinitionsDocument } from "../register/definitions";
-import type { WorkflowRegistration } from "../register/request";
 import { renamedOption } from "../renamed";
 import { apiUrlFromEnv } from "../strait-env";
 import type { Verified } from "../verify";
@@ -72,14 +71,11 @@ export type ServeOptions = {
   /** The jobs this endpoint runs. A call is routed by `?strait_job=<slug>` in the URL, then by `X-Job-Id`. */
   readonly jobs?: readonly AnyServeJob[] | undefined;
   /**
-   * The workflows of this endpoint. One of `defineWorkflow`, of either API flavor, runs here: a workflow call
-   * (content type `application/vnd.strait.workflow-call+json`) is routed by its name, and the describe call and the
-   * code version hash read it as `{ slug: name }`. A `WorkflowRegistration` is only described: a call of it is
-   * refused as `unknown_workflow`, as for a workflow whose code runs on a worker.
+   * The workflows of this endpoint, of `defineWorkflow` in either API flavor. A workflow call
+   * (content type `application/vnd.strait.workflow-call+json`) is routed by its slug, and the describe call and the
+   * code version hash read its schemas and settings.
    */
-  readonly workflows?:
-    | readonly (AnyWorkflow | WorkflowRegistration)[]
-    | undefined;
+  readonly workflows?: readonly AnyWorkflow[] | undefined;
   /**
    * The endpoint signing secret, or a list during a rotation: a call signed with any of them is accepted.
    * Left out, `STRAIT_SIGNING_SECRET` is read. With neither, `serve()` throws, except when `NODE_ENV` is
@@ -163,19 +159,6 @@ const resolveCodeVersion = Effect.fn("strait.serve.resolveCodeVersion")(
     return yield* Effect.cached(Effect.succeed(known.value));
   }
 );
-
-/** Whether a workflow of `serve()` is a registration, which is only described, and not code that runs here. */
-const isRegistration = (
-  workflow: AnyWorkflow | WorkflowRegistration
-): workflow is WorkflowRegistration => !("kind" in workflow);
-
-/** The workflows of `serve()` that run here: those of `defineWorkflow`. */
-const runnableOf = (
-  workflows: ServeOptions["workflows"]
-): readonly AnyWorkflow[] =>
-  (workflows ?? []).filter(
-    (workflow): workflow is AnyWorkflow => !isRegistration(workflow)
-  );
 
 const resolveDefinitions = (options: ServeOptions) =>
   definitionsOf({
@@ -261,6 +244,16 @@ const checkJobs = (jobs: readonly AnyServeJob[]) => {
 
 /** The code of each workflow by slug, or the error of two workflows with one slug. */
 const workflowsOf = (workflows: readonly AnyWorkflow[]) => {
+  // The types refuse it. 0.7 took a plain object with a slug and settings, which has no code to run.
+  const plain = workflows.find(({ kind }) => kind !== "workflow");
+  if (plain !== undefined) {
+    return Effect.fail(
+      new ServeConfigErrorClass({
+        code: "strait.invalid_workflow",
+        message: `serve({ workflows }) has "${plain.slug}", which is not a workflow of defineWorkflow. Since 0.8 its settings are options of defineWorkflow, so pass the workflow itself.`,
+      })
+    );
+  }
   const codes = workflowsBySlug(workflows);
   return Result.isSuccess(codes)
     ? Effect.succeed(codes.success)
@@ -316,7 +309,7 @@ const configOf = (options: ServeOptions): ServeConfig => {
       const log = makeLog(options.logger, () => knownSecrets);
       const secrets = yield* resolveSecrets(options.signingSecret, log);
       knownSecrets.push(...(secrets ?? []));
-      const runnable = yield* workflowsOf(runnableOf(options.workflows));
+      const runnable = yield* workflowsOf(options.workflows ?? []);
       const definitions = yield* resolveDefinitions(options);
       const codeVersion = yield* resolveCodeVersion(
         options.codeVersion,
@@ -393,10 +386,7 @@ const configOf = (options: ServeOptions): ServeConfig => {
  */
 export const serve = <
   const Jobs extends readonly object[] = readonly AnyServeJob[],
-  const Workflows extends readonly object[] = readonly (
-    | AnyWorkflow
-    | WorkflowRegistration
-  )[],
+  const Workflows extends readonly object[] = readonly AnyWorkflow[],
 >(
   options: OptionsFor<Jobs, Workflows, ServeOptions>
 ): ((request: Request) => Promise<Response>) => {
