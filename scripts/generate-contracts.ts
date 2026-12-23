@@ -101,6 +101,17 @@ const ID_OF_COMPONENT: Readonly<Record<string, string>> = {
 /** The headers that carry an idempotency key. The client sets the first when the caller gives none. */
 const IDEMPOTENCY_HEADERS = ["Idempotency-Key", "X-Idempotency-Key"];
 
+/** How the API says that an operation takes a key, when its `parameters` do not have the header. */
+const TAKES_A_KEY =
+  /repeated request with the same Idempotency-Key returns the first answer/u;
+const KEY_PARAMETER: Parameter = {
+  in: "header",
+  name: "Idempotency-Key",
+  description:
+    "A repeated request with the same key returns the first answer and does nothing twice.",
+  schema: { type: "string" },
+};
+
 // --- The parts of an OpenAPI 3.1 document the generator reads -------------------------------------------------------
 
 /** A JSON Schema of the spec, as far as the generator reads it. */
@@ -678,7 +689,12 @@ const parseOperation = (
   } else if (bytesBody) {
     bodyKind = "bytes";
   }
-  const headers = parameters.filter((parameter) => parameter.in === "header");
+  const named = parameters.filter((parameter) => parameter.in === "header");
+  const headers =
+    TAKES_A_KEY.test(operation.description ?? "") &&
+    !named.some(({ name }) => name === KEY_PARAMETER.name)
+      ? [...named, KEY_PARAMETER]
+      : named;
   const response = successResponse(operation);
   return {
     id: operation.operationId,

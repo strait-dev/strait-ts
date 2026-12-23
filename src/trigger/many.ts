@@ -20,7 +20,7 @@ import { jsonSize, jsonText } from "../workflow/protocol/json";
 import type { AnyHandle, AnyTriggered, Target } from "./calls";
 import type { TriggerManyItem, TriggerManyOptions } from "./types";
 
-/** The most items of one bulk trigger, the default of the server. */
+/** The most items of one bulk trigger, the default of the server. One that takes less answers 400. */
 export const BULK_ITEMS = 500;
 /** The most bytes of one bulk trigger. The server takes 1 MB by default; one that takes less answers 413. */
 export const BULK_BYTES = 1_000_000;
@@ -139,6 +139,16 @@ const smaller = ({ inputs }: Batch): readonly Batch[] => {
     { alone: false, inputs: inputs.slice(half) },
   ];
 };
+
+/** What a server with a lower limit of items than {@link BULK_ITEMS} answers, with the status 400. */
+const TOO_MANY_ITEMS = /maximum \d+ items per bulk trigger/u;
+
+/** Whether the server takes the inputs of a request in smaller requests. It started none of them. */
+const wantsSmaller = (error: StraitError, { inputs }: Batch): boolean =>
+  error.status === 413 ||
+  (error.status === 400 &&
+    inputs.length > 1 &&
+    TOO_MANY_ITEMS.test(error.message));
 
 /** The statuses that refuse what was sent. After any other error the next request would fail as well. */
 const ABOUT_THE_INPUT: ReadonlySet<number | undefined> = new Set([
@@ -264,7 +274,7 @@ const sendAll = Effect.fnUntraced(function* (
       continue;
     }
     const error = sent.failure;
-    if (error.status === 413 && !batch.alone) {
+    if (!batch.alone && wantsSmaller(error, batch)) {
       queue.unshift(...smaller(batch));
       continue;
     }

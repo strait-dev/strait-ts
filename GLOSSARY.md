@@ -186,6 +186,14 @@ _Avoid_: Run timeout, time budget
 How long a whole run may take, its waits included, before it ends.
 _Avoid_: Call timeout, deadline
 
+**Attempt deadline**:
+When the current attempt of a job must have ended. The context of a job has it as `deadline`. The next attempt has a new one.
+_Avoid_: Run deadline
+
+**Run deadline**:
+When the whole run must have ended, its retries and waits included.
+_Avoid_: Attempt deadline
+
 **Patch marker**:
 A named point in workflow code that lets new runs take new code while old runs keep their old path.
 _Avoid_: Migration, version check

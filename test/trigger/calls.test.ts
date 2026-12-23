@@ -17,6 +17,7 @@ import { API_KEY, collect, rejection } from "../client/flavors";
 import type { Handler } from "../support/contract-api";
 import {
   answer,
+  drop,
   event,
   failure,
   raw,
@@ -25,6 +26,8 @@ import {
   withApi,
 } from "../support/contract-api";
 import { sample } from "../support/contract-schema";
+
+const UUID = /^[0-9a-f-]{36}$/u;
 
 /** A number that is a text in JSON. */
 const asText = z.codec(z.string(), z.number(), {
@@ -712,6 +715,36 @@ for (const [flavor, make] of [
         );
       }
     );
+
+    test("a replay whose answer is lost is sent again with the same key, and each call has its own", async () => {
+      let lost = false;
+      await withApi(
+        {
+          "replay-run": () => {
+            if (!lost) {
+              lost = true;
+              return drop;
+            }
+            return answer(
+              201,
+              sample("Run", { id: "run_2", ...target("job") })
+            );
+          },
+        },
+        async (api) => {
+          const handle = make(api.url).run(charge, RUN);
+          expect((await handle.replay()).id).toBe("run_2");
+          await handle.replay();
+          const [first, again, second] = api
+            .of("replay-run")
+            .map(({ headers }) => headers["idempotency-key"]);
+          expect(first).toMatch(UUID);
+          expect(again).toBe(first);
+          expect(second).toMatch(UUID);
+          expect(second).not.toBe(first);
+        }
+      );
+    });
 
     test("trigger and app give a handle with status, cancel and replay", async () => {
       await withApi(JOB, async (api) => {
