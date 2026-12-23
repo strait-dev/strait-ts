@@ -280,8 +280,14 @@ export const AREAS: readonly Area[] = [
       {
         file: WORKER,
         what: "an answer is forgotten though its stream broke",
-        find: "if (call.sentOn === endedGen && stored) {",
-        replace: "if (call.sentOn === endedGen) {",
+        find: "      if (stored) {",
+        replace: "      if (stored || call.answer !== undefined) {",
+      },
+      {
+        file: WORKER,
+        what: "sent answers are kept while the stream stays open",
+        find: "    forgetOldAnswers(now);",
+        replace: "",
       },
       {
         file: WORKER,
@@ -292,8 +298,14 @@ export const AREAS: readonly Area[] = [
       {
         file: WORKER,
         what: "a slot is free while canceled code still runs",
-        find: "if (Exit.isFailure(exit) && code.size > 0) {",
-        replace: "if (Exit.isFailure(exit) && code.size > 1e6) {",
+        find: "        if (code.size > 0) {",
+        replace: "        if (code.size > 1e6) {",
+      },
+      {
+        file: WORKER,
+        what: "a slot is free while code that is out of time still runs",
+        find: "        if (code.size > 0) {",
+        replace: '        if (code.size > 0 && exit._tag === "Failure") {',
       },
       {
         file: WORKER,
