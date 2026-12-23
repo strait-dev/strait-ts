@@ -42,9 +42,9 @@ end early.
 | `workerId` | `<hostname>-<random>` | Stable id of this process, at most 128 bytes. |
 | `queues` | `["default"]` | The queues this worker takes calls from. |
 | `slots` | `8` | Calls run at once, 1 to 1024. A canceled call counts until its code returns. |
-| `heartbeatIntervalMs` | `10000` | How often the worker reports its free slots. |
-| `drainTimeoutMs` | `30000` | How long `drain()` waits for running calls. |
-| `reconnect` | 250 ms to 30 s, jitter 0.25, no limit | Reconnect backoff. |
+| `heartbeatInterval` | `"10s"` | How often the worker reports its free slots. |
+| `drainTimeout` | `"30s"` | How long `drain()` waits for running calls. |
+| `reconnect` | `{ initialDelay: "250ms", maxDelay: "30s", jitter: 0.25 }`, no limit | Reconnect backoff. |
 | `logger` | the console, from `"info"` | Where the worker logs: a level, a function that gets each entry, or `false`. See [the log](#the-log). |
 | `onNotice` | none | Told when the gateway asks for an upgrade or refuses a message. |
 | `tools` | none | Typed tools from `defineTool`; see below. |
@@ -110,7 +110,7 @@ when only the code inside a job does, so two builds can report one version.
 2. The gateway answers `connected` with the run token lifetime and the server's
    protocol range. Nothing else is sent before `connected`.
 3. The worker sends its credits (`slots`), its tool catalog, and then a
-   heartbeat every `heartbeatIntervalMs`.
+   heartbeat every `heartbeatInterval`.
 4. Each `task_assignment` is acknowledged at once, its signature is checked,
    and the job runs in a free slot. The result carries the run id, the
    assignment id, the attempt and the claim generation.
@@ -180,14 +180,14 @@ import { createWorker } from "@strait/ts/worker";
 const refundOrder = defineTool(
   {
     name: "refund_order",
-    describe: "Refund an order.",
+    description: "Refund an order.",
     input: Schema.Struct({
       order_id: Schema.String,
       card: Schema.optionalKey(Schema.Struct({ number: Schema.String })),
     }),
     output: Schema.Struct({ refund_id: Schema.String }),
     hiddenFields: ["/card/number"],
-    timeoutMs: 30_000,
+    timeout: "30s",
   },
   // Your refund call; pass the idempotency key so a retried call refunds once.
   async ({ order_id }, ctx) => ({ refund_id: `re_${order_id}_${ctx.idempotencyKey}` })
@@ -228,12 +228,12 @@ delivered go again. The failure count resets once a stream registers.
 ## Drain
 
 `drain()` tells the gateway to stop sending calls, waits for running calls up to
-`drainTimeoutMs`, waits for `drain_confirmed` and closes the stream. When the
+`drainTimeout`, waits for `drain_confirmed` and closes the stream. When the
 gateway drains the worker, the worker finishes its calls and reconnects.
 
 Without a connection, `drain()` ends when no call runs and no result waits. A
 result that waits is sent on the next stream, and `drain()` ends after
-`drainTimeoutMs` at the latest.
+`drainTimeout` at the latest.
 
 ## Effect API
 

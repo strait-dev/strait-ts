@@ -42,7 +42,7 @@ export const noData = new CardDeclined();
 export const wrongRetry = defineError("late", { retry: 3 });
 
 //# a misspelled option of the client
-export const wrongUrl = createClient({ baseURL: "https://api.strait.dev" });
+export const wrongUrl = createClient({ apiURL: "https://api.strait.dev" });
 
 //# a workflow in the list of jobs
 export const wrongList = serve({ jobs: [checkout] });

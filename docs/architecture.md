@@ -90,7 +90,7 @@ Worker-side spans are opt-in; see [`docs/worker.md`](./worker.md).
 ```
 @strait/ts                 Root: createClient, defineJob, defineWorkflow, defineTool, serve, register, errors, ids
 @strait/ts/api             The types of the REST API
-@strait/ts/node            writeBundle, resolveCodeVersion, readStraitEnv, createClientFromEnv, registerFromEnv, createRecordingFetch / createReplayFetch
+@strait/ts/node            writeBundle, resolveCodeVersion, readStraitEnv, registerFromEnv, createRecordingFetch / createReplayFetch
 @strait/ts/ai              AI SDK middleware (withStrait, createStraitProvider)
 @strait/ts/otel            OpenTelemetry helpers
 @strait/ts/serve           serve(): Web handler for job calls; verifyRequest

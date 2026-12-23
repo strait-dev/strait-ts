@@ -1,6 +1,6 @@
 /** T2 for the Effect API: wrong code that must not compile, each with a correct twin. See `type-tests/README.md`. */
 import { effect as shop, orderApproved } from "@shop/jobs";
-import { defineError, defineJob, defineWorkflow, type EffectClient, type EffectStep, type RunContext } from "@strait/ts/effect";
+import { defineError, defineJob, defineWorkflow, type EffectClient, type EffectStep, makeClient, type RunContext } from "@strait/ts/effect";
 import { Effect, Schema } from "effect";
 
 declare const step: EffectStep;
@@ -101,8 +101,13 @@ export const cases = Effect.gen(function* () {
   //= twin
   (yield* (yield* client.trigger(shop.sendMail, { to: "a@example.com" })).output()).messageId;
 
-  //! [effect.client.sendEvent-event.wrong-payload] TS2322
+  //! [effect.client.send-event.wrong-payload] TS2322
   yield* client.sendEvent(orderApproved({ orderId: "o_1" }), { /*!*/by: 1 });
   //= twin
   yield* client.sendEvent(orderApproved({ orderId: "o_1" }), { by: "ana" });
+
+  //! [effect.client.old-timeout] TS2561
+  makeClient({ /*!*/timeoutMs: 1000 });
+  //= twin
+  makeClient({ timeout: "1s" });
 });

@@ -66,22 +66,23 @@ describe("checkTools: a refusal says what is wrong and how to fix it", () => {
 
   test("a description is measured in bytes, not in characters", async () => {
     const most = "é".repeat(Limits.toolDescriptionBytes / 2);
-    await check(tool(EMPTY, { describe: most }));
-    expect(await refusal(tool(EMPTY, { describe: `${most}a` }))).toContain(
+    await check(tool(EMPTY, { description: most }));
+    expect(await refusal(tool(EMPTY, { description: `${most}a` }))).toContain(
       `${Limits.toolDescriptionBytes + 1} bytes`
     );
   });
 
-  test("a timeout that is not whole milliseconds up to 24 hours", async () => {
-    for (const timeoutMs of [1.5, -1, Limits.toolTimeoutMs + 1, Number.NaN]) {
+  test("a timeout that is not from 1 ms to 24 hours", async () => {
+    for (const timeout of [0.5, -1, Limits.toolTimeoutMs + 1, Number.NaN]) {
       // biome-ignore lint/performance/noAwaitInLoops: one refusal after the other
-      expect(await refusal(tool(EMPTY, { timeoutMs }))).toContain(
-        `${timeoutMs} ms`
+      expect(await refusal(tool(EMPTY, { timeout }))).toContain(
+        `timeout is ${timeout} ms`
       );
     }
-    const { catalog } = await check(
-      tool(EMPTY, { timeoutMs: Limits.toolTimeoutMs })
+    expect(await refusal(tool(EMPTY, { timeout: "soon" as never }))).toContain(
+      'In the tool "charge", timeout is not a duration'
     );
+    const { catalog } = await check(tool(EMPTY, { timeout: "24h" }));
     expect(catalog.tools?.[0]?.timeoutMs).toBe(BigInt(Limits.toolTimeoutMs));
   });
 

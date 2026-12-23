@@ -60,8 +60,9 @@ export const sendWelcomeEmail = defineJob(
 - A thrown `defineError` class is a declared error: `retry: false` stops retries. Any other throw is retried by the
   job's policy in Strait.
 - `ctx` is the run: `ctx.log`, `ctx.progress`, `ctx.heartbeat()`, `ctx.checkpoint()`, `ctx.lastCheckpoint` (on a
-  retry), `ctx.data` (run data), `ctx.memory` (job memory), `ctx.spawn(job, input)` (the definition of the child, never its slug), `ctx.secrets`, `ctx.signal` (aborted at the
+  retry), `ctx.data` (run data), `ctx.memory` (job memory), `ctx.spawn(job, input)` (starts a child by its definition, never its slug, and does not wait), `ctx.continueAsNew(input)`, `ctx.saveOutput(key, value)`, `ctx.secrets`, `ctx.signal` (aborted at the
   deadline, or when Strait ended the run: pass it to `fetch`).
+- A job has no waits. To wait for an event or for the output of a child, write a workflow.
 
 ## Serve jobs and workflows over HTTPS
 
@@ -90,7 +91,7 @@ import { toCloudflareHandler } from "@strait/ts/serve/cloudflare";
 import { sendWelcomeEmail } from "./jobs";
 
 type Env = { readonly STRAIT_SIGNING_SECRET: string };
-export default toCloudflareHandler((env: Env) => ({ jobs: [sendWelcomeEmail], secret: env.STRAIT_SIGNING_SECRET }));
+export default toCloudflareHandler((env: Env) => ({ jobs: [sendWelcomeEmail], signingSecret: env.STRAIT_SIGNING_SECRET }));
 ```
 
 Express: mount the route before `express.json()`; the signature covers the raw bytes. See `docs/serve.md` for every
@@ -291,7 +292,7 @@ Never print or commit `STRAIT_API_KEY` or `STRAIT_SIGNING_SECRET`.
 
 | You see | Do |
 |---|---|
-| `strait.missing_secret` at start | Set `STRAIT_SIGNING_SECRET`, or `serve({ secret })`. |
+| `strait.missing_secret` at start | Set `STRAIT_SIGNING_SECRET`, or `serve({ signingSecret })`. |
 | 401 `strait.bad_signature` | The secret is not the endpoint's; or a body parser changed the body. |
 | 500 `strait.raw_body_missing` | Mount Strait's route before the JSON body parser. |
 | `strait.not_json` | The output holds a BigInt, NaN, Infinity, a cycle, a Map or a Set: the message says where. |
@@ -305,5 +306,5 @@ Never print or commit `STRAIT_API_KEY` or `STRAIT_SIGNING_SECRET`.
 | `code_changed` | The message names the steps that differ. Move clocks and random values into `step.run`, use `step.patched()` for a change, or deploy it as a new code version. |
 | `Cannot find module '@bufbuild/protobuf'` | Install the worker's peers (see Imports). |
 
-Each error code has a page at `https://docs.strait.dev/errors/<code>`. Moving from an earlier version? Read `docs/migrate-0.8.md`, and
-`docs/migrate-0.7.md` before it when you come from 0.6 or earlier.
+Each error code has a page at `https://docs.strait.dev/errors/<code>`. Moving from 0.7? Read `docs/migrate-0.8.md`.
+From an earlier version? Read `docs/migrate-0.7.md` first.

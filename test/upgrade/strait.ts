@@ -20,6 +20,8 @@ export const INTAKES: readonly Intake[] = ["serve", "worker"];
 export interface Sdk {
   readonly createWorker: unknown;
   readonly makeWorkflows: (ran: OnRan) => Readonly<Record<string, unknown>>;
+  /** The option of `serve()` with the signing secret: `secret` in 0.7.2, `signingSecret` since 0.8.0. */
+  readonly secretOption: "secret" | "signingSecret";
   readonly serve: unknown;
 }
 
@@ -146,7 +148,7 @@ const sendToServe = async (
   ) => (request: Request) => Promise<Response>;
   const handler = serve({
     workflows: [workflow],
-    secret: SECRET,
+    [sdk.secretOption]: SECRET,
     apiUrl: API_URL,
     codeVersion: call.code_version,
   });

@@ -493,9 +493,9 @@ export const AREAS: readonly Area[] = [
       {
         file: HTTP,
         what: "a request is tried once more than asked",
-        find: "if (retry >= settings.attempts || !isRetryable(error, safe)) {",
+        find: "if (retry >= settings.maxRetries || !isRetryable(error, safe)) {",
         replace:
-          "if (retry > settings.attempts || !isRetryable(error, safe)) {",
+          "if (retry > settings.maxRetries || !isRetryable(error, safe)) {",
       },
       {
         file: HTTP,

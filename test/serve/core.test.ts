@@ -39,7 +39,7 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
       const { job } = recordingJob("j", () => output);
       // biome-ignore lint/performance/noAwaitInLoops: sequential by design
       const { response, text } = await send(
-        serve({ jobs: [job], secret: SECRET }),
+        serve({ jobs: [job], signingSecret: SECRET }),
         signedRequest({ job: "j" })
       );
       expect(response.status).toBe(200);
@@ -51,7 +51,7 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
   test("an output of undefined answers 200 with no body, so the run has no output", async () => {
     const { job } = recordingJob("j", () => undefined);
     const { response, text } = await send(
-      serve({ jobs: [job], secret: SECRET }),
+      serve({ jobs: [job], signingSecret: SECRET }),
       signedRequest({ job: "j" })
     );
     expect(response.status).toBe(200);
@@ -61,7 +61,7 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
   test("an output that is not JSON is a declared error that is not retried", async () => {
     const { job } = recordingJob("j", () => ({ big: 1n }));
     const { response, text } = await send(
-      serve({ jobs: [job], secret: SECRET }),
+      serve({ jobs: [job], signingSecret: SECRET }),
       signedRequest({ job: "j" })
     );
     expect(response.status).toBe(422);
@@ -78,7 +78,7 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
     const { job, calls } = recordingJob("j", () => null);
     const deadline = new Date(Date.now() + 60_000);
     await send(
-      serve({ jobs: [job], secret: SECRET }),
+      serve({ jobs: [job], signingSecret: SECRET }),
       signedRequest({
         job: "j",
         jobId: JOB_ID,
@@ -118,7 +118,7 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
       });
     });
     const { response, text } = await send(
-      serve({ jobs: [job], secret: SECRET }),
+      serve({ jobs: [job], signingSecret: SECRET }),
       signedRequest({ job: "j" })
     );
     expect(response.status).toBe(503);
@@ -144,7 +144,7 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
       });
     });
     const { response, text } = await send(
-      serve({ jobs: [job], secret: SECRET }),
+      serve({ jobs: [job], signingSecret: SECRET }),
       signedRequest({ job: "j" })
     );
     expect(response.status).toBe(422);
@@ -160,7 +160,7 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
       throw declared({ type: "9 not a type" });
     });
     const { response, text } = await send(
-      serve({ jobs: [job], secret: SECRET }),
+      serve({ jobs: [job], signingSecret: SECRET }),
       signedRequest({ job: "j" })
     );
     expect(response.status).toBe(500);
@@ -173,7 +173,7 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
       throw new TypeError("db down");
     });
     const { response, text } = await send(
-      serve({ jobs: [job], secret: SECRET }),
+      serve({ jobs: [job], signingSecret: SECRET }),
       signedRequest({ job: "j" })
     );
     expect(response.status).toBe(500);
@@ -206,7 +206,7 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
       },
     };
     const { response, text } = await send(
-      serve({ jobs: [job], secret: SECRET }),
+      serve({ jobs: [job], signingSecret: SECRET }),
       signedRequest({ job: "j", body: '{"to":7}' })
     );
     expect(response.status).toBe(422);
@@ -222,7 +222,7 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
   test("a payload that is not JSON is refused before the job runs", async () => {
     const { job, calls } = recordingJob("j", () => null);
     const { response, text } = await send(
-      serve({ jobs: [job], secret: SECRET }),
+      serve({ jobs: [job], signingSecret: SECRET }),
       signedRequest({ job: "j", body: "{nope" })
     );
     expect(response.status).toBe(422);
@@ -233,7 +233,7 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
   test("a call without Strait-Idempotency-Key is refused: every v2 call carries one", async () => {
     const { job, calls } = recordingJob("j", () => null);
     const { response } = await send(
-      serve({ jobs: [job], secret: SECRET }),
+      serve({ jobs: [job], signingSecret: SECRET }),
       signedRequest({ job: "j", idempotencyKey: undefined })
     );
     expect(response.status).toBe(400);
@@ -245,7 +245,7 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
     const request = await signedRequest({ job: "j" });
     request.headers.delete("x-run-id");
     const { response, text } = await send(
-      serve({ jobs: [job], secret: SECRET }),
+      serve({ jobs: [job], signingSecret: SECRET }),
       request
     );
     expect(response.status).toBe(401);
@@ -255,7 +255,7 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
 
   test("a method other than POST gets 405", async () => {
     const { job } = recordingJob("j", () => null);
-    const response = await serve({ jobs: [job], secret: SECRET })(
+    const response = await serve({ jobs: [job], signingSecret: SECRET })(
       new Request("https://x.test/api", { method: "GET" })
     );
     expect(response.status).toBe(405);
@@ -265,7 +265,7 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
   test("a body over the call limit gets 413 without reading it all", async () => {
     const { job, calls } = recordingJob("j", () => null);
     const { response } = await send(
-      serve({ jobs: [job], secret: SECRET }),
+      serve({ jobs: [job], signingSecret: SECRET }),
       signedRequest({ job: "j", body: `"${"x".repeat(4 * 1024 * 1024)}"` })
     );
     expect(response.status).toBe(413);
@@ -282,7 +282,7 @@ describe("routing (?strait_job=<slug>, then X-Job-Id)", () => {
       b,
       handler: serve({
         jobs: [a.job, { ...b.job, id: JOB_ID }],
-        secret: SECRET,
+        signingSecret: SECRET,
       }),
     };
   };
@@ -320,7 +320,7 @@ describe("routing (?strait_job=<slug>, then X-Job-Id)", () => {
       JSON.parse(
         (
           await send(
-            serve({ jobs: [job], secret: SECRET }),
+            serve({ jobs: [job], signingSecret: SECRET }),
             signedRequest({ jobId: "job_other" })
           )
         ).text
@@ -347,7 +347,7 @@ describe("routing (?strait_job=<slug>, then X-Job-Id)", () => {
 
   test("two jobs with one slug stop serve() from starting", () => {
     const { job } = recordingJob("dup", () => null);
-    expect(() => serve({ jobs: [job, job], secret: SECRET })).toThrow(
+    expect(() => serve({ jobs: [job, job], signingSecret: SECRET })).toThrow(
       DUPLICATE_SLUG
     );
   });
@@ -364,7 +364,7 @@ describe("the workflow call seam", () => {
   test("a signed workflow call is refused as unknown_workflow until serve() serves workflows; no job runs", async () => {
     const { job, calls } = recordingJob("j", () => null);
     const { response, text } = await send(
-      serve({ jobs: [job], secret: SECRET }),
+      serve({ jobs: [job], signingSecret: SECRET }),
       workflowCall()
     );
     expect(response.status).toBe(404);
@@ -378,7 +378,7 @@ describe("the workflow call seam", () => {
   });
 
   test("an unsigned workflow call is invalid_signature, a stale one stale_signature", async () => {
-    const handler = serve({ jobs: [], secret: SECRET });
+    const handler = serve({ jobs: [], signingSecret: SECRET });
     const unsigned = await send(handler, workflowCall({ signature: null }));
     expect(unsigned.response.status).toBe(401);
     expect(unsigned.response.headers.get("strait-refusal")).toBe(

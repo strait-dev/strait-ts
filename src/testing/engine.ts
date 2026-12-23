@@ -20,6 +20,8 @@ import {
   Schema,
 } from "effect";
 import type { Digest } from "effect/crypto";
+import type { Duration } from "../duration";
+import { durationToMs } from "../duration";
 import type { WorkflowRetry } from "../register/request";
 import { InMemoryStrait } from "../workflow/adapters/in-memory-strait";
 import { workflowCode } from "../workflow/authoring/engine";
@@ -104,27 +106,11 @@ interface Timer {
 /** What one call gave: its outcome, or a crash. */
 type CallEnd = Wire.Outcome | "crash";
 
-const units: Readonly<Record<string, number>> = {
-  ms: 1,
-  s: 1000,
-  m: 60_000,
-  h: 3_600_000,
-  d: 86_400_000,
-};
-const DURATION = /^(?<amount>\d+(?:\.\d+)?)(?<unit>ms|s|m|h|d)$/u;
-
 /** The milliseconds of a duration of `advance`. */
 const durationMs = (
-  by: number | string
+  by: Duration
 ): Effect.Effect<number, TestEngineErrorClass> => {
-  let ms = Number.NaN;
-  if (typeof by === "number") {
-    ms = by;
-  } else {
-    const match = DURATION.exec(by);
-    const { amount = "", unit = "" } = match?.groups ?? {};
-    ms = match === null ? Number.NaN : Number(amount) * (units[unit] ?? 1);
-  }
+  const ms = durationToMs(by) ?? Number.NaN;
   return Number.isFinite(ms) && ms >= 0
     ? Effect.succeed(Math.round(ms))
     : Effect.fail(
@@ -374,7 +360,7 @@ export class TestEngine {
 
   /** Moves the clock by `by`, or to the next time the run waits for, and lets the run go on at each time. */
   advance(
-    by: number | string | undefined
+    by: Duration | undefined
   ): Effect.Effect<void, TestEngineErrorClass, Digest.Digest> {
     const engine = this;
     return Effect.gen(function* () {

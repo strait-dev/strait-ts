@@ -29,6 +29,7 @@ const now = await goldenOf({
   definitions,
   stepKeys,
   resolveCodeVersion,
+  secretOption: "signingSecret",
   serve,
   testWorkflow,
 });

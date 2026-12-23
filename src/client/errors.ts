@@ -10,7 +10,6 @@ import { printAsError } from "./caller";
 import { fixMessage } from "./error-codes";
 
 export {
-  errorLink,
   fixMessage,
   SDK_ERROR_CODES,
   SERVER_ERROR_CODES,
@@ -32,7 +31,7 @@ export {
  * ```ts
  * import { createClient, StraitError } from "@strait/ts";
  *
- * const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: "strait_..." });
+ * const client = createClient({ apiUrl: "https://api.strait.dev", apiKey: "strait_..." });
  * try {
  *   await client.runs.list();
  * } catch (error) {

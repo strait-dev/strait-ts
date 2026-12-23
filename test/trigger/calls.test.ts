@@ -62,7 +62,7 @@ const approved = defineEvent(
 
 const app = defineApp({ jobs: [charge], workflows: [order] });
 const RUN = RunId("run_1");
-const WAIT = { intervalMs: 1 };
+const WAIT = { pollInterval: 1 };
 
 /** What a test uses of a run, whatever the flavor. */
 interface Handle {
@@ -95,11 +95,11 @@ interface Calls {
   ) => Promise<Given>;
 }
 
-const promiseCalls = (baseUrl: string): Calls => {
+const promiseCalls = (apiUrl: string): Calls => {
   const client = createClient<typeof app>({
     apiKey: API_KEY,
-    baseUrl,
-    retry: { maxDelayMs: 1 },
+    apiUrl,
+    retry: { maxDelay: 1 },
   });
   const quick = <H extends { output: (wait: object) => Promise<unknown> }>(
     handle: H
@@ -140,12 +140,12 @@ const promiseCalls = (baseUrl: string): Calls => {
   };
 };
 
-const effectCalls = (baseUrl: string): Calls => {
+const effectCalls = (apiUrl: string): Calls => {
   const client = Effect.runSync(
     makeClient<typeof app>({
       apiKey: API_KEY,
-      baseUrl,
-      retry: { maxDelayMs: 1 },
+      apiUrl,
+      retry: { maxDelay: 1 },
     }).pipe(
       Effect.provide([FetchHttpClient.layer, SecureRandom.layerWebCrypto])
     )
@@ -720,8 +720,8 @@ for (const [flavor, make] of [
 }
 
 describe("the Promise API", () => {
-  const strait = (baseUrl: string) =>
-    createClient<typeof app>({ apiKey: API_KEY, baseUrl });
+  const strait = (apiUrl: string) =>
+    createClient<typeof app>({ apiKey: API_KEY, apiUrl });
 
   test("result gives the output or the error of the run, and rejects when the run cannot be read", async () => {
     await withApi(

@@ -20,7 +20,7 @@ const API_URL = process.env.STRAIT_API_URL ?? "http://localhost:8080";
 const ADDRESS = process.env.STRAIT_WORKER_ADDR ?? "http://localhost:50051";
 const live = process.env.STRAIT_TEST_INTEGRATION === "1" && API_KEY !== "";
 
-const client = createClient({ baseUrl: API_URL, apiKey: API_KEY || "unset" });
+const client = createClient({ apiUrl: API_URL, apiKey: API_KEY || "unset" });
 const RUNTIMES = [...nodes.filter(({ name }) => name !== "Node 24"), bun, deno];
 const JOBS = ["echo", "slow", "until-canceled"] as const;
 

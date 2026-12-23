@@ -20,16 +20,16 @@ import type { JobId, RunId, WorkflowId } from "../client/ids";
 import type { RunStatus } from "../client/status";
 import { RUN_STATUSES } from "../client/status";
 import type { RunStreamMessage, WaitOptions } from "../client/types";
+import type { Duration } from "../duration";
+import { readDuration } from "../duration";
 import type { SchemaInput } from "../job/schema";
 import type { AnyDeclaredError } from "../workflow/authoring/declared";
 import { errorForCode, isErrorList } from "../workflow/authoring/declared";
-import { readDuration } from "../workflow/authoring/duration";
 import {
   isSchemaInput,
   outputCheck,
   validate,
 } from "../workflow/authoring/schema";
-import type { Duration } from "../workflow/authoring/types";
 import { WorkflowError } from "../workflow/authoring/workflow-error";
 import { WorkflowFailure } from "../workflow/errors";
 import { toJson } from "../workflow/protocol/json";
@@ -145,10 +145,10 @@ const wholeSeconds = (
   if (duration === undefined) {
     return Effect.undefined;
   }
-  const ms = readDuration(duration);
-  return Result.isFailure(ms)
-    ? Effect.fail(invalid(`${field} ${ms.failure}`, field))
-    : Effect.succeed(Math.ceil(ms.success / 1000));
+  const ms = readDuration(field, duration);
+  return typeof ms === "number"
+    ? Effect.succeed(Math.ceil(ms / 1000))
+    : Effect.fail(invalid(`${ms.what}. ${ms.fix}`, field));
 };
 
 const timeText = (

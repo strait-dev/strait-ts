@@ -1,7 +1,8 @@
-# Strait TypeScript SDK
+# Strait SDKs
 
-The words of `@strait/ts`, the SDK customers use to run their code on Strait. They follow the server's glossary
-(`strait-dev/strait`, `GLOSSARY.md`); a word here means the same there.
+The words of the SDKs customers use to run their code on Strait. Every SDK uses them, whatever its language; only the
+last section belongs to TypeScript. They follow the server's glossary (`strait-dev/strait`, `GLOSSARY.md`); a word here
+means the same there.
 
 ## Work
 
@@ -33,6 +34,82 @@ _Avoid_: Try, execution
 A new run, linked to one that ended, with the same input.
 _Avoid_: Retry, rerun, retrace
 
+**Child run**:
+A run that another run started. It is canceled with its parent.
+_Avoid_: Subrun, nested run
+
+**Event**:
+Something that happened, sent to Strait once under an event key, that runs may wait for.
+_Avoid_: Signal, message, webhook
+
+**Event key**:
+The text that joins an event with the waits for it, such as `order.o_1.approved`.
+_Avoid_: Topic, channel, event name
+
+**Schedule**:
+A repeating time rule that starts runs.
+_Avoid_: Cron, timer
+
+**Queue**:
+A named line that queued runs of a job stand in; a worker says which queues it takes runs from.
+_Avoid_: Topic, pool
+
+## Definitions
+
+**Definition**:
+A job, a workflow, an event, a tool or a declared error as written in code, with the types of what goes in and out.
+_Avoid_: Config, target, declaration
+
+**App**:
+Every job, workflow and event of one service, as one value.
+_Avoid_: Project (that is the space in Strait), registry, bundle
+
+**Slug**:
+The name by which Strait knows a job or a workflow, unique in its project. It never changes while runs are open.
+_Avoid_: Id, name (that is the title for people)
+
+**Input**:
+What a caller gives a job, a workflow or a tool.
+_Avoid_: Payload (that belongs to an event), arguments, params
+
+**Output**:
+What a run, a step or a tool ends with.
+_Avoid_: Return value, response, result (that is an output or an error)
+
+**Payload**:
+What an event carries.
+_Avoid_: Input, body, data
+
+**Retry policy**:
+How often a failed attempt or step is tried again, and how long to wait between tries.
+_Avoid_: Backoff (that is one part of it)
+
+## Starting and following runs
+
+**Trigger**:
+To start a run from outside of a run.
+_Avoid_: Enqueue, dispatch, event trigger (that is a rule in Strait)
+
+**Invoke**:
+To start a child run from a workflow and wait for its output.
+_Avoid_: Call, trigger
+
+**Spawn**:
+To start a child run from a job, without a wait for it.
+_Avoid_: Trigger, invoke, fork
+
+**Run handle**:
+One run in the hands of a caller, to wait for its output, follow it, cancel it or replay it.
+_Avoid_: Run (alone, for the handle), promise, future
+
+**Waiting trigger**:
+A trigger that Strait took and that has no run yet, because its job debounces or batches.
+_Avoid_: Pending run, delayed run
+
+**Continue as new**:
+To end a job's run and start a new run of the same job with another input.
+_Avoid_: Continue (that is a call outcome), restart, replay
+
 ## Where code runs
 
 **HTTP endpoint**:
@@ -60,8 +137,8 @@ One build of a customer's code, as registered with Strait. A run stays on the co
 _Avoid_: Release, deployment, workflow version
 
 **Registration**:
-Telling Strait which jobs, workflows and tools a code version serves, and where.
-_Avoid_: Sync, deploy (that is the CLI command)
+The SDK telling Strait which jobs, workflows and tools a code version serves, and where.
+_Avoid_: Sync (there Strait asks the endpoint), deploy
 
 ## Inside a workflow
 
@@ -94,7 +171,7 @@ Where a step sits inside the parallel parts (`all`, `race`, `select`) of a workf
 _Avoid_: Thread, fiber
 
 **Wait**:
-Something a workflow run needs before it can go on: a time, an event or a child run.
+Something a workflow run needs before it can go on: a time, an event or a child run. A job has no waits.
 _Avoid_: Signal, block
 
 **Event**:
@@ -104,6 +181,14 @@ _Avoid_: Signal, message, webhook
 **Time budget**:
 How long one call may start new steps before it hands the run back.
 _Avoid_: Timeout
+
+**Call timeout**:
+How long one call may take before Strait ends it. The run goes on with another call.
+_Avoid_: Run timeout, time budget
+
+**Run timeout**:
+How long a whole run may take, its waits included, before it ends.
+_Avoid_: Call timeout, deadline
 
 **Patch marker**:
 A named point in workflow code that lets new runs take new code while old runs keep their old path.
@@ -139,6 +224,10 @@ _Avoid_: Run data, cache
 A job's own saved progress, so a later attempt can resume from it.
 _Avoid_: Step save, snapshot
 
+**Saved output**:
+A named value a run saves while it runs, beside the output it ends with.
+_Avoid_: Output (alone), artifact, result
+
 **Typed tool**:
 A tool defined in code with a schema for its input, served by a worker.
 _Avoid_: Function tool, SDK tool
@@ -157,6 +246,12 @@ _Avoid_: Registry, router, manifest
 An AI assistant that writes a customer's code with this SDK; the main reader of its types and docs.
 _Avoid_: Agent (alone: in Strait an agent is something Strait runs), copilot, bot
 
+**Test engine**:
+An in-memory Strait that runs a workflow or a job by the same rules as the server.
+_Avoid_: Mock, test client, simulator
+
+## Only in TypeScript
+
 **Promise API**:
 The SDK as plain async functions, from `@strait/ts`, with no Effect types.
 _Avoid_: Async flavor, default API
@@ -164,7 +259,3 @@ _Avoid_: Async flavor, default API
 **Effect API**:
 The same SDK as Effect values, from `@strait/ts/effect`.
 _Avoid_: Effect flavor, advanced API
-
-**Test engine**:
-An in-memory Strait in `@strait/ts/testing` that runs a workflow or a job by the same rules as the server.
-_Avoid_: Mock, test client, simulator

@@ -10,7 +10,6 @@
  */
 export type * as Api from "./client/_generated/types";
 export {
-  errorLink,
   SDK_ERROR_CODES,
   SERVER_ERROR_CODES,
   type StraitErrorCode,
@@ -29,7 +28,6 @@ export {
   type RunStatus,
 } from "./client/status";
 export type {
-  ClientOptions,
   Page,
   PagedInput,
   RunStreamMessage,
@@ -71,7 +69,6 @@ export type {
   LogLevel,
   MemorySetOptions,
   ProgressOptions,
-  RunMeta,
   SaveOutputOptions,
   TraceContext,
 } from "./job/types";
@@ -97,7 +94,18 @@ export {
   type WorkflowRetry,
 } from "./register/index";
 export { customSchema } from "./schema-adapters/custom";
-export * from "./serve";
+export {
+  type AnyServeJob,
+  type DeclaredError,
+  DeclaredErrorTypeId,
+  type JobContext,
+  type LogEntry,
+  type LoggerOption,
+  ServeConfigError,
+  type ServeJob,
+  type ServeOptions,
+  serve,
+} from "./serve";
 export type {
   StandardIssue,
   StandardPathSegment,

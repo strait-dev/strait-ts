@@ -15,7 +15,7 @@ const called = async (
   const job = typeof run === "function" ? { slug: "print", run } : run;
   const handler = serve({
     jobs: [job],
-    secret: SECRET,
+    signingSecret: SECRET,
     logger: (entry) => entries.push(entry),
   });
   const response = await handler(
@@ -112,7 +112,7 @@ test("a workflow call that fails is one entry with its name", async () => {
         throw new Error("no paper");
       }),
     ],
-    secret: SECRET,
+    signingSecret: SECRET,
     codeVersion: "v1",
     logger: (entry) => entries.push(entry),
   });

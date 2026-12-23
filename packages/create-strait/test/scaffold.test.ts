@@ -3,8 +3,8 @@ import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -141,7 +141,9 @@ describe("the templates compile on @strait/ts 0.7", () => {
     rmSync(checkdir, { recursive: true, force: true });
   });
 
-  test("the Strait code of every template typechecks against the SDK in this repository", () => {
+  // The templates install ^0.7.0, so they are checked with the last 0.7 from npm. When they move to the SDK of this
+  // repository, `sdk` gives its sources again.
+  test("the Strait code of every template typechecks against the SDK it installs", () => {
     const files: string[] = [];
     for (const template of TEMPLATES) {
       const target = join(checkdir, template);
@@ -156,7 +158,16 @@ describe("the templates compile on @strait/ts 0.7", () => {
         )
       );
     }
-    const sdk = (path: string) => [join(SDK_ROOT, path)];
+    for (const template of TEMPLATES) {
+      expect(
+        JSON.parse(
+          readFileSync(join(checkdir, template, "package.json"), "utf-8")
+        ).dependencies["@strait/ts"]
+      ).toBe("^0.7.0");
+    }
+    const sdk = (path: string) => [
+      join(SDK_ROOT, "node_modules/strait-ts-0.7.2/dist", path),
+    ];
     writeFileSync(
       join(checkdir, "tsconfig.json"),
       JSON.stringify({
@@ -171,11 +182,11 @@ describe("the templates compile on @strait/ts 0.7", () => {
           resolveJsonModule: true,
           types: ["bun"],
           paths: {
-            "@strait/ts": sdk("src/index.ts"),
-            "@strait/ts/node": sdk("src/node/index.ts"),
-            "@strait/ts/serve": sdk("src/serve/index.ts"),
-            "@strait/ts/serve/cloudflare": sdk("src/serve/cloudflare.ts"),
-            "@strait/ts/worker": sdk("src/worker/index.ts"),
+            "@strait/ts": sdk("index.d.ts"),
+            "@strait/ts/node": sdk("node/index.d.ts"),
+            "@strait/ts/serve": sdk("serve/index.d.ts"),
+            "@strait/ts/serve/cloudflare": sdk("serve/cloudflare.d.ts"),
+            "@strait/ts/worker": sdk("worker/index.d.ts"),
           },
         },
         files,

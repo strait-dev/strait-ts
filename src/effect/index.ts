@@ -14,7 +14,6 @@ export {
   makeClient,
 } from "../client/client";
 export {
-  errorLink,
   SDK_ERROR_CODES,
   SERVER_ERROR_CODES,
   StraitError,
@@ -92,7 +91,6 @@ export type {
   LogLevel,
   MemorySetOptions,
   ProgressOptions,
-  RunMeta,
   SaveOutputOptions,
   TraceContext,
 } from "../job/types";

@@ -14,7 +14,7 @@
 - [docs/schema-adapters.md](./docs/schema-adapters.md): Pass an Effect Schema or any Standard Schema (Zod, Valibot, ArkType).
 - [docs/effect.md](./docs/effect.md): The Effect API of @strait/ts/effect, next to the Promise API.
 - [docs/compatibility.md](./docs/compatibility.md): Which server and protocol versions this release speaks, and code versions.
-- [docs/migrate-0.8.md](./docs/migrate-0.8.md): Move a project from 0.7 to 0.8.
+- [docs/migrate-0.8.md](./docs/migrate-0.8.md): Move a project from 0.7 to 0.8: every name that changed.
 - [docs/migrate-0.7.md](./docs/migrate-0.7.md): Move a project from an earlier version (Strait v1) to 0.7 (Strait v2).
 - [llms-full.txt](./llms-full.txt): this file, AGENTS.md and every guide above in one file.
 
@@ -27,9 +27,8 @@
 ## Client Creation
 
 - `createClient()`: reads `STRAIT_API_KEY` and `STRAIT_API_URL` (or `STRAIT_BASE_URL`, default `https://api.strait.dev`). An option wins over its variable. Without a key it throws `strait.invalid_config`, which names both.
-- `createClient({ baseUrl?, apiKey?, timeoutMs?, retry?: { attempts?, maxDelayMs? }, headers?, fetch? })`: the REST client. The key is never printed. In a browser it refuses `apiKey` and needs `baseUrl`: call a route of your server that adds the key, and pass the session in `headers`.
-- Retries: 429 is always retried (after `Retry-After` when it is at most `maxDelayMs`); 503, network errors and timeouts only for reads and calls with an `Idempotency-Key`. `attempts` (default 3) counts retries after the first request. An operation that takes an `Idempotency-Key` gets a UUID when none is given, the same on every retry.
-- `createClientFromEnv({ env?, fetch? })`: from `STRAIT_API_URL` (or `STRAIT_BASE_URL`, default `https://api.strait.dev`), `STRAIT_API_KEY` and `STRAIT_TIMEOUT_MS` (import from `@strait/ts/node`)
+- `createClient({ apiUrl?, apiKey?, timeout?, retry?: { maxRetries?, maxDelay? }, headers?, fetch? })`: the REST client. A duration is milliseconds or a string such as `"30s"`, here and in every option of the SDK. The key is never printed. In a browser it refuses `apiKey` and needs `apiUrl`: call a route of your server that adds the key, and pass the session in `headers`.
+- Retries: 429 is always retried (after `Retry-After` when it is at most `maxDelay`); 503, network errors and timeouts only for reads and calls with an `Idempotency-Key`. `maxRetries` (default 3) counts retries after the first request, so at most 4 requests. An operation that takes an `Idempotency-Key` gets a UUID when none is given, the same on every retry.
 - `readStraitEnv(env?)`: `{ apiUrl, apiKey, workerAddress, signingSecret, codeVersion, timeoutMs }` from `STRAIT_API_URL`, `STRAIT_API_KEY`, `STRAIT_WORKER_ADDR`, `STRAIT_SIGNING_SECRET`, `STRAIT_CODE_VERSION`, `STRAIT_TIMEOUT_MS` (import from `@strait/ts/node`)
 
 ## Domains (35)
@@ -55,7 +54,7 @@ Strait runs your code on your infrastructure. Two modes:
 - `defineJob({ slug, input, output?, errors?, name?, description? }, async (input, ctx) => result)`: a job that carries its slug, input, output and errors as types (`InputOf`, `OutputOf`, `ErrorOf`). `output` must go both ways (`z.codec`, an Effect Schema), not a `transform`. `input` is a Standard Schema, an Effect Schema or a `SchemaAdapter`; an input that does not match fails the run with `strait.invalid_input`, not retried. The job is a `ServeJob` for `serve({ jobs })` and `createWorker({ jobs })`. Retries, timeouts and queues are server settings of the job.
 - `defineWorkflow({ slug, name?, input?, output?, errors? }, async (input, step) => result)`: a durable workflow. Steps: `step.run`, `step.sleep`, `step.sleepUntil`, `step.waitForEvent` (`null` on timeout), `step.invoke` (a job or workflow), `step.all` / `step.race` / `step.select` (each branch gets its own `step`), `step.patched`, `step.defer`. Code outside a step runs again on every call: put side effects in `step.run`. Two steps at once on one branch throw `strait.invalid_step`. See `docs/workflows.md`.
 - `defineError(type, { data?, retry? })`: a declared error class. Throw it from a job or a step; `retry: false` stops retries; a child's declared error is thrown again by `step.invoke` in the parent.
-- `defineEvent("order.{orderId}.approved", schema)`: an event. `approved({ orderId })` is one, for `step.waitForEvent(name, approved({ orderId }), { timeout })`, `step.select` and `ctx.waitForEvent`. The payload is checked with the schema.
+- `defineEvent("order.{orderId}.approved", schema)`: an event. `approved({ orderId })` is one, for `step.waitForEvent(name, approved({ orderId }), { timeout })`, `step.select` and `client.sendEvent`. The payload is checked with the schema.
 - `defineApp({ jobs?, workflows?, events? })`: one value for a service. Two definitions of one slug do not compile. Export `typeof app` for other services.
 - `definePipeline({ slug, name?, steps: { ref: { job, dependsOn? } } })`: steps ordered by dependency; unknown dependencies and cycles throw `strait.invalid_input`.
 - `registerPipeline(client, pipeline, jobIds)`: creates it with `POST /v2/pipelines`; `jobIds` maps job slugs to ids. `createPipelineRequest(pipeline, jobIds)` of `@strait/ts/effect` gives the body.
@@ -63,7 +62,7 @@ Strait runs your code on your infrastructure. Two modes:
 ## Registration and code versions
 
 - `syncJobs(client, { url, jobs, signingSecret?, environmentId? })`: each job on `/v2/jobs` at `jobEndpointUrl(url, slug)` (`?strait_job=<slug>`), with `payload_schema` and `result_schema` from the JSON Schema of its input and output. Created, updated (only the changed fields) or `unchanged`; the same code twice writes nothing.
-- `registerWorkflows(client, { url, codeVersion, workflows, signingSecret?, activate? })`: `POST /v2/workflows/register` with protocol `1.0`. Each workflow is `{ slug, name?, description?, input?, retry?, budgetMs?, timeoutMs?, runTimeoutMs?, versionGonePolicy? }`. The same code version with the same workflows answers `unchanged`; with others `code_version_conflict`.
+- `registerWorkflows(client, { url, codeVersion, workflows, signingSecret?, activate? })`: `POST /v2/workflows/register` with protocol `1.0`. Each workflow is `{ slug, name?, description?, input?, retry?, budget?, callTimeout?, runTimeout?, versionGonePolicy? }`. `budget`: how long one call may start new steps. `callTimeout`: when a call that is still open is ended; the run goes on. `runTimeout`: how long the whole run may take. The same code version with the same workflows answers `unchanged`; with others `code_version_conflict`.
 - `register(client, { url, codeVersion?, jobs?, workflows?, ... })`: both. A bad key rejects with `authentication_required` before anything is written. The same three names in `@strait/ts/effect` take the Effect client and return Effects.
 - Code version, one rule on `serve()`, every runtime and the worker: the `codeVersion` option, else `STRAIT_CODE_VERSION`, else the host's git commit (`VERCEL_GIT_COMMIT_SHA`, `CF_PAGES_COMMIT_SHA`, `RENDER_GIT_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`, `COMMIT_REF`, `GITHUB_SHA`), else `sha256:` and the hex of the canonical JSON of the job and workflow definitions. No file system needed. `resolveCodeVersion({ codeVersion?, jobs?, workflows?, env? })` gives it (Promise in `@strait/ts/node`, Effect in `@strait/ts/effect`); `register` sends it when `codeVersion` is left out.
 - `writeBundle({ url, jobs?, workflows?, codeVersion?, cwd? })` (`@strait/ts/node`): writes `.strait/bundle.json`, the file the CLI imports (the v2 bundle document with `resources.jobs`, plus `url` and `workflows` in the shape of the register request; no `exported_at`, `source_project_id`, `max_attempts` or `timeout_secs`, which the CLI fills) and gives `{ path, codeVersion }` by the rule above. No time in it: the same code writes the same bytes.
@@ -85,7 +84,7 @@ Strait runs your code on your infrastructure. Two modes:
 
 ## Serve Handler (HTTP push mode)
 
-- `serve({ jobs, secret?, apiUrl? })`: a Web `(Request) => Promise<Response>` handler. Verifies `X-Strait-Signature: v1=<hex>` (HMAC-SHA256 of `timestamp.run_id.body`, 300 seconds either way, one secret or a list, WebCrypto constant-time compare, no nonce store), routes by `?strait_job=<slug>` then `X-Job-Id`, validates input with the job's Standard Schema, and calls `run(input, ctx)`. The secret defaults to `STRAIT_SIGNING_SECRET`; without one `serve()` throws `ServeConfigError` unless `NODE_ENV=development`.
+- `serve({ jobs, signingSecret?, apiUrl? })`: a Web `(Request) => Promise<Response>` handler. Verifies `X-Strait-Signature: v1=<hex>` (HMAC-SHA256 of `timestamp.run_id.body`, 300 seconds either way, one secret or a list, WebCrypto constant-time compare, no nonce store), routes by `?strait_job=<slug>` then `X-Job-Id`, validates input with the job's Standard Schema, and calls `run(input, ctx)`. The secret defaults to `STRAIT_SIGNING_SECRET`; without one `serve()` throws `ServeConfigError` unless `NODE_ENV=development`.
 - A job is `{ slug, id?, input?, run(input, ctx) }`. `ctx` has `runId`, `jobId`, `attempt`, `idempotencyKey`, `deadline`, `signal`, `runToken`, `signed`, `apiUrl`, `secrets`, `previousError`, `lastCheckpoint`, `lastCheckpointAt`, `trace`.
 - Answers: JSON output up to 1 MiB inline, larger output uploaded as a value ref (10 MiB cap), declared errors as `application/vnd.strait.error+json` (422 when not retried, 503 otherwise), other throws as 500 `strait.job_failed`.
 - The run context calls the Strait API at `apiUrl` (`serve({ apiUrl })`, then `STRAIT_API_URL`, then `STRAIT_BASE_URL`) with the run token. A signed call whose `X-Run-Token` a proxy dropped fails its first run context call with `strait.missing_run_token` (declared, not retried); an unsigned local call without a token runs on an in-memory run API.
@@ -103,15 +102,15 @@ Strait runs your code on your infrastructure. Two modes:
 
 ## Worker Package (gRPC mode, import from `@strait/ts/worker`)
 
-- `createWorker({ jobs, tools?, codeVersion?, apiKey?, address?, apiUrl?, signingSecret?, workerId?, name?, queues?, slots?, heartbeatIntervalMs?, drainTimeoutMs?, reconnect?, onNotice? })`: returns `{ start, drain, stop, closed }`. Speaks worker protocol 1.0 (`PROTOCOL_VERSION`).
+- `createWorker({ jobs, tools?, codeVersion?, apiKey?, address?, apiUrl?, signingSecret?, workerId?, name?, queues?, slots?, heartbeatInterval?, drainTimeout?, reconnect?, onNotice? })`: returns `{ start, drain, stop, closed }`. Speaks worker protocol 1.0 (`PROTOCOL_VERSION`).
   - Reads `STRAIT_API_KEY`, `STRAIT_WORKER_ADDR`, `STRAIT_API_URL` and `STRAIT_SIGNING_SECRET` when the options are not given.
   - `start()` resolves on `connected`; `closed` rejects with a `WorkerError` (stable `code`) when a bad key, an old protocol version or a quota stops the worker.
   - Sends credits, the tool catalog, heartbeats and token refreshes; acknowledges each assignment and echoes its claim generation.
   - Output over 1 MiB is uploaded and sent by reference; payload references are read and checked by SHA-256.
   - A schema failure is `NON_RETRYABLE`; a thrown error is `JOB_ERROR`; an error carrying `DeclaredErrorTypeId` is a declared error.
   - Reconnects with backoff (250 ms to 30 s, jittered) and reports running calls on the next registration.
-  - `drain()` stops new calls, waits for running ones up to `drainTimeoutMs` and waits for `drain_confirmed`.
-- `defineTool({ name, input, output, describe?, hiddenFields?, timeoutMs? }, (input, ctx) => output)` (import from `@strait/ts`): a typed tool; `input` and `output` take any Standard Schema library or an Effect `Schema`. Pass tools to `createWorker({ tools, codeVersion? })`: the worker checks them at start (`tool_catalog_invalid` for a repeated name, a name a model provider refuses, an input that is not an object, a hidden field the input lacks, or a size over the limits) and sends the catalog, with the input's JSON Schema from Standard JSON Schema, after `connected`.
+  - `drain()` stops new calls, waits for running ones up to `drainTimeout` and waits for `drain_confirmed`.
+- `defineTool({ name, input, output, description?, hiddenFields?, timeout? }, (input, ctx) => output)` (import from `@strait/ts`): a typed tool; `input` and `output` take any Standard Schema library or an Effect `Schema`. Pass tools to `createWorker({ tools, codeVersion? })`: the worker checks them at start (`tool_catalog_invalid` for a repeated name, a name a model provider refuses, an input that is not an object, a hidden field the input lacks, or a size over the limits) and sends the catalog, with the input's JSON Schema from Standard JSON Schema, after `connected`.
   - A call whose job slug is a tool's name runs the tool: the input is checked first (`NON_RETRYABLE`, with field paths), the output after (`strait.tool_output_invalid`, no output sent); a throw is `JOB_ERROR`; `ctx.signal` aborts at the tool's timeout and on cancel; `ctx.idempotencyKey` is the same on every attempt.
 
 ## Typed Calls
@@ -123,9 +122,9 @@ Strait runs your code on your infrastructure. Two modes:
 
 ## Composition Helpers
 
-- `client.waitForRun(runId, { timeoutMs?, intervalMs? })`: reads the run until it has ended
+- `client.waitForRun(runId, { timeout?, pollInterval? })`: reads the run until it has ended
 - `client.triggerAndWait({ path: { job_id }, body: { payload } }, options?)`: triggers a job and waits for its run
-- `client.subscribe(runId)`: the messages of the run's SSE stream until it has ended. After a drop or an early close it opens the stream again: a pause of at most 0.5 s that doubles to 30 s, starts again after a message, and is never shorter than `Retry-After`. No message is replayed, so the run is read after each reopen and a changed status is given as a `status_change` message. It throws after 10 tries in a row that failed (the first with `retry.attempts: 0`), and at once for 401, 403 or 404
+- `client.subscribe(runId)`: the messages of the run's SSE stream until it has ended. After a drop or an early close it opens the stream again: a pause of at most 0.5 s that doubles to 30 s, starts again after a message, and is never shorter than `Retry-After`. No message is replayed, so the run is read after each reopen and a changed status is given as a `status_change` message. It throws after 10 tries in a row that failed (the first with `retry.maxRetries: 0`), and at once for 401, 403 or 404
 
 ## Status Types and Helpers
 
@@ -192,7 +191,7 @@ Every hook gives its error as `StraitError | null`: read `error.code` and `error
 - `useRealtimeTrigger(jobId)`: triggers the job, then follows the run it started: `{ trigger, runId, run, isStreaming }`
 
 ### Utility Hooks
-- `useStraitConnection({ intervalMs? })`: whether `GET /health` answers
+- `useStraitConnection({ pollInterval? })`: whether `GET /health` answers
 - `useStraitClient()`: the client from context
 
 ## Effect API (import from `@strait/ts/effect`)

@@ -18,7 +18,7 @@ const flow = defineWorkflow({ slug: "flow" }, async (_input: unknown, step) =>
 const handlerOf = () =>
   serve({
     workflows: [flow],
-    secret: WORKFLOW_SECRET,
+    signingSecret: WORKFLOW_SECRET,
     apiUrl: STRAIT_API,
     codeVersion: baseCall.code_version,
   });
@@ -54,7 +54,7 @@ describe("WFL-232: An SDK on the previous protocol version", () => {
       const call = { ...drive.nextCall(), protocol } as Wire.Call;
       const response = await serve({
         workflows: [counted],
-        secret: WORKFLOW_SECRET,
+        signingSecret: WORKFLOW_SECRET,
         apiUrl: STRAIT_API,
         codeVersion: baseCall.code_version,
       })(await drive.request(call));
@@ -116,7 +116,7 @@ describe("signatures.json through serve()", () => {
       setSystemTime(new Date(vector.now * 1000));
       const handler = serve({
         workflows: [checkout],
-        secret: vector.secrets.map((each) => each.secret),
+        signingSecret: vector.secrets.map((each) => each.secret),
         apiUrl: STRAIT_API,
         // The code version of the calls of signatures.json.
         codeVersion: "2026-12-14.1",

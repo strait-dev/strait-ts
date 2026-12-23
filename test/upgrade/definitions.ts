@@ -66,9 +66,9 @@ const registration = {
   name: "Registered",
   description: "A workflow with every setting 0.7.2 takes.",
   input: z.object({ cart: z.string() }),
-  budgetMs: 10_000,
-  timeoutMs: 60_000,
-  runTimeoutMs: 3_600_000,
+  budget: "10s",
+  callTimeout: "1m",
+  runTimeout: "1h",
   versionGonePolicy: "hold",
   retry: {
     maxAttempts: 5,

@@ -31,7 +31,7 @@ export {
 export {
   DEFAULT_RECONNECT,
   makeWorker,
-  type ReconnectConfig,
+  type ReconnectCurve,
   type WorkerConfig,
   type WorkerNotice,
   type WorkerRuntime,

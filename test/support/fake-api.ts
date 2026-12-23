@@ -85,7 +85,7 @@ export const fakeApi = (route: Route) => {
 export const httpRunApi = (fetch: FetchLike): Promise<RunApiShape> =>
   Effect.runPromise(
     makeHttpRunApi({
-      baseUrl: BASE_URL,
+      apiUrl: BASE_URL,
       runToken: RUN_TOKEN,
       runId: RUN_ID,
     }).pipe(

@@ -5,11 +5,11 @@ import { Code } from "@connectrpc/connect";
 import { sleep } from "bun";
 import { Schema } from "effect";
 import { straitError } from "../../src/client/errors";
+import { defineTool } from "../../src/tools/define";
 import type { LogEntry, WorkerHandle, WorkerOptions } from "../../src/worker";
 import {
   createWorker,
   DeclaredErrorTypeId,
-  defineTool,
   WorkerError,
 } from "../../src/worker";
 import type { TaskAssignment } from "../../src/worker/_generated/worker/v1/worker_pb";
@@ -43,7 +43,7 @@ const make = (gateway: FakeGateway, options: Partial<WorkerOptions> = {}) => {
     apiKey: KEY,
     transport: gateway.transport,
     apiUrl: "http://127.0.0.1:1",
-    reconnect: { initialDelayMs: 1, maxDelayMs: 1, jitter: 0 },
+    reconnect: { initialDelay: 1, maxDelay: 1, jitter: 0 },
     logger: (entry) => entries.push(entry),
     ...options,
   });
@@ -153,8 +153,8 @@ describe("the connection", () => {
       transport: undefined,
       address: "localhost:1",
       reconnect: {
-        initialDelayMs: 1,
-        maxDelayMs: 1,
+        initialDelay: 1,
+        maxDelay: 1,
         jitter: 0,
         maxAttempts: 4,
       },
@@ -494,7 +494,7 @@ describe("start and drain without a connection", () => {
             }),
         },
       ],
-      reconnect: { initialDelayMs: 50, maxDelayMs: 50, jitter: 0 },
+      reconnect: { initialDelay: 50, maxDelay: 50, jitter: 0 },
     });
     stream.send(assignment("print", {}));
     await stream.next("ack");
@@ -517,11 +517,11 @@ describe("start and drain without a connection", () => {
     await draining;
   }, 10_000);
 
-  test("a drain ends at drainTimeoutMs, and says how many calls it stopped", async () => {
+  test("a drain ends at drainTimeout, and says how many calls it stopped", async () => {
     const { worker, entries, stream } = await connected({
       jobs: [{ slug: "print", run: () => new Promise(() => undefined) }],
-      drainTimeoutMs: 40,
-      reconnect: { initialDelayMs: 5000, maxDelayMs: 5000, jitter: 0 },
+      drainTimeout: 40,
+      reconnect: { initialDelay: 5000, maxDelay: 5000, jitter: 0 },
     });
     stream.send(assignment("print", {}));
     await stream.next("ack");
@@ -548,11 +548,11 @@ describe("a setting that cannot be used fails start() with its names", () => {
     [{ signingSecret: "" }, ["signingSecret", "STRAIT_SIGNING_SECRET"]],
     [{ signingSecret: [] }, ["signingSecret"]],
     [{ queues: ["a", " "] }, ["queues"]],
-    [{ heartbeatIntervalMs: 0 }, ["heartbeatIntervalMs"]],
-    [{ drainTimeoutMs: Number.NaN }, ["drainTimeoutMs"]],
+    [{ heartbeatInterval: 0 }, ["heartbeatInterval"]],
+    [{ drainTimeout: Number.NaN }, ["drainTimeout"]],
     [{ reconnect: { jitter: 2 } }, ["reconnect.jitter"]],
     [{ reconnect: { maxAttempts: -1 } }, ["reconnect.maxAttempts"]],
-    [{ reconnect: { maxDelayMs: -1 } }, ["reconnect.maxDelayMs"]],
+    [{ reconnect: { maxDelay: -1 } }, ["reconnect.maxDelay"]],
   ];
   for (const [options, names] of cases) {
     test(names.join(" and "), async () => {

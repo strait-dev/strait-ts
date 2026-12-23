@@ -22,6 +22,7 @@ import { Digest, Mac, SecureRandom } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
 import { version as SDK_VERSION } from "../../package.json";
 import type { OptionsFor } from "../definition/app";
+import type { Duration } from "../duration";
 import type { LoggerOption } from "../log/logger";
 import {
   definitionsCodeVersion,
@@ -46,28 +47,25 @@ import { configError } from "./errors";
 import { GatewayLink } from "./link";
 import { Limits } from "./protocol";
 import { runContextFor } from "./run-context";
+import type { ReconnectConfig } from "./settings";
 import {
   checkApiKey,
   checkApiUrl,
   checkQueues,
+  checkRenamed,
   checkSigningSecret,
   drainTimeoutOf,
   heartbeatOf,
   reconnectOf,
 } from "./settings";
 import { httpWorkerValues } from "./values";
-import type {
-  ReconnectConfig,
-  WorkerConfig,
-  WorkerNotice,
-  WorkerRuntime,
-} from "./worker";
+import type { WorkerConfig, WorkerNotice, WorkerRuntime } from "./worker";
 import { makeWorker, stoppedEarly } from "./worker";
 import { noWorkflows } from "./workflow";
 
 const DEFAULT_SLOTS = 8;
-const DEFAULT_HEARTBEAT_MS = 10_000;
-const DEFAULT_DRAIN_MS = 30_000;
+const DEFAULT_HEARTBEAT: Duration = "10s";
+const DEFAULT_DRAIN: Duration = "30s";
 
 /**
  * Options of {@link createWorker}. Every setting has a default or an environment variable.
@@ -94,10 +92,10 @@ export interface WorkerOptions {
    * `version_gone`.
    */
   readonly codeVersion?: string | undefined;
-  /** How long `drain()` waits for calls before it stops them. Default: 30 000. */
-  readonly drainTimeoutMs?: number | undefined;
-  /** Default: 10 000. */
-  readonly heartbeatIntervalMs?: number | undefined;
+  /** How long `drain()` waits for calls before it stops them. Default: `"30s"`. */
+  readonly drainTimeout?: Duration | undefined;
+  /** How often the worker reports its free slots. Default: `"10s"`. */
+  readonly heartbeatInterval?: Duration | undefined;
   /** The host name the worker reports. Default: `HOSTNAME`. */
   readonly hostname?: string | undefined;
   /** The jobs the worker runs; it registers their slugs and gets runs of no other job. */
@@ -120,7 +118,7 @@ export interface WorkerOptions {
   /** The queues the worker takes calls from. Default: `["default"]`. */
   readonly queues?: readonly string[] | undefined;
   /** The reconnect curve. Default: 250 ms doubling to 30 s, jitter 25%, no attempt limit. */
-  readonly reconnect?: Partial<ReconnectConfig> | undefined;
+  readonly reconnect?: ReconnectConfig | undefined;
   /** The endpoint signing secret of the jobs, or several while one rotates. Default: `STRAIT_SIGNING_SECRET`. Unset accepts unsigned calls and says so once in the log. */
   readonly signingSecret?: string | readonly string[] | undefined;
   /** How many calls the worker runs at once, 1 to 1024. Default: 8. */
@@ -155,7 +153,7 @@ export interface WorkerHandle {
   readonly closed: Promise<void>;
   /**
    * Asks for no new calls, lets the running ones end and stops; resolves when stopped. Without a connection it ends
-   * when no call runs and no result waits, at the latest after `drainTimeoutMs`.
+   * when no call runs and no result waits, at the latest after `drainTimeout`.
    */
   readonly drain: () => Promise<void>;
   /**
@@ -295,6 +293,7 @@ const accessOf = Effect.fn("accessOf")(function* (options: WorkerOptions) {
 const configFromEnv = Effect.fn("configFrom")(function* (
   options: WorkerOptions
 ) {
+  yield* checkRenamed(options);
   const { apiKey, gateway } = yield* accessOf(options);
   const apiUrl = yield* checkApiUrl(options.apiUrl ?? (yield* apiUrlFromEnv));
   yield* checkSigningSecret(options.signingSecret);
@@ -352,10 +351,10 @@ const configFromEnv = Effect.fn("configFrom")(function* (
     secrets: secrets.map((secret) => Redacted.make(secret)),
     runContext: runContextFor(apiUrl),
     heartbeatIntervalMs: yield* heartbeatOf(
-      options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_MS
+      options.heartbeatInterval ?? DEFAULT_HEARTBEAT
     ),
     drainTimeoutMs: yield* drainTimeoutOf(
-      options.drainTimeoutMs ?? DEFAULT_DRAIN_MS
+      options.drainTimeout ?? DEFAULT_DRAIN
     ),
     reconnect: yield* reconnectOf(options.reconnect ?? {}),
     onNotice: options.onNotice ?? (() => undefined),

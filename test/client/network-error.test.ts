@@ -91,10 +91,10 @@ describe("an error of the network", () => {
   const failing = (cause: unknown) => {
     const fetch: FetchLike = () => Promise.reject(cause);
     return createClient({
-      baseUrl: "https://api.test/base",
+      apiUrl: "https://api.test/base",
       apiKey: API_KEY,
       fetch,
-      retry: { attempts: 0 },
+      retry: { maxRetries: 0 },
     });
   };
 
@@ -188,9 +188,9 @@ for (const [flavor, make] of FLAVORS) {
     await withApi({ "get-run": () => hang(true) }, async (api) => {
       const error = await rejection(
         make({
-          baseUrl: api.url,
-          timeoutMs: 50,
-          retry: { attempts: 1, maxDelayMs: 1 },
+          apiUrl: api.url,
+          timeout: 50,
+          retry: { maxRetries: 1, maxDelay: 1 },
         }).runs.get(RUN)
       );
       expect(error.code).toBe("strait.timeout");

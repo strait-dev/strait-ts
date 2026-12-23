@@ -1,12 +1,79 @@
-# Move to 0.8
+# Move from 0.7 to 0.8
 
-0.8.0 makes the types of the SDK carry your definitions: a slug, an input, an output, an error or an event that is wrong
-does not compile. The wire, the step keys and the hash of a code version are the same, so runs that 0.7 started go on.
+0.8 makes the types of the SDK carry your definitions: a slug, an input, an output, an error or an event that is wrong
+does not compile. It also gives every option one name and one form in the whole SDK. The old names are gone: there is no
+alias. The server does not change, nor does what the SDK sends to it, so the two can move at different times. REST names
+stay as they are: `path: { job_id }`, `run.started_at`.
 
-Let the compiler lead: update the package, run `tsc`, and fix each error with the section it belongs to.
+1. Install 0.8 of `@strait/ts`, and of `@strait/react` with it.
+2. Run `tsc`. An old name does not compile.
+3. Rename it by the table below.
+4. Start the app once. In JavaScript, and in options the compiler does not see, an old name is refused at run time:
+   `createClient`, `createWorker`, `serve`, `register`, `defineTool`, `waitForRun`, `triggerAndWait` and
+   `useStraitConnection` give an error that says the new name.
 
-Other changes of 0.8.0 are in the changelog: `createClient()` reads the environment, and some helpers left the root
-entry.
+A coding agent can do this move: point it at this file and the root `AGENTS.md`.
+
+## Every name that changed
+
+### Options
+
+| Where | Before | Now |
+| -- | -- | -- |
+| `createClient`, `makeClient`, `clientLayer` | `baseUrl: "https://..."` | `apiUrl: "https://..."` |
+| | `timeoutMs: 30_000` | `timeout: "30s"` |
+| | `retry: { attempts: 3 }` | `retry: { maxRetries: 3 }` |
+| | `retry: { maxDelayMs: 30_000 }` | `retry: { maxDelay: "30s" }` |
+| `client.waitForRun`, `client.triggerAndWait` | `timeoutMs: 60_000` | `timeout: "1m"` |
+| | `intervalMs: 1000` | `pollInterval: "1s"` |
+| `serve` and its adapters | `secret: "..."` | `signingSecret: "..."` |
+| `createWorker` | `heartbeatIntervalMs: 10_000` | `heartbeatInterval: "10s"` |
+| | `drainTimeoutMs: 30_000` | `drainTimeout: "30s"` |
+| | `reconnect: { initialDelayMs: 250 }` | `reconnect: { initialDelay: "250ms" }` |
+| | `reconnect: { maxDelayMs: 30_000 }` | `reconnect: { maxDelay: "30s" }` |
+| `defineTool` | `describe: "Finds an order."` | `description: "Finds an order."` |
+| | `timeoutMs: 30_000` | `timeout: "30s"` |
+| `register`, `registerWorkflows`: a workflow | `budgetMs: 10_000` | `budget: "10s"` |
+| | `timeoutMs: 60_000` | `callTimeout: "1m"` |
+| | `runTimeoutMs: 3_600_000` | `runTimeout: "1h"` |
+| `makeHttpRunApi`, `httpRunApiLayer` of `@strait/ts/effect` | `baseUrl: "https://..."` | `apiUrl: "https://..."` |
+| | `timeoutMs: 30_000` | `timeout: "30s"` |
+| `useStraitConnection` of `@strait/react` | `intervalMs: 30_000` | `pollInterval: "30s"` |
+
+### Fields
+
+| Where | Before | Now |
+| -- | -- | -- |
+| A message of `client.subscribe` | `message.run_id` | `message.runId` |
+| | `message.event_id` | `message.eventId` |
+| `error` of every hook of `@strait/react` | `unknown`, and `undefined` for none | `StraitError` or `null` |
+
+### Imports and names
+
+| Before | Now |
+| -- | -- |
+| `defineWorkflow({ name })` | [`defineWorkflow({ slug })`](#a-workflow-has-a-slug) |
+| `ctx.continue(input)` | [`ctx.continueAsNew(input)`](#ctxcontinueasnew-and-ctxsaveoutput) |
+| `ctx.output(key, value)`, `OutputOptions` | `ctx.saveOutput(key, value)`, `SaveOutputOptions` |
+| `ctx.waitForEvent(key)`, `ctx.spawn(slug, input, { awaitCompletion })` | gone: [a job does not wait](#a-job-does-not-wait) |
+| `ctx.spawn("send-receipt", input)` | [`ctx.spawn(sendReceipt, input)`](#ctxspawn-takes-the-job) |
+| `client.jobs.trigger`, `client.triggerAndWait`, `client.workflows.trigger` for your own code | [`client.trigger(definition, input)`](#the-client); the REST calls stay |
+| `client.events.send` for your own events | `client.sendEvent(event(parts), payload)`; the REST call stays |
+| `createClientFromEnv()` of `@strait/ts/node` | `createClient()` of `@strait/ts` |
+| `defineTool`, `Tool`, `AnyTool`, `ToolContext`, `ToolOptions`, `ToolSchema` of `@strait/ts/worker` | the same names of `@strait/ts` |
+| `SchemaInput`, `SchemaOutput` of `@strait/ts/worker` | gone; `ToolSchema` of `@strait/ts` is the type of a schema of a tool |
+| `verifyRequest`, `Verified`, `SignatureRefusal`, `SignatureRefusalReason`, `SIGNATURE_TOLERANCE_SECONDS` of `@strait/ts` | the same names of `@strait/ts/serve` |
+| `ClientOptions` of `@strait/ts` | `CreateClientOptions` of `@strait/ts` |
+| `errorLink(code)` | gone; the link is at the end of `error.message` |
+| `RunMeta` | gone; read the fields on `ctx` |
+| `zodSchema(schema)`, `valibotSchema(schema)`, `standardSchema(schema)` | `schema`, as it is; see [the trap](#a-removed-wrapper-can-change-the-code-version) |
+| `isStandardSchema(value)`, `ZodSchemaLike` | gone; `"~standard" in value` |
+| `StandardSchemaValidationError` | the `StraitError` of code `strait.invalid_input` |
+| `straitError(code, message)` | `new StraitError({ code, message })` |
+| `detachedRunContext()` | `testJob` of `@strait/ts/testing` |
+| `createRunContextFromClient(...)`, `CreateRunContextOptions`, `StraitClientLike` | gone; the handler gets its `ctx` |
+| `createPipelineRequest(...)` of `@strait/ts` | `registerPipeline`, or `createPipelineRequest` of `@strait/ts/effect` |
+| `resolveCodeVersion` of `@strait/ts` | `resolveCodeVersion` of `@strait/ts/node` |
 
 ## Definitions
 
@@ -23,8 +90,7 @@ definitions.
 
 ### Events are defined once
 
-`ctx.waitForEvent` takes an event of `defineEvent`, no longer a key. `step.waitForEvent` and `step.select` take one too,
-and still take `{ event, schema }`.
+`step.waitForEvent` and `step.select` take an event of `defineEvent`, and still take `{ event, schema }`.
 
 ```ts
 import { defineEvent, defineWorkflow } from "@strait/ts";
@@ -41,17 +107,57 @@ export const checkout = defineWorkflow(
 
 Keep the name of the step and the key as they were, and runs in flight go on.
 
-The timeout of `ctx.waitForEvent` is a duration: `{ timeout: "3d" }` for `{ timeoutSecs: 259_200 }`.
+### A job does not wait
+
+`ctx.waitForEvent` is gone, and so is the wait of `ctx.spawn` (`awaitCompletion`, `awaitTimeoutSecs`). They did not wait
+in the code: the run was held, and later the job started again from the top. In JavaScript, `ctx.spawn` with one of the
+old options is refused with `strait.invalid_input`.
+
+A job that waited becomes a workflow. What it did goes into steps, and the wait gives its value and goes on:
+
+```ts
+import { defineEvent, defineWorkflow } from "@strait/ts";
+import { z } from "zod";
+import { sendEmail } from "./jobs";
+
+const paid = defineEvent("order.{orderId}.paid", z.object({ amount: z.number() }));
+
+// 0.7, in a job:
+//   await ctx.waitForEvent(`order.${orderId}.paid`, { timeoutSecs: 86_400 });
+//   await ctx.spawn("send-email", { to }, { awaitCompletion: true });
+export const order = defineWorkflow(
+  { slug: "order-paid", input: z.object({ orderId: z.string(), to: z.string() }) },
+  async ({ orderId, to }, step) => {
+    const payment = await step.waitForEvent("paid", paid({ orderId }), { timeout: "1d" });
+    if (payment === null) return { status: "expired" }; // the timeout is a value, the run goes on
+    const email = await step.invoke("email", sendEmail, { to }); // waits, and gives the output
+    return { status: "paid", email: email.sent };
+  }
+);
+```
+
+Give the workflow a slug of its own, start new runs with it, and keep the old job deployed until its runs have ended.
 
 ### `ctx.spawn` takes the job
 
 ```ts fragment
-await ctx.spawn("send-receipt", { orderId }, { awaitCompletion: true, awaitTimeoutSecs: 600 }); // 0.7
-await ctx.spawn(sendReceipt, { orderId }, { waitForRun: true, timeout: "10m" });                // 0.8
+await ctx.spawn("send-receipt", { orderId }); // 0.7
+await ctx.spawn(sendReceipt, { orderId });    // 0.8
 ```
 
-The input is checked with the schema of the child before the run is started. `ctx.continue` checks the input of its own
-job in the same way.
+It starts the child and goes on. The input is checked with the schema of the child before the run is started.
+
+### `ctx.continueAsNew` and `ctx.saveOutput`
+
+```ts fragment
+await ctx.continue({ page: 2 });      // 0.7
+await ctx.continueAsNew({ page: 2 }); // 0.8, and the compiler checks the input
+
+await ctx.output("report", { rows: 3 });     // 0.7
+await ctx.saveOutput("report", { rows: 3 }); // 0.8
+```
+
+They do what they did, on the same routes.
 
 ### Outputs are checked where they are written
 
@@ -80,7 +186,7 @@ passed the wait. If you send events without a payload, make the schema take `nul
 
 - `Job` and `WorkflowDefinition` have other type parameters. Read a definition with `InputOf`, `OutputOf`, `OutputJsonOf`
   and `ErrorOf`, or take any one as `AnyJob` or `AnyWorkflow`.
-- `JobTarget` and `TargetErrors` are gone.
+- `JobTarget`, `TargetErrors`, `SpawnOptions` and `WaitForEventOptions` are gone. `OutputOptions` is `SaveOutputOptions`.
 
 ## The client
 
@@ -99,8 +205,64 @@ await client.sendEvent(approved({ orderId }), { by });
 
 They need no id: the client finds the job by its slug. See [Trigger runs](./client.md).
 
-## New
+## Durations
 
+Every option that is a length of time takes a number of milliseconds, or a number and `ms`, `s`, `m`, `h` or `d`:
+`"1.5s"`, `"30s"`, `"7d"`. A number means what it meant before, so `timeoutMs: 30_000` may become `timeout: 30_000`.
+A wrong text such as `"3 days"` does not compile, and at run time the error names the option.
+
+```ts
+import { createClient } from "@strait/ts";
+
+const client = createClient({ timeout: "10s", retry: { maxRetries: 5, maxDelay: "1m" } });
+```
+
+`maxRetries` counts what `attempts` counted: the tries after the first. `maxRetries: 3`, the default, sends at most 4
+requests.
+
+## The client from the environment
+
+`createClient()` reads `STRAIT_API_KEY` and `STRAIT_API_URL`, and `STRAIT_BASE_URL` when there is no `STRAIT_API_URL`.
+It does not read `STRAIT_TIMEOUT_MS`, which `createClientFromEnv()` did. If you set that variable, pass it:
+
+```ts
+import { createClient } from "@strait/ts";
+import { readStraitEnv } from "@strait/ts/node";
+
+const { timeoutMs } = readStraitEnv();
+const client = createClient(timeoutMs === undefined ? {} : { timeout: timeoutMs });
+```
+
+`createClient({ apiKey })` throws in a browser, where every visitor can read the key. Set `apiUrl` to a route of your
+server that adds the key.
+
+## The three times of a workflow
+
+`register` had `timeoutMs` and `runTimeoutMs`, and it was easy to take one for the other. The names say now what each
+time ends:
+
+| Option | From, to | What happens when it is over |
+| -- | -- | -- |
+| `budget` | `"1s"` to `"1d"` | The call starts no new step and answers. Nothing is stopped; the next call goes on. |
+| `callTimeout` | `"1s"` to `"1d"` | Strait ends this call. The run goes on with another call. |
+| `runTimeout` | `"1s"` to `"30d"` | The run ends. |
+
+`register` checks these ranges before it sends anything.
+
+## A removed wrapper can change the code version
+
+A job whose `input` was `zodSchema(schema)` sent no JSON Schema of it. With `input: schema` it does, so `register`
+updates the job once. When your app sets no `codeVersion` and no `STRAIT_CODE_VERSION`, and its host gives no git
+commit, the code version is a hash of the definitions, and it changes too. Deploy this change as you deploy any change
+of a definition: keep the old build up until its runs have ended. To keep the old hash, write
+`customSchema((input) => schema.parse(input))`. More in [`schema-adapters.md`](./schema-adapters.md).
+
+The renames of this page change no code version, no step key and nothing that is saved: runs in flight go on.
+
+## Also new in 0.8
+
+- A run that ends with a step nobody awaited fails with `strait.step_not_awaited`. Add the `await` before you upgrade
+  or with it. See "Await every step" in [`workflows.md`](./workflows.md).
 - [`createClient<App>()`](./client.md#with-only-the-type-of-the-app) triggers by slug, with only the type of an app.
 - [`defineApp`](./authoring.md#one-value-for-the-whole-service) puts the jobs, workflows and events of a service in one
   value, and refuses two of one slug.

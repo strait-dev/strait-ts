@@ -1,5 +1,5 @@
 /** T2 for React: wrong code that must not compile, each with a correct twin. See `type-tests/README.md`. */
-import { useRealtimeTrigger, useRunStatus, useTriggerJob } from "@strait/react";
+import { useRealtimeTrigger, useRunStatus, useStraitConnection, useTriggerJob } from "@strait/react";
 
 export const Cases = () => {
   const again = useTriggerJob();
@@ -35,6 +35,11 @@ export const Cases = () => {
   const field = status.error?./*!*/response;
   //= twin
   const message = status.error?.message;
+
+  //! [react.use-strait-connection.old-interval] TS2353
+  useStraitConnection({ /*!*/intervalMs: 1000 });
+  //= twin
+  useStraitConnection({ pollInterval: "1s" });
 
   return <p title={String(why ?? code ?? field ?? message)}>{String(wrong ?? right)}</p>;
 };

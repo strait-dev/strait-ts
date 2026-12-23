@@ -109,7 +109,7 @@ const FIXES: Readonly<Record<string, string>> = {
     "Send a smaller body, or store the value as a large value and send its reference.",
   validation_failed: "Fix the field named in `field` and `details`.",
   rate_limited:
-    "The SDK retried with backoff and stopped at its bound. Send fewer requests, or raise retry.attempts.",
+    "The SDK retried with backoff and stopped at its bound. Send fewer requests, or raise retry.maxRetries.",
   limit_exceeded:
     "A plan limit was reached. Wait for the reset or raise the limit.",
   enqueue_throttled:
@@ -137,7 +137,7 @@ const FIXES: Readonly<Record<string, string>> = {
   result_schema_validation_failed:
     "The output does not match the job's output schema. Return a value of the declared shape.",
   "strait.transport":
-    "Check baseUrl and the network. Idempotent calls were retried.",
+    "Check apiUrl and the network. Idempotent calls were retried.",
   "strait.timeout": "Raise the timeout option, or check the network.",
   "strait.decode":
     "The answer did not match the API contract. Upgrade @strait/ts to match the server.",
@@ -162,16 +162,7 @@ const FIXES: Readonly<Record<string, string>> = {
 
 const SDK_PREFIX = /^strait\./u;
 
-/**
- * The documentation page of an error code.
- *
- * @example
- * ```ts
- * import { errorLink } from "@strait/ts";
- *
- * const page = errorLink("strait.timeout"); // https://docs.strait.dev/errors/timeout
- * ```
- */
+/** The documentation page of an error code, such as `https://docs.strait.dev/errors/timeout`. */
 export const errorLink = (code: string): string =>
   `https://docs.strait.dev/errors/${code.replace(SDK_PREFIX, "")}`;
 

@@ -68,7 +68,7 @@ const runApiOf = (ctx: CallContext) => {
       (memory) => memory.api
     );
   }
-  return makeHttpRunApi({ baseUrl: ctx.apiUrl, runToken: token, runId }).pipe(
+  return makeHttpRunApi({ apiUrl: ctx.apiUrl, runToken: token, runId }).pipe(
     Effect.provide(
       Layer.mergeAll(FetchHttpClient.layer, SecureRandom.layerWebCrypto)
     )

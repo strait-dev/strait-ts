@@ -4,6 +4,7 @@
  *
  * @module
  */
+import type { Duration } from "../../duration";
 import type {
   AnySchema,
   Carried,
@@ -17,18 +18,7 @@ import type { SchemaInput } from "../../job/schema";
 import type { AnyJob } from "../../job/types";
 import type { AnyDeclaredError } from "./declared";
 
-/**
- * A length of time: milliseconds as a number, or a number with a unit: `ms`, `s`, `m`, `h` or `d`.
- *
- * @example
- * ```ts
- * import type { Duration } from "@strait/ts";
- *
- * const coolOff: Duration = "10m";
- * const short: Duration = 1500;
- * ```
- */
-export type Duration = number | `${number}${"ms" | "s" | "m" | "h" | "d"}`;
+export type { Duration } from "../../duration";
 
 /**
  * What the function of a step learns about it.

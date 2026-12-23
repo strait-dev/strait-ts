@@ -21,9 +21,10 @@ import type {
   StartsOf,
 } from "../definition/carried";
 import type { EventRef } from "../definition/event";
+import type { Duration } from "../duration";
 import type { StraitError } from "../errors";
 import type { AnyJob } from "../job/types";
-import type { AnyWorkflow, Duration } from "../workflow/authoring/types";
+import type { AnyWorkflow } from "../workflow/authoring/types";
 import type { WorkflowError } from "../workflow/authoring/workflow-error";
 
 /**
