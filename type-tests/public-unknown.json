@@ -44,7 +44,11 @@
       "Jsonified",
       "Dropped",
       "AnyJob",
-      "AnyDefinition.~types"
+      "AnyDefinition.~types",
+      "Schedule",
+      "JobSettings",
+      "WorkflowSettings",
+      "WorkflowOptions"
     ]
   },
   {
@@ -154,13 +158,21 @@
       "Checked",
       "Declared",
       "Returned",
-      "Readable"
+      "Readable",
+      "OneWindow"
     ]
   },
   {
     "reason": "The input of a child in `step.select` as the code wrote it. `CheckedWaits` then says what it must be.",
     "paths": [
       "WrittenWait.input"
+    ]
+  },
+  {
+    "reason": "A value of any setting, before and after, to print: a text, a number, a JSON Schema or the input of a schedule. `field` says which.",
+    "paths": [
+      "RegisterChange.from",
+      "RegisterChange.to"
     ]
   }
 ]

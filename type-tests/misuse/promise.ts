@@ -33,6 +33,10 @@ export const remind = defineJob(
 );
 const lookUp = defineTool({ name: "look_up", input: Order, output: Receipt }, (input) => ({ receiptId: input.orderId }));
 
+/** A job that collects its triggers. */
+export const collected = defineJob({ slug: "collected", input: Order, batch: { window: "10s" } }, async (inputs) => inputs.length);
+const app = defineApp({ jobs: [remind] });
+
 export const cases = async () => {
   //! [promise.job.wrong-output] TS2322
   defineJob({ slug: "a", input: Order, output: Receipt }, async () => /*!*/({ receiptId: 1 }));
@@ -573,15 +577,85 @@ export const cases = async () => {
   //= twin
   createWorker({ jobs: [], reconnect: { maxDelay: "1s" } });
 
-  //! [promise.register.old-call-timeout] TS2353
-  await register(client, { url: "https://a.example.com", workflows: [{ slug: "a", /*!*/timeoutMs: 1000 }] });
+  //! [promise.workflow.old-call-timeout] TS2353
+  defineWorkflow({ slug: "a", /*!*/timeoutMs: 1000 }, async () => 1);
   //= twin
-  await register(client, { url: "https://a.example.com", workflows: [{ slug: "a", callTimeout: "1s" }] });
+  defineWorkflow({ slug: "a", callTimeout: "1s" }, async () => 1);
 
-  //! [promise.register.wrong-duration] TS2322
-  await register(client, { url: "https://a.example.com", workflows: [{ slug: "a", /*!*/runTimeout: "1 day" }] });
+  //! [promise.workflow.wrong-duration] TS2322
+  defineWorkflow({ slug: "a", /*!*/runTimeout: "1 day" }, async () => 1);
   //= twin
-  await register(client, { url: "https://a.example.com", workflows: [{ slug: "a", runTimeout: "1d" }] });
+  defineWorkflow({ slug: "a", runTimeout: "1d" }, async () => 1);
+
+  //! [promise.job.wrong-duration] TS2322
+  defineJob({ slug: "a", input: Order, /*!*/attemptTimeout: "5 minutes" }, async () => 1);
+  //= twin
+  defineJob({ slug: "a", input: Order, attemptTimeout: "5m" }, async () => 1);
+
+  //! [promise.job.wrong-retry-field] TS2561
+  defineJob({ slug: "a", input: Order, retry: { /*!*/maxAttempt: 5 } }, async () => 1);
+  //= twin
+  defineJob({ slug: "a", input: Order, retry: { maxAttempts: 5 } }, async () => 1);
+
+  //! [promise.job.rate-limit-without-window] TS2741
+  defineJob({ slug: "a", input: Order, /*!*/rateLimit: { limit: 5 } }, async () => 1);
+  //= twin
+  defineJob({ slug: "a", input: Order, rateLimit: { limit: 5, per: "1m" } }, async () => 1);
+
+  //! [promise.job.debounce-and-batch] TS2322
+  defineJob({ slug: "a", input: Order, debounce: "10s", /*!*/batch: { window: "10s" } }, async () => 1);
+  //= twin
+  defineJob({ slug: "a", input: Order, debounce: "10s" }, async () => 1);
+
+  //! [promise.job.schedule.wrong-input] TS2322
+  defineJob({ slug: "a", input: Order, schedules: { nightly: { cron: "@daily", input: { /*!*/orderId: 1 } } } }, async () => 1);
+  //= twin
+  defineJob({ slug: "a", input: Order, schedules: { nightly: { cron: "@daily", input: { orderId: "1" } } } }, async () => 1);
+
+  //! [promise.job.schedule.without-input] TS2322
+  defineJob({ slug: "a", input: Order, schedules: { /*!*/nightly: { cron: "@daily" } } }, async () => 1);
+  //= twin
+  defineJob({ slug: "a", input: Order.optional(), schedules: { nightly: { cron: "@daily" } } }, async () => 1);
+
+  //! [promise.job.schedule.input-as-the-code-has-it] TS2322
+  defineJob({ slug: "a", input: TwoWay, schedules: { nightly: { cron: "@daily", input: { /*!*/size: 1 } } } }, async () => 1);
+  //= twin
+  defineJob({ slug: "a", input: TwoWay, schedules: { nightly: { cron: "@daily", input: { size: "1" } } } }, async () => 1);
+
+  //! [promise.workflow.schedule.wrong-input] TS2322
+  defineWorkflow({ slug: "a", input: Order, schedules: { nightly: { cron: "@daily", input: { /*!*/orderId: 1 } } } }, async () => 1);
+  //= twin
+  defineWorkflow({ slug: "a", input: Order, schedules: { nightly: { cron: "@daily", input: { orderId: "1" } } } }, async () => 1);
+
+  //! [promise.job.batch.one-input] TS2339
+  defineJob({ slug: "a", input: Order, batch: { window: "10s" } }, async (inputs) => inputs./*!*/orderId);
+  //= twin
+  defineJob({ slug: "a", input: Order, batch: { window: "10s" } }, async (inputs) => inputs.map((input) => input.orderId));
+
+  //! [promise.client.trigger.batch-may-give-no-run] TS2339
+  (await client.trigger(collected, { orderId: "1" }))./*!*/id;
+  //= twin
+  (await client.trigger(remind, { minutes: "1" })).id;
+
+  //! [promise.register.url-and-worker] TS2345
+  await register(client, app, /*!*/{ url: "https://a.example.com", worker: true });
+  //= twin
+  await register(client, app, { worker: true });
+
+  //! [promise.register.no-url] TS2345
+  await register(client, app, /*!*/{});
+  //= twin
+  await register(client, app, { url: "https://a.example.com" });
+
+  //! [promise.register.activate-of-a-worker] TS2345
+  await register(client, app, /*!*/{ worker: true, activate: true });
+  //= twin
+  await register(client, app, { url: "https://a.example.com", activate: true });
+
+  //! [promise.register.one-job] TS2345
+  await register(client, /*!*/remind, { worker: true });
+  //= twin
+  await register(client, defineApp({ jobs: [remind] }), { worker: true });
 
   //! [promise.tool.old-describe] TS2353
   defineTool({ name: "a", input: Order, output: Order, /*!*/describe: "Finds an order." }, (input) => input);

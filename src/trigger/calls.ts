@@ -50,6 +50,11 @@ import type {
 export interface Target {
   /** The declared errors, or `undefined` when only the type of the definition is there. */
   readonly errors?: readonly AnyDeclaredError[] | undefined;
+  /**
+   * What the settings of the job hold a trigger with, when the code sets that. `unknown` when only the types know, as
+   * for `strait.app`: such a call gives what Strait says.
+   */
+  readonly holds?: "batch" | "debounce" | "unknown" | undefined;
   readonly input?: AnySchema | undefined;
   readonly kind: "job" | "workflow";
   readonly output?: AnySchema | undefined;
@@ -103,6 +108,14 @@ const ONLY_JOBS: Readonly<
   tags: true,
 };
 
+/** What holds the triggers of a definition, by its settings. */
+const holdsOf = (settings: unknown): Target["holds"] => {
+  if (Predicate.hasProperty(settings, "batch")) {
+    return "batch";
+  }
+  return Predicate.hasProperty(settings, "debounce") ? "debounce" : undefined;
+};
+
 const readJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Unknown)
 );
@@ -120,8 +133,9 @@ export const targetOf = (
 ): Effect.Effect<Target, StraitError> => {
   const value = (
     Predicate.isObjectKeyword(definition) ? definition : {}
-  ) as Partial<Record<keyof Target, unknown>>;
-  const { errors, input, kind, output, slug } = value;
+  ) as Partial<Record<keyof Target | "settings", unknown>>;
+  const { errors, input, kind, output, settings, slug } = value;
+  const holds = holdsOf(settings);
   if ((kind !== "job" && kind !== "workflow") || typeof slug !== "string") {
     return Effect.fail(
       invalid(
@@ -134,6 +148,7 @@ export const targetOf = (
     kind,
     slug,
     errors: isErrorList(errors) ? errors : [],
+    ...(holds === undefined ? {} : { holds }),
     ...(isSchemaInput(input) ? { input } : {}),
     ...(isSchemaInput(output) ? { output } : {}),
   });
@@ -505,7 +520,11 @@ export const makeCalls = (
       return { ...handleOf(target, answer.id), started: true } as const;
     }
     const bufferedBy = answer.buffered === true ? "batch" : "debounce";
-    if (options.batchKey === undefined && options.debounceKey === undefined) {
+    if (
+      target.holds === undefined &&
+      options.batchKey === undefined &&
+      options.debounceKey === undefined
+    ) {
       return yield* straitError(
         "strait.trigger_buffered",
         `Strait took the trigger of "${target.slug}", and it has no run yet: a ${bufferedBy} of the job holds it`,
@@ -635,7 +654,8 @@ export const makeApp = <R>(
           if (typeof slug !== "string") {
             return;
           }
-          const known = made.get(slug) ?? remote({ kind, slug });
+          const known =
+            made.get(slug) ?? remote({ kind, slug, holds: "unknown" });
           made.set(slug, known);
           return known;
         },

@@ -1,6 +1,6 @@
 /** T2 for the Effect API: wrong code that must not compile, each with a correct twin. See `type-tests/README.md`. */
 import { effect as shop, orderApproved } from "@shop/jobs";
-import { checkDeploy, defineApp, defineError, defineJob, defineWorkflow, type Client, type Step, makeClient, type RunContext } from "@strait/ts/effect";
+import { checkDeploy, type Client, defineApp, defineError, defineJob, defineWorkflow, makeClient, register, type RunContext, type Step } from "@strait/ts/effect";
 import { Effect, Schema } from "effect";
 
 declare const step: Step;
@@ -130,4 +130,34 @@ export const cases = Effect.gen(function* () {
   yield* checkDeploy(client, defineApp({}), { /*!*/ignoreWorkflow: ["billing"] });
   //= twin
   yield* checkDeploy(client, defineApp({}), { ignoreWorkflows: ["billing"] });
+
+  //! [effect.job.wrong-duration] TS2322
+  defineJob({ slug: "a", input: Order, /*!*/runTimeout: "1 day" }, () => Effect.succeed(1));
+  //= twin
+  defineJob({ slug: "a", input: Order, runTimeout: "1d" }, () => Effect.succeed(1));
+
+  //! [effect.job.debounce-and-batch] TS2322
+  defineJob({ slug: "a", input: Order, debounce: "10s", /*!*/batch: { window: "10s" } }, () => Effect.succeed(1));
+  //= twin
+  defineJob({ slug: "a", input: Order, debounce: "10s" }, () => Effect.succeed(1));
+
+  //! [effect.job.schedule.wrong-input] TS2322
+  defineJob({ slug: "a", input: Order, schedules: { nightly: { cron: "@daily", input: { /*!*/orderId: 1 } } } }, () => Effect.succeed(1));
+  //= twin
+  defineJob({ slug: "a", input: Order, schedules: { nightly: { cron: "@daily", input: { orderId: "1" } } } }, () => Effect.succeed(1));
+
+  //! [effect.workflow.schedule.wrong-input] TS2322
+  defineWorkflow({ slug: "a", input: Order, schedules: { nightly: { cron: "@daily", input: { /*!*/orderId: 1 } } } }, () => Effect.succeed(1));
+  //= twin
+  defineWorkflow({ slug: "a", input: Order, schedules: { nightly: { cron: "@daily", input: { orderId: "1" } } } }, () => Effect.succeed(1));
+
+  //! [effect.job.batch.one-input] TS2339
+  defineJob({ slug: "a", input: Order, batch: { window: "10s" } }, (inputs) => Effect.succeed(inputs./*!*/orderId));
+  //= twin
+  defineJob({ slug: "a", input: Order, batch: { window: "10s" } }, (inputs) => Effect.succeed(inputs.length));
+
+  //! [effect.register.url-and-worker] TS2345
+  yield* register(client, defineApp({ jobs: [remind] }), /*!*/{ url: "https://a.example.com", worker: true });
+  //= twin
+  yield* register(client, defineApp({ jobs: [remind] }), { worker: true });
 });

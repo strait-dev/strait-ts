@@ -29,11 +29,26 @@ describe("serve() does not start", () => {
   test("with a workflow Strait cannot register", () => {
     expect(
       thrown(() =>
-        serve({ workflows: [{ slug: "no spaces" }], signingSecret: SECRET })
+        serve({
+          workflows: [defineWorkflow({ slug: "no spaces" }, () => null)],
+          signingSecret: SECRET,
+        })
       )
     ).toMatchObject({
       code: "strait.invalid_workflow",
       message: expect.stringContaining('"no spaces"'),
+    });
+  });
+
+  test("with a workflow that is not one of defineWorkflow, as 0.7 took it", () => {
+    const plain = { slug: "checkout", versionGonePolicy: "hold" };
+    expect(
+      thrown(() =>
+        serve({ workflows: [plain] as never, signingSecret: SECRET })
+      )
+    ).toMatchObject({
+      code: "strait.invalid_workflow",
+      message: expect.stringContaining("options of defineWorkflow"),
     });
   });
 

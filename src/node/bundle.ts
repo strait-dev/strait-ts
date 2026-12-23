@@ -18,11 +18,9 @@ import {
 import { Digest } from "effect/crypto";
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
+import type { AnyJob } from "../job/types";
 import { codeVersionFor } from "../register/code-version";
-import type {
-  RegisteredJobLike,
-  WorkflowRegistration,
-} from "../register/request";
+import type { AnyWorkflow } from "../workflow/authoring/types";
 import { BUNDLE_FILE, bundleBytes } from "./bundle-document";
 import { NodeFileLayer } from "./node-fs";
 
@@ -43,11 +41,11 @@ export interface WriteBundleOptions {
   /** The root of the project; the file goes in `<cwd>/.strait/bundle.json`. Default: `process.cwd()`. */
   readonly cwd?: string | undefined;
   /** The jobs the handler serves. */
-  readonly jobs?: readonly RegisteredJobLike[] | undefined;
+  readonly jobs?: readonly AnyJob[] | undefined;
   /** The public URL of the `serve()` handler. */
   readonly url: string;
   /** The workflows the handler serves. */
-  readonly workflows?: readonly WorkflowRegistration[] | undefined;
+  readonly workflows?: readonly AnyWorkflow[] | undefined;
 }
 
 /**
@@ -109,9 +107,10 @@ const write = Effect.fn("strait.bundle.write")(
 /**
  * Writes `.strait/bundle.json` for a `serve()` handler, the file the CLI imports, and gives the code version of the
  * build. The file is the v2 bundle document with the jobs (each at the handler URL with `?strait_job=<slug>`, with
- * the JSON Schema of its input and output), plus the handler `url` and the workflows in the shape of
- * `POST /v2/workflows/register`. It holds no time, so the same code writes the same bytes, and it leaves out
- * `exported_at`, `source_project_id`, `max_attempts` and `timeout_secs`: the CLI fills them on import. The code
+ * the JSON Schema of its input and output and the settings that its code sets), the schedules, the handler `url` and the
+ * workflows in the shape of `POST /v2/workflows/register`. It holds no time, so the same code writes the same bytes, and
+ * it leaves out `exported_at`, `source_project_id` and each setting that the code does not set: the CLI fills
+ * `max_attempts` and `timeout_secs` on import. The code
  * version is the one `serve()` reports: the `codeVersion` option, `STRAIT_CODE_VERSION`, the host's git commit, else
  * `sha256:` and the hex of the canonical JSON of the definitions. Run it in the build, before the deploy.
  *

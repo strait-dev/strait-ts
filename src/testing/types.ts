@@ -414,14 +414,15 @@ export interface TestWorkflowOptions<Input> {
   /** The time of the engine when the run starts. Default: the time of the machine. */
   readonly now?: Date | string | number;
   /**
-   * The retry policy of the workflow, as `register()` sends it: how often a failed try of a step without a policy of
-   * its own is tried, and how many calls in a row may fail and save nothing. Default: 3 tries, 1 second doubling.
+   * A retry policy in place of the `retry` of the workflow: how often a failed try of a step without a policy of its
+   * own is tried, and how many calls in a row may fail and save nothing. Default: the one of `defineWorkflow`, else 3
+   * tries, 1 second doubling.
    */
   readonly retry?: RetryPolicy;
   /**
-   * The run timeout of the workflow, as `register()` sends it: how long the whole run may take, waits included. When the
+   * A run timeout in place of the `runTimeout` of the workflow: how long the whole run may take, waits included. When the
    * clock of the engine passes it the run ends `timed_out`, and its cleanups run. A step that is still running then, in
-   * real time, is stopped. Default: no limit.
+   * real time, is stopped. Default: the one of `defineWorkflow`, else no limit.
    */
   readonly runTimeout?: Duration;
 }

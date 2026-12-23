@@ -17,6 +17,7 @@ import {
 } from "effect";
 import type { Digest } from "effect/crypto";
 import { RunId } from "../client/ids";
+import { receivedBy } from "../job/batch";
 import type { RunContext } from "../job/promise";
 import { jsonOutput, notJsonText } from "../json-output";
 import type { AttemptOf } from "../log/failures";
@@ -383,7 +384,7 @@ const decodeInput = Effect.fn("strait.serve.decodeInput")(function* (
           )
         );
   seen.input = raw;
-  const schema = job.input;
+  const schema = receivedBy(job) ?? job.input;
   if (schema === undefined) {
     return raw;
   }

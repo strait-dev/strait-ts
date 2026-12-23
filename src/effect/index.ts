@@ -63,6 +63,14 @@ export {
   type EventDefinition,
   type EventRef,
 } from "../definition/event";
+export type {
+  BatchWindow,
+  ConcurrencyLimits,
+  JobSettings,
+  RateLimit,
+  Schedule,
+  WorkflowSettings,
+} from "../definition/settings";
 export {
   type EffectRunContext as RunContext,
   type EffectStore as Store,
@@ -111,24 +119,18 @@ export {
   type PipelineSpec,
   type PipelineStep,
 } from "../pipeline/index";
-export {
-  register,
-  registerWorkflows,
-  resolveCodeVersion,
-  syncJobs,
-} from "../register/effect";
-export {
-  jobEndpointUrl,
-  type RegisteredJobLike,
-  type WorkflowRegistration,
-} from "../register/request";
+export { register, resolveCodeVersion } from "../register/effect";
+export { jobEndpointUrl } from "../register/endpoint";
 export type {
+  RegisterChange,
+  RegisteredJob,
+  RegisteredSchedule,
+  RegisteredWorkflow,
   RegisterOptions,
   RegisterResult,
-  RegisterWorkflowsOptions,
+  RegisterServeOptions,
+  RegisterWorkerOptions,
   ResolveCodeVersionOptions,
-  SyncedJob,
-  SyncJobsOptions,
 } from "../register/types";
 export type { RetryPolicy } from "../retry";
 export { effectSchema } from "../schema-adapters/effect";

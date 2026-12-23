@@ -15,7 +15,6 @@ import {
   defineWorkflow,
   JobId,
   RunId,
-  register,
   StraitError,
   serve,
   WorkflowError,
@@ -165,28 +164,26 @@ const CALLERS: readonly Caller[] = [
       }).start(),
   },
   {
-    name: "register",
+    name: "defineWorkflow",
     place: "workflow",
     code: "strait.invalid_config",
     error: StraitError,
-    run: (old) =>
-      register(client, {
-        url: "https://app.example.com/api/strait",
-        codeVersion: "v1",
-        workflows: [{ slug: "checkout", ...old }],
-      }),
+    run: (old) => defineWorkflow({ slug: "checkout", ...old }, () => 1),
   },
   {
-    name: "retry of register",
+    name: "retry of defineWorkflow",
+    place: "retry",
+    code: "strait.invalid_config",
+    error: StraitError,
+    run: (old) => defineWorkflow({ slug: "checkout", ...old }, () => 1),
+  },
+  {
+    name: "retry of defineJob",
     place: "retry",
     code: "strait.invalid_config",
     error: StraitError,
     run: (old) =>
-      register(client, {
-        url: "https://app.example.com/api/strait",
-        codeVersion: "v1",
-        workflows: [{ slug: "checkout", ...old }],
-      }),
+      defineJob({ slug: "charge", input: Schema.Unknown, ...old }, () => 1),
   },
   {
     name: "retry of testWorkflow",
@@ -342,9 +339,9 @@ describe("a wrong duration names its option", () => {
       "reconnect.initialDelay",
     ],
     ["createWorker", { reconnect: { maxDelay: "soon" } }, "reconnect.maxDelay"],
-    ["register", { budget: "soon" }, "budget"],
-    ["register", { callTimeout: "soon" }, "callTimeout"],
-    ["register", { runTimeout: "soon" }, "runTimeout"],
+    ["defineWorkflow", { budget: "soon" }, "budget"],
+    ["defineWorkflow", { callTimeout: "soon" }, "callTimeout"],
+    ["defineWorkflow", { runTimeout: "soon" }, "runTimeout"],
   ])("%s with %j", async (name, options, option) => {
     requests = 0;
     const caller = CALLERS.find((each) => each.name === name);
@@ -360,9 +357,9 @@ describe("a wrong duration names its option", () => {
     [{ budget: "999ms" }, "from 1s to 1d"],
     [{ callTimeout: "25h" }, "from 1s to 1d"],
     [{ runTimeout: "31d" }, "from 1s to 30d"],
-  ])("register refuses %j before a request", async (options, range) => {
+  ])("defineWorkflow refuses %j", async (options, range) => {
     requests = 0;
-    const caller = CALLERS.find((each) => each.name === "register");
+    const caller = CALLERS.find((each) => each.name === "defineWorkflow");
     const error = await thrownBy(() => caller?.run(options));
     expect(String((error as Error).message)).toContain(range);
     expect(requests).toBe(0);

@@ -11,13 +11,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Schema } from "effect";
-import { SecureRandom } from "effect/crypto";
-import { FetchHttpClient } from "effect/http";
 import { checkCompatibility } from "../scripts/check-compat";
-import { makeClient } from "../src/client/client";
 import type { StraitError } from "../src/client/errors";
 import { JobId, RunId } from "../src/client/ids";
 import { createClient } from "../src/client/promise";
+import { defineApp } from "../src/definition/app";
 import { isStraitError } from "../src/job/context";
 import { defineJob } from "../src/job/define";
 import { readStraitEnv, registerFromEnv, writeBundle } from "../src/node/index";
@@ -30,16 +28,11 @@ import {
   HOST_COMMIT_VARIABLES,
   HOST_URL_VARIABLES,
 } from "../src/register/definitions";
-import {
-  register as registerEffect,
-  resolveCodeVersion as resolveCodeVersionEffect,
-} from "../src/register/effect";
+import { resolveCodeVersion as resolveCodeVersionEffect } from "../src/register/effect";
 import {
   jobEndpointUrl,
   register,
-  registerWorkflows,
   resolveCodeVersion,
-  syncJobs,
 } from "../src/register/index";
 import { serve } from "../src/serve/index";
 import { WORKFLOW_PROTOCOL } from "../src/serve/protocol-version";
@@ -48,9 +41,12 @@ import { createWorker } from "../src/worker/index";
 import { PROTOCOL_VERSION } from "../src/worker/protocol";
 import { defineWorkflow } from "../src/workflow/index";
 import { SECRET, signedRequest } from "./serve/harness";
+import { failure } from "./support/contract-api";
 import type { Route } from "./support/fake-api";
 import { apiError, BASE_URL, fakeApi, json } from "./support/fake-api";
+import { withStrait } from "./support/strait-state";
 import { goldenServer, makeFakeGateway } from "./worker/fake-gateway";
+import { Drive, WORKFLOW_SECRET } from "./workflow/drive";
 
 const KEY = "strait_live_k3y_never_print_me";
 
@@ -388,197 +384,24 @@ const chargeOrder = defineJob(
   },
   async () => ({ chargedAt: new Date(0) })
 );
-const checkout = {
-  slug: "checkout",
-  input: Schema.Struct({ cartId: Schema.String }),
-  versionGonePolicy: "hold",
-  retry: { maxAttempts: 3, backoff: "exponential" },
-} as const;
+const checkoutWith = (versionGonePolicy: "hold" | "move_on") =>
+  defineWorkflow(
+    {
+      slug: "checkout",
+      input: Schema.Struct({ cartId: Schema.String }),
+      versionGonePolicy,
+      retry: { maxAttempts: 3, backoff: "exponential" },
+    },
+    () => null
+  );
+const checkout = checkoutWith("hold");
 
-type StoredJob = Record<string, unknown> & { readonly id: string };
+const SECRET_OF_HANDLER = "whsec_endpoint_secret_of_the_handler";
 
-const JOB_PATH = /^\/v2\/jobs\/(?<id>[^/]+)$/u;
-
-/**
- * A Strait API with state: jobs on /v2/jobs and code versions on /v2/workflows/register, behind an API key. It
- * answers as the server does: `unchanged` for a code version registered with the same workflows, and
- * `code_version_conflict` for one registered with others.
- */
-const fakeStrait = () => {
-  const jobs = new Map<string, StoredJob>();
-  const versions = new Map<string, string>();
-  const api = fakeApi((request) => {
-    if (request.headers.get("authorization") !== `Bearer ${KEY}`) {
-      return apiError(
-        401,
-        "authentication_required",
-        "The API key is not valid"
-      );
-    }
-    const body = request.json as Record<string, unknown>;
-    if (request.method === "GET" && request.path === "/v2/jobs") {
-      const slug = request.url.searchParams.get("slug");
-      const data = [...jobs.values()].filter(
-        (job) => slug === null || job.slug === slug
-      );
-      return json(200, { data, has_more: false });
-    }
-    if (request.method === "POST" && request.path === "/v2/jobs") {
-      const { endpoint_signing_secret: _secret, ...fields } = body;
-      const job: StoredJob = {
-        project_id: "proj_1",
-        enabled: true,
-        max_attempts: 3,
-        timeout_secs: 300,
-        version: 1,
-        created_at: NOW,
-        updated_at: NOW,
-        ...fields,
-        id: `job_${jobs.size + 1}`,
-      };
-      jobs.set(String(job.slug), job);
-      return json(201, job);
-    }
-    const patch = JOB_PATH.exec(request.path);
-    if (request.method === "PATCH" && patch !== null) {
-      const job = [...jobs.values()].find(
-        (each) => each.id === patch.groups?.id
-      );
-      if (job === undefined) {
-        return apiError(404, "not_found", "No such job");
-      }
-      const updated = { ...job, ...body, version: Number(job.version) + 1 };
-      jobs.set(String(job.slug), updated);
-      return json(200, updated);
-    }
-    if (
-      request.method === "POST" &&
-      request.path === "/v2/workflows/register"
-    ) {
-      const codeVersion = String(body.code_version);
-      const definitions = JSON.stringify(body.workflows);
-      const known = versions.get(codeVersion);
-      if (known !== undefined && known !== definitions) {
-        return apiError(
-          409,
-          "code_version_conflict",
-          "This code version was registered with other workflows"
-        );
-      }
-      versions.set(codeVersion, definitions);
-      const workflows = body.workflows as readonly Record<string, unknown>[];
-      return json(200, {
-        protocol: "1.0",
-        workflows: workflows.map((workflow) => ({
-          slug: workflow.slug,
-          workflow_id: `wf_${String(workflow.slug)}`,
-          status: known === undefined ? "created" : "unchanged",
-          current: true,
-          version_gone_policy: workflow.version_gone_policy ?? "move_on",
-        })),
-      });
-    }
-    return apiError(404, "not_found", `${request.method} ${request.path}`);
-  });
-  return {
-    ...api,
-    jobs,
-    client: createClient({
-      apiUrl: BASE_URL,
-      apiKey: KEY,
-      fetch: api.fetch,
-      retry: { maxDelay: 5 },
-    }),
-  };
-};
-
-const writes = <R extends { readonly method: string }>(seen: readonly R[]) =>
-  seen.filter((request) => request.method !== "GET");
-
-describe("job sync on /v2/jobs (SDK-150)", () => {
-  test("SDK-150: syncJobs creates each job at the handler URL with ?strait_job=<slug> and the JSON Schema of its input and output", async () => {
-    const strait = fakeStrait();
-    const synced = await syncJobs(strait.client, {
-      url: HANDLER,
-      jobs: [sendEmail, chargeOrder],
-      signingSecret: "whsec_endpoint_secret_of_the_handler",
-    });
-    expect(synced.map((job) => [job.slug, job.status])).toEqual([
-      ["send-email", "created"],
-      ["charge-order", "created"],
-    ]);
-    const created = strait.seen.filter((request) => request.method === "POST");
-    expect(created[0]?.json).toMatchObject({
-      slug: "send-email",
-      name: "send-email",
-      description: "Sends one email",
-      endpoint_url: `${HANDLER}?strait_job=send-email`,
-      endpoint_signing_secret: "whsec_endpoint_secret_of_the_handler",
-      payload_schema: {
-        type: "object",
-        properties: { to: { type: "string" } },
-        required: ["to"],
-      },
-    });
-    // The result is the JSON the job answers with: the encoded side of the Effect Schema, a Date as a string.
-    expect(created[1]?.json).toMatchObject({
-      endpoint_url: `${HANDLER}?strait_job=charge-order`,
-      result_schema: { properties: { chargedAt: { type: "string" } } },
-    });
-  });
-
-  test("SDK-150: the sync is authenticated with the API key and idempotent: the same code a second time writes nothing", async () => {
-    const strait = fakeStrait();
-    await syncJobs(strait.client, {
-      url: HANDLER,
-      jobs: [sendEmail, chargeOrder],
-    });
-    const before = strait.seen.length;
-    const again = await syncJobs(strait.client, {
-      url: HANDLER,
-      jobs: [chargeOrder, sendEmail],
-    });
-    expect(again.map((job) => job.status)).toEqual(["unchanged", "unchanged"]);
-    const second = strait.seen.slice(before);
-    expect(writes(second)).toEqual([]);
-    for (const request of strait.seen) {
-      expect(request.headers.get("authorization")).toBe(`Bearer ${KEY}`);
-    }
-  });
-
-  test("SDK-150: a job whose code changed is updated with only the fields that changed", async () => {
-    const strait = fakeStrait();
-    await syncJobs(strait.client, { url: HANDLER, jobs: [sendEmail] });
-    const moved = await syncJobs(strait.client, {
-      url: "https://shop.example.com/api/v2/strait",
-      jobs: [{ ...sendEmail, description: "Sends one email" }],
-    });
-    expect(moved[0]?.status).toBe("updated");
-    const patch = strait.seen.at(-1);
-    expect(patch?.method).toBe("PATCH");
-    expect(patch?.path).toBe(`/v2/jobs/${moved[0]?.id}`);
-    expect(patch?.json).toEqual({
-      endpoint_url:
-        "https://shop.example.com/api/v2/strait?strait_job=send-email",
-    });
-  });
-
-  test("SDK-150: two jobs with one slug or a handler URL that is not http(s) are refused before any request", async () => {
-    const strait = fakeStrait();
-    const twice = await rejection(
-      syncJobs(strait.client, { url: HANDLER, jobs: [sendEmail, sendEmail] })
-    );
-    expect(twice.code).toBe("strait.invalid_config");
-    expect(twice.field).toBe("jobs");
-    const ftp = await rejection(
-      syncJobs(strait.client, {
-        url: "ftp://shop.example.com",
-        jobs: [sendEmail],
-      })
-    );
-    expect(ftp.code).toBe("strait.invalid_config");
-    expect(ftp.message).toContain("https");
-    expect(strait.seen).toEqual([]);
+describe("handler registration with an API key (SDK-150, DISP-153)", () => {
+  const app = defineApp({
+    jobs: [sendEmail, chargeOrder],
+    workflows: [checkout],
   });
 
   test("SDK-150: jobEndpointUrl keeps the query of the handler URL and adds strait_job", () => {
@@ -586,230 +409,106 @@ describe("job sync on /v2/jobs (SDK-150)", () => {
       `${HANDLER}?region=eu&strait_job=send-email`
     );
   });
-});
 
-describe("workflows and the code version (SDK-150)", () => {
-  test("SDK-150: registerWorkflows sends protocol 1.0, the code version, the handler URL, the SDK and each workflow", async () => {
-    const strait = fakeStrait();
-    const answer = await registerWorkflows(strait.client, {
-      url: HANDLER,
-      codeVersion: "sha256:aa11",
-      workflows: [checkout],
-    });
-    expect(answer.workflows?.[0]).toMatchObject({
-      slug: "checkout",
-      status: "created",
-    });
-    const sent = strait.seen.at(-1);
-    expect(sent?.path).toBe("/v2/workflows/register");
-    expect(sent?.json).toMatchObject({
-      protocol: "1.0",
-      code_version: "sha256:aa11",
-      url: HANDLER,
-      sdk: { name: "@strait/ts" },
-      workflows: [
-        {
-          slug: "checkout",
-          version_gone_policy: "hold",
-          retry: { max_attempts: 3, backoff: "exponential" },
-          input_schema: {
-            type: "object",
-            properties: { cartId: { type: "string" } },
-          },
-        },
-      ],
-    });
-  });
-
-  test("SDK-150: registerWorkflows takes a workflow of defineWorkflow as serve() reads it: its name is the slug, its input schema gives input_schema", async () => {
-    const strait = fakeStrait();
-    const charge = defineWorkflow(
-      {
-        slug: "charge",
-        input: Schema.Struct({ orderId: Schema.String }),
-        output: Schema.Struct({ charged: Schema.Boolean }),
-      },
-      async () => ({ charged: true })
-    );
-    await registerWorkflows(strait.client, {
-      url: HANDLER,
-      codeVersion: "sha256:cc33",
-      workflows: [charge, { slug: "refund" }],
-    });
-    const sent = strait.seen.at(-1)?.json as {
-      readonly workflows: readonly Record<string, unknown>[];
-    };
-    expect(sent.workflows).toEqual([
-      {
-        slug: "charge",
-        input_schema: expect.objectContaining({
-          type: "object",
-          properties: { orderId: { type: "string" } },
-        }),
-      },
-      { slug: "refund" },
-    ]);
-    // Registration has no field for the output: it goes in the describe answer and the hash only.
-    expect(sent.workflows[0]).not.toHaveProperty("result_schema");
-  });
-
-  test("SDK-150: the same code version with the same workflows answers unchanged; with other workflows code_version_conflict", async () => {
-    const strait = fakeStrait();
-    const options = {
-      url: HANDLER,
-      codeVersion: "sha256:bb22",
-      workflows: [checkout],
-    };
-    await registerWorkflows(strait.client, options);
-    const again = await registerWorkflows(strait.client, options);
-    expect(again.workflows?.[0]?.status).toBe("unchanged");
-    const conflict = await rejection(
-      registerWorkflows(strait.client, {
-        ...options,
-        workflows: [{ slug: "refund" }],
-      })
-    );
-    expect(conflict.code).toBe("code_version_conflict");
-    expect(conflict.message).toContain("Build a new code version");
-  });
-
-  test("SDK-150: a code version or a workflow slug the protocol refuses is refused before any request", async () => {
-    const strait = fakeStrait();
-    const space = await rejection(
-      registerWorkflows(strait.client, {
-        url: HANDLER,
-        codeVersion: "v 1",
-        workflows: [checkout],
-      })
-    );
-    expect(space.code).toBe("strait.invalid_config");
-    expect(space.field).toBe("codeVersion");
-    const slug = await rejection(
-      registerWorkflows(strait.client, {
+  test("SDK-150: the result schema is the JSON the job answers with, and a workflow has none", async () => {
+    await withStrait(async (strait) => {
+      await register(createClient({ apiUrl: strait.url, apiKey: KEY }), app, {
         url: HANDLER,
         codeVersion: "v1",
-        workflows: [{ slug: "-bad" }],
-      })
-    );
-    expect(slug.field).toBe("workflows");
-    const given = await rejection(
-      register(strait.client, {
-        url: HANDLER,
-        codeVersion: "v 1",
-        workflows: [checkout],
-      })
-    );
-    expect(given.field).toBe("codeVersion");
-    expect(strait.seen).toEqual([]);
-  });
-});
-
-describe("handler registration with an API key (DISP-153)", () => {
-  test("DISP-153: a valid key registers the jobs, the workflows and the code version of a handler", async () => {
-    const strait = fakeStrait();
-    const result = await register(strait.client, {
-      url: HANDLER,
-      codeVersion: "sha256:cc33",
-      jobs: [sendEmail],
-      workflows: [checkout],
+        signingSecret: SECRET_OF_HANDLER,
+      });
+      expect(strait.api.of("create-job")[1]?.body).toMatchObject({
+        result_schema: { properties: { chargedAt: { type: "string" } } },
+      });
+      const [sent] = strait.api.of("register-workflows");
+      expect(JSON.stringify(sent?.body)).not.toContain("result_schema");
+      for (const { headers } of strait.api.seen) {
+        expect(headers.authorization).toBe(`Bearer ${KEY}`);
+      }
     });
-    expect(result.jobs).toEqual([
-      { slug: "send-email", id: expect.any(String), status: "created" },
-    ]);
-    expect(result.workflows?.workflows?.[0]?.slug).toBe("checkout");
-    expect(
-      strait.seen.map((request) => `${request.method} ${request.path}`)
-    ).toEqual(["GET /v2/jobs", "POST /v2/jobs", "POST /v2/workflows/register"]);
   });
 
   test("DISP-153: an invalid key is refused with authentication_required, registers nothing and never prints the key", async () => {
-    const strait = fakeStrait();
-    const wrong = createClient({
-      apiUrl: BASE_URL,
-      apiKey: "strait_wrong_key",
-      fetch: strait.fetch,
-    });
-    const error = await rejection(
-      register(wrong, {
-        url: HANDLER,
-        codeVersion: "sha256:dd44",
-        jobs: [sendEmail],
-        workflows: [checkout],
-      })
+    await withStrait(
+      async (strait) => {
+        const error = await rejection(
+          register(
+            createClient({ apiUrl: strait.url, apiKey: "strait_wrong_key" }),
+            app,
+            {
+              url: HANDLER,
+              codeVersion: "v1",
+              signingSecret: SECRET_OF_HANDLER,
+            }
+          )
+        );
+        expect(error.code).toBe("authentication_required");
+        expect(error.status).toBe(401);
+        expect(everythingSaid(error)).not.toContain("strait_wrong_key");
+        expect(everythingSaid(error)).not.toContain(SECRET_OF_HANDLER);
+        expect(strait.writes()).toEqual([]);
+      },
+      {
+        over: {
+          "get-me": () => failure(401, "authentication_required"),
+        },
+      }
     );
-    expect(error.code).toBe("authentication_required");
-    expect(error.status).toBe(401);
-    expect(everythingSaid(error)).not.toContain("strait_wrong_key");
-    expect(writes(strait.seen)).toEqual([]);
-    expect(strait.jobs.size).toBe(0);
   });
 
-  test("DISP-153: the Effect entry registers the same way over the Effect client", async () => {
-    const strait = fakeStrait();
-    const program = Effect.gen(function* () {
-      const effectClient = yield* makeClient({
-        apiUrl: BASE_URL,
+  test("DISP-153: registerFromEnv reads STRAIT_API_URL, STRAIT_API_KEY and STRAIT_SIGNING_SECRET, and a reload writes nothing", async () => {
+    await withStrait(async (strait) => {
+      const env = {
+        STRAIT_API_URL: strait.url,
+        STRAIT_API_KEY: KEY,
+        STRAIT_SIGNING_SECRET: SECRET_OF_HANDLER,
+        STRAIT_WORKER_ADDR: "localhost:50051",
+      };
+      const options = { url: "http://localhost:3000/api/strait", env };
+      const first = await registerFromEnv(app, options);
+      expect(first.jobs[0]?.status).toBe("created");
+      expect(strait.api.of("register-workflows")[0]?.body).toMatchObject({
+        code_version: await resolveCodeVersion({ ...app, env }),
+        signing_secret: SECRET_OF_HANDLER,
+      });
+      const before = strait.writes().length;
+      const reload = await registerFromEnv(app, options);
+      expect(reload.jobs[0]?.status).toBe("unchanged");
+      expect(reload.workflows[0]?.status).toBe("unchanged");
+      expect(strait.writes()).toHaveLength(before);
+      expect(readStraitEnv(env)).toMatchObject({
+        apiUrl: strait.url,
         apiKey: KEY,
-      });
-      return yield* registerEffect(effectClient, {
-        url: HANDLER,
-        codeVersion: "sha256:ee55",
-        jobs: [sendEmail],
-        workflows: [checkout],
+        workerAddress: "localhost:50051",
+        signingSecret: SECRET_OF_HANDLER,
       });
     });
-    const result = await Effect.runPromise(
-      program.pipe(
-        Effect.provide([FetchHttpClient.layer, SecureRandom.layerWebCrypto]),
-        Effect.provideService(
-          FetchHttpClient.Fetch,
-          strait.fetch as typeof globalThis.fetch
-        )
-      )
-    );
-    expect(result.jobs[0]?.status).toBe("created");
-    expect(result.workflows?.workflows?.[0]?.status).toBe("created");
-    expect(strait.seen.at(-1)?.path).toBe("/v2/workflows/register");
   });
 
-  test("DISP-153: registerFromEnv reads STRAIT_API_URL, STRAIT_API_KEY and STRAIT_SIGNING_SECRET, and a reload registers nothing new", async () => {
-    const strait = fakeStrait();
-    const env = {
-      STRAIT_API_URL: BASE_URL,
-      STRAIT_API_KEY: KEY,
-      STRAIT_SIGNING_SECRET: "whsec_dev_secret_of_the_handler_0123456789",
-      STRAIT_WORKER_ADDR: "localhost:50051",
-    };
-    const options = {
-      url: "http://localhost:3000/api/strait",
-      jobs: [sendEmail],
-      workflows: [checkout],
-      env,
-      fetch: strait.fetch,
-    };
-    const first = await registerFromEnv(options);
-    expect(first.jobs[0]?.status).toBe("created");
-    const registered = strait.seen.at(-1)?.json as Record<string, unknown>;
-    expect(registered.code_version).toBe(
-      await resolveCodeVersion({
-        jobs: options.jobs,
-        workflows: options.workflows,
-        env,
-      })
-    );
-    expect(registered.signing_secret).toBe(env.STRAIT_SIGNING_SECRET);
-    const before = strait.seen.length;
-    const reload = await registerFromEnv(options);
-    expect(reload.jobs[0]?.status).toBe("unchanged");
-    expect(reload.workflows?.workflows?.[0]?.status).toBe("unchanged");
-    expect(
-      writes(strait.seen.slice(before)).map((request) => request.path)
-    ).toEqual(["/v2/workflows/register"]);
-    expect(readStraitEnv(env)).toMatchObject({
-      apiUrl: BASE_URL,
-      apiKey: KEY,
-      workerAddress: "localhost:50051",
-      signingSecret: env.STRAIT_SIGNING_SECRET,
+  test("SDK-152: register sends the version serve() reports when no codeVersion is given", async () => {
+    await withStrait(async (strait) => {
+      const handler = serve({ ...app, signingSecret: SECRET, env: {} });
+      const described = await handler(
+        await signedRequest({
+          runId: "dsc_01JF8Z3V6Q7RX2K9M4N5P6Q7R8",
+          body: '{"type":"describe"}',
+          idempotencyKey: undefined,
+          runToken: undefined,
+          headers: { "x-strait-call": "describe" },
+        })
+      );
+      const reported = (await described.json()).code_version;
+      expect(reported).toMatch(SHA256_VERSION);
+      expect(reported).toBe(await resolveCodeVersion({ ...app, env: {} }));
+      await withVersionEnv({}, () =>
+        register(createClient({ apiUrl: strait.url, apiKey: KEY }), app, {
+          url: HANDLER,
+          signingSecret: SECRET_OF_HANDLER,
+        })
+      );
+      expect(strait.api.of("register-workflows")[0]?.body).toMatchObject({
+        code_version: reported,
+      });
     });
   });
 });
@@ -818,11 +517,9 @@ describe("handler registration with an API key (DISP-153)", () => {
 const workflowCallFor = (codeVersion: string) =>
   signedRequest({
     contentType: "application/vnd.strait.workflow-call+json",
-    body: JSON.stringify({
-      protocol: "1.0",
-      workflow: "checkout",
-      code_version: codeVersion,
-    }),
+    body: JSON.stringify(
+      new Drive().nextCall({ workflow: "checkout", code_version: codeVersion })
+    ),
   });
 
 const SHA256_VERSION = /^sha256:[0-9a-f]{64}$/u;
@@ -964,7 +661,7 @@ describe("the code version of the running code (SDK-152)", () => {
   test("SDK-152: with nothing set, the code version is sha256 of the canonical JSON of the definitions", async () => {
     const version = await resolveCodeVersion({
       jobs: [{ slug: "send-email" }],
-      workflows: [{ slug: "checkout" }],
+      workflows: [defineWorkflow({ slug: "checkout" }, () => null)],
       env: {},
     });
     const canonical =
@@ -988,7 +685,7 @@ describe("the code version of the running code (SDK-152)", () => {
     expect(b).toBe(a);
     const changed = await resolveCodeVersion({
       jobs: [sendEmail, chargeOrder],
-      workflows: [{ ...checkout, versionGonePolicy: "move_on" }],
+      workflows: [checkoutWith("move_on")],
       env: {},
     });
     expect(changed).not.toBe(a);
@@ -1104,34 +801,23 @@ describe("the code version of the running code (SDK-152)", () => {
   test("SDK-152: serve() reports the same version as the worker and resolveCodeVersion for the same definitions", async () => {
     const definitions = { jobs: [sendEmail], workflows: [checkout] };
     const expected = await resolveCodeVersion({ ...definitions, env: {} });
-    const handler = serve({ ...definitions, signingSecret: SECRET, env: {} });
-    const gone = await handler(await workflowCallFor("sha256:0011"));
-    expect(gone.status).toBe(410);
-    expect((await gone.json()).code_version).toBe(expected);
-    const hosted = serve({
-      ...definitions,
-      signingSecret: SECRET,
-      env: { CF_PAGES_COMMIT_SHA: "5e6f7a8" },
-    });
-    const refused = await hosted(await workflowCallFor("sha256:0011"));
-    expect((await refused.json()).code_version).toBe("5e6f7a8");
-  });
-
-  test("SDK-152: register sends the version serve() reports when no codeVersion is given", async () => {
-    const strait = fakeStrait();
-    const api = createClient({
-      apiUrl: BASE_URL,
-      apiKey: KEY,
-      fetch: strait.fetch,
-    });
-    const definitions = { jobs: [sendEmail], workflows: [checkout] };
-    await withVersionEnv({}, () =>
-      register(api, { url: HANDLER, ...definitions })
-    );
-    const registered = strait.seen.at(-1)?.json as Record<string, unknown>;
-    expect(registered.code_version).toBe(
-      await resolveCodeVersion({ ...definitions, env: {} })
-    );
+    const versionOf = async (env: Readonly<Record<string, string>>) => {
+      const drive = new Drive();
+      const handler = serve({
+        ...definitions,
+        signingSecret: WORKFLOW_SECRET,
+        env,
+      });
+      const gone = await handler(
+        await drive.request(
+          drive.nextCall({ workflow: "checkout", code_version: "sha256:0011" })
+        )
+      );
+      expect(gone.status).toBe(410);
+      return (await gone.json()).code_version;
+    };
+    expect(await versionOf({})).toBe(expected);
+    expect(await versionOf({ CF_PAGES_COMMIT_SHA: "5e6f7a8" })).toBe("5e6f7a8");
   });
 });
 
@@ -1162,44 +848,6 @@ describe("the code version of workflows with schemas (SDK-152)", () => {
       env: {},
     });
     expect(new Set([plain, withInput, withOutput, otherOutput]).size).toBe(4);
-    // A registration with the same slug and input is the workflow without its output.
-    expect(
-      await resolveCodeVersion({
-        workflows: [{ slug: "charge", input: order }],
-        env: {},
-      })
-    ).toBe(withInput);
-  });
-
-  test("SDK-152: register sends the version serve() reports for a workflow of defineWorkflow with schemas", async () => {
-    const charge = chargeWith(Schema.Struct({ charged: Schema.Boolean }));
-    const definitions = { jobs: [sendEmail], workflows: [charge] };
-    const handler = serve({ ...definitions, signingSecret: SECRET, env: {} });
-    const described = await handler(
-      await signedRequest({
-        runId: "dsc_01JF8Z3V6Q7RX2K9M4N5P6Q7R8",
-        body: '{"type":"describe"}',
-        idempotencyKey: undefined,
-        runToken: undefined,
-        headers: { "x-strait-call": "describe" },
-      })
-    );
-    const reported = (await described.json()).code_version;
-    expect(reported).toMatch(SHA256_VERSION);
-    expect(reported).toBe(
-      await resolveCodeVersion({ ...definitions, env: {} })
-    );
-    const strait = fakeStrait();
-    const api = createClient({
-      apiUrl: BASE_URL,
-      apiKey: KEY,
-      fetch: strait.fetch,
-    });
-    await withVersionEnv({}, () =>
-      register(api, { url: HANDLER, ...definitions })
-    );
-    const registered = strait.seen.at(-1)?.json as Record<string, unknown>;
-    expect(registered.code_version).toBe(reported);
   });
 });
 

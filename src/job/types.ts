@@ -5,7 +5,8 @@
  * @module
  */
 import type { RunId } from "../client/ids";
-import type { AnySchema, Carried, Starts } from "../definition/carried";
+import type { AnySchema, Carried, Sent, Starts } from "../definition/carried";
+import type { BatchWindow, JobSettings } from "../definition/settings";
 import type { Duration } from "../duration";
 import type { CallContext } from "../serve/job-call";
 import type { StandardSchemaV1 } from "../standard-schema";
@@ -141,8 +142,8 @@ export interface KeyValue {
 }
 
 /**
- * What a job is: its slug, the schema of its input and, when it has them, the schema of its output and the errors it
- * declares.
+ * What a job is: its slug, the schema of its input and, when it has them, the schema of its output, the errors it
+ * declares and its settings.
  *
  * @example
  * ```ts
@@ -157,7 +158,9 @@ export interface JobDefinition<
   In extends AnySchema = AnySchema,
   Out extends AnySchema | undefined = AnySchema | undefined,
   Errors extends readonly AnyDeclaredError[] = readonly AnyDeclaredError[],
-> {
+  Debounce extends Duration | undefined = Duration | undefined,
+  Batch extends BatchWindow | undefined = BatchWindow | undefined,
+> extends JobSettings<NoInfer<Sent<In>>, Debounce, Batch> {
   /** What the job does. */
   readonly description?: string | undefined;
   /**
@@ -223,6 +226,8 @@ export interface Job<
   readonly run: (input: unknown, ctx: CallContext) => Promise<unknown>;
   /** The input schema as an adapter, which `createWorker()` checks the payload with. */
   readonly schema: SchemaAdapter<unknown>;
+  /** The settings that the code sets, which `register` brings Strait in line with. */
+  readonly settings: JobSettings;
   /** The slug, as Strait knows it and as `?strait_job=` names it. */
   readonly slug: Slug;
 }

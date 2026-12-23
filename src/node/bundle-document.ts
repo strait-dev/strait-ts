@@ -9,37 +9,47 @@
 import { Effect, Schema } from "effect";
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
+import { scheduleBodies } from "../definition/settings";
 import { isStraitError } from "../job/context";
-import type {
-  RegisteredJobLike,
-  WorkflowRegistration,
-} from "../register/request";
+import type { AnyJob } from "../job/types";
+import { bySlug } from "../register/definitions";
+import { handlerUrl } from "../register/endpoint";
 import {
+  checkCount,
   checkSlugs,
-  handlerUrl,
   jobFields,
-  registerWorkflowsBody,
+  workflowBody,
 } from "../register/request";
+import type { AnyWorkflow } from "../workflow/authoring/types";
 
 /** Where the bundle is, from the root of the project. */
 export const BUNDLE_FILE = ".strait/bundle.json";
 
 /** What a bundle is made of. */
 export interface BundleInput {
-  readonly jobs?: readonly RegisteredJobLike[] | undefined;
+  readonly jobs?: readonly AnyJob[] | undefined;
   readonly url: string;
-  readonly workflows?: readonly WorkflowRegistration[] | undefined;
+  readonly workflows?: readonly AnyWorkflow[] | undefined;
 }
 
-/** A code version that only exists to build the workflow bodies: the bundle holds none. */
-const PLACEHOLDER_VERSION = "bundle";
-
-const bySlug = <A extends { readonly slug: string }>(items: readonly A[]) =>
-  [...items].sort((a, b) => (a.slug < b.slug ? -1 : Number(a.slug > b.slug)));
+/** The schedules of a definition, each with what it starts. */
+const schedulesOf = (
+  kind: "job" | "workflow",
+  definition: AnyJob | AnyWorkflow
+) =>
+  scheduleBodies(
+    definition.settings.schedules,
+    `${kind} "${definition.slug}"`
+  ).map((schedule) => ({
+    target_kind: kind,
+    target_slug: definition.slug,
+    ...schedule,
+  }));
 
 /**
  * The bundle document: the v2 bundle format (`version` and `resources.jobs`, as `strait bundle` reads it), plus
- * `url` and `workflows` in the shape of `POST /v2/workflows/register`. Jobs and workflows are sorted by slug, so the
+ * `url` and `workflows` in the shape of `POST /v2/workflows/register`. A setting of a job is in it when the code sets it,
+ * and `resources.schedules` when the code has schedules. Jobs and workflows are sorted by slug, so the
  * order of the code does not change the version.
  */
 export const bundleDocument = (input: BundleInput) => {
@@ -47,14 +57,14 @@ export const bundleDocument = (input: BundleInput) => {
   const jobs = input.jobs ?? [];
   const workflows = input.workflows ?? [];
   checkSlugs(jobs, "jobs");
-  const body =
-    workflows.length === 0
-      ? undefined
-      : registerWorkflowsBody({
-          url: input.url,
-          codeVersion: PLACEHOLDER_VERSION,
-          workflows: bySlug(workflows),
-        });
+  checkSlugs(workflows, "workflows");
+  checkCount(workflows);
+  const schedules = [
+    ...bySlug(jobs).flatMap((job) => schedulesOf("job", job)),
+    ...bySlug(workflows).flatMap((workflow) =>
+      schedulesOf("workflow", workflow)
+    ),
+  ];
   return {
     version: "2",
     resources: {
@@ -62,9 +72,10 @@ export const bundleDocument = (input: BundleInput) => {
         slug: job.slug,
         ...jobFields(job, input.url),
       })),
+      ...(schedules.length === 0 ? {} : { schedules }),
     },
     url: input.url,
-    workflows: body?.workflows ?? [],
+    workflows: bySlug(workflows).map(workflowBody),
   };
 };
 

@@ -53,4 +53,22 @@ export const sendDay = defineJob(
   }
 );
 
-export const jobs = [sendReceipt, chargeCard, sendDay];
+/** Counts the stock again. The orders of ten seconds are one run, and one run a night counts everything. */
+export const countStock = defineJob(
+  {
+    slug: "count-stock",
+    input: z.object({ product: z.string(), full: z.boolean().default(false) }),
+    retry: { maxAttempts: 5, initialDelay: "2s" },
+    attemptTimeout: "5m",
+    concurrency: { total: 1 },
+    batch: { window: "10s", maxSize: 100 },
+    schedules: { nightly: { cron: "0 3 * * *", timezone: "Europe/Lisbon", input: { product: "all", full: true } } },
+  },
+  async (inputs) => {
+    //=> [job.batch.input] inputs: readonly { product: string; full: boolean }[]
+    const products = inputs.map((input) => input.product);
+    return { products };
+  }
+);
+
+export const jobs = [sendReceipt, chargeCard, sendDay, countStock];

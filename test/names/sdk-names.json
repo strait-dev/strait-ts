@@ -43,7 +43,8 @@
     "strait.timeout",
     "strait.transport",
     "strait.trigger_buffered",
-    "strait.trigger_many_failed"
+    "strait.trigger_many_failed",
+    "strait.workflow_not_registered"
   ],
   "names": [
     {
@@ -65,7 +66,24 @@
       "word": "define_job",
       "arguments": ["options", "handler"],
       "handler": ["input", "ctx"],
-      "options": ["description", "errors", "input", "name", "output", "slug"]
+      "options": [
+        "attempt_timeout",
+        "batch",
+        "concurrency",
+        "debounce",
+        "description",
+        "errors",
+        "input",
+        "name",
+        "output",
+        "queue",
+        "rate_limit",
+        "retry",
+        "run_timeout",
+        "schedules",
+        "slug",
+        "ttl"
+      ]
     },
     {
       "part": "definitions",
@@ -95,7 +113,20 @@
       "word": "define_workflow",
       "arguments": ["options", "handler"],
       "handler": ["input", "step", "ctx"],
-      "options": ["errors", "input", "name", "output", "slug"]
+      "options": [
+        "budget",
+        "call_timeout",
+        "description",
+        "errors",
+        "input",
+        "name",
+        "output",
+        "retry",
+        "run_timeout",
+        "schedules",
+        "slug",
+        "version_gone_policy"
+      ]
     },
     {
       "part": "client",
@@ -550,15 +581,15 @@
       "part": "serve",
       "on": "package",
       "word": "register",
-      "arguments": ["client", "options"],
+      "arguments": ["client", "app", "options"],
       "options": [
         "activate",
         "code_version",
+        "dry_run",
         "environment_id",
-        "jobs",
         "signing_secret",
         "url",
-        "workflows"
+        "worker"
       ]
     },
     {

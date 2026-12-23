@@ -378,7 +378,7 @@ const cases: readonly {
       // env: {} so the host the suite runs on gives no commit and no URL.
       const plain = serve({
         jobs: [echoJob([])],
-        workflows: [{ slug: "checkout" }],
+        workflows: [defineWorkflow({ slug: "checkout" }, () => null)],
         signingSecret: SECRET,
         env: {},
       });

@@ -1,155 +1,66 @@
 /**
- * Registration with the Promise client: `syncJobs` keeps the jobs of a `serve()` handler in step on `/v2/jobs`,
- * `registerWorkflows` sends its workflows and code version to `/v2/workflows/register`, and `register` does both.
- * Run it after a deploy, from a build step or a script, with an API key of the project.
+ * Registration with the Promise client: `register` brings Strait in line with the jobs, workflows, settings and
+ * schedules of an app. Run it after a deploy, from a build step or a script, with an API key of the project.
  *
  * @module
  */
 import { ConfigProvider, Effect } from "effect";
-import type { RegisterWorkflowsResponse } from "../client/_generated/types";
 import { callerOf } from "../client/caller";
-import type { StraitError } from "../client/errors";
-import { straitError } from "../client/errors";
-import type { EnvironmentId } from "../client/ids";
-import type { StraitClient } from "../client/promise";
 import { runPromise } from "../client/run-promise";
-import { isStraitError } from "../job/context";
+import type { AnyApp } from "../definition/app";
+import { apiOfPromises } from "./api";
 import { codeVersionFor, environmentOf } from "./code-version";
-import type { RegistrationApi } from "./core";
-import {
-  pickJob,
-  registerWith,
-  registerWorkflowsWith,
-  syncJobsWith,
-} from "./core";
+import { registerWith } from "./core";
 import { withDigest } from "./digest";
 import type {
   RegisterOptions,
   RegisterResult,
-  RegisterWorkflowsOptions,
+  RegistrationPromiseClient,
   ResolveCodeVersionOptions,
-  SyncedJob,
-  SyncJobsOptions,
 } from "./types";
 
-export {
-  jobEndpointUrl,
-  type RegisteredJobLike,
-  type WorkflowRegistration,
-} from "./request";
+export { jobEndpointUrl } from "./endpoint";
 export type {
+  RegisterChange,
+  RegisteredJob,
+  RegisteredSchedule,
+  RegisteredWorkflow,
   RegisterOptions,
   RegisterResult,
-  RegisterWorkflowsOptions,
+  RegisterServeOptions,
+  RegisterWorkerOptions,
   ResolveCodeVersionOptions,
-  SyncedJob,
-  SyncJobsOptions,
 } from "./types";
 
-/** The part of the Promise client registration uses. */
-type RegistrationPromiseClient = Pick<StraitClient, "jobs" | "workflows">;
-
-const call = <A>(run: () => Promise<A>): Effect.Effect<A, StraitError> =>
-  Effect.tryPromise({
-    try: run,
-    catch: (cause) =>
-      isStraitError(cause)
-        ? cause
-        : straitError(
-            "strait.transport",
-            cause instanceof Error ? cause.message : String(cause)
-          ),
-  });
-
-const apiOf = (
-  client: RegistrationPromiseClient,
-  environmentId: EnvironmentId | undefined
-): RegistrationApi => ({
-  findJob: (slug) =>
-    call(() => client.jobs.list({ query: { slug } })).pipe(
-      Effect.map((page) => pickJob(page, slug, environmentId))
-    ),
-  createJob: (body) => call(() => client.jobs.create({ body })),
-  updateJob: (id, body) =>
-    call(() => client.jobs.update({ path: { job_id: id }, body })),
-  registerWorkflows: (body) => call(() => client.workflows.register({ body })),
-});
-
 /**
- * Keeps the jobs of one `serve()` handler in step with the code. Each job is registered at the handler URL with
- * `?strait_job=<slug>`, with its name, description and the JSON Schema of its input and output: a job that is not
- * there is created, one that differs is updated, one that matches is left alone. Run it again with the same code and
- * every job is `unchanged`. A bad key rejects with `authentication_required` before anything is written.
+ * Brings Strait in line with an app: its jobs, workflows, settings and schedules. Run it after each deploy, with `url`
+ * for an app behind `serve()` or `worker: true` for one on a worker.
  *
- * @example
- * ```ts
- * import { createClient, syncJobs } from "@strait/ts";
- * import { jobs } from "./jobs";
- *
- * const client = createClient();
- * const synced = await syncJobs(client, { url: "https://shop.example.com/api/strait", jobs });
- * ```
- */
-export const syncJobs = (
-  client: RegistrationPromiseClient,
-  options: SyncJobsOptions
-): Promise<readonly SyncedJob[]> =>
-  runPromise(
-    syncJobsWith(apiOf(client, options.environmentId), options),
-    callerOf(syncJobs)
-  );
-
-/**
- * Registers the workflows of one `serve()` handler and its code version with `POST /v2/workflows/register`. The
- * same code version with the same definitions answers `unchanged`; the same code version with other definitions
- * rejects with `code_version_conflict`.
- *
- * @example
- * ```ts
- * import { createClient, registerWorkflows } from "@strait/ts";
- *
- * const client = createClient();
- * const answer = await registerWorkflows(client, {
- *   url: "https://shop.example.com/api/strait",
- *   codeVersion: process.env.STRAIT_CODE_VERSION ?? "",
- *   workflows: [{ slug: "checkout" }],
- * });
- * ```
- */
-export const registerWorkflows = (
-  client: RegistrationPromiseClient,
-  options: RegisterWorkflowsOptions
-): Promise<RegisterWorkflowsResponse> =>
-  runPromise(
-    registerWorkflowsWith(apiOf(client, undefined), options),
-    callerOf(registerWorkflows)
-  );
-
-/**
- * Registers a `serve()` handler: its jobs through {@link syncJobs}, then its workflows and code version through
- * {@link registerWorkflows}. It is idempotent: run it after every deploy.
+ * It reads what Strait has and writes only what differs, so the same code a second time writes nothing. A setting that
+ * the code leaves out is never sent: the dashboard keeps it. A schedule that left the code is deleted, and one that was
+ * made by hand is never touched. With `dryRun: true` it writes nothing and gives the same answer.
  *
  * @example
  * ```ts
  * import { createClient, register } from "@strait/ts";
- * import { jobs } from "./jobs";
+ * import { app } from "./app";
  *
- * const client = createClient();
- * const result = await register(client, {
+ * const result = await register(createClient(), app, {
  *   url: "https://shop.example.com/api/strait",
- *   codeVersion: process.env.STRAIT_CODE_VERSION,
- *   jobs,
+ *   signingSecret: process.env.STRAIT_SIGNING_SECRET,
  * });
+ * for (const job of result.jobs) {
+ *   console.log(`${job.slug}: ${job.status}`);
+ * }
  * ```
  */
 export const register = (
   client: RegistrationPromiseClient,
+  app: AnyApp,
   options: RegisterOptions
 ): Promise<RegisterResult> =>
   runPromise(
-    withDigest(
-      registerWith(apiOf(client, options.environmentId), options)
-    ).pipe(
+    withDigest(registerWith(apiOfPromises(client), app, options)).pipe(
       Effect.provideService(
         ConfigProvider.ConfigProvider,
         environmentOf(undefined)

@@ -1,190 +1,26 @@
-/** What a registration refuses before it sends anything, what it sends of each option, and the files of the build. */
+/** The edges of a definition, of the files of the build and of the run context. */
 import { describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Layer, Schema } from "effect";
-import { SecureRandom } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
-import { makeClient } from "../src/client/client";
 import * as ids from "../src/client/ids";
-import { createClient } from "../src/client/promise";
 import { defineJob } from "../src/job/define";
 import { makeMemoryRunApi } from "../src/job/run-api";
 import { httpRunApiLayer, RunApi } from "../src/job/run-api-layer";
 import { createRecordingFetch, writeBundle } from "../src/node/index";
-import {
-  registerWorkflows as registerWorkflowsEffect,
-  syncJobs as syncJobsEffect,
-} from "../src/register/effect";
-import { jobEndpointUrl, registerWorkflows } from "../src/register/index";
+import { jobEndpointUrl } from "../src/register/index";
 import { rejection } from "./client/flavors";
-import { answer, startContractApi, withApi } from "./support/contract-api";
+import { answer, startContractApi } from "./support/contract-api";
 import { sample } from "./support/contract-schema";
 import { recordingContext } from "./support/recording-context";
 
 const URL_OF = "https://shop.example.com/api/strait";
-const VERSION = "v1";
-
-describe("a workflow registration", () => {
-  const register = (api: { url: string }, options: object) =>
-    registerWorkflows(
-      createClient({ apiUrl: api.url, apiKey: "strait_test" }),
-      {
-        url: URL_OF,
-        codeVersion: VERSION,
-        workflows: [{ slug: "checkout" }],
-        ...options,
-      } as never
-    );
-
-  const refused: readonly (readonly [string, object, string, string])[] = [
-    ["a URL that is relative", { url: "/api/strait" }, "url", "absolute URL"],
-    ["a URL that is not http", { url: "ftp://a.example" }, "url", "ftp:"],
-    [
-      "a slug with a space",
-      { workflows: [{ slug: "check out" }] },
-      "workflows",
-      '"check out"',
-    ],
-    ["an empty slug", { workflows: [{ slug: "" }] }, "workflows", "empty slug"],
-    [
-      "one slug twice",
-      { workflows: [{ slug: "a" }, { slug: "a" }] },
-      "workflows",
-      '"a"',
-    ],
-    [
-      "101 workflows",
-      { workflows: Array.from({ length: 101 }, (_, i) => ({ slug: `w${i}` })) },
-      "workflows",
-      "101 workflows",
-    ],
-    [
-      "a short secret",
-      { signingSecret: "s".repeat(31) },
-      "signingSecret",
-      "32 to 4096",
-    ],
-    [
-      "a long secret",
-      { signingSecret: "s".repeat(4097) },
-      "signingSecret",
-      "32 to 4096",
-    ],
-  ];
-  for (const [what, options, field, message] of refused) {
-    test(`${what} is refused with its field, and nothing is sent`, async () => {
-      await withApi({}, async (api) => {
-        const error = await rejection(register(api, options));
-        expect(error).toMatchObject({ code: "strait.invalid_config", field });
-        expect((error as unknown as Error).message).toContain(message);
-        // A secret is never in the message of its own error.
-        expect((error as unknown as Error).message).not.toContain("ssss");
-        expect(api.seen).toEqual([]);
-      });
-    });
-  }
-
-  test("every option of a workflow is sent under its name of the contract, and an unset one is left out", async () => {
-    await withApi(
-      {
-        "register-workflows": () =>
-          answer(200, sample("RegisterWorkflowsResponse")),
-      },
-      async (api) => {
-        await register(api, {
-          workflows: [
-            {
-              slug: "checkout",
-              name: "Checkout",
-              description: "Takes an order",
-              retry: {
-                maxAttempts: 4,
-                backoff: "custom",
-                delays: ["1s", 5000],
-                initialDelay: "1s",
-                maxDelay: "1m",
-                jitterPct: 10,
-                retryOn: ["job_error"],
-                giveUpAfter: "10m",
-              },
-              budget: 1000,
-              callTimeout: "2s",
-              runTimeout: "3s",
-              versionGonePolicy: "hold",
-            },
-            { slug: "plain" },
-          ],
-        });
-        const [seen] = api.of("register-workflows");
-        expect(seen?.body).toHaveProperty("workflows", [
-          {
-            slug: "checkout",
-            name: "Checkout",
-            description: "Takes an order",
-            retry: {
-              max_attempts: 4,
-              backoff: "custom",
-              delays_secs: [1, 5],
-              initial_delay_secs: 1,
-              max_delay_secs: 60,
-              jitter_pct: 10,
-              retry_on: ["job_error"],
-              give_up_after_secs: 600,
-            },
-            budget_ms: 1000,
-            timeout_ms: 2000,
-            run_timeout_ms: 3000,
-            version_gone_policy: "hold",
-          },
-          { slug: "plain" },
-        ]);
-      }
-    );
-  });
-
-  test("the Effect entry registers over the Effect client, and syncs no jobs with no write", async () => {
-    await withApi(
-      {
-        "register-workflows": () =>
-          answer(200, sample("RegisterWorkflowsResponse")),
-      },
-      async (api) => {
-        const program = Effect.gen(function* () {
-          const client = yield* makeClient({
-            apiUrl: api.url,
-            apiKey: "strait_test",
-          });
-          yield* registerWorkflowsEffect(client, {
-            url: URL_OF,
-            codeVersion: VERSION,
-            workflows: [{ slug: "checkout" }],
-          });
-          return yield* syncJobsEffect(client, { url: URL_OF, jobs: [] });
-        });
-        expect(
-          await Effect.runPromise(
-            program.pipe(
-              Effect.provide(
-                Layer.merge(FetchHttpClient.layer, SecureRandom.layerWebCrypto)
-              )
-            )
-          )
-        ).toEqual([]);
-        expect(api.of("register-workflows")).toHaveLength(1);
-        expect(api.seen.filter((seen) => seen.method !== "GET")).toHaveLength(
-          1
-        );
-      }
-    );
-  });
-
-  test("jobEndpointUrl replaces a strait_job that is there", () => {
-    expect(jobEndpointUrl(`${URL_OF}?strait_job=old&x=1`, "new")).toBe(
-      `${URL_OF}?strait_job=new&x=1`
-    );
-  });
+test("jobEndpointUrl replaces a strait_job that is there", () => {
+  expect(jobEndpointUrl(`${URL_OF}?strait_job=old&x=1`, "new")).toBe(
+    `${URL_OF}?strait_job=new&x=1`
+  );
 });
 
 test("the slug of a job is lowercase letters, digits and single dashes", () => {

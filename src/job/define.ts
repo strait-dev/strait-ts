@@ -16,6 +16,13 @@ import type {
   OutputType,
   Returned,
 } from "../definition/output";
+import type {
+  BatchWindow,
+  HandlerInput,
+  OneWindow,
+  StartsWith,
+} from "../definition/settings";
+import type { Duration } from "../duration";
 import type { AnyDeclaredError } from "../workflow/authoring/declared";
 import { toPromiseContext } from "./bridge";
 import { HandlerFailed, makeJob } from "./job";
@@ -51,12 +58,15 @@ export const defineJob = <
   R extends CodeResult,
   Out extends AnySchema | undefined = undefined,
   const Errors extends readonly AnyDeclaredError[] = readonly [],
+  const Debounce extends Duration | undefined = undefined,
+  const Batch extends BatchWindow | undefined = undefined,
 >(
-  options: JobDefinition<Slug, In, Out, Errors> & {
-    readonly output?: Out & Readable<Out>;
-  },
+  options: JobDefinition<Slug, In, Out, Errors, Debounce, Batch> &
+    OneWindow<Debounce, Batch> & {
+      readonly output?: Out & Readable<Out>;
+    },
   handler: (
-    input: Handled<In>,
+    input: HandlerInput<Handled<In>, Batch>,
     ctx: RunContext<Sent<In>>
   ) => OrPromise<R, Returned<Out>>
 ): Job<
@@ -65,7 +75,7 @@ export const defineJob = <
   OutputType<R, Out>,
   Errors,
   JsonType<R, Out>,
-  "always"
+  StartsWith<Debounce, Batch>
 > =>
   makeJob(
     options,
@@ -74,7 +84,10 @@ export const defineJob = <
         try: (signal) =>
           new Promise<unknown>((resolve) =>
             resolve(
-              handler(input as Handled<In>, toPromiseContext(ctx, signal))
+              handler(
+                input as HandlerInput<Handled<In>, Batch>,
+                toPromiseContext(ctx, signal)
+              )
             )
           ),
         catch: (cause) => new HandlerFailed({ cause }),

@@ -61,6 +61,14 @@ export {
   type EventDefinition,
   type EventRef,
 } from "./definition/event";
+export type {
+  BatchWindow,
+  ConcurrencyLimits,
+  JobSettings,
+  RateLimit,
+  Schedule,
+  WorkflowSettings,
+} from "./definition/settings";
 export { StraitError } from "./errors";
 export { defineJob } from "./job/define";
 export type { RunContext, Store } from "./job/promise";
@@ -91,16 +99,15 @@ export {
 } from "./pipeline/index";
 export {
   jobEndpointUrl,
-  type RegisteredJobLike,
+  type RegisterChange,
+  type RegisteredJob,
+  type RegisteredSchedule,
+  type RegisteredWorkflow,
   type RegisterOptions,
   type RegisterResult,
-  type RegisterWorkflowsOptions,
+  type RegisterServeOptions,
+  type RegisterWorkerOptions,
   register,
-  registerWorkflows,
-  type SyncedJob,
-  type SyncJobsOptions,
-  syncJobs,
-  type WorkflowRegistration,
 } from "./register/index";
 export type { RetryPolicy } from "./retry";
 export { customSchema } from "./schema-adapters/custom";

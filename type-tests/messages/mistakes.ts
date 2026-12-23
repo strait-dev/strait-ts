@@ -1,9 +1,9 @@
 /**
- * T8: 15 mistakes a customer makes often. `bun run check:types --write` saves what the compiler says of each in
+ * T8: 18 mistakes a customer makes often. `bun run check:types --write` saves what the compiler says of each in
  * `saved.md`, and the check fails when a text changes or is too long to read.
  */
 import { CardDeclined, checkout, reserveStock, sendReceipt } from "@shop/jobs";
-import { createClient, defineError, defineJob, defineWorkflow, type RunContext, type Step } from "@strait/ts";
+import { createClient, defineApp, defineError, defineJob, defineWorkflow, register, type RunContext, type Step } from "@strait/ts";
 import { serve } from "@strait/ts/serve";
 import { testJob, testWorkflow } from "@strait/ts/testing";
 import { z } from "zod";
@@ -55,5 +55,14 @@ export const jobOption = createClient().trigger(reserveStock, { orderId: "o_1", 
 
 //# a client that was given a job in place of the type of an app
 export const jobAsApp = createClient<typeof sendReceipt>();
+
+//# a job with a debounce window and a batch
+export const twoWindows = defineJob({ slug: "a", input: z.object({}), debounce: "10s", batch: { window: "10s" } }, async () => null);
+
+//# a schedule without its input
+export const noInputOfSchedule = defineJob({ slug: "a", input: z.object({ id: z.string() }), schedules: { nightly: { cron: "@daily" } } }, async () => null);
+
+//# an app registered for serve() and for a worker
+export const twoPlaces = register(createClient(), defineApp({ jobs: [sendReceipt] }), { url: "https://a.example.com", worker: true });
 
 export const used = [ctx, defineWorkflow];

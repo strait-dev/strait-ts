@@ -3,7 +3,8 @@
  * a step of a customer is tried again, so each one is checked alone, for a step and for a registered workflow.
  */
 import { describe, expect, test } from "bun:test";
-import { createClient, defineWorkflow, register } from "../src/index";
+import { defineWorkflow } from "../src/index";
+import { definitionsDocument } from "../src/register/definitions";
 import type { RetryPolicy } from "../src/retry";
 import { retryBody } from "../src/retry";
 import { testWorkflow } from "../src/testing/index";
@@ -62,23 +63,9 @@ const savedWith = async (retry: RetryPolicy): Promise<string> => {
 };
 
 /** The body of the registration of a workflow. */
-const registeredWith = async (retry: RetryPolicy): Promise<string> => {
-  const bodies: string[] = [];
-  const client = createClient({
-    apiKey: "sk_test",
-    apiUrl: "https://api.example.com",
-    retry: { maxRetries: 0 },
-    fetch: async (input, init) => {
-      bodies.push(await new Request(input, init).text());
-      return Response.json({}, { status: 400 });
-    },
-  });
-  await register(client, {
-    url: "https://app.example.com/api/strait",
-    codeVersion: "v1",
-    workflows: [{ slug: "flow", retry }],
-  }).catch(() => undefined);
-  return bodies.join("\n");
+const registeredWith = (retry: RetryPolicy): string => {
+  const flow = defineWorkflow({ slug: "flow", retry }, () => null);
+  return JSON.stringify(definitionsDocument({ workflows: [flow] }));
 };
 
 describe("each field on the wire", () => {
@@ -86,8 +73,8 @@ describe("each field on the wire", () => {
     expect(await savedWith(retry)).toContain(`"retry":${wire}`);
   });
 
-  test.each(FIELDS)("%j of a workflow", async (retry, wire) => {
-    expect(await registeredWith(retry)).toContain(`"retry":${wire}`);
+  test.each(FIELDS)("%j of a workflow", (retry, wire) => {
+    expect(registeredWith(retry)).toContain(`"retry":${wire}`);
   });
 
   test("a field that is undefined is left out", async () => {
@@ -113,12 +100,12 @@ describe("a policy that Strait would not follow", () => {
       { delays: Array.from({ length: 101 }, () => "1s") },
       "retry.delays is not a list",
     ],
-  ])("%j is refused before anything is sent", async (retry, message) => {
+  ])("%j is refused when it is written", (retry, message) => {
     expect(retryBody(retry, "The step")).toHaveProperty(
       "what",
       expect.stringContaining(message)
     );
-    expect(await registeredWith(retry)).toBe("");
+    expect(() => registeredWith(retry)).toThrow(message);
   });
 
   test("a policy that is no object is refused", () => {

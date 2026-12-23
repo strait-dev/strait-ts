@@ -26,6 +26,20 @@ export const sendMail = defineJob(
     })
 );
 
+/** Counts the opened emails, with all those of a minute in one run. */
+export const countOpened = defineJob(
+  {
+    slug: "count-opened",
+    input: Schema.Struct({ messageId: Schema.String }),
+    batch: { window: "1m" },
+  },
+  (inputs) => {
+    //=> [effect.job.batch.input] inputs: readonly { readonly messageId: string }[]
+    const opened = inputs.length;
+    return Effect.succeed({ opened });
+  }
+);
+
 /** Picks the text of a newsletter for one reader. */
 export const pickText = defineWorkflow(
   {

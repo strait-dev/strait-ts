@@ -21,6 +21,13 @@ import type {
   OutputType,
   Returned,
 } from "../definition/output";
+import type {
+  BatchWindow,
+  HandlerInput,
+  OneWindow,
+  StartsWith,
+} from "../definition/settings";
+import type { Duration } from "../duration";
 import type { AnyDeclaredError } from "../workflow/authoring/declared";
 import type { UndeclaredError } from "../workflow/authoring/effect-types";
 import type { EffectRunContext } from "./context";
@@ -56,12 +63,15 @@ export const defineEffectJob = <
   E,
   Out extends AnySchema | undefined = undefined,
   const Errors extends readonly AnyDeclaredError[] = readonly [],
+  const Debounce extends Duration | undefined = undefined,
+  const Batch extends BatchWindow | undefined = undefined,
 >(
-  options: JobDefinition<Slug, In, Out, Errors> & {
-    readonly output?: Out & Readable<Out>;
-  },
+  options: JobDefinition<Slug, In, Out, Errors, Debounce, Batch> &
+    OneWindow<Debounce, Batch> & {
+      readonly output?: Out & Readable<Out>;
+    },
   handler: (
-    input: Handled<In>,
+    input: HandlerInput<Handled<In>, Batch>,
     ctx: EffectRunContext<Sent<In>>
   ) => Effect.Effect<
     Checked<R, Returned<Out>>,
@@ -73,12 +83,12 @@ export const defineEffectJob = <
   OutputType<R, Out>,
   Errors,
   JsonType<R, Out>,
-  "always"
+  StartsWith<Debounce, Batch>
 > =>
   makeJob(
     options,
     (input, ctx) =>
-      handler(input as Handled<In>, ctx).pipe(
+      handler(input as HandlerInput<Handled<In>, Batch>, ctx).pipe(
         Effect.mapError((cause) => new HandlerFailed({ cause }))
       ),
     serveCall

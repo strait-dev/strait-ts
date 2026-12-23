@@ -14,6 +14,7 @@ import type {
   Sent,
 } from "../../definition/carried";
 import type { EventRef } from "../../definition/event";
+import type { WorkflowSettings } from "../../definition/settings";
 import type { Duration } from "../../duration";
 import type { AnyJob } from "../../job/types";
 import type { RetryPolicy } from "../../retry";
@@ -537,7 +538,7 @@ export interface Step {
 }
 
 /**
- * The options of a workflow: its slug, the schemas of its input and output, and the errors it declares. A schema is
+ * The options of a workflow: its slug, the schemas of its input and output, the errors it declares and its settings. A schema is
  * an Effect Schema or any Standard Schema (Zod, Valibot, ArkType, ...), as the schemas of `defineJob` are; the types of
  * the input and the output of the code come from them.
  *
@@ -556,7 +557,10 @@ export interface WorkflowOptions<
   In extends AnySchema | undefined = AnySchema | undefined,
   Out extends AnySchema | undefined = AnySchema | undefined,
   Errors extends readonly AnyDeclaredError[] = readonly AnyDeclaredError[],
-> {
+  Input = unknown,
+> extends WorkflowSettings<NoInfer<Input>> {
+  /** What the workflow does. */
+  readonly description?: string | undefined;
   /**
    * The errors the workflow declares. A step or a child run that failed with one of these types throws it as its
    * class, with its data checked by its schema, and a parent that invokes this workflow gets them the same way. In the
@@ -619,6 +623,8 @@ export interface WorkflowDefinition<
   readonly "~types"?:
     | Carried<Slug, Input, Output, Json, Errors, "always">
     | undefined;
+  /** What the workflow does, when the code says it. */
+  readonly description?: string | undefined;
   /** The errors the workflow declares. */
   readonly errors: Errors;
   /** The schema of the input, when the workflow has one. */
@@ -628,6 +634,8 @@ export interface WorkflowDefinition<
   readonly name?: string | undefined;
   /** The schema of the output, when the workflow has one. */
   readonly output?: AnySchema | undefined;
+  /** The settings that the code sets, which `register` or the worker brings Strait in line with. */
+  readonly settings: WorkflowSettings;
   /** The slug of the workflow in Strait. */
   readonly slug: Slug;
 }

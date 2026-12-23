@@ -22,6 +22,7 @@ import { Digest, Mac, SecureRandom } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
 import { version as SDK_VERSION } from "../../package.json";
 import type { OptionsFor } from "../definition/app";
+import { workflowSettingsBody } from "../definition/settings";
 import type { Duration } from "../duration";
 import type { LoggerOption } from "../log/logger";
 import { makeLog } from "../log/logger";
@@ -267,6 +268,12 @@ const workflowsOf = (
   return Effect.succeed(
     streamWorkflowCalls({
       workflows: workflows.success,
+      settings: new Map(
+        list.map(({ description, settings, slug }) => [
+          slug,
+          { description, ...workflowSettingsBody(settings, slug) },
+        ])
+      ),
       codeVersion,
       apiUrl,
     }).pipe(Layer.provide([FetchHttpClient.layer, Digest.layerWebCrypto]))

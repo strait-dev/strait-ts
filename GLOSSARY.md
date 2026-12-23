@@ -84,6 +84,31 @@ _Avoid_: Input, body, data
 How often a failed attempt or step is tried again, and how long to wait between tries.
 _Avoid_: Backoff (that is one part of it)
 
+**Setting**:
+What the code says about how Strait runs a job or a workflow, such as its retry policy, timeouts, limits and schedules.
+One that the code leaves out is kept as it is in Strait.
+_Avoid_: Config, policy (alone)
+
+**Attempt timeout**:
+How long one attempt of a job may take. The run timeout counts every attempt and the waits between them.
+_Avoid_: Timeout (alone), job timeout
+
+**Debounce window**:
+How long Strait waits for a newer trigger of a job before it runs the last one.
+_Avoid_: Throttle, delay
+
+**Batch**:
+The triggers of a job that Strait collects into one run, whose handler gets a list of inputs.
+_Avoid_: Bulk trigger (that starts many runs), group
+
+**Concurrency limit**:
+How many runs of a job go at once, in total or for one concurrency key.
+_Avoid_: Parallelism, rate limit
+
+**Rate limit**:
+How many runs of a job start in a window of time.
+_Avoid_: Throttle, concurrency limit
+
 ## Starting and following runs
 
 **Trigger**:
@@ -137,8 +162,12 @@ One build of a customer's code, as registered with Strait. A run stays on the co
 _Avoid_: Release, deployment, workflow version
 
 **Registration**:
-The SDK telling Strait which jobs, workflows and tools a code version serves, and where.
+The SDK telling Strait which jobs, workflows and tools a code version serves, where, and with which settings.
 _Avoid_: Sync (there Strait asks the endpoint), deploy
+
+**Dry run**:
+A registration that reads and compares and writes nothing, to show what a real one would change.
+_Avoid_: Preview, plan, test run
 
 ## Inside a workflow
 

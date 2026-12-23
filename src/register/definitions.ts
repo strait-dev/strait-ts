@@ -1,22 +1,19 @@
 /**
  * The definitions of a deploy, as one document: the input of the code version hash and of the describe answer of
- * `serve()`. It holds the jobs (slug and the JSON Schema of the input and the result) and the workflows in the shape
- * of `POST /v2/workflows/register`, with `result_schema` when a workflow has an output schema, each list sorted by
- * slug. Nothing here names an Effect type.
+ * `serve()`. It holds the jobs (slug, the JSON Schema of the input and the result, and the settings) and the workflows
+ * in the shape of `POST /v2/workflows/register`, with `result_schema` and `schedules` when a workflow has them, each
+ * list sorted by slug. A setting is in it only when the code sets it, so a definition without settings keeps its hash. Nothing here names an Effect type.
  *
  * @module
  */
 import type { RegisterWorkflowsWorkflow } from "../client/_generated/types";
-import type { AnySchema } from "../definition/carried";
+import type { JobSettingsBody, ScheduleBody } from "../definition/settings";
+import { jobSettingsBody, scheduleBodies } from "../definition/settings";
 import type { JsonSchemaLike } from "../job/schema";
 import { jsonSchemaOf } from "../job/schema";
 import type { AnyWorkflow } from "../workflow/authoring/types";
-import type {
-  RegisteredJobLike,
-  WorkflowEntry,
-  WorkflowRegistration,
-} from "./request";
-import { checkSlugs, registrationOf, workflowBody } from "./request";
+import type { JobEntry } from "./request";
+import { checkSlugs, workflowBody } from "./request";
 
 /**
  * The variables in which a host gives the git commit of a build, in the order they are read: Vercel, Cloudflare
@@ -43,19 +40,25 @@ export const HOST_URL_VARIABLES = [
   "RENDER_EXTERNAL_URL",
 ] as const;
 
-/** A job in the definitions: its slug and the JSON Schema of its input and of its result, or `null`. */
-export interface JobDefinitionEntry {
+/**
+ * A job in the definitions: its slug, the JSON Schema of its input and of its result, or `null`, and the settings that
+ * its code sets, with the names of `POST /v2/jobs`.
+ */
+export interface JobDefinitionEntry extends JobSettingsBody {
   readonly input_schema: JsonSchemaLike | null;
   readonly result_schema: JsonSchemaLike | null;
+  /** The schedules of the code, each with the prefix that marks it. Left out when there are none. */
+  readonly schedules?: readonly ScheduleBody[];
   readonly slug: string;
 }
 
 /**
- * A workflow in the definitions: its body of `POST /v2/workflows/register`, and the JSON Schema of its output when it
- * has one. Registration has no field for the output; the describe answer and the hash do.
+ * A workflow in the definitions: its body of `POST /v2/workflows/register`, and the JSON Schema of its output and its
+ * schedules when it has them. Registration has no field for these; the describe answer and the hash do.
  */
 export type WorkflowDefinitionEntry = RegisterWorkflowsWorkflow & {
   readonly result_schema?: JsonSchemaLike;
+  readonly schedules?: readonly ScheduleBody[];
 };
 
 /** The definitions of a deploy. */
@@ -64,35 +67,42 @@ export interface DefinitionsDocument {
   readonly workflows: readonly WorkflowDefinitionEntry[];
 }
 
-/**
- * What the definitions are made of: jobs as `defineJob` gives them (or any object with a slug), and workflows as
- * `defineWorkflow` gives them (read as their name and schemas) or as registrations.
- */
+/** What the definitions are made of: jobs of `defineJob` or any object with a slug, and workflows of `defineWorkflow`. */
 export interface DefinitionsInput {
-  readonly jobs?:
-    | readonly (RegisteredJobLike | { readonly slug: string })[]
-    | undefined;
-  readonly workflows?:
-    | readonly (AnyWorkflow | WorkflowRegistration)[]
-    | undefined;
+  readonly jobs?: readonly { readonly slug: string }[] | undefined;
+  readonly workflows?: readonly AnyWorkflow[] | undefined;
 }
 
-const bySlug = <A extends { readonly slug: string }>(items: readonly A[]) =>
+/** Definitions sorted by slug, so that the order of the code changes nothing. */
+export const bySlug = <A extends { readonly slug: string }>(
+  items: readonly A[]
+) =>
   [...items].sort((a, b) => (a.slug < b.slug ? -1 : Number(a.slug > b.slug)));
 
-const schemaOf = (
-  job: object,
-  key: "input" | "output"
-): AnySchema | undefined =>
-  key in job
-    ? ((job as Record<string, unknown>)[key] as AnySchema | undefined)
-    : undefined;
+/** The schedules of a definition as a field, which is there only when the code has some. */
+const schedulesField = (schedules: readonly ScheduleBody[]) =>
+  schedules.length === 0 ? {} : { schedules };
+
+const jobEntry = (job: JobEntry): JobDefinitionEntry => ({
+  slug: job.slug,
+  input_schema: jsonSchemaOf(job.input, "input") ?? null,
+  result_schema: jsonSchemaOf(job.output, "output") ?? null,
+  ...jobSettingsBody(job.settings ?? {}, job.slug),
+  ...schedulesField(
+    scheduleBodies(job.settings?.schedules, `job "${job.slug}"`)
+  ),
+});
 
 /** A workflow in the definitions: its register body, with `result_schema` when its output has a JSON Schema form. */
-const workflowEntry = (workflow: WorkflowEntry): WorkflowDefinitionEntry => {
-  const body = workflowBody(workflow);
+const workflowEntry = (workflow: AnyWorkflow): WorkflowDefinitionEntry => {
   const result = jsonSchemaOf(workflow.output, "output");
-  return result === undefined ? body : { ...body, result_schema: result };
+  return {
+    ...workflowBody(workflow),
+    ...(result === undefined ? {} : { result_schema: result }),
+    ...schedulesField(
+      scheduleBodies(workflow.settings.schedules, `workflow "${workflow.slug}"`)
+    ),
+  };
 };
 
 /**
@@ -104,15 +114,11 @@ export const definitionsDocument = (
   input: DefinitionsInput
 ): DefinitionsDocument => {
   const jobs = input.jobs ?? [];
-  const workflows = (input.workflows ?? []).map(registrationOf);
+  const workflows = input.workflows ?? [];
   checkSlugs(jobs, "jobs");
   checkSlugs(workflows, "workflows");
   return {
-    jobs: bySlug(jobs).map((job) => ({
-      slug: job.slug,
-      input_schema: jsonSchemaOf(schemaOf(job, "input"), "input") ?? null,
-      result_schema: jsonSchemaOf(schemaOf(job, "output"), "output") ?? null,
-    })),
+    jobs: bySlug(jobs).map(jobEntry),
     workflows: bySlug(workflows).map(workflowEntry),
   };
 };

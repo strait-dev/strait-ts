@@ -23,6 +23,19 @@ const waiting = (ran: string[]) =>
   });
 
 describe("runTimeout", () => {
+  test("the one of the workflow holds when the test gives none", async () => {
+    const own = defineWorkflow(
+      { slug: "own-timeout", runTimeout: "1h" },
+      (_input, step) => step.sleep("wait", "2h")
+    );
+    const run = testWorkflow(own, {});
+    await run.drive();
+    expect(await run.advance("3h")).toMatchObject({ status: "timed_out" });
+    const longer = testWorkflow(own, { runTimeout: "5h" });
+    await longer.drive();
+    expect(await longer.advance("3h")).toMatchObject({ status: "completed" });
+  });
+
   test("a run that waits ends timed_out at its deadline, and its cleanup runs", async () => {
     const ran: string[] = [];
     const run = testWorkflow(waiting(ran), {

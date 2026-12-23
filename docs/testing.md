@@ -49,8 +49,8 @@ gives the outcome.
 
 The options are `input` (required when the workflow takes one), `journal` (rows saved before the first call, as a run
 that ran before), `now` (the time the run starts, a `Date`, an ISO string or epoch milliseconds), `codeVersion`
-(default `test`), `retry` (the retry policy of the workflow, as `register()` sends it) and `runTimeout` (how long the
-whole run may take, waits included, from `"1s"` to `"30d"`, as `register()` sends it).
+(default `test`), `retry` and `runTimeout` (in place of those of the workflow; `runTimeout` is how long the whole run may
+take, waits included, from `"1s"` to `"30d"`).
 
 The `ctx` of the workflow has the `runId` `run_test` and the `idempotencyKey` `ik_test` in every call.
 

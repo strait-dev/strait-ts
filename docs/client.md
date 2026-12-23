@@ -99,8 +99,9 @@ if (trigger.started) {
 }
 ```
 
-A job with a debounce window or a batch buffers every trigger. Without one of the two keys, that trigger rejects with
-`strait.trigger_buffered`: Strait took it, so do not send it again.
+A job with a debounce window or a batch buffers every trigger. When its code sets `debounce` or `batch`, the types of every
+trigger say so. When only the dashboard does, and the trigger has neither key, it rejects with `strait.trigger_buffered`:
+Strait took it, so do not send it again. A trigger of `strait.app` has no code to ask, so it gives `started: false` then.
 
 A workflow refuses the options of a job with `strait.invalid_input`, which names the option. The types refuse them too.
 

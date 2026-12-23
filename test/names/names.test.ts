@@ -60,7 +60,6 @@ const OPTION_TYPES = {
 } as const;
 
 const BRAND = "ids are texts; TypeScript gives each kind a type of its own";
-const SPLIT = "a half of register, which is to replace it";
 const PIPELINE = "a pipeline is configuration, and an SDK may leave it out";
 const VALUE = "a constant, not a call";
 const CLASS = "the class; its fields are in the list";
@@ -113,9 +112,7 @@ const ONLY_TYPESCRIPT: Readonly<Record<string, string>> = {
   "package.isRunEnded": "narrows the type of a status",
   "package.jobEndpointUrl": "for a job made with the REST calls",
   "package.registerPipeline": PIPELINE,
-  "package.registerWorkflows": SPLIT,
   "package.serve(env)": "the environment of a host without process.env",
-  "package.syncJobs": SPLIT,
   "strait_error._tag": EFFECT,
   "strait_error.cause": OF_ERROR,
   "strait_error.name": OF_ERROR,

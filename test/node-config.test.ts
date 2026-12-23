@@ -3,8 +3,15 @@
  * is no config file.
  */
 import { describe, expect, test } from "bun:test";
+import { Schema } from "effect";
 import type { FetchLike } from "../src/client/promise";
+import { defineApp } from "../src/definition/app";
+import { defineJob } from "../src/job/define";
 import { readStraitEnv, registerFromEnv } from "../src/node/index";
+
+const app = defineApp({
+  jobs: [defineJob({ slug: "send-email", input: Schema.Unknown }, () => null)],
+});
 
 describe("the Strait environment", () => {
   test("readStraitEnv reads STRAIT_API_URL, STRAIT_API_KEY, STRAIT_WORKER_ADDR, STRAIT_SIGNING_SECRET and STRAIT_CODE_VERSION", () => {
@@ -48,7 +55,7 @@ describe("the Strait environment", () => {
   });
 
   test("registerFromEnv without STRAIT_API_KEY rejects with the fix", async () => {
-    const error = await registerFromEnv({
+    const error = await registerFromEnv(app, {
       url: "http://localhost:3000/api/strait",
       env: {},
     }).catch((thrown: unknown) => thrown);
@@ -66,9 +73,8 @@ describe("the Strait environment", () => {
       return Promise.resolve(Response.json({ data: [], has_more: false }));
     };
     const register = (over: Record<string, string>, fetch: FetchLike) =>
-      registerFromEnv({
+      registerFromEnv(app, {
         url: "http://localhost:3000/api/strait",
-        jobs: [{ slug: "send-email" }],
         env: {
           STRAIT_API_URL: "https://strait.dev/",
           STRAIT_API_KEY: "strait_env",
@@ -78,7 +84,7 @@ describe("the Strait environment", () => {
       }).catch((thrown: unknown) => thrown);
     await register({}, answer);
     expect(seen[0]).toEqual({
-      url: "https://strait.dev/v2/jobs?slug=send-email",
+      url: "https://strait.dev/v2/me",
       authorization: "Bearer strait_env",
     });
     const late = await register(
