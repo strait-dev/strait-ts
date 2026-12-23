@@ -31,13 +31,15 @@ const entry = {
   "testing/index": "src/testing/index.ts",
 };
 
-const EFFECT_IMPORT = /^import \{(?<names>[^}]*)\} from "(?<from>effect(?:\/[a-z]+)?)";$/gmu;
+const EFFECT_IMPORT =
+  /^import \{(?<names>[^}]*)\} from "(?<from>effect(?:\/[a-z]+)?)";$/gmu;
 const AS = /\s+as\s+/u;
 
 /**
  * Imports each module of Effect by its own path. `import { Effect } from "effect"` makes Node load every module of
  * Effect: 351 files for `import "@strait/ts"`, against 211 this way. It is the same module either way, so an app that
- * imports from `"effect"` shares it. `bun run bench/import-time.ts` measures it.
+ * imports from `"effect"` shares it. `bun run bench/import-time.ts` measures it. The imports stay on one line, so that the
+ * source maps, which this does not change, still give the right lines.
  */
 const effectByModule = {
   name: "effect-by-module",
@@ -53,7 +55,7 @@ const effectByModule = {
                   const [module = "", local = module] = name.trim().split(AS);
                   return `import * as ${local} from "${from}/${module}";`;
                 })
-                .join("\n")
+                .join(" ")
           ),
           map: null,
         }

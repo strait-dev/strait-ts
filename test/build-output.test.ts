@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import type { SourceMapping } from "node:module";
+import { SourceMap } from "node:module";
 import { resolve } from "node:path";
 
 /**
@@ -54,6 +56,53 @@ describeIfBuild("Node ESM resolution", () => {
       encoding: "utf8",
     });
     expect(out.trim()).toBe("ok");
+  });
+});
+
+const DEFINED = /^(?:const|function|class|async function) (?<name>\w+)/u;
+
+/** The definitions of one built file whose source map gives a line without their name. */
+const wrongLines = (file: string) => {
+  const path = resolve(process.cwd(), "dist", file);
+  const map = JSON.parse(readFileSync(`${path}.map`, "utf8"));
+  const sourceMap = new SourceMap(map);
+  const sources = new Map<string, readonly string[]>(
+    map.sources.map((source: string, index: number) => [
+      source,
+      map.sourcesContent[index].split("\n"),
+    ])
+  );
+  const defined = readFileSync(path, "utf8")
+    .split("\n")
+    .flatMap((line, index) => {
+      const name = DEFINED.exec(line)?.groups?.name;
+      if (name === undefined) {
+        return [];
+      }
+      const entry: Partial<SourceMapping> = sourceMap.findEntry(
+        index,
+        line.indexOf(name)
+      );
+      const { originalLine, originalSource } = entry;
+      return originalLine === undefined || originalSource === undefined
+        ? []
+        : [{ name, source: sources.get(originalSource)?.[originalLine] }];
+    });
+  const wrong = defined.filter(({ name, source }) => !source?.includes(name));
+  return { defined: defined.length, wrong: wrong.map(({ name }) => name) };
+};
+
+describeIfBuild("source maps", () => {
+  test("give the line of each definition", () => {
+    const files = readdirSync(resolve(process.cwd(), "dist"), {
+      recursive: true,
+      encoding: "utf8",
+    }).filter((file) => file.endsWith(".js.map"));
+    const all = files.map((file) => wrongLines(file.slice(0, -".map".length)));
+    const total = all.reduce((sum, file) => sum + file.defined, 0);
+    expect(total).toBeGreaterThan(1000);
+    // A definition with another name in the source (`x$1`) or in a text is not a wrong line.
+    expect(all.flatMap((file) => file.wrong).length).toBeLessThan(total / 50);
   });
 });
 
