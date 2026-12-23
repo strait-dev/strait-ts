@@ -45,5 +45,7 @@ Strait keeps apart the builds of your code by their code version. Set `STRAIT_CO
 
 ## Docs
 
-- Jobs: <https://docs.strait.dev/sdk/typescript/jobs>
-- Worker: <https://docs.strait.dev/sdk/typescript/worker>
+They come with the package, so they fit the version that is installed. The site is <https://docs.strait.dev>.
+
+- Jobs: `node_modules/@strait/ts/docs/authoring.md`
+- Worker: `node_modules/@strait/ts/docs/worker.md`

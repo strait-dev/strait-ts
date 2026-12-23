@@ -49,5 +49,7 @@ Strait keeps apart the builds of your code by their code version. Set it with ea
 
 ## Docs
 
-- Jobs: <https://docs.strait.dev/sdk/typescript/jobs>
-- Serve: <https://docs.strait.dev/sdk/typescript/serve>
+They come with the package, so they fit the version that is installed. The site is <https://docs.strait.dev>.
+
+- Jobs: `node_modules/@strait/ts/docs/authoring.md`
+- Serve: `node_modules/@strait/ts/docs/serve.md`

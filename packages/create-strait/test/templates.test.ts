@@ -61,7 +61,29 @@ const FOREIGN: Readonly<Record<PackageManager, RegExp>> = {
 const SCRIPT =
   /\b(?:npm|pnpm|bun) (?:run (?<run>[\w:-]+)|(?<short>test|start))/gu;
 
+const GUIDE = /node_modules\/@strait\/ts\/(?<path>[\w/.-]+\.md)/gu;
+
 describe("each template", () => {
+  test("names only guides that the SDK has", () => {
+    for (const { name } of TEMPLATES) {
+      const readme = readFileSync(
+        join(folder, "npm", name, "README.md"),
+        "utf-8"
+      );
+      const agents = readFileSync(
+        join(folder, "npm", name, "AGENTS.md"),
+        "utf-8"
+      );
+      const guides = [...`${readme}${agents}`.matchAll(GUIDE)].map(
+        ({ groups }) => groups?.path ?? ""
+      );
+      expect(guides.length).toBeGreaterThan(2);
+      expect(
+        guides.filter((guide) => !existsSync(join(REPOSITORY, guide)))
+      ).toEqual([]);
+    }
+  });
+
   test.each([...MANAGERS])(
     "names only commands of %s, and only scripts it has",
     (manager) => {
