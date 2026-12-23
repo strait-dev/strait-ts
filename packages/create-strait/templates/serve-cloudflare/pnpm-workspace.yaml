@@ -1,0 +1,4 @@
+# pnpm runs the install script of a package only when it is allowed here. Wrangler needs these two.
+allowBuilds:
+  esbuild: true
+  workerd: true

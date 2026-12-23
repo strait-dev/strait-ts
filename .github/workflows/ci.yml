@@ -120,6 +120,23 @@ jobs:
         env:
           STRAIT_RUNTIMES_REQUIRED: "1"
 
+  # Each template of create-strait with npm on Node 22, pnpm and Bun: installed with the packed SDK, tested, started
+  # and called.
+  templates:
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm install --global pnpm@12.30.1
+      - run: bun install --frozen-lockfile
+      - run: bun run test:templates
+        env:
+          STRAIT_TEMPLATES_REQUIRED: "1"
+
   # Gate C9: @strait/react in a real Chromium, through a proxy that adds the API key.
   browser:
     runs-on: blacksmith-4vcpu-ubuntu-2404

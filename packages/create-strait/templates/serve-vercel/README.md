@@ -1,42 +1,53 @@
-# Strait Serve on Vercel
+# Strait on Vercel
 
-A Next.js App Router app that answers Strait at `POST /api/strait`. Made with `create-strait` for `@strait/ts` 0.7.
+A Next.js App Router app that runs jobs of [Strait](https://strait.dev). Strait calls it at `POST /api/strait`. Made with `create-strait`.
+Needs Node 22.18 or later.
 
-## Run locally
+## Start
 
 ```bash
-bun install
-export STRAIT_SIGNING_SECRET=...
-bun run dev
+npm install
+npm test
+npm run dev
 ```
+
+Then call the job from a second terminal, the way Strait does:
+
+```bash
+npm run call
+```
+
+It prints `200` and the output of the job. None of this needs an account or a secret: `npm run dev` accepts calls that
+nobody signed. In production the handler needs `STRAIT_SIGNING_SECRET` and accepts only calls that Strait signed.
 
 ## Deploy
 
-`vercel deploy`. Set `STRAIT_SIGNING_SECRET` as an environment variable of the project.
+Copy `.env.example` to `.env` and fill it in. The signing secret is yours to make: 32 characters or more.
 
-Then register the jobs with Strait, once per deploy:
+1. Set `STRAIT_SIGNING_SECRET` as an environment variable of the Vercel project first: the build fails without it. Then deploy, with a git push or, with the Vercel CLI, `vercel deploy --prod`.
+2. Tell Strait about the jobs, their settings and the URL. Do it after each deploy:
 
 ```bash
-export STRAIT_API_URL=https://api.strait.dev
-export STRAIT_API_KEY=...            # an API key of the project
-export STRAIT_HANDLER_URL=https://<your-domain>/api/strait
-bun run register
+npm run register
 ```
 
-Each job is registered at the handler URL with `?strait_job=<slug>`. The same code a second time changes nothing.
+The same code a second time changes nothing.
 
 ## Code version
 
-On Vercel the code version is the git commit of the deploy (`VERCEL_GIT_COMMIT_SHA`) and the URL of the build is `VERCEL_URL`: nothing to set.
+Strait keeps apart the builds of your code by their code version. On Vercel it is the git commit of the deploy (`VERCEL_GIT_COMMIT_SHA`), with nothing to set.
 
 ## Files
 
-- `src/jobs.ts`: the jobs, made with `defineJob`, and the `jobs` list.
-- `app/api/strait/route.ts`: mounts `serve()` with the jobs.
-- `scripts/register.ts`: registers the jobs after a deploy.
+- `src/jobs.ts`: the jobs and their settings.
+- `src/app.ts`: the list of everything this project runs.
+- `app/api/strait/route.ts`: the handler.
+- `test/`: the tests. They need no server and no network.
+- `scripts/call.ts`: calls a job of the local server. `npm run call -- <slug> <input as JSON>` calls another one.
+- `scripts/register.ts`: registers the app with Strait.
 - `AGENTS.md`: how to work on this project, for coding agents.
 
 ## Docs
 
-- Serve: <https://docs.strait.dev/sdk/typescript/serve>
 - Jobs: <https://docs.strait.dev/sdk/typescript/jobs>
+- Serve: <https://docs.strait.dev/sdk/typescript/serve>

@@ -37,7 +37,8 @@ const run = async (command: readonly string[], cwd: string): Promise<void> => {
   }
 };
 
-const packInto = async (folder: string): Promise<void> => {
+/** Puts the tarball of the SDK in a folder, as `strait-ts.tgz`. */
+export const packInto = async (folder: string): Promise<void> => {
   const tarball = join(folder, "strait-ts.tgz");
   const given = process.env.STRAIT_TS_TARBALL;
   if (given !== undefined && given !== "") {

@@ -1,9 +1,8 @@
 {
   "name": "create-strait",
   "version": "0.1.0",
-  "description": "Scaffold a new Strait project from a template (worker, serve-vercel, serve-cloudflare, serve-bun, serve-hono).",
+  "description": "Makes a new Strait project from a template: worker, serve-hono, serve-bun, serve-vercel or serve-cloudflare.",
   "type": "module",
-  "main": "./dist/index.js",
   "bin": {
     "create-strait": "./dist/index.js"
   },
@@ -15,11 +14,12 @@
   "scripts": {
     "build": "tsup",
     "dev": "bun run src/index.ts",
-    "test": "bun test"
+    "prepublishOnly": "bun run build",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@clack/prompts": "^1.5.0",
-    "picocolors": "^1.1.1"
+    "@clack/prompts": "^1.5.0"
   },
   "devDependencies": {
     "@strait/ts": "workspace:*",
@@ -29,6 +29,6 @@
     "typescript": "^6.0.3"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.12"
   }
 }
