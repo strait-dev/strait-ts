@@ -5,10 +5,13 @@
  * @module
  */
 import type { RunId } from "../client/ids";
+import type { AnySchema, Carried, Starts } from "../definition/carried";
 import type { JobContext } from "../serve/job-call";
 import type { StandardSchemaV1 } from "../standard-schema";
+import type { AnyDeclaredError } from "../workflow/authoring/declared";
+import type { Duration, Jsonified } from "../workflow/authoring/types";
 import type { RunContext } from "./promise";
-import type { SchemaAdapter, SchemaInput } from "./schema";
+import type { SchemaAdapter } from "./schema";
 
 /**
  * The trace headers of the call that started the run, to join its trace.
@@ -99,22 +102,36 @@ export interface OutputOptions {
  *
  * @example
  * ```ts
- * await ctx.spawn("send-receipt", { orderId: "o_1" }, { awaitCompletion: true, awaitTimeoutSecs: 60 });
+ * import { shipOrder } from "./jobs";
+ *
+ * await ctx.spawn(shipOrder, { orderId: "o_1" }, { waitForRun: true, timeout: "1m" });
  * ```
  */
-export interface SpawnOptions {
-  /** Wait for the child to end before this run goes on. */
-  readonly awaitCompletion?: boolean | undefined;
-  /** Seconds to wait for the child, with `awaitCompletion`. */
-  readonly awaitTimeoutSecs?: number | undefined;
-}
+export type SpawnOptions =
+  | {
+      /** Wait for the child to end before this run goes on. */
+      readonly waitForRun: true;
+      /**
+       * How long to wait for the child at most: milliseconds, or a text such as `"10m"`. It is sent in whole seconds,
+       * rounded up.
+       */
+      readonly timeout?: Duration | undefined;
+    }
+  | {
+      readonly waitForRun?: false | undefined;
+      readonly timeout?: undefined;
+    };
 
 /**
  * Options of `waitForEvent`.
  *
  * @example
  * ```ts
- * await ctx.waitForEvent("payment.settled", { timeoutSecs: 3600 });
+ * import { defineEvent } from "@strait/ts";
+ * import { z } from "zod";
+ *
+ * const paid = defineEvent("order.{orderId}.paid", z.object({ amount: z.number() }));
+ * await ctx.waitForEvent(paid({ orderId: "o_1" }), { timeout: "1h" });
  * ```
  */
 export interface WaitForEventOptions {
@@ -122,8 +139,11 @@ export interface WaitForEventOptions {
   readonly filter?: unknown;
   /** A URL the server calls when the event arrives. */
   readonly notifyUrl?: string | undefined;
-  /** Seconds before the wait expires. The server refuses more than its maximum. */
-  readonly timeoutSecs?: number | undefined;
+  /**
+   * How long to wait at most: milliseconds, or a text such as `"3d"`. It is sent in whole seconds, rounded up. The
+   * server refuses more than its maximum.
+   */
+  readonly timeout?: Duration | undefined;
 }
 
 /**
@@ -171,75 +191,98 @@ export interface KeyValue {
 }
 
 /**
- * What a job is: its slug, the schema of its input and, when it has one, of its output.
+ * What a job is: its slug, the schema of its input and, when it has them, the schema of its output and the errors it
+ * declares.
  *
  * @example
  * ```ts
- * import { Schema } from "effect";
  * import type { JobDefinition } from "@strait/ts";
+ * import { z } from "zod";
  *
- * const definition: JobDefinition<{ readonly orderId: string }, never> = {
- *   slug: "charge-order",
- *   input: Schema.Struct({ orderId: Schema.String }),
- * };
+ * const definition: JobDefinition = { slug: "charge-order", input: z.object({ orderId: z.string() }) };
  * ```
  */
-export interface JobDefinition<I, O> {
+export interface JobDefinition<
+  Slug extends string = string,
+  In extends AnySchema = AnySchema,
+  Out extends AnySchema | undefined = AnySchema | undefined,
+  Errors extends readonly AnyDeclaredError[] = readonly AnyDeclaredError[],
+> {
   /** What the job does. */
   readonly description?: string | undefined;
+  /**
+   * The errors the job declares, of `defineError`. A workflow that invokes the job gets them as their classes. In the
+   * Effect API the code fails with these and no others.
+   */
+  readonly errors?: Errors;
   /** The schema of the input. The input is checked before the handler runs. */
-  readonly input: SchemaInput<I>;
+  readonly input: In;
   /** A name for people. Default: the slug. */
   readonly name?: string | undefined;
-  /** The schema of the output. The output is checked before it is sent. */
-  readonly output?: SchemaInput<O> | undefined;
   /**
-   * The slug of the job in Strait, unique in the project: lowercase letters, digits and dashes. A workflow's `name`
-   * is the same thing, its slug in Strait.
+   * The schema of the output. The output is checked before it is sent, and again by each reader, so the schema must
+   * take the JSON of what it gives.
    */
-  readonly slug: string;
+  readonly output?: Out;
+  /** The slug of the job in Strait, unique in the project: lowercase letters, digits and dashes. */
+  readonly slug: Slug;
 }
 
 /**
- * A job, made by `defineJob`. Give it to `serve()` or `createWorker()`.
+ * A job, made by `defineJob`. Give it to `serve()` or `createWorker()`, and to `step.invoke`, `ctx.spawn` and
+ * `defineApp`, which read its types: what a caller sends, what a reader with the job gets, and the JSON a reader with
+ * only its type gets.
  *
  * @example
  * ```ts
- * import { Schema } from "effect";
  * import { defineJob, type Job } from "@strait/ts";
+ * import { z } from "zod";
  *
- * const Order = Schema.Struct({ orderId: Schema.String });
- * const job: Job<{ readonly orderId: string }, void> = defineJob(
- *   { slug: "charge-order", input: Order },
- *   async (input, ctx) => ctx.log.info(`charging ${input.orderId}`),
+ * const job: Job<"charge-order", { orderId: string }, { charged: boolean }> = defineJob(
+ *   { slug: "charge-order", input: z.object({ orderId: z.string() }) },
+ *   async (input) => ({ charged: input.orderId !== "" }),
  * );
  * ```
  */
-export interface Job<I, O> {
+export interface Job<
+  Slug extends string,
+  Input,
+  Output,
+  Errors extends readonly AnyDeclaredError[] = readonly [],
+  Json = Jsonified<Output>,
+  S extends Starts = "always",
+> {
+  /** The types of the job, for the compiler only. It is never set. */
+  readonly "~types"?: Carried<Slug, Input, Output, Json, Errors, S> | undefined;
   /** What the job does. */
   readonly description: string | undefined;
+  /** The errors the job declares. */
+  readonly errors: Errors;
   /** The input schema as a Standard Schema, which `serve()` checks the payload with. */
-  readonly input: StandardSchemaV1<unknown, I>;
+  readonly input: StandardSchemaV1<unknown, unknown>;
   readonly kind: "job";
   /** A name for people. */
   readonly name: string;
   /** The output schema. */
-  readonly output: SchemaInput<O> | undefined;
+  readonly output: AnySchema | undefined;
   /**
    * Runs one call of `serve()` or `createWorker()` on an input already checked: builds the run context on the run
    * token of the call (or takes the worker's), sends heartbeats and logs, and stops when the server answers
    * `claim_lost` or `run_ended`. `serve()` and `createWorker()` call it; your code does not.
    */
-  readonly run: (input: I, ctx: JobContext | RunContext) => Promise<O>;
+  readonly run: (
+    input: unknown,
+    ctx: JobContext | RunContext
+  ) => Promise<unknown>;
   /** The input schema as an adapter, which `createWorker()` checks the payload with. */
-  readonly schema: SchemaAdapter<I>;
+  readonly schema: SchemaAdapter<unknown>;
   /** The slug, as Strait knows it and as `?strait_job=` names it. */
-  readonly slug: string;
+  readonly slug: Slug;
 }
 
 /**
- * A job of any input and output. It is `Job<any, any>`, not `Job<unknown, unknown>`: a job's input is both read and
- * taken, so only `any` accepts every job.
+ * A job of any input, output and errors. The input is `never`, which every job takes, so nothing read from it is
+ * `any`.
  *
  * @example
  * ```ts
@@ -250,5 +293,11 @@ export interface Job<I, O> {
  * const jobs: readonly AnyJob[] = [noop];
  * ```
  */
-// biome-ignore lint/suspicious/noExplicitAny: the input is read and passed in, so only `any` accepts every job.
-export type AnyJob = Job<any, any>;
+export type AnyJob = Job<
+  string,
+  never,
+  unknown,
+  readonly AnyDeclaredError[],
+  unknown,
+  Starts
+>;

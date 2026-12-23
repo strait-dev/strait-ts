@@ -19,6 +19,7 @@ import {
 } from "effect";
 import { Digest } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
+import type { OptionsFor } from "../definition/app";
 import type { Log, LoggerOption } from "../log/logger";
 import { makeLog } from "../log/logger";
 import {
@@ -36,7 +37,7 @@ import {
   VerifierLive,
   verifyRequest as verifyRequestEffect,
 } from "../verify";
-import { workflowsByName } from "../workflow/authoring/engine";
+import { workflowsBySlug } from "../workflow/authoring/engine";
 import type { AnyWorkflow } from "../workflow/authoring/types";
 import type { WorkflowCode } from "../workflow/core/call";
 import { httpIntake } from "../workflow/intake/http";
@@ -166,7 +167,7 @@ const resolveCodeVersion = Effect.fn("strait.serve.resolveCodeVersion")(
 /** Whether a workflow of `serve()` is a registration, which is only described, and not code that runs here. */
 const isRegistration = (
   workflow: AnyWorkflow | WorkflowRegistration
-): workflow is WorkflowRegistration => "slug" in workflow;
+): workflow is WorkflowRegistration => !("kind" in workflow);
 
 /** The workflows of `serve()` that run here: those of `defineWorkflow`. */
 const runnableOf = (
@@ -258,15 +259,15 @@ const checkJobs = (jobs: readonly AnyServeJob[]) => {
   return Effect.void;
 };
 
-/** The code of each workflow by name, or the error of two workflows with one name. */
+/** The code of each workflow by slug, or the error of two workflows with one slug. */
 const workflowsOf = (workflows: readonly AnyWorkflow[]) => {
-  const codes = workflowsByName(workflows);
+  const codes = workflowsBySlug(workflows);
   return Result.isSuccess(codes)
     ? Effect.succeed(codes.success)
     : Effect.fail(
         new ServeConfigErrorClass({
           code: "strait.duplicate_workflow",
-          message: `serve({ workflows }) has two workflows with the name "${codes.failure}". Give each workflow its own name.`,
+          message: `serve({ workflows }) has two workflows with the slug "${codes.failure}". Give each workflow its own slug.`,
         })
       );
 };
@@ -383,10 +384,17 @@ const configOf = (options: ServeOptions): ServeConfig => {
  * export const POST = serve({ jobs: [sendEmail] });
  * ```
  */
-export const serve = (
-  options: ServeOptions
+export const serve = <
+  const Jobs extends readonly object[] = readonly AnyServeJob[],
+  const Workflows extends readonly object[] = readonly (
+    | AnyWorkflow
+    | WorkflowRegistration
+  )[],
+>(
+  options: OptionsFor<Jobs, Workflows, ServeOptions>
 ): ((request: Request) => Promise<Response>) => {
-  const config = configOf(options);
+  // The mistakes of OnlyTheirKind are for the compiler: past it, only the options are left.
+  const config = configOf(options as ServeOptions);
   const runtime = ManagedRuntime.make(ServeLive);
   return (request) => runtime.runPromise(handle(config, request));
 };

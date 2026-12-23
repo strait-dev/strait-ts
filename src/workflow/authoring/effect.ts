@@ -7,8 +7,20 @@
  *
  * @module
  */
-import type { Context } from "effect";
-import { Effect, Exit, Option } from "effect";
+import type { Context, Option } from "effect";
+import { Effect, Exit } from "effect";
+import type { Caller } from "../../client/caller";
+import { atCaller, callerOf } from "../../client/caller";
+import type { AnySchema, InstanceOf, Readable } from "../../definition/carried";
+import type {
+  Checked,
+  CodeResult,
+  Declared,
+  JsonType,
+  OutputType,
+  Returned,
+} from "../../definition/output";
+import type { SchemaInput } from "../../job/schema";
 import type {
   Branch,
   CodeFailure,
@@ -16,6 +28,7 @@ import type {
   StepCode,
 } from "../core/branch";
 import type { WorkflowCode } from "../core/call";
+import { isThrown } from "../thrown";
 import type { AnyDeclaredError } from "./declared";
 import type {
   EffectBranches,
@@ -32,7 +45,12 @@ import {
   makeEngine,
   registerCode,
 } from "./engine";
-import type { CallerType, WorkflowDefinition, WorkflowOptions } from "./types";
+import type {
+  EventWaitOptions,
+  WorkflowDefinition,
+  WorkflowInput,
+  WorkflowOptions,
+} from "./types";
 
 /** An effect of the customer, with its services, as the core runs it: what it fails with is the error of the code. */
 const asCode = <A, E, R>(
@@ -87,6 +105,7 @@ const makeEffectStep = (
   const forCode = <A, F>(
     kind: string,
     name: string,
+    caller: Caller,
     effect: Effect.Effect<A, EngineError, CoreServices>
   ): Effect.Effect<A, UndeclaredError | F> =>
     Effect.suspend(() => {
@@ -104,10 +123,13 @@ const makeEffectStep = (
       );
     }).pipe(
       Effect.provideContext(core),
-      Effect.catchTag("StraitThrown", (thrown) =>
-        Effect.fail(thrown.thrown as F)
-      ),
-      Effect.mapError((error) => error as UndeclaredError | F)
+      Effect.mapError(
+        (error) =>
+          // The stack of an error the SDK made starts at the line that called the step.
+          (isThrown(error) ? error.thrown : atCaller(error, caller)) as
+            | UndeclaredError
+            | F
+      )
     );
 
   const branchesOf = <R>(
@@ -127,73 +149,103 @@ const makeEffectStep = (
     );
 
   const step: EffectStep = {
-    all: (name, branches, options) =>
-      Effect.gen(function* () {
+    all: (name, branches, options) => {
+      const caller = callerOf(step.all);
+      return Effect.gen(function* () {
         const context = yield* Effect.context<never>();
         return yield* forCode<unknown, never>(
           "all",
           name,
+          caller,
           engine.all(name, branchesOf(branches, context), options)
         );
-      }) as never,
-    defer: <E, R>(name: string, cleanup: EffectStepCode<unknown, E, R>) =>
-      Effect.gen(function* () {
+      }) as never;
+    },
+    defer: <E, R>(name: string, cleanup: EffectStepCode<unknown, E, R>) => {
+      const caller = callerOf(step.defer);
+      return Effect.gen(function* () {
         const context = yield* Effect.context<R>();
         return yield* forCode<void, never>(
           "defer",
           name,
+          caller,
           engine.defer(name, stepCodeOf(cleanup, context))
         );
-      }),
+      });
+    },
     invoke: (name, target, input, options) =>
       forCode<unknown, never>(
         "invoke",
         name,
+        callerOf(step.invoke),
         engine.invoke(name, target, input, options)
       ) as never,
-    patched: (id) => forCode<boolean, never>("patched", id, engine.patched(id)),
-    race: (name, branches) =>
-      Effect.gen(function* () {
+    patched: (id) =>
+      forCode<boolean, never>(
+        "patched",
+        id,
+        callerOf(step.patched),
+        engine.patched(id)
+      ),
+    race: (name, branches) => {
+      const caller = callerOf(step.race);
+      return Effect.gen(function* () {
         const context = yield* Effect.context<never>();
         return yield* forCode<unknown, never>(
           "race",
           name,
+          caller,
           engine.race(name, branchesOf(branches, context))
         );
-      }) as never,
+      }) as never;
+    },
     run: (<A, E, R>(
       name: string,
       code: EffectStepCode<A, E, R>,
       options?: Parameters<typeof engine.run>[2]
-    ) =>
-      Effect.gen(function* () {
+    ) => {
+      const caller = callerOf(step.run);
+      return Effect.gen(function* () {
         const context = yield* Effect.context<R>();
         return yield* forCode<unknown, never>(
           "run",
           name,
+          caller,
           engine.run(name, stepCodeOf(code, context), options)
         );
-      })) as EffectStep["run"],
+      });
+    }) as EffectStep["run"],
     select: (name, waits) =>
       forCode<unknown, never>(
         "select",
         name,
-        engine.select(name, waits)
+        callerOf(step.select),
+        engine.select(name, waits as Parameters<typeof engine.select>[1])
       ) as never,
     sleep: (name, duration) =>
-      forCode<void, never>("sleep", name, engine.sleep(name, duration)),
+      forCode<void, never>(
+        "sleep",
+        name,
+        callerOf(step.sleep),
+        engine.sleep(name, duration)
+      ),
     sleepUntil: (name, time) =>
-      forCode<void, never>("sleepUntil", name, engine.sleepUntil(name, time)),
+      forCode<void, never>(
+        "sleepUntil",
+        name,
+        callerOf(step.sleepUntil),
+        engine.sleepUntil(name, time)
+      ),
     waitForEvent: ((
       name: string,
-      wait: Parameters<typeof engine.waitForEvent>[1]
+      wait: Parameters<typeof engine.waitForEvent>[1],
+      options?: EventWaitOptions
     ) =>
-      forCode<unknown, never>(
+      forCode<Option.Option<unknown>, never>(
         "waitForEvent",
         name,
-        engine.waitForEvent(name, wait)
-      ).pipe(
-        Effect.map((payload) => Option.fromNullishOr(payload))
+        callerOf(step.waitForEvent),
+        engine.waitForEvent(name, wait, options)
       )) as EffectStep["waitForEvent"],
   };
   return step;
@@ -217,9 +269,12 @@ const effectCode =
     });
 
 /**
- * Defines a workflow whose code is an `Effect`. Its `name` is its slug in Strait, as a job's `slug` is. It is the same
+ * Defines a workflow whose code is an `Effect`. Its `slug` names it in Strait. It is the same
  * workflow as one of the Promise API: `serve()`, `createWorker()` and `step.invoke` take either. The effect must need
  * no service: provide them inside, with `Effect.provide`.
+ *
+ * The code fails with the errors of `errors` and those of the SDK. Any other failure does not compile: declare it with
+ * `defineError`, catch it, or end with `Effect.orDie` when nobody can handle it.
  *
  * `input` and `output` are optional schemas, an Effect Schema or any Standard Schema, and give the types of the input
  * and the output. The input is checked at the start of each call, before any step: one that does not fit ends the
@@ -234,7 +289,7 @@ const effectCode =
  * const CardDeclined = defineError("card_declined", { data: Schema.Struct({ code: Schema.String }), retry: false });
  *
  * export const charge = defineWorkflow(
- *   { name: "charge", input: Schema.Struct({ total: Schema.Number }), errors: [CardDeclined] },
+ *   { slug: "charge", input: Schema.Struct({ total: Schema.Number }), errors: [CardDeclined] },
  *   (order, step) =>
  *     Effect.gen(function* () {
  *       const score = yield* step.run("score", Effect.succeed(0.2));
@@ -248,31 +303,44 @@ const effectCode =
  * ```
  */
 export const defineWorkflow = <
+  const Slug extends string,
   Input,
-  Output,
+  R extends CodeResult,
   E,
+  In extends AnySchema | undefined = undefined,
+  Out extends AnySchema | undefined = undefined,
   const Errors extends readonly AnyDeclaredError[] = readonly [],
-  InputSchema = undefined,
-  OutputSchema = undefined,
 >(
-  options: WorkflowOptions<Errors, Input, Output> & {
-    readonly input?: InputSchema;
-    readonly output?: OutputSchema;
+  options: WorkflowOptions<Slug, In, Out, Errors> & {
+    readonly input?: SchemaInput<Input>;
+    readonly output?: Out & Readable<Out>;
   },
-  handler: (input: Input, step: EffectStep) => Effect.Effect<Output, E>
+  handler: (
+    input: Input,
+    step: EffectStep
+  ) => Effect.Effect<
+    Checked<R, Returned<Out>>,
+    Declared<E, InstanceOf<Errors> | UndeclaredError>
+  >
 ): WorkflowDefinition<
-  CallerType<InputSchema, Input>,
-  CallerType<OutputSchema, Output>,
-  Errors
+  Slug,
+  WorkflowInput<In, Input>,
+  OutputType<R, Out>,
+  Errors,
+  JsonType<R, Out>
 > => {
   const errors = checkDefinition(options) as Errors;
   const definition: WorkflowDefinition<
-    CallerType<InputSchema, Input>,
-    CallerType<OutputSchema, Output>,
-    Errors
+    Slug,
+    WorkflowInput<In, Input>,
+    OutputType<R, Out>,
+    Errors,
+    JsonType<R, Out>
   > = {
-    name: options.name,
+    kind: "workflow",
+    slug: options.slug,
     errors,
+    ...(options.name === undefined ? {} : { name: options.name }),
     ...(options.input === undefined ? {} : { input: options.input }),
     ...(options.output === undefined ? {} : { output: options.output }),
   };

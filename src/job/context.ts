@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { Deferred, Effect, Option, Predicate, Semaphore } from "effect";
+import { Deferred, Effect, Option, Predicate, Result, Semaphore } from "effect";
 import type {
   JobRun,
   OpenedWait,
@@ -15,10 +15,15 @@ import type {
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import type { RunId } from "../client/ids";
+import type { InputOf } from "../definition/carried";
+import type { EventRef } from "../definition/event";
+import { readDuration } from "../workflow/authoring/duration";
+import type { Duration } from "../workflow/authoring/types";
 import { decodeWith } from "./codec";
 import type { RunApiShape } from "./run-api";
 import type { SchemaInput } from "./schema";
 import type {
+  AnyJob,
   ChunkOptions,
   KeyValue,
   LogLevel,
@@ -173,7 +178,7 @@ export interface EffectStore<SetOptions> {
  * export const report = defineJob({ slug: "report", input: Schema.Struct({}) }, (_input, ctx) => step(ctx));
  * ```
  */
-export interface EffectRunContext {
+export interface EffectRunContext<Input = never> {
   /** Adds annotations: an event of the run whose keys join its metadata. */
   readonly annotate: (
     annotations: Readonly<Record<string, string>>
@@ -187,8 +192,8 @@ export interface EffectRunContext {
     chunk: string,
     options?: ChunkOptions
   ) => Effect.Effect<void, StraitError>;
-  /** Ends this run and starts a new one of the same job with this payload. */
-  readonly continue: (payload: unknown) => Effect.Effect<JobRun, StraitError>;
+  /** Ends this run and starts a new one of the same job with this input, as a caller sends it. */
+  readonly continue: (input: Input) => Effect.Effect<JobRun, StraitError>;
   /** The run data: keys that live as long as the run. */
   readonly data: EffectStore<never>;
   /** Renews the lease of the attempt. It never fails: an error of the server does not stop the job. */
@@ -231,17 +236,20 @@ export interface EffectRunContext {
   readonly runId: RunId;
   /** The secrets of the job, by name. */
   readonly secrets: Readonly<Record<string, string>>;
-  /** Triggers a child job. */
-  readonly spawn: (
-    jobSlug: string,
-    payload: unknown,
+  /**
+   * Starts a run of another job with the input its caller sends, which its schema checks first. It gives the run and
+   * not its output: to read the output of a child, call the job from a workflow with `step.invoke`.
+   */
+  readonly spawn: <J extends AnyJob>(
+    job: J,
+    input: InputOf<J>,
     options?: SpawnOptions
   ) => Effect.Effect<SpawnedRun, StraitError>;
   /** The trace headers of the call. */
   readonly trace: TraceContext | undefined;
-  /** Opens a wait for an event. */
+  /** Opens a wait for an event of `defineEvent`: `ctx.waitForEvent(paid({ orderId }))`. */
   readonly waitForEvent: (
-    eventKey: string,
+    event: EventRef,
     options?: WaitForEventOptions
   ) => Effect.Effect<OpenedWait, StraitError>;
 }
@@ -281,6 +289,33 @@ const MAX_ANNOTATION_VALUE = 1024;
 
 const invalid = (what: string, field: string) =>
   Effect.fail(straitError("strait.invalid_input", what, { field }));
+
+/** The seconds the server takes for a duration: whole ones, rounded up so a wait is never shorter than asked. */
+const wholeSeconds = (
+  timeout: Duration | undefined
+): Effect.Effect<number | undefined, StraitError> => {
+  if (timeout === undefined) {
+    return Effect.undefined;
+  }
+  const ms = readDuration(timeout);
+  return Result.isFailure(ms)
+    ? invalid(`timeout ${ms.failure}`, "timeout")
+    : Effect.succeed(Math.ceil(ms.success / 1000));
+};
+
+/** Refuses the name an option had before 0.8.0: code without types would lose the option in silence. */
+const checkRenamed = (
+  options: object | undefined,
+  call: string,
+  names: Readonly<Record<string, string>>
+): Effect.Effect<void, StraitError> => {
+  const old = Object.keys(names).find(
+    (name) => options !== undefined && name in options
+  );
+  return old === undefined
+    ? Effect.void
+    : invalid(`${call} takes ${names[old]}, not ${old}`, old);
+};
 
 const checkKey = (
   key: string,
@@ -357,7 +392,7 @@ export const makeRunContext = (
   meta: RunMeta,
   attempt: AttemptGuard,
   logs: LogBuffer
-): EffectRunContext => {
+): EffectRunContext<unknown> => {
   const { guard } = attempt;
   const addCost = makeCostReporter((total) => guard(api.reportCost(total)));
   const logAt =
@@ -457,35 +492,45 @@ export const makeRunContext = (
         all.map((entry) => ({ key: entry.memory_key, value: entry.value }))
       ),
     },
-    spawn: (jobSlug, payload, options) =>
-      guard(
-        api.spawn({
-          job_slug: jobSlug,
-          payload,
-          ...(options?.awaitCompletion === undefined
-            ? {}
-            : { await_completion: options.awaitCompletion }),
-          ...(options?.awaitTimeoutSecs === undefined
-            ? {}
-            : { await_timeout_secs: options.awaitTimeoutSecs }),
-        })
-      ),
-    continue: (payload) => guard(api.continue({ payload })),
-    waitForEvent: (eventKey, options) =>
-      guard(
-        api.waitForEvent({
-          event_key: eventKey,
-          ...(options?.timeoutSecs === undefined
-            ? {}
-            : { timeout_secs: options.timeoutSecs }),
-          ...(options?.filter === undefined
-            ? {}
-            : { filter_expr: options.filter }),
-          ...(options?.notifyUrl === undefined
-            ? {}
-            : { notify_url: options.notifyUrl }),
-        })
-      ),
+    spawn: (job, input, options) =>
+      Effect.gen(function* () {
+        yield* checkRenamed(options, "ctx.spawn", {
+          awaitCompletion: "waitForRun",
+          awaitTimeoutSecs: "timeout",
+        });
+        const timeout = yield* wholeSeconds(options?.timeout);
+        yield* decodeWith(job.input, input, `input of the job "${job.slug}"`);
+        return yield* guard(
+          api.spawn({
+            job_slug: job.slug,
+            payload: input,
+            ...(options?.waitForRun === undefined
+              ? {}
+              : { await_completion: options.waitForRun }),
+            ...(timeout === undefined ? {} : { await_timeout_secs: timeout }),
+          })
+        );
+      }),
+    continue: (input) => guard(api.continue({ payload: input })),
+    waitForEvent: ({ event }, options) =>
+      Effect.gen(function* () {
+        yield* checkRenamed(options, "ctx.waitForEvent", {
+          timeoutSecs: "timeout",
+        });
+        const timeout = yield* wholeSeconds(options?.timeout);
+        return yield* guard(
+          api.waitForEvent({
+            event_key: event,
+            ...(timeout === undefined ? {} : { timeout_secs: timeout }),
+            ...(options?.filter === undefined
+              ? {}
+              : { filter_expr: options.filter }),
+            ...(options?.notifyUrl === undefined
+              ? {}
+              : { notify_url: options.notifyUrl }),
+          })
+        );
+      }),
     reportCost: (costMicrousd) =>
       Number.isFinite(costMicrousd) && costMicrousd >= 0
         ? addCost(costMicrousd)

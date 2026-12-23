@@ -41,7 +41,7 @@ export const workflowHostSuite = (
     test(`${row}: Workflow step replay on ${host}: the saved step is skipped, the next step runs, one short request, and the answer carries the outcome`, async () => {
       const ran: string[] = [];
       const checkout = defineWorkflow(
-        { name: "flow" },
+        { slug: "flow" },
         async (input: { readonly order: string }, step) => {
           const charge = await step.run("charge", () => {
             ran.push("charge");

@@ -241,7 +241,7 @@ like any call and answers `200`:
 ```
 
 `workflows` has the shape of `POST /v2/workflows/register`, from
-`serve({ workflows })`: a workflow of `defineWorkflow` as `{ "slug": name }`
+`serve({ workflows })`: a workflow of `defineWorkflow` as `{ "slug": slug }`
 with the JSON Schema of its `input` as `input_schema`, a registration as it is.
 A workflow with an `output` schema also has its JSON Schema as `result_schema`,
 which registration has no field for. `url` is the URL of this build: the `url` option,

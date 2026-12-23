@@ -36,7 +36,7 @@ const stepOf = async (step: Step, entry: Entry): Promise<void> => {
 
 /** The code of a replay vector: entries with a branch are the branches of one race, named by the first part. */
 const codeOf = (code: readonly Entry[]) =>
-  defineWorkflow({ name: "flow" }, async (_input: unknown, step) => {
+  defineWorkflow({ slug: "flow" }, async (_input: unknown, step) => {
     const plain: Entry[] = [];
     const byLabel = new Map<string, Entry[]>();
     let group = "";
@@ -115,7 +115,7 @@ describe("replay", () => {
     const ran = new Counter();
     let version = 1;
     const workflow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const a = await step.run("a", () => {
           ran.add("a");
@@ -151,7 +151,7 @@ describe("replay", () => {
     const drive = new Drive();
     const ran = new Counter();
     const workflow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const pages: unknown[] = [];
         for (const page of [10, 20, 30]) {
@@ -198,7 +198,7 @@ describe("replay", () => {
     const drive = new Drive();
     const ran = new Counter();
     const before = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         await step.run("a", () => 1);
         await step.sleep("nap", 1000);
@@ -208,7 +208,7 @@ describe("replay", () => {
     await drive.call(before);
     const saves = drive.strait.saves.length;
     const after = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         await step.run("a2", () => {
           ran.add("a2");
@@ -229,7 +229,7 @@ describe("replay", () => {
       journal: [{ name: "a", type: "run", state: "completed", result: 1 }],
     });
     const outcome = await drive.call(
-      defineWorkflow({ name: "flow" }, async (_input: unknown, step) => {
+      defineWorkflow({ slug: "flow" }, async (_input: unknown, step) => {
         await step.sleep("a", 1000);
         return 1;
       })
@@ -259,7 +259,7 @@ describe("step schema", () => {
   test("SDK-098: the schema checks the result on the first run and on replay, and gives its output", async () => {
     const drive = new Drive();
     const workflow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const doubled: number = await step.run("total", () => ({ total: 21 }), {
           schema: doubledTotal,
@@ -288,7 +288,7 @@ describe("step schema", () => {
     const ran = new Counter();
     let seen: unknown;
     const outcome = await drive.call(
-      defineWorkflow({ name: "flow" }, async (_input: unknown, step) => {
+      defineWorkflow({ slug: "flow" }, async (_input: unknown, step) => {
         try {
           return await step.run(
             "total",
@@ -319,7 +319,7 @@ describe("step schema", () => {
     const drive = new Drive({ script: { tries: { total: 3 } } });
     const ran = new Counter();
     const outcome = await drive.call(
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.run(
           "total",
           () => {
@@ -344,7 +344,7 @@ describe("step schema: an Effect Schema as it is", () => {
     const drive = new Drive();
     const seen: unknown[] = [];
     const workflow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const saved = await step.run("total", () => ({ total: 21 }), {
           schema: Total,
@@ -363,7 +363,7 @@ describe("step schema: an Effect Schema as it is", () => {
     const drive = new Drive({ script: { tries: { total: 3 } } });
     const ran = new Counter();
     const outcome = await drive.call(
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.run(
           "total",
           () => {
@@ -394,7 +394,7 @@ describe("step schema: an Effect Schema as it is", () => {
       ],
     });
     const outcome = await drive.call(
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.run("total", () => ({ total: 21 }), { schema: Total })
       )
     );
@@ -413,7 +413,7 @@ describe("large values", () => {
       call: { limits: { inline_bytes: 262_144, steps: 1000, branches: 200 } },
     });
     const workflow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const atLimit = await step.run("at-limit", () => sized(262_144));
         const above = await step.run("above", () => sized(262_145));
@@ -438,7 +438,7 @@ describe("large values", () => {
     const drive = new Drive({
       call: { limits: { inline_bytes: 1024, steps: 1000, branches: 200 } },
     });
-    const workflow = defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+    const workflow = defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
       step.run("big", () => sized(2000))
     );
     await drive.call(workflow);
@@ -456,7 +456,7 @@ describe("large values", () => {
     const drive = new Drive({ script: { tries: { big: 3 } } });
     const ran = new Counter();
     const outcome = await drive.call(
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.run("big", () => {
           ran.add("big");
           return sized(10_485_761);
@@ -488,7 +488,7 @@ describe("strict JSON", () => {
       const ran = new Counter();
       const seen: unknown[] = [];
       const workflow = defineWorkflow(
-        { name: "flow" },
+        { slug: "flow" },
         async (_input: unknown, step) => {
           const result = await step.run("step", () => {
             ran.add("step");
@@ -515,7 +515,7 @@ describe("strict JSON", () => {
     const drive = new Drive();
     const seen: unknown[] = [];
     const workflow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         seen.push(
           await step.run("step", () => ({
@@ -551,7 +551,7 @@ describe("strict JSON", () => {
       const drive = new Drive({ script: { tries: { step: 3 } } });
       const ran = new Counter();
       const outcome = await drive.call(
-        defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+        defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
           step.run("step", () => {
             ran.add("step");
             return make();
@@ -574,7 +574,7 @@ describe("the step API", () => {
   test("two steps started at once on one branch are refused with a hint to use a group", async () => {
     const drive = new Drive();
     const outcome = await drive.call(
-      defineWorkflow({ name: "flow" }, async (_input: unknown, step) => {
+      defineWorkflow({ slug: "flow" }, async (_input: unknown, step) => {
         await Promise.all([step.run("a", () => 1), step.run("b", () => 2)]);
         return 1;
       })
@@ -587,7 +587,7 @@ describe("the step API", () => {
   test("a step called on the outer step while a race is open is refused", async () => {
     const drive = new Drive();
     const outcome = await drive.call(
-      defineWorkflow({ name: "flow" }, async (_input: unknown, step) => {
+      defineWorkflow({ slug: "flow" }, async (_input: unknown, step) => {
         await step.race("fastest", { eu: () => step.run("call", () => 1) });
         return 1;
       })
@@ -613,7 +613,7 @@ describe("the step API", () => {
       const drive = new Drive();
       // biome-ignore lint/performance/noAwaitInLoops: one order at a time, each against its own Strait
       const outcome = await drive.call(
-        defineWorkflow({ name: "flow" }, (_input: unknown, step) => code(step))
+        defineWorkflow({ slug: "flow" }, (_input: unknown, step) => code(step))
       );
       expect(outcome.outcome, order).toBe("failed");
       expect(outcome.error?.type, order).toBe("strait.invalid_step");
@@ -628,7 +628,7 @@ describe("the step API", () => {
   test("SDK-105: a patch id used by a step of another branch, or a patch asked twice, is not a clash", async () => {
     const drive = new Drive();
     const outcome = await drive.call(
-      defineWorkflow({ name: "flow" }, async (_input: unknown, step) => {
+      defineWorkflow({ slug: "flow" }, async (_input: unknown, step) => {
         const first = await step.patched("ship");
         const again = await step.patched("ship");
         const all = await step.all("both", {
@@ -646,7 +646,7 @@ describe("the step API", () => {
 
 describe("the saver", () => {
   const twoSteps = (ran: Counter) =>
-    defineWorkflow({ name: "flow" }, async (_input: unknown, step) => {
+    defineWorkflow({ slug: "flow" }, async (_input: unknown, step) => {
       await step.run("a", () => {
         ran.add("a");
         return "a";
@@ -702,7 +702,7 @@ describe("the saver", () => {
   test("race: the first branch that ends decides, and the waits of the others are closed", async () => {
     const drive = new Drive();
     const outcome = await drive.call(
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.race("fastest", {
           eu: (branch) => branch.run("call", () => 7),
           us: async (branch) => {
@@ -734,7 +734,7 @@ describe("the saver", () => {
       });
     }
     const replay = await drive.call(
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.race("fastest", { eu: () => 0, us: () => 0 })
       )
     );
@@ -748,7 +748,7 @@ describe("side effects outside steps (SDK-107)", () => {
     let outside = 0;
     let inside = 0;
     const flow = defineWorkflow(
-      { name: "hazard" },
+      { slug: "hazard" },
       async (_input: unknown, step) => {
         outside += 1;
         await step.run("charge", () => {

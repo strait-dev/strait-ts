@@ -54,7 +54,7 @@ const caughtOf = (error: {
 
 /** The child workflow, `conformance-child-effect`. */
 export const childFlowEffect = defineWorkflow(
-  { name: "conformance-child-effect" },
+  { slug: "conformance-child-effect" },
   (input: { readonly orderId: string }, step) =>
     step.run(
       "greet",
@@ -65,7 +65,7 @@ export const childFlowEffect = defineWorkflow(
 /** Builds `conformance-flow-effect` for a code version, with the change of `makeFlow` behind `ship-v2`. */
 export const makeFlowEffect = (codeVersion: CodeVersion, onSaved: OnSaved) =>
   defineWorkflow(
-    { name: "conformance-flow-effect", errors: [ConformanceDeclined] },
+    { slug: "conformance-flow-effect", errors: [ConformanceDeclined] },
     (input: FlowInput, step) =>
       Effect.gen(function* () {
         yield* step.defer(

@@ -110,7 +110,7 @@ describe("SDK-158: the test engine", () => {
   test("SDK-158: a step runs once, its result is saved in the journal, and the next call replays it", async () => {
     const ran = new Counter();
     const flow = defineWorkflow(
-      { name: "checkout" },
+      { slug: "checkout" },
       async (input: { orderId: string }, step) => {
         const charge = await step.run("charge", () => {
           ran.add("charge");
@@ -159,7 +159,7 @@ describe("SDK-158: the test engine", () => {
   test("SDK-158: a run starts from saved step results: their functions do not run, and the code gets the saved values", async () => {
     const ran = new Counter();
     const flow = defineWorkflow(
-      { name: "checkout" },
+      { slug: "checkout" },
       async (_input: unknown, step) => {
         const charge = await step.run("charge", () => {
           ran.add("charge");
@@ -190,7 +190,7 @@ describe("SDK-158: the test engine", () => {
 
   test("SDK-158: advance moves fake time: a sleep ends at its time and not a millisecond before", async () => {
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         await step.sleep("cool-off", "30m");
         await step.sleepUntil("deadline", new Date(Date.parse(T0) + 2 * HOUR));
@@ -218,7 +218,7 @@ describe("SDK-158: the test engine", () => {
 
   test("SDK-158: an event wait that times out gives null, and its row says timed_out", async () => {
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const paid = await step.waitForEvent("paid", {
           event: "order.paid:ord_1",
@@ -256,7 +256,7 @@ describe("SDK-158: the test engine", () => {
 
   test("SDK-158: sendEvent wakes the wait whose filter fits, and an event sent before its wait opens is kept for it", async () => {
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const paid = await step.waitForEvent("paid", { event: "order.paid" });
         const shipped = await step.waitForEvent("shipped", {
@@ -307,7 +307,7 @@ describe("SDK-158: the test engine", () => {
   test("SDK-158: a failed try is tried again as time advances, by the default policy of 1 second doubling", async () => {
     let tries = 0;
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) =>
         step.run("flaky", () => {
           tries += 1;
@@ -338,7 +338,7 @@ describe("SDK-158: the test engine", () => {
   test("SDK-158: a step that fails every try ends the run dead_letter, and the retry policy of the workflow counts the tries", async () => {
     let tries = 0;
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) =>
         step.run("charge", () => {
           tries += 1;
@@ -371,7 +371,7 @@ describe("SDK-158: the test engine", () => {
     });
     const ran = new Counter();
     const flow = defineWorkflow(
-      { name: "flow", errors: [CardDeclined] },
+      { slug: "flow", errors: [CardDeclined] },
       async (_input: unknown, step) =>
         step.run("charge", () => {
           ran.add("charge");
@@ -397,7 +397,7 @@ describe("SDK-158: the test engine", () => {
     const ran = new Counter();
     const charge = defineWorkflow(
       {
-        name: "charge",
+        slug: "charge",
         input: Schema.Struct({ orderId: Schema.String, total: Schema.Number }),
         output: Schema.Struct({ charged: Schema.Number }),
       },
@@ -438,11 +438,11 @@ describe("SDK-158: the test engine", () => {
 
   test("SDK-158: resolveInvoke ends a child run with its output, or with an error the code catches", async () => {
     const sendEmail = defineWorkflow(
-      { name: "send-email" },
+      { slug: "send-email" },
       async (input: { to: string }) => ({ sent: input.to })
     );
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const receipt = await step.invoke("receipt", sendEmail, {
           to: "ada@example.com",
@@ -503,7 +503,7 @@ describe("SDK-158: the test engine", () => {
   test("SDK-158: a crash after a save keeps the step: the next call goes on from the journal and does not run it again", async () => {
     const ran = new Counter();
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const a = await step.run("a", () => {
           ran.add("a");
@@ -530,7 +530,7 @@ describe("SDK-158: the test engine", () => {
   test("SDK-158: a crash before the save loses the result: the call saved nothing, the next call waits by the policy and runs the step again", async () => {
     const ran = new Counter();
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) =>
         step.run("a", () => {
           ran.add("a");
@@ -556,7 +556,7 @@ describe("SDK-158: the test engine", () => {
   test("SDK-158: a run with defer steps ends with a cleanup run that runs the cleanups from the last registered", async () => {
     const order: string[] = [];
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         await step.defer("release-stock", () => {
           order.push("release-stock");
@@ -577,7 +577,7 @@ describe("SDK-158: the test engine", () => {
 
   test("SDK-158: a check the run cannot follow fails with a stable code and a message that names the waits", async () => {
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         await step.sleep("nap", "1h");
         return 1;
@@ -618,7 +618,7 @@ describe("SDK-158: the test engine", () => {
         )
       )
     ).toBe("strait.test_not_a_workflow");
-    const other = defineWorkflow({ name: "other" }, async () => 1);
+    const other = defineWorkflow({ slug: "other" }, async () => 1);
     expect(codeOf(thrown(() => run.replaceCode(other)))).toBe(
       "strait.test_not_a_workflow"
     );
@@ -626,7 +626,7 @@ describe("SDK-158: the test engine", () => {
 
   test("SDK-158: the types refuse a missing input, an input of the wrong type, and a job in place of a workflow", () => {
     const typed = defineWorkflow(
-      { name: "typed" },
+      { slug: "typed" },
       async (input: { orderId: string }) => ({ id: input.orderId })
     );
     const job = defineJob(
@@ -727,7 +727,7 @@ const stepOf = async (
 
 /** The code of a replay vector: entries with a branch are the branches of one race, named by the first part. */
 const replayCode = (code: readonly Entry[], ran: Counter) =>
-  defineWorkflow({ name: "flow" }, async (_input: unknown, step) => {
+  defineWorkflow({ slug: "flow" }, async (_input: unknown, step) => {
     const plain: Entry[] = [];
     const byLabel = new Map<string, Entry[]>();
     let group = "";
@@ -830,7 +830,7 @@ describe("WFL-233: the test engine follows the replay and mismatch rules of the 
   test("WFL-233: code deployed with a renamed step ends the run dead_letter with code_changed, and no cleanup runs", async () => {
     const cleaned = new Counter();
     const before = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         await step.defer("release", () => {
           cleaned.add("release");
@@ -841,7 +841,7 @@ describe("WFL-233: the test engine follows the replay and mismatch rules of the 
       }
     );
     const after = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         await step.defer("release", () => {
           cleaned.add("release");
@@ -867,7 +867,7 @@ describe("WFL-233: the test engine follows the replay and mismatch rules of the 
   test("WFL-233: a fix that keeps the names and types of the steps replays the saved results and goes on", async () => {
     const ran = new Counter();
     const before = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const charge = await step.run("charge", () => ({ id: "ch_1" }));
         await step.sleep("nap", "1h");
@@ -875,7 +875,7 @@ describe("WFL-233: the test engine follows the replay and mismatch rules of the 
       }
     );
     const after = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const charge = await step.run("charge", () => {
           ran.add("charge");
@@ -897,7 +897,7 @@ describe("WFL-233: the test engine follows the replay and mismatch rules of the 
 
   test("WFL-233: a step of another type under a saved name ends the run with code_changed", async () => {
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         await step.sleep("charge", "1m");
         return 1;

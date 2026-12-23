@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Schema } from "effect";
+import { z } from "zod";
+import { defineJob } from "../../src/job/define";
 import { declaredErrorOf } from "../../src/serve/protocol";
 import type { StandardSchema } from "../../src/workflow/index";
 import {
@@ -39,7 +41,7 @@ describe("declared errors", () => {
     const ran = new Counter();
     let caught: unknown;
     const flow = defineWorkflow(
-      { name: "flow", errors: [CardDeclined] },
+      { slug: "flow", errors: [CardDeclined] },
       async (_input: unknown, step) => {
         try {
           await step.run("charge", () => {
@@ -72,7 +74,7 @@ describe("declared errors", () => {
   test("SDK-106: a declared error that ends the run gives a failed outcome with its type, data, retry false and the key of its step", async () => {
     const drive = new Drive();
     const flow = defineWorkflow(
-      { name: "flow", errors: [CardDeclined] },
+      { slug: "flow", errors: [CardDeclined] },
       async (_input: unknown, step) =>
         step.run("charge", () => {
           throw new CardDeclined({ code: "fraud" });
@@ -94,7 +96,7 @@ describe("declared errors", () => {
   test("SDK-106: a declared error thrown by the workflow itself fails the run with its type and data", async () => {
     const drive = new Drive();
     const flow = defineWorkflow(
-      { name: "flow", errors: [Timeout] },
+      { slug: "flow", errors: [Timeout] },
       (_input: unknown) => {
         throw new Timeout("too slow");
       }
@@ -108,7 +110,7 @@ describe("declared errors", () => {
     const drive = new Drive({ script: { tries: { charge: 2 } } });
     const ran = new Counter();
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) =>
         step.run("charge", () => {
           ran.add("charge");
@@ -171,7 +173,7 @@ describe("data that does not fit its schema", () => {
     const drive = new Drive({ script: { tries: { charge: 2 } } });
     const ran = new Counter();
     const flow = defineWorkflow(
-      { name: "flow", errors: [CardDeclined] },
+      { slug: "flow", errors: [CardDeclined] },
       async (_input: unknown, step) =>
         step.run("charge", () => {
           ran.add("charge");
@@ -191,7 +193,7 @@ describe("data that does not fit its schema", () => {
   test("WFL-167: a declared error thrown by the workflow with data that does not fit its schema fails the run as undeclared", async () => {
     const drive = new Drive();
     const flow = defineWorkflow(
-      { name: "flow", errors: [CardDeclined] },
+      { slug: "flow", errors: [CardDeclined] },
       (_input: unknown) => {
         throw new CardDeclined({ code: 42 } as unknown as { code: string });
       }
@@ -206,12 +208,12 @@ describe("data that does not fit its schema", () => {
   test("WFL-167: a saved error whose data does not fit the schema of its class reaches the code as a plain WorkflowError", async () => {
     const drive = new Drive();
     const charge = defineWorkflow(
-      { name: "charge", errors: [CardDeclined] },
+      { slug: "charge", errors: [CardDeclined] },
       () => 1
     );
     let caught: unknown;
     const flow = defineWorkflow(
-      { name: "flow", errors: [CardDeclined] },
+      { slug: "flow", errors: [CardDeclined] },
       async (_input: unknown, step) => {
         try {
           await step.invoke("charge", charge, {});
@@ -260,7 +262,7 @@ describe("data with an Effect Schema", () => {
     let caught: unknown;
     await drive.call(
       defineWorkflow(
-        { name: "flow", errors: [Declined] },
+        { slug: "flow", errors: [Declined] },
         async (_input: unknown, step) => {
           try {
             await step.run("charge", () => null);
@@ -278,7 +280,7 @@ describe("data with an Effect Schema", () => {
     });
     const thrown = new Drive();
     const outcome = await thrown.call(
-      defineWorkflow({ name: "flow", errors: [Declined] }, () => {
+      defineWorkflow({ slug: "flow", errors: [Declined] }, () => {
         throw new Declined({ code: "fraud", at: 12 });
       })
     );
@@ -291,7 +293,7 @@ describe("data with an Effect Schema", () => {
   test("WFL-167: data that does not fit the Effect Schema of its class makes the error undeclared", async () => {
     const drive = new Drive();
     const outcome = await drive.call(
-      defineWorkflow({ name: "flow", errors: [Declined] }, () => {
+      defineWorkflow({ slug: "flow", errors: [Declined] }, () => {
         throw new Declined({ code: 42 } as unknown as {
           code: string;
           at: number;
@@ -319,14 +321,14 @@ describe("errors of child runs", () => {
   test("WFL-168: a parent catches the declared error of a child it invoked as its class, with its data, the key of the invoke and the child run", async () => {
     const drive = new Drive();
     const charge = defineWorkflow(
-      { name: "charge", errors: [CardDeclined] },
+      { slug: "charge", errors: [CardDeclined] },
       (_input: { amount: number }) => {
         throw new CardDeclined({ code: "fraud" });
       }
     );
     let caught: unknown;
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         try {
           await step.invoke("charge", charge, { amount: 10 });
@@ -362,10 +364,10 @@ describe("errors of child runs", () => {
 
   test("WFL-168: the error of a child that is not declared reaches the parent as a WorkflowError with the child run", async () => {
     const drive = new Drive();
-    const job = { slug: "send-email", run: (_input: unknown) => 1 };
+    const job = defineJob({ slug: "send-email", input: z.unknown() }, () => 1);
     let caught: unknown;
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         try {
           await step.invoke("email", job, {});

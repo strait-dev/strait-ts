@@ -20,7 +20,7 @@ const input = Schema.Struct({});
 /** What the parent gets for a child that ended with this JSON, or the error it catches. */
 const seenBy = async (child: InvokeTarget, result: unknown) => {
   let seen: unknown;
-  const parent = defineWorkflow({ name: "parent" }, async (_: null, step) => {
+  const parent = defineWorkflow({ slug: "parent" }, async (_: null, step) => {
     seen = await step
       .invoke("child", child as never, {} as never)
       .catch((error: unknown) => error);
@@ -39,31 +39,34 @@ const job = (output: unknown) =>
   );
 const workflow = (output: unknown) =>
   defineWorkflow(
-    { name: "sizes", output: output as never },
+    { slug: "sizes", output: output as never },
     () => undefined as never
   );
 
 describe("the output of a child", () => {
-  test("a job with an Effect Schema: the JSON of the decoded value, without fields the schema does not name", async () => {
+  test("a job with an Effect Schema: the decoded value, without fields the schema does not name", async () => {
     expect(
       await seenBy(job(Sized), { size: "3", at: AT, extra: true })
-    ).toEqual({ size: 3, at: AT });
+    ).toEqual({ size: 3, at: new Date(AT) });
   });
 
-  test("a workflow: the JSON as it came, which its types give", async () => {
+  test("a workflow: the decoded value too", async () => {
     const wire = { size: "3", at: AT };
-    expect(await seenBy(workflow(Sized), wire)).toEqual(wire);
+    expect(await seenBy(workflow(Sized), wire)).toEqual({
+      size: 3,
+      at: new Date(AT),
+    });
   });
 
-  test("another schema: checked, and given as it came", async () => {
+  test("another schema: checked, and what it gives", async () => {
     const output = z.object({ size: z.number().default(1) });
-    expect(await seenBy(job(output), { extra: 1 })).toEqual({ extra: 1 });
+    expect(await seenBy(job(output), { extra: 1 })).toEqual({ size: 1 });
   });
 
   test("no schema: given as it came", async () => {
-    expect(
-      await seenBy({ slug: "other", run: () => 1 }, { any: "thing" })
-    ).toEqual({ any: "thing" });
+    expect(await seenBy(job(undefined), { any: "thing" })).toEqual({
+      any: "thing",
+    });
   });
 
   for (const output of [Schema.Void, Schema.Undefined, z.void()]) {
@@ -94,7 +97,7 @@ describe("the output of a child", () => {
 
 describe("in a select", () => {
   const child = job(Sized);
-  const parent = defineWorkflow({ name: "parent" }, (_: null, step) =>
+  const parent = defineWorkflow({ slug: "parent" }, (_: null, step) =>
     step.select("first", {
       child: { invoke: child, input: {} as never },
       paid: { event: "paid", schema: z.object({ amount: z.number() }) },
@@ -136,7 +139,7 @@ describe("code_changed", () => {
   test("names at most three steps of each side, with their branches and numbers, inside the limit of a message", async () => {
     const name = "n".repeat(255);
     const { reason, error } = await testWorkflow(
-      defineWorkflow({ name: "flow" }, (_: null, step) =>
+      defineWorkflow({ slug: "flow" }, (_: null, step) =>
         step.all(
           name,
           Array.from({ length: 5 }, () => (branch) => branch.run(name, () => 1))

@@ -69,6 +69,33 @@ once. Does your app set no `codeVersion` and no `STRAIT_CODE_VERSION`, and does 
 code version is a hash of the definitions, and it changes too: deploy it as you deploy any change of a definition.
 `customSchema((input) => schema.parse(input))` keeps the old hash.
 
+## Schemas that change the value
+
+A schema may read one type and give another, such as a text that becomes a
+`Date`. For `input` any such schema works: the caller sends the text and the
+handler gets the `Date`.
+
+An `output` is written once and read by others, so its schema must go both ways:
+a Zod `z.codec` or an Effect Schema. The handler returns the `Date`, the text is
+saved, and a reader with the definition gets the `Date` back.
+
+```ts
+import { defineJob } from "@strait/ts";
+import { z } from "zod";
+
+const day = z.codec(z.iso.datetime(), z.date(), {
+  decode: (text) => new Date(text),
+  encode: (date) => date.toISOString(),
+});
+
+defineJob({ slug: "close-day", input: z.object({ day }), output: z.object({ next: day }) }, async (input) => ({
+  next: new Date(input.day.getTime() + 86_400_000),
+}));
+```
+
+A `transform` goes one way only. As an output it does not compile, unless it
+takes what it gives.
+
 ## Typed tools
 
 `defineTool` from `@strait/ts` takes the same libraries for its input

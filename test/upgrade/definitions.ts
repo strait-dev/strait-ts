@@ -52,10 +52,10 @@ const arktypeJob = defineJob(
   async () => null
 );
 
-const plainWorkflow = defineWorkflow({ name: "plain-flow" }, async () => null);
+const plainWorkflow = defineWorkflow({ slug: "plain-flow" }, async () => null);
 const schemaWorkflow = defineWorkflow(
   {
-    name: "schema-flow",
+    slug: "schema-flow",
     input: Schema.Struct({ cents: Schema.NumberFromString }),
     output: z.object({ ok: z.boolean() }),
   },
@@ -100,7 +100,7 @@ export const definitions = {
 
 /** A workflow whose output is the step key of each of its steps, under a text that says where the step is. */
 export const stepKeys = defineWorkflow(
-  { name: "keys" },
+  { slug: "keys" },
   async (_input: undefined, step) => {
     const keys: Record<string, string> = {};
     const note = (where: string) => (info: { readonly key: string }) => {

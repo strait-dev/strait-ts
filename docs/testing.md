@@ -7,20 +7,23 @@ what a call's end does to the run the way the server does. Its clock moves only 
 
 ```ts
 import { expect, test } from "bun:test";
-import { defineWorkflow } from "@strait/ts";
+import { defineEvent, defineWorkflow } from "@strait/ts";
 import { testWorkflow } from "@strait/ts/testing";
+import { z } from "zod";
 
-const checkout = defineWorkflow({ name: "checkout" }, async (input: { orderId: string }, step) => {
+const paid = defineEvent("order.{orderId}.paid", z.object({ amount: z.number() }));
+
+const checkout = defineWorkflow({ slug: "checkout" }, async (input: { orderId: string }, step) => {
   await step.run("charge", () => ({ charged: input.orderId }));
-  const paid = await step.waitForEvent("paid", { event: `order.paid:${input.orderId}` });
+  const payment = await step.waitForEvent("paid", paid({ orderId: input.orderId }));
   await step.sleep("cool-off", "10m");
-  return step.run("ship", () => ({ shipped: paid !== null }));
+  return step.run("ship", () => ({ shipped: payment !== null }));
 });
 
 test("a paid order ships after the cool-off", async () => {
   const run = testWorkflow(checkout, { input: { orderId: "ord_1" } });
   expect(await run.drive()).toMatchObject({ status: "waiting" });
-  await run.sendEvent("order.paid:ord_1", { amount: 30 });
+  await run.sendEvent("order.ord_1.paid", { amount: 30 });
   expect(await run.advance("10m")).toMatchObject({ status: "completed", output: { shipped: true } });
   expect(run.journal().map((row) => row.name)).toEqual(["charge", "paid", "cool-off", "ship"]);
 });

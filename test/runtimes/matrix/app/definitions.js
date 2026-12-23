@@ -15,7 +15,7 @@ export const jobs = [
 
 export const workflows = [
   defineWorkflow(
-    { name: "double", input: Schema.Struct({ n: Schema.Number }) },
+    { slug: "double", input: Schema.Struct({ n: Schema.Number }) },
     async (input, step) => {
       const doubled = await step.run("double", () => input.n * 2);
       return { doubled };

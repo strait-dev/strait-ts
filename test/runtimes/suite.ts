@@ -414,7 +414,7 @@ const cases: readonly {
       let ran = 0;
       const flow = defineWorkflow(
         {
-          name: "charge",
+          slug: "charge",
           input: Schema.Struct({ total: Schema.NumberFromString }),
         },
         async (order, step) => {
@@ -451,7 +451,7 @@ const cases: readonly {
     name: "workflow steps: step.waitForEvent gives null once the fake clock passes its timeout, and the payload of an event",
     run: async () => {
       const flow = defineWorkflow(
-        { name: "wait" },
+        { slug: "wait" },
         async (_input: unknown, step) => {
           const paid = await step.waitForEvent("paid", {
             event: "order.paid:ord_1",
@@ -486,7 +486,7 @@ const cases: readonly {
       });
       let tries = 0;
       const flow = defineWorkflow(
-        { name: "checks", errors: [Declined] },
+        { slug: "checks", errors: [Declined] },
         async (_input: unknown, step) =>
           step.all("checks", {
             ok: (branch) => branch.run("ok", () => true),

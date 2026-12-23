@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { z } from "zod";
 
 import { CardDeclined, CourierDown, OutOfStock } from "./errors.js";
-import { OrderApproved, orderApproved } from "./events.js";
+import { orderApproved, orderSigned } from "./events.js";
 import { chargeCard, sendReceipt } from "./jobs.js";
 
 const Item = z.object({ sku: z.string(), quantity: z.number() });
@@ -18,7 +18,7 @@ const Order = z.object({
 /** Reserves the items of an order, or fails with the first one that is sold out. */
 export const reserveStock = defineWorkflow(
   {
-    name: "reserve-stock",
+    slug: "reserve-stock",
     input: z.object({ orderId: z.string(), items: z.array(Item) }),
     output: z.object({ reservationId: z.string() }),
     errors: [OutOfStock],
@@ -40,7 +40,7 @@ export const reserveStock = defineWorkflow(
 /** Takes an order from stock to receipt. */
 export const checkout = defineWorkflow(
   {
-    name: "checkout",
+    slug: "checkout",
     input: Order,
     output: Schema.Struct({
       status: Schema.Literals(["shipped", "sold-out", "declined", "refused"]),
@@ -67,9 +67,7 @@ export const checkout = defineWorkflow(
     }
 
     if (order.total > 1000) {
-      const approval = await step.waitForEvent("approval", {
-        event: orderApproved(order.orderId),
-        schema: OrderApproved,
+      const approval = await step.waitForEvent("approval", orderApproved({ orderId: order.orderId }), {
         timeout: "3d",
       });
       //=> [step.wait-for-event] approval: { by: string; note?: string | undefined } | null
@@ -84,7 +82,7 @@ export const checkout = defineWorkflow(
         last4: order.last4,
         total: order.total,
       });
-      //=> [step.invoke.job] charge: { chargeId: string; total: number }
+      //=> [step.invoke.job] charge: { readonly chargeId: string; readonly total: number }
       await step.run("record", () => charge.chargeId);
     } catch (error) {
       if (error instanceof CardDeclined) {
@@ -118,7 +116,7 @@ export const checkout = defineWorkflow(
     //=> [step.race] courier: { readonly label: "bike"; readonly value: { minutes: number } } | { readonly label: "van"; readonly value: string }
 
     const picked = await step.select("picked-up", {
-      signed: { event: `order.${order.orderId}.signed`, schema: z.object({ name: z.string() }) },
+      signed: orderSigned({ orderId: order.orderId }),
       receipt: { invoke: sendReceipt, input: { orderId: order.orderId, email: order.email } },
       late: { sleep: "2d" },
     });

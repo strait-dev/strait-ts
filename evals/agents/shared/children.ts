@@ -7,7 +7,7 @@ import { testWorkflow, type TestOutcome } from "@strait/ts/testing";
 
 type Children = Readonly<Record<string, AnyWorkflow>>;
 
-const slugOf = (workflow: AnyWorkflow): string => (workflow as { name: string }).name;
+const slugOf = (workflow: AnyWorkflow): string => (workflow as { slug: string }).slug;
 
 /** Drives `workflow` with `input`, running every invoked child found in `children` by its slug. */
 export const runWithChildren = async (

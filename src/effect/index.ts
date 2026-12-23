@@ -36,6 +36,23 @@ export type {
   RunStreamMessage,
   WaitOptions,
 } from "../client/types";
+export { type AnyApp, type App, defineApp } from "../definition/app";
+export type {
+  AnyDefinition,
+  AnySchema,
+  Carried,
+  ErrorOf,
+  InputOf,
+  OutputJsonOf,
+  OutputOf,
+  Starts,
+} from "../definition/carried";
+export {
+  type AnyEvent,
+  defineEvent,
+  type EventDefinition,
+  type EventRef,
+} from "../definition/event";
 export {
   type EffectRunContext as RunContext,
   type EffectStore as Store,
@@ -89,17 +106,17 @@ export {
   type PipelineStep,
 } from "../pipeline/index";
 export {
-  jobEndpointUrl,
-  type RegisteredJobLike,
-  type WorkflowRegistration,
-  type WorkflowRetry,
-} from "../register/request";
-export {
   register,
   registerWorkflows,
   resolveCodeVersion,
   syncJobs,
 } from "../register/effect";
+export {
+  jobEndpointUrl,
+  type RegisteredJobLike,
+  type WorkflowRegistration,
+  type WorkflowRetry,
+} from "../register/request";
 export type {
   RegisterOptions,
   RegisterResult,
@@ -136,7 +153,6 @@ export type {
   EffectStep,
   EffectStepCode,
   EffectStepInfo,
-  TargetErrors,
   UndeclaredError,
 } from "../workflow/authoring/effect-types";
 export type {
@@ -145,12 +161,10 @@ export type {
   Duration,
   EventFilter,
   EventWait,
-  InputOf,
+  EventWaitOptions,
   InvokeOptions,
   InvokeTarget,
-  JobTarget,
   Jsonified,
-  OutputOf,
   RunOptions,
   SelectResult,
   SelectWait,

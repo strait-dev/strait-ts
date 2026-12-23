@@ -58,7 +58,7 @@ export const makeWorkflows = (ran: OnRan) => {
   );
   const charge = defineWorkflow(
     {
-      name: "charge",
+      slug: "charge",
       input: Schema.Struct({ cents: Schema.NumberFromString }),
       output: Schema.Struct({ paid: Schema.NumberFromString }),
       errors: [Declined],
@@ -66,12 +66,12 @@ export const makeWorkflows = (ran: OnRan) => {
     async (input) => ({ paid: input.cents })
   );
   const audit = defineWorkflow(
-    { name: "audit" },
-    async (input: { readonly at: Date; readonly note?: string }) => input
+    { slug: "audit" },
+    async (input: { readonly at?: Date; readonly note?: string }) => input
   );
 
   return {
-    sleep: defineWorkflow({ name: "flow" }, async (_input, step) => {
+    sleep: defineWorkflow({ slug: "flow" }, async (_input, step) => {
       const first = await step.run("first", gives("first", { n: 1 }));
       await step.sleep("short", 1500);
       await step.sleep("long", "2d");
@@ -79,14 +79,14 @@ export const makeWorkflows = (ran: OnRan) => {
       return { last };
     }),
 
-    "sleep-until": defineWorkflow({ name: "flow" }, async (_input, step) => {
+    "sleep-until": defineWorkflow({ slug: "flow" }, async (_input, step) => {
       await step.sleepUntil("date", new Date("2030-01-02T03:04:05.678Z"));
       await step.sleepUntil("text", "2030-02-03T04:05:06+02:00");
       return step.run("after", gives("after", "done"));
     }),
 
     event: defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (input: { readonly order: string }, step) => {
         const paid = await step.waitForEvent("paid", {
           event: `order.paid:${input.order}`,
@@ -109,7 +109,7 @@ export const makeWorkflows = (ran: OnRan) => {
       }
     ),
 
-    invoke: defineWorkflow({ name: "flow" }, async (_input, step) => {
+    invoke: defineWorkflow({ slug: "flow" }, async (_input, step) => {
       const email = await step.invoke("email", sendEmail, { to: "a@b.co" });
       const paid = await step.invoke(
         "charge",
@@ -132,7 +132,7 @@ export const makeWorkflows = (ran: OnRan) => {
       return { email, paid, declined, broken, echo };
     }),
 
-    select: defineWorkflow({ name: "flow" }, async (_input, step) => {
+    select: defineWorkflow({ slug: "flow" }, async (_input, step) => {
       const first = await step.select("first", {
         reply: { event: "reply", timeout: "1h" },
         nap: { sleep: "2h" },
@@ -154,7 +154,7 @@ export const makeWorkflows = (ran: OnRan) => {
       return { first, second, third, fourth };
     }),
 
-    race: defineWorkflow({ name: "flow" }, async (_input, step) => {
+    race: defineWorkflow({ slug: "flow" }, async (_input, step) => {
       const waits = await step.race("waits", {
         event: async (branch) => {
           const got = await branch.waitForEvent("reply", { event: "reply" });
@@ -182,7 +182,7 @@ export const makeWorkflows = (ran: OnRan) => {
       return { waits, quick, lost };
     }),
 
-    all: defineWorkflow({ name: "flow" }, async (_input, step) => {
+    all: defineWorkflow({ slug: "flow" }, async (_input, step) => {
       const list = await step.all("list", [
         async (branch) => {
           await branch.sleep("nap", "1h");
@@ -217,7 +217,7 @@ export const makeWorkflows = (ran: OnRan) => {
       return { list, named, failFast };
     }),
 
-    defer: defineWorkflow({ name: "flow" }, async (_input, step) => {
+    defer: defineWorkflow({ slug: "flow" }, async (_input, step) => {
       const seat = await step.run("reserve", gives("reserve", "4A"));
       await step.defer("release", gives("release", { seat }));
       await step.sleep("nap", "1h");
@@ -235,7 +235,7 @@ export const makeWorkflows = (ran: OnRan) => {
       throw new Declined({ code: seat });
     }),
 
-    retry: defineWorkflow({ name: "flow" }, async (_input, step) => {
+    retry: defineWorkflow({ slug: "flow" }, async (_input, step) => {
       const value = await step.run(
         "flaky",
         (info) => {
@@ -264,7 +264,7 @@ export const makeWorkflows = (ran: OnRan) => {
       return { value, both };
     }),
 
-    caught: defineWorkflow({ name: "flow" }, async (_input, step) => {
+    caught: defineWorkflow({ slug: "flow" }, async (_input, step) => {
       const plain = await step
         .run(
           "plain",
@@ -285,7 +285,7 @@ export const makeWorkflows = (ran: OnRan) => {
       return { plain, typed };
     }),
 
-    fails: defineWorkflow({ name: "flow" }, async (_input, step) => {
+    fails: defineWorkflow({ slug: "flow" }, async (_input, step) => {
       await step.sleep("nap", "1h");
       await step.run(
         "charge",
@@ -293,7 +293,7 @@ export const makeWorkflows = (ran: OnRan) => {
       );
     }),
 
-    nested: defineWorkflow({ name: "flow" }, async (_input, step) => {
+    nested: defineWorkflow({ slug: "flow" }, async (_input, step) => {
       const tree = await step.all("a/b:c%", {
         "left/1": (left) =>
           left.race("inner", {
@@ -320,7 +320,7 @@ export const makeWorkflows = (ran: OnRan) => {
       return { tree };
     }),
 
-    repeated: defineWorkflow({ name: "flow" }, async (_input, step) => {
+    repeated: defineWorkflow({ slug: "flow" }, async (_input, step) => {
       const pages: number[] = [];
       for (const page of [1, 2, 3]) {
         // biome-ignore lint/performance/noAwaitInLoops: a workflow that reads pages one after another
@@ -338,7 +338,7 @@ export const makeWorkflows = (ran: OnRan) => {
     }),
 
     large: defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (input: { readonly text: string }, step) => {
         const made = await step.run(
           "made",
@@ -357,7 +357,7 @@ export const makeWorkflows = (ran: OnRan) => {
       }
     ),
 
-    values: defineWorkflow({ name: "flow" }, async (_input, step) => {
+    values: defineWorkflow({ slug: "flow" }, async (_input, step) => {
       const at = new Date("2026-12-22T10:20:30.456Z");
       const nothing = await step.run(
         "undefined",
@@ -414,18 +414,18 @@ export const makeWorkflows = (ran: OnRan) => {
       };
     }),
 
-    "no-output": defineWorkflow({ name: "flow" }, async (_input, step) => {
+    "no-output": defineWorkflow({ slug: "flow" }, async (_input, step) => {
       await step.sleep("nap", "1h");
     }),
 
-    "date-output": defineWorkflow({ name: "flow" }, async (_input, step) => {
+    "date-output": defineWorkflow({ slug: "flow" }, async (_input, step) => {
       await step.sleep("nap", "1h");
       return new Date("2026-12-22T10:20:30.456Z");
     }),
 
     schemas: defineWorkflow(
       {
-        name: "flow",
+        slug: "flow",
         input: Schema.Struct({
           cents: Schema.NumberFromString,
           due: Schema.DateFromString,
@@ -443,14 +443,14 @@ export const makeWorkflows = (ran: OnRan) => {
     ),
 
     "bad-output": defineWorkflow(
-      { name: "flow", output: z.object({ cents: z.number() }) },
+      { slug: "flow", output: z.object({ cents: z.number() }) },
       async (_input, step) => {
         await step.sleep("nap", "1h");
         return { cents: "12" } as unknown as { cents: number };
       }
     ),
 
-    patched: defineWorkflow({ name: "flow" }, async (_input, step) => {
+    patched: defineWorkflow({ slug: "flow" }, async (_input, step) => {
       const fresh = await step.patched("new-way");
       const first = await step.run("first", gives("first", 1));
       await step.sleep("nap", "1h");
@@ -459,13 +459,13 @@ export const makeWorkflows = (ran: OnRan) => {
       return { fresh, again, later, first };
     }),
 
-    "before-patch": defineWorkflow({ name: "flow" }, async (_input, step) => {
+    "before-patch": defineWorkflow({ slug: "flow" }, async (_input, step) => {
       const first = await step.run("first", gives("first", 1));
       await step.sleep("nap", "1h");
       return { first };
     }),
 
-    "late-await": defineWorkflow({ name: "flow" }, async (_input, step) => {
+    "late-await": defineWorkflow({ slug: "flow" }, async (_input, step) => {
       const started = step.run("started", gives("started", 1));
       const other = await Promise.resolve(2);
       const first = await started;
@@ -476,13 +476,13 @@ export const makeWorkflows = (ran: OnRan) => {
       return last;
     }),
 
-    "not-awaited": defineWorkflow({ name: "flow" }, async (_input, step) => {
+    "not-awaited": defineWorkflow({ slug: "flow" }, async (_input, step) => {
       await step.sleep("nap", "1h");
       step.run("audit", gives("audit", "written"));
       return { ok: true };
     }),
 
-    steps: defineWorkflow({ name: "flow" }, async (_input, step) => {
+    steps: defineWorkflow({ slug: "flow" }, async (_input, step) => {
       const a = await step.run("a", gives("a", 1));
       const b = await step.run("b", gives("b", a + 1));
       const c = await step.run("c", gives("c", b + 1));

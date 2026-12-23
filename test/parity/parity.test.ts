@@ -432,7 +432,7 @@ const sawOf = (error: WorkflowError) => ({
 });
 
 const refund = defineWorkflow(
-  { name: "refund", errors: [CardDeclined] },
+  { slug: "refund", errors: [CardDeclined] },
   async (_input: unknown) => null
 );
 
@@ -451,7 +451,7 @@ const expectSame = async (
 describe("SDK-115: Typed errors surface typed in Effect and as thrown classes in async", () => {
   test("SDK-115: a declared error of a step is its class in both: instanceof in async, catchTag in Effect, with the same tag and fields", async () => {
     const promise = defineWorkflow(
-      { name: "flow", errors: [CardDeclined] },
+      { slug: "flow", errors: [CardDeclined] },
       async (_input: unknown, step) => {
         try {
           await step.run("charge", () => {
@@ -467,7 +467,7 @@ describe("SDK-115: Typed errors surface typed in Effect and as thrown classes in
       }
     );
     const effect = defineEffectWorkflow(
-      { name: "flow", errors: [CardDeclined] },
+      { slug: "flow", errors: [CardDeclined] },
       (_input: unknown, step) =>
         step
           .run("charge", Effect.fail(new CardDeclined({ code: "fraud" })))
@@ -496,14 +496,14 @@ describe("SDK-115: Typed errors surface typed in Effect and as thrown classes in
 
   test("SDK-115: a declared error that leaves the function fails the run with the same type, data and step in both", async () => {
     const promise = defineWorkflow(
-      { name: "flow", errors: [CardDeclined] },
+      { slug: "flow", errors: [CardDeclined] },
       async (_input: unknown, step) => {
         await step.run("score", () => 0.95);
         throw new CardDeclined({ code: "fraud" });
       }
     );
     const effect = defineEffectWorkflow(
-      { name: "flow", errors: [CardDeclined] },
+      { slug: "flow", errors: [CardDeclined] },
       (_input: unknown, step) =>
         step
           .run("score", Effect.succeed(0.95))
@@ -534,7 +534,7 @@ describe("SDK-115: Typed errors surface typed in Effect and as thrown classes in
       },
     };
     const promise = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         try {
           return await step.invoke("pay", refund, null);
@@ -547,7 +547,7 @@ describe("SDK-115: Typed errors surface typed in Effect and as thrown classes in
       }
     );
     const effect = defineEffectWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       (_input: unknown, step) =>
         step
           .invoke("pay", refund, null)
@@ -567,7 +567,7 @@ describe("SDK-115: Typed errors surface typed in Effect and as thrown classes in
 
   test("SDK-115: an error that is not declared is a WorkflowError with its type in both, and Option.none is null", async () => {
     const promise = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const event = await step.waitForEvent("late", {
           event: "late:1",
@@ -591,7 +591,7 @@ describe("SDK-115: Typed errors surface typed in Effect and as thrown classes in
       }
     );
     const effect = defineEffectWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       (_input: unknown, step) =>
         Effect.gen(function* () {
           const event = yield* step.waitForEvent("late", {
@@ -745,7 +745,7 @@ const Paid = Schema.Struct({ amount: Schema.NumberFromString });
 /** The same charge in both flavors: an input and an output schema, and a step schema. */
 const chargeIn = (output: typeof Receipt | typeof Order = Receipt) => ({
   promise: defineWorkflow(
-    { name: "charge", input: Order, output: output as typeof Receipt },
+    { slug: "charge", input: Order, output: output as typeof Receipt },
     async (order, step) => {
       const fee = await step.run("fee", () => ({ amount: 1 }), {
         schema: Paid,
@@ -754,7 +754,7 @@ const chargeIn = (output: typeof Receipt | typeof Order = Receipt) => ({
     }
   ),
   effect: defineEffectWorkflow(
-    { name: "charge", input: Order, output: output as typeof Receipt },
+    { slug: "charge", input: Order, output: output as typeof Receipt },
     (order, step) =>
       Effect.gen(function* () {
         const fee = yield* step.run("fee", Effect.succeed({ amount: 1 }), {
@@ -807,7 +807,7 @@ describe("WFL-230: input and output schemas in both flavors", () => {
 
   test("SDK-111: Parity for waitForEvent: an Effect Schema decodes the payload the same way in both", async () => {
     const promise = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const paid = await step.waitForEvent("paid", {
           event: "order.paid:ord_1",
@@ -817,7 +817,7 @@ describe("WFL-230: input and output schemas in both flavors", () => {
       }
     );
     const effect = defineEffectWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       (_input: unknown, step) =>
         step
           .waitForEvent("paid", { event: "order.paid:ord_1", schema: Paid })

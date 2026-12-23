@@ -16,6 +16,9 @@ import type { Branch, CoreServices, StepCode } from "./branch";
 import { jsonOf, newWork, resultOf } from "./branch";
 import type { Control } from "./control";
 
+/** What a wait for an event gives when its time ran out. A payload that is `null` is `null`. @internal */
+export const TimedOut: unique symbol = Symbol("strait/TimedOut");
+
 /** The wait types of the protocol. @internal */
 export type WaitType = "sleep" | "sleep_until" | "wait_for_event" | "invoke";
 
@@ -194,7 +197,7 @@ export const openStep = (
 
 /**
  * One wait: it opens or the journal has it, and its result is returned. A failed wait is the error of the step, with
- * the run of the child for an invoke. A wait for an event that timed out gives `null`.
+ * the run of the child for an invoke. A wait for an event that timed out gives {@link TimedOut}.
  *
  * @internal
  */
@@ -211,7 +214,7 @@ export const waitStep = (
   ).pipe(
     Effect.flatMap((row) =>
       row.timed_out === true && row.state === "completed"
-        ? Effect.succeed(null)
+        ? Effect.succeed(TimedOut)
         : resultOf(branch, id, row)
     )
   );
@@ -239,7 +242,7 @@ export const checkSelect = (
 
 /**
  * A select: one row with a wait for each label, which Strait decides. The label of the wait that resolved first and
- * its result are returned; a wait for an event that timed out gives `null`.
+ * its result are returned; a wait for an event that timed out gives {@link TimedOut}.
  *
  * @internal
  */
@@ -263,7 +266,7 @@ export const selectStep = (
     const row = yield* openStep(branch, id, "select", fields);
     const label = row.decided_by ?? "";
     if (row.state === "completed" && row.timed_out === true) {
-      return { label, value: null };
+      return { label, value: TimedOut };
     }
     const value = yield* resultOf(branch, id, row);
     return { label, value };

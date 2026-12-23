@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Effect, Logger, References } from "effect";
+import { z } from "zod";
 import errorsFile from "../../contracts/protocol/workflow/v1/errors.json";
+import { defineJob } from "../../src/job/define";
 import { refusalDetail, saveActionOf } from "../../src/workflow/core/saver";
 import type { Step } from "../../src/workflow/index";
 import { defineWorkflow, WorkflowError } from "../../src/workflow/index";
@@ -110,7 +112,7 @@ describe("a save that names a value Strait lost", () => {
     });
     const ran = new Counter();
     const outcome = await drive.call(
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.run("big", () => {
           ran.add("big");
           return big;
@@ -126,13 +128,16 @@ describe("a save that names a value Strait lost", () => {
   });
 
   test("the inputs of an invoke and of the branches of a select are uploaded again too", async () => {
-    const job = { slug: "resize", run: (input: string) => input };
+    const job = defineJob(
+      { slug: "resize", input: z.string() },
+      (input) => input
+    );
     const drive = new Drive({
       script: { errors: [lost(1), lost(3)] },
       call: { limits: SMALL },
     });
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         await step.invoke("child", job, big);
         await step.select("first", {
@@ -163,7 +168,7 @@ describe("a save that names a value Strait lost", () => {
       call: { limits: SMALL },
     });
     const outcome = await drive.call(
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.run("big", () => big)
       )
     );
@@ -179,7 +184,7 @@ describe("a save that names a value Strait lost", () => {
     let uploads = 0;
     const { outcome } = await callWith(
       drive,
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.run("big", () => big)
       ),
       {
@@ -200,7 +205,7 @@ describe("a save that names a value Strait lost", () => {
 
 describe("a save with no usable answer", () => {
   const two = (ran: Counter) =>
-    defineWorkflow({ name: "flow" }, async (_input: unknown, step) => {
+    defineWorkflow({ slug: "flow" }, async (_input: unknown, step) => {
       await step.run("a", () => {
         ran.add("a");
         return 1;
@@ -281,7 +286,7 @@ describe("a save with no usable answer", () => {
 
 describe("the journal of a call", () => {
   const abcd = (ran: string[]) =>
-    defineWorkflow({ name: "flow" }, async (_input: unknown, step) => {
+    defineWorkflow({ slug: "flow" }, async (_input: unknown, step) => {
       const seen: unknown[] = [];
       for (const name of ["a", "b", "c", "d"]) {
         seen.push(
@@ -355,7 +360,7 @@ describe("the order of saves", () => {
     let sends = 0;
     const { outcome } = await callWith(
       new Drive(),
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.all("both", [
           (branch) => branch.run("a", () => 1),
           (branch) =>
@@ -388,7 +393,7 @@ describe("the order of saves", () => {
     let failures = 0;
     const { outcome, events } = await callWith(
       new Drive(),
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.run("a", () => 1)
       ),
       {
@@ -418,7 +423,7 @@ describe("the order of saves", () => {
     const drive = new Drive();
     const retry = { max_attempts: 5 };
     const failing = (final: boolean) =>
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.run(
           "pay",
           () => {
@@ -447,7 +452,7 @@ describe("groups", () => {
     const ran: string[] = [];
     const { outcome } = await callWith(
       new Drive(),
-      defineWorkflow({ name: "flow" }, async (_input: unknown, step) => {
+      defineWorkflow({ slug: "flow" }, async (_input: unknown, step) => {
         const winner = await step.race("first", {
           fast: (branch) => branch.run("fast", () => 1),
           slow: async (branch) => {
@@ -485,7 +490,7 @@ describe("groups", () => {
         })
     );
     const outcome = await new Drive().call(
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.all("six", branches, { concurrency: 2 })
       )
     );
@@ -496,7 +501,7 @@ describe("groups", () => {
 
 describe("waits that resolve while the call runs", () => {
   /** A branch that sleeps an hour, beside one that saves a step. */
-  const flow = defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+  const flow = defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
     step.all("both", {
       nap: async (branch) => {
         await branch.sleep("nap", "1h");
@@ -578,7 +583,7 @@ describe("telemetry", () => {
   test("a call reports each step that ran and was saved, then its end", async () => {
     const { events } = await callWith(
       new Drive(),
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.run("a", () => 1)
       ),
       {}

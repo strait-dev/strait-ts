@@ -9,6 +9,7 @@ import { Effect, Predicate, Result, Schema, SchemaIssue } from "effect";
 import { isStandard } from "../../job/codec";
 import type { SchemaInput } from "../../job/schema";
 import { toStandardSchema } from "../../job/schema";
+import { encodeCodec, hasCodec, outputToSend } from "../../job/two-way";
 import type { StandardIssue, StandardSchemaV1 } from "../../standard-schema";
 import { SdkErrorType, WorkflowFailure } from "../errors";
 import type { OutputCheck } from "../ports/child-outputs";
@@ -87,10 +88,7 @@ const decode = (
 
 const toStandardIssues = SchemaIssue.makeFormatterStandardSchemaV1();
 
-/**
- * Turns a value of the code into what is sent as JSON: an Effect Schema encodes it (a `Date` becomes its string), as a
- * job's output is; any other schema checks it and gives what it gives.
- */
+/** Turns a value of the code into its JSON side: an Effect Schema or a Zod codec encodes it. */
 const encode = (
   schema: SchemaInput<unknown>,
   value: unknown
@@ -104,7 +102,7 @@ const encode = (
           Effect.succeed(Result.fail(toStandardIssues(error.issue).issues))
         )
       )
-    : decode(schema, value);
+    : encodeCodec(schema, value);
 
 /**
  * The `strait.invalid_result` of a value that does not fit the schema it is checked with. `what` names the value and
@@ -127,7 +125,7 @@ const RESULT_FIX =
   "Change the schema or the step so they agree; a saved result is not run again.";
 
 /**
- * A value of the code as it is saved or sent, with the schema that reads it back: an Effect Schema encodes it, so the
+ * A value of the code as it is saved or sent, with the schema that reads it back: an Effect Schema or a Zod codec encodes it, so the
  * code works with the type of the schema and the journal holds its JSON; any other schema checks what JSON makes of
  * it, and the value is saved as it is. A value that JSON cannot hold is left to the rules of strict JSON.
  */
@@ -135,7 +133,7 @@ const toSaved = (
   schema: SchemaInput<unknown>,
   value: unknown
 ): Effect.Effect<Result.Result<unknown, Issues>> => {
-  if (Schema.isSchema(schema)) {
+  if (Schema.isSchema(schema) || hasCodec(schema)) {
     return encode(schema, value);
   }
   const json = toJson(value);
@@ -233,30 +231,23 @@ export const checkPayload = (
 
 /**
  * The check of the output of a child with the output schema of the child, on the JSON its run ended with. It gives what
- * the types of `step.invoke` say: for a job with an Effect Schema, the JSON of the decoded value (a
- * `Schema.NumberFromString` field is a number); for a workflow, or any other schema, the JSON as it came. A child that
- * gave nothing may come back as `null`, so a schema that takes `undefined` takes that too.
+ * the schema gives, as the types of `step.invoke` say. A child that gave nothing may come back as `null`, so a schema
+ * that takes `undefined` takes that too.
  *
  * @internal
  */
 export const outputCheck =
-  (kind: "job" | "workflow", schema: SchemaInput<unknown>): OutputCheck =>
+  (schema: SchemaInput<unknown>): OutputCheck =>
   (output) =>
     Effect.gen(function* () {
       const result = yield* decode(schema, output);
-      if (Result.isFailure(result)) {
-        const empty =
-          output === null ? yield* decode(schema, undefined) : result;
-        return Result.isSuccess(empty)
-          ? Result.succeed(output)
-          : Result.fail(issuesText(result.failure));
+      if (Result.isSuccess(result)) {
+        return Result.succeed(result.success);
       }
-      if (kind === "workflow" || !Schema.isSchema(schema)) {
-        return Result.succeed(output);
-      }
-      return Result.succeed(
-        Result.getOrElse(toJson(result.success), () => output)
-      );
+      const empty = output === null ? yield* decode(schema, undefined) : result;
+      return Result.isSuccess(empty)
+        ? Result.succeed(empty.success)
+        : Result.fail(issuesText(result.failure));
     });
 
 /**
@@ -323,8 +314,8 @@ export const checkInput = (
 
 /**
  * Checks the value the code of a workflow returned against its output schema, before the run completes, and gives the
- * JSON to send: an Effect Schema encodes it. A value that does not fit ends the run with `strait.invalid_output`,
- * never tried again.
+ * JSON to send, which the schema takes again: see `outputToSend`. A value that does not fit ends the run with
+ * `strait.invalid_output`, never tried again.
  *
  * @internal
  */
@@ -334,7 +325,12 @@ export const checkOutput = (
   workflow: string
 ): Effect.Effect<unknown, WorkflowFailure> =>
   Effect.gen(function* () {
-    const result = yield* encode(schema, output);
+    const result = yield* outputToSend(
+      schema,
+      output,
+      (value) => encode(schema, value),
+      (value) => decode(schema, value)
+    );
     if (Result.isSuccess(result)) {
       return result.success;
     }

@@ -383,7 +383,7 @@ describe("a workflow call", () => {
     const notices: string[] = [];
     const { outcome } = await sendOnStream({
       call: CALL,
-      workflow: defineWorkflow({ name: "flow" }, body as never),
+      workflow: defineWorkflow({ slug: "flow" }, body as never),
       token: TOKEN,
       apiUrl: "http://127.0.0.1:1",
       save: (text) => {

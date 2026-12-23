@@ -1,5 +1,5 @@
 /**
- * T8: 300 jobs typecheck in at most 2 seconds on the reference machine, an Apple M1 Pro. A slower machine sets its
+ * T8: 300 jobs in one app typecheck in at most 1 second on the reference machine, an Apple M1 Pro. A slower machine sets its
  * own limit in `STRAIT_TYPES_LIMIT_MS`. The number of types the compiler makes is the same on every machine, so it
  * has a limit too.
  *
@@ -9,9 +9,9 @@ import { Config, Effect, FileSystem, Path } from "effect";
 import { CheckTypesError, compile } from "./workspace";
 
 const JOBS = 300;
-const LIMIT_MS = 2000;
-/** 1.5 times what the types of 0.7.2 take. */
-const LIMIT_INSTANTIATIONS = 425_000;
+const LIMIT_MS = 1000;
+/** 1.05 times what the 300 jobs and their app take, so a type that compares each job with each other one shows here. */
+const LIMIT_INSTANTIATIONS = 474_000;
 const ROUNDS = 3;
 const TOTAL = /^Total time:\s+(?<seconds>[\d.]+)s$/mu;
 const INSTANTIATIONS = /^Instantiations:\s+(?<count>\d+)$/mu;
@@ -25,7 +25,7 @@ export const run${index} = async (step: Step) => (await step.invoke("job", job${
 export const test${index} = testJob(job${index}, { in${index}: "a", n: 1 });`;
 
 /**
- * Writes the file of 300 jobs, each with its own schemas, a workflow step that invokes it and a test.
+ * Writes the file of 300 jobs, each with its own schemas, a workflow step that invokes it and a test, and one app with all of them.
  *
  * @example
  * ```ts
@@ -42,11 +42,12 @@ export const writeManyJobs = Effect.fn("writeManyJobs")(function* (
   yield* fs.makeDirectory(path.join(workspace, "speed"), { recursive: true });
   yield* fs.writeFileString(
     path.join(workspace, "speed", "many.ts"),
-    `import { defineJob, type Step } from "@strait/ts";
+    `import { defineApp, defineJob, type Step } from "@strait/ts";
 import { serve } from "@strait/ts/serve";
 import { testJob } from "@strait/ts/testing";
 import { z } from "zod";
 ${jobs.join("\n")}
+export const app = defineApp({ jobs: [${list}] });
 export const handler = serve({ jobs: [${list}] });
 `
   );

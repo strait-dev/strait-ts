@@ -904,7 +904,7 @@ describe("SDK-081: cancel", () => {
     const gateway = makeFakeGateway();
     const release = gate();
     const events: string[] = [];
-    const flow = defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+    const flow = defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
       step.run("long", async () => {
         events.push("step started");
         await release.opened;
@@ -1271,7 +1271,7 @@ describe("what a drop or a slow gateway must not break", () => {
   test("a save that got no answer before the stream dropped is sent on the next stream, and the step runs once", async () => {
     const gateway = makeFakeGateway();
     let runs = 0;
-    const flow = defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+    const flow = defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
       step.run("charge", () => {
         runs += 1;
         return 1;

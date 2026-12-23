@@ -5,12 +5,16 @@
  * @module
  */
 import type {
-  EffectSchemaLike,
-  SchemaAdapter,
-  SchemaInput,
-  SchemaType,
-} from "../../job/schema";
-import type { StandardSchemaV1 } from "../../standard-schema";
+  AnySchema,
+  Carried,
+  Handled,
+  InputOf,
+  OutputOf,
+  Sent,
+} from "../../definition/carried";
+import type { EventRef } from "../../definition/event";
+import type { SchemaInput } from "../../job/schema";
+import type { AnyJob } from "../../job/types";
 import type { AnyDeclaredError } from "./declared";
 
 /**
@@ -201,31 +205,30 @@ export type BranchFunction = (step: Step) => unknown;
 export type Branches =
   readonly BranchFunction[] | Readonly<Record<string, BranchFunction>>;
 
-type LabelOf<B extends Branches> = B extends readonly BranchFunction[]
-  ? `${number}`
-  : keyof B & string;
 type BranchValue<F> = F extends (step: Step) => infer R
   ? Jsonified<Awaited<R>>
   : never;
-type ValueOf<B extends Branches> =
-  B extends ReadonlyArray<infer F>
-    ? BranchValue<F>
-    : { [K in keyof B]: BranchValue<B[K]> }[keyof B];
 
 /**
- * What `step.race` returns: the label of the branch that ended first, and its value.
+ * What `step.race` returns: the label of the branch that ended first, and its value. The label says which value came.
  *
  * @example
  * ```ts
  * import type { RaceResult } from "@strait/ts";
  *
- * type Fastest = RaceResult<{ eu: () => number; us: () => number }>; // { label: "eu" | "us"; value: number }
+ * type Fastest = RaceResult<{ eu: () => number; us: () => string }>;
+ * // { label: "eu"; value: number } | { label: "us"; value: string }
  * ```
  */
-export interface RaceResult<B extends Branches> {
-  readonly label: LabelOf<B>;
-  readonly value: ValueOf<B>;
-}
+export type RaceResult<B extends Branches> =
+  B extends ReadonlyArray<infer F>
+    ? { readonly label: `${number}`; readonly value: BranchValue<F> }
+    : {
+        [K in keyof B & string]: {
+          readonly label: K;
+          readonly value: BranchValue<B[K]>;
+        };
+      }[keyof B & string];
 
 /**
  * What `step.all` returns: the value of each branch, as a list for a list of branches and as an object for an object.
@@ -309,79 +312,29 @@ export interface EventWait<Payload = unknown> {
 }
 
 /**
- * A job as `step.invoke` takes it: anything with a slug and a run function, such as the jobs `serve()` takes. The
- * types of its input and output come from its run function.
+ * The options of a wait for an event of `defineEvent`.
  *
  * @example
  * ```ts
- * import type { JobTarget } from "@strait/ts";
+ * import type { EventWaitOptions } from "@strait/ts";
  *
- * const sendEmail: JobTarget<{ to: string }, { sent: boolean }> = { slug: "send-email", run: async () => ({ sent: true }) };
+ * const options: EventWaitOptions = { timeout: "3d", filter: { eq: [["by", "ana"]] } };
  * ```
  */
-export interface JobTarget<Input, Output> {
-  readonly run: (
-    input: Input,
-    ...rest: never[]
-  ) => Output | PromiseLike<Output>;
-  readonly slug: string;
-}
+export type EventWaitOptions = Pick<EventWait, "filter" | "timeout">;
 
 /**
- * What `step.invoke` starts: a workflow of `defineWorkflow`, or a job.
+ * What `step.invoke` starts: a job of `defineJob` or a workflow of `defineWorkflow`, of either API flavor.
  *
  * @example
  * ```ts
- * import type { InvokeTarget } from "@strait/ts";
+ * import { defineJob, type InvokeTarget } from "@strait/ts";
+ * import { z } from "zod";
  *
- * const target: InvokeTarget = { slug: "send-email", run: async () => ({ sent: true }) };
+ * const target: InvokeTarget = defineJob({ slug: "send-email", input: z.object({}) }, async () => ({ sent: true }));
  * ```
  */
-export type InvokeTarget =
-  | WorkflowDefinition<never, unknown, readonly AnyDeclaredError[]>
-  | JobTarget<never, unknown>;
-
-/**
- * The input type of an invoke target.
- *
- * @example
- * ```ts
- * import type { InputOf, JobTarget } from "@strait/ts";
- *
- * type In = InputOf<JobTarget<{ to: string }, boolean>>; // { to: string }
- * ```
- */
-export type InputOf<T> = T extends {
-  readonly run: (input: infer I, ...rest: never[]) => unknown;
-}
-  ? I
-  : T extends {
-        readonly "~types"?:
-          | { readonly input: (input: infer I) => void }
-          | undefined;
-      }
-    ? I
-    : never;
-
-/**
- * The output type of an invoke target, as the run of the child ends with it.
- *
- * @example
- * ```ts
- * import type { JobTarget, OutputOf } from "@strait/ts";
- *
- * type Out = OutputOf<JobTarget<{ to: string }, { sent: boolean }>>; // { sent: boolean }
- * ```
- */
-export type OutputOf<T> = T extends {
-  readonly run: (input: never, ...rest: never[]) => infer R;
-}
-  ? Awaited<R>
-  : T extends {
-        readonly "~types"?: { readonly output: infer O } | undefined;
-      }
-    ? O
-    : never;
+export type InvokeTarget = AnyJob | AnyWorkflow;
 
 /**
  * The options of `step.invoke`.
@@ -400,8 +353,16 @@ export interface InvokeOptions {
   readonly version?: string;
 }
 
+/** The wait of `step.select` for a child run. */
+interface InvokeWait<T extends InvokeTarget> extends InvokeOptions {
+  /** What the child sends, checked against the input of `invoke`. */
+  readonly input: InputOf<T>;
+  readonly invoke: T;
+}
+
 /**
- * One wait of `step.select`: a sleep, a time, an event, or a child run.
+ * One wait of `step.select`: a sleep, a time, an event, or a child run. `step.select` checks the input of a child
+ * against its definition.
  *
  * @example
  * ```ts
@@ -414,16 +375,44 @@ export type SelectWait =
   | { readonly sleep: Duration }
   | { readonly until: Date | string }
   | EventWait<unknown>
-  | ({
-      readonly invoke: InvokeTarget;
-      readonly input: unknown;
-    } & InvokeOptions);
+  | InvokeWait<InvokeTarget>;
 
-type WaitValue<W> = W extends { readonly invoke: infer T }
-  ? Jsonified<OutputOf<T>>
+/** One wait of a select as the code writes it: the input of a child is checked by {@link CheckedWaits}. */
+type WrittenWait =
+  | Exclude<SelectWait, InvokeWait<InvokeTarget>>
+  | (Omit<InvokeWait<InvokeTarget>, "input"> & { readonly input: unknown });
+
+/**
+ * The waits of a select by label.
+ *
+ * @internal
+ */
+export type WrittenWaits = Readonly<Record<string, WrittenWait>>;
+
+/** The waits of a select, where the input of each child is what its caller sends. */
+type CheckedWaits<W> = {
+  readonly [K in keyof W]: W[K] extends {
+    readonly invoke: infer T extends InvokeTarget;
+  }
+    ? InvokeWait<T>
+    : W[K];
+};
+
+/**
+ * What `step.select` takes. The waits are never `never`: that branch is where the compiler reads `W` from, as the code
+ * wrote it, and the other one is what it checks.
+ *
+ * @internal
+ */
+export type SelectWaits<W> = [W] extends [never] ? W : CheckedWaits<W>;
+
+type WaitValue<W> = W extends {
+  readonly invoke: infer T extends InvokeTarget;
+}
+  ? OutputOf<T>
   : W extends { readonly event: string }
-    ? W extends { readonly schema: SchemaInput<unknown> }
-      ? SchemaType<W["schema"]> | null
+    ? W extends { readonly schema: infer S extends AnySchema }
+      ? Handled<S> | null
       : unknown
     : undefined;
 
@@ -453,7 +442,7 @@ export type SelectResult<W> = {
  * ```ts
  * import { defineWorkflow } from "@strait/ts";
  *
- * export const welcome = defineWorkflow({ name: "welcome" }, async (input: { email: string }, step) => {
+ * export const welcome = defineWorkflow({ slug: "welcome" }, async (input: { email: string }, step) => {
  *   const user = await step.run("load-user", () => ({ email: input.email }));
  *   await step.sleep("wait-a-day", "1d");
  *   return step.run("send-tips", () => `tips sent to ${user.email}`);
@@ -480,16 +469,17 @@ export interface Step {
     cleanup: (info: StepInfo) => unknown
   ) => Promise<void>;
   /**
-   * Starts a child run of a workflow or a job with the input, and waits for its end: it returns the output of the
-   * child, or throws its error. A declared error of a child workflow arrives as its class, with `childRunId`. An
-   * output that does not fit the output schema of the target throws `strait.invalid_result`.
+   * Starts a child run of a workflow or a job with the input its caller sends, and waits for its end: it returns the
+   * output of the child as its output schema gives it, or throws its error. A declared error of the child arrives as its
+   * class, with `childRunId`. An output that does not fit the output schema of the child throws
+   * `strait.invalid_result`.
    */
   readonly invoke: <const T extends InvokeTarget>(
     name: string,
     target: T,
     input: InputOf<T>,
     options?: InvokeOptions
-  ) => Promise<Jsonified<OutputOf<T>>>;
+  ) => Promise<OutputOf<T>>;
   /**
    * Whether this run takes the new way of a change to the code named `id`. A run that began before the change keeps
    * the old way; the answer never changes for a run. Remove the old way once no run that began before is left.
@@ -527,31 +517,36 @@ export interface Step {
    * event that timed out gives `null`; a sleep gives `undefined`. When two waits are met at once, over `serve()` the
    * one written first wins; on a worker, the one whose label sorts first. Do not rely on either.
    */
-  readonly select: <const W extends Readonly<Record<string, SelectWait>>>(
+  readonly select: <const W extends WrittenWaits>(
     name: string,
-    waits: W
+    waits: SelectWaits<W>
   ) => Promise<SelectResult<W>>;
   /** Waits for a length of time, from 0 to 30 days. The run sleeps in Strait: nothing runs meanwhile. */
   readonly sleep: (name: string, duration: Duration) => Promise<void>;
   /** Waits until a time, which may have passed. A string is a time of RFC 3339. */
   readonly sleepUntil: (name: string, time: Date | string) => Promise<void>;
   /**
-   * Waits for an event with the key and returns its payload, or `null` after the timeout. An event sent before the
-   * wait opened counts: the run does not sleep.
+   * Waits for an event and returns its payload, or `null` after the timeout. Give it an event of `defineEvent`, or a
+   * key and a schema. An event sent before the wait opened counts: the run does not sleep.
+   *
+   * A payload that is `null` goes through the schema too. When the schema takes `null`, the step gives `null` for it as
+   * it does for the timeout; the Effect API tells the two apart.
    */
   readonly waitForEvent: {
-    <Payload>(
+    <Payload extends AnySchema>(
       name: string,
-      wait: EventWait<Payload> & {
-        readonly schema: SchemaInput<Payload>;
-      }
-    ): Promise<Payload | null>;
-    (name: string, wait: EventWait): Promise<unknown>;
+      wait: EventRef<Payload> & EventWaitOptions,
+      options?: EventWaitOptions
+    ): Promise<Handled<Payload> | null>;
+    (
+      name: string,
+      wait: EventWait & { readonly schema?: undefined }
+    ): Promise<unknown>;
   };
 }
 
 /**
- * The options of a workflow: its name, the schemas of its input and output, and the errors it declares. A schema is
+ * The options of a workflow: its slug, the schemas of its input and output, and the errors it declares. A schema is
  * an Effect Schema or any Standard Schema (Zod, Valibot, ArkType, ...), as the schemas of `defineJob` are; the types of
  * the input and the output of the code come from them.
  *
@@ -562,17 +557,19 @@ export interface Step {
  *
  * const CardDeclined = defineError("card_declined", { retry: false });
  * const Order = Schema.Struct({ orderId: Schema.String, total: Schema.Number });
- * const options: WorkflowOptions = { name: "charge", input: Order, errors: [CardDeclined] };
+ * const options: WorkflowOptions = { slug: "charge", input: Order, errors: [CardDeclined] };
  * ```
  */
 export interface WorkflowOptions<
+  Slug extends string = string,
+  In extends AnySchema | undefined = AnySchema | undefined,
+  Out extends AnySchema | undefined = AnySchema | undefined,
   Errors extends readonly AnyDeclaredError[] = readonly AnyDeclaredError[],
-  Input = unknown,
-  Output = unknown,
 > {
   /**
    * The errors the workflow declares. A step or a child run that failed with one of these types throws it as its
-   * class, with its data checked by its schema, and a parent that invokes this workflow gets them the same way.
+   * class, with its data checked by its schema, and a parent that invokes this workflow gets them the same way. In the
+   * Effect API the code fails with these and no others.
    */
   readonly errors?: Errors;
   /**
@@ -580,81 +577,68 @@ export interface WorkflowOptions<
    * gives. An input that does not fit ends the run with `strait.invalid_input`, which names the field, and is never
    * tried again. Its JSON Schema is the `input_schema` of the workflow in registration and the describe answer.
    */
-  readonly input?: SchemaInput<Input>;
+  readonly input?: In;
+  /** A name for people, as a job has. Default: the slug. */
+  readonly name?: string | undefined;
   /**
-   * The name of the workflow, which is its slug in Strait: what `defineJob` calls `slug`. 1 to 255 characters, no
-   * control characters.
+   * The schema of the output. The value the code returns is checked before the run completes, and again by each reader,
+   * so the schema must take the JSON of what it gives. A value that does not fit ends the run with
+   * `strait.invalid_output`, never tried again.
    */
-  readonly name: string;
-  /**
-   * The schema of the output. The value the code returns is checked before the run completes; an Effect Schema
-   * encodes it, as the output of a job is. A value that does not fit ends the run with `strait.invalid_output`, never
-   * tried again.
-   */
-  readonly output?: SchemaInput<Output>;
+  readonly output?: Out;
+  /** The slug of the workflow in Strait, unique in the project: 1 to 255 characters, no control characters. */
+  readonly slug: Slug;
 }
 
 /**
- * The JSON a schema takes: the encoded side of an Effect Schema, the input type of a Standard Schema, the type of a
- * `SchemaAdapter`. What a caller sends for the input of a workflow, and gets for its output.
+ * What a caller sends to a workflow whose input has the schema `In`: its encoded side, or the type the code gives its
+ * input when it has none.
  *
  * @internal
  */
-export type SchemaEncoded<S> =
-  S extends EffectSchemaLike<unknown>
-    ? S["Encoded"]
-    : S extends StandardSchemaV1<infer I, unknown>
-      ? I
-      : S extends SchemaAdapter<infer A>
-        ? A
-        : never;
-
-/**
- * What a caller sends for the input, or gets for the output, of a workflow whose slot has the schema `S`: its encoded
- * side, or `Code`, the type of the code, when the slot has no schema.
- *
- * @internal
- */
-export type CallerType<S, Code> = [S] extends [undefined]
+export type WorkflowInput<In, Code> = [In] extends [undefined]
   ? Code
-  : SchemaEncoded<S>;
+  : Sent<In>;
 
 /**
- * A workflow of either API flavor: its name, its schemas and its declared errors. `serve()` and `createWorker()` run
- * it; `step.invoke` starts it as a child; `@strait/ts/testing` drives it. `Input` and `Output` are what a caller sends
- * and gets: the encoded side of a schema that has one, so a `Schema.NumberFromString` field is a string here and a
- * number in the code.
+ * A workflow of either API flavor: its slug, its schemas and its declared errors. `serve()` and `createWorker()` run
+ * it; `step.invoke` starts it as a child; `@strait/ts/testing` drives it.
+ *
+ * `Input` is what a caller sends, the encoded side of the input schema: a `Schema.NumberFromString` field is a string.
+ * `Output` is what a reader who has the workflow gets, the decoded side of the output schema.
  *
  * @example
  * ```ts
  * import { defineWorkflow, type WorkflowDefinition } from "@strait/ts";
  *
- * export const hello: WorkflowDefinition<{ name: string }, string> = defineWorkflow(
- *   { name: "hello" },
+ * export const hello: WorkflowDefinition<"hello", { name: string }, string> = defineWorkflow(
+ *   { slug: "hello" },
  *   async (input: { name: string }, step) => step.run("greet", () => `hello ${input.name}`)
  * );
  * ```
  */
 export interface WorkflowDefinition<
+  Slug extends string,
   Input,
   Output,
   Errors extends readonly AnyDeclaredError[] = readonly [],
+  Json = Jsonified<Output>,
 > {
-  /** The types of the input and the output, for the compiler only. It is never set. */
+  /** The types of the workflow, for the compiler only. It is never set. */
   readonly "~types"?:
-    | {
-        readonly input: (input: Input) => void;
-        readonly output: Output;
-      }
+    | Carried<Slug, Input, Output, Json, Errors, "always">
     | undefined;
   /** The errors the workflow declares. */
   readonly errors: Errors;
   /** The schema of the input, when the workflow has one. */
-  readonly input?: SchemaInput<unknown> | undefined;
-  /** The name of the workflow: its slug in Strait. */
-  readonly name: string;
+  readonly input?: AnySchema | undefined;
+  readonly kind: "workflow";
+  /** The name for people, when the workflow has one. */
+  readonly name?: string | undefined;
   /** The schema of the output, when the workflow has one. */
-  readonly output?: SchemaInput<unknown> | undefined;
+  readonly output?: AnySchema | undefined;
+  /** The slug of the workflow in Strait. */
+  readonly slug: Slug;
 }
 
 /**
@@ -666,12 +650,14 @@ export interface WorkflowDefinition<
  * import { defineWorkflow, type AnyWorkflow } from "@strait/ts";
  *
  * export const workflows: readonly AnyWorkflow[] = [
- *   defineWorkflow({ name: "hello" }, async (input: { name: string }, step) => step.run("greet", () => input.name)),
+ *   defineWorkflow({ slug: "hello" }, async (input: { name: string }, step) => step.run("greet", () => input.name)),
  * ];
  * ```
  */
 export type AnyWorkflow = WorkflowDefinition<
+  string,
   never,
   unknown,
-  readonly AnyDeclaredError[]
+  readonly AnyDeclaredError[],
+  unknown
 >;

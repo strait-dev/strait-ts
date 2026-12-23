@@ -56,8 +56,20 @@ const effectOutputJob = defineJob(
 );
 //=> [effect-schema.job.read] type OutputOf<typeof effectOutputJob> is { readonly size: number }
 
+const nullJob = defineJob({ slug: "null-job", input: z.object({}) }, async () => null);
+//=> [no-schema.job.null] type OutputOf<typeof nullJob> is null
+
+const stateJob = defineJob({ slug: "state-job", input: z.object({}) }, async () => ({ state: "open" }));
+//=> [no-schema.job.literal] type OutputOf<typeof stateJob> is { state: "open" }
+
+const voidJob = defineJob({ slug: "void-job", input: z.object({}) }, async () => {});
+//=> [no-schema.job.void] type OutputOf<typeof voidJob> is null
+
+const dateJob = defineJob({ slug: "date-job", input: z.object({}) }, () => ({ at: new Date(0) }));
+//=> [no-schema.job.json] type OutputOf<typeof dateJob> is { at: string }
+
 const zodWorkflow = defineWorkflow(
-  { name: "zod-workflow", input: z.object({ at: z.string().transform((text) => new Date(text)) }) },
+  { slug: "zod-workflow", input: z.object({ at: z.string().transform((text) => new Date(text)) }) },
   async (input) => {
     //=> [zod.workflow.handled] input: { at: Date }
     return input.at.getTime();
@@ -66,7 +78,7 @@ const zodWorkflow = defineWorkflow(
 //=> [zod.workflow.sent] type InputOf<typeof zodWorkflow> is { at: string }
 
 const valibotWorkflow = defineWorkflow(
-  { name: "valibot-workflow", input: object({ at: pipe(string(), transform((text) => new Date(text))) }) },
+  { slug: "valibot-workflow", input: object({ at: pipe(string(), transform((text) => new Date(text))) }) },
   async (input) => {
     //=> [valibot.workflow.handled] input: { at: Date }
     return input.at.getTime();
@@ -75,7 +87,7 @@ const valibotWorkflow = defineWorkflow(
 //=> [valibot.workflow.sent] type InputOf<typeof valibotWorkflow> is { at: string }
 
 const arktypeWorkflow = defineWorkflow(
-  { name: "arktype-workflow", input: type({ size: "string.integer.parse" }) },
+  { slug: "arktype-workflow", input: type({ size: "string.integer.parse" }) },
   async (input) => {
     //=> [arktype.workflow.handled] input: { size: number }
     return input.size;
@@ -85,7 +97,7 @@ const arktypeWorkflow = defineWorkflow(
 
 const effectWorkflow = defineWorkflow(
   {
-    name: "effect-workflow",
+    slug: "effect-workflow",
     input: Schema.Struct({ size: Schema.NumberFromString }),
     output: Schema.Struct({ size: Schema.NumberFromString }),
   },
@@ -98,7 +110,7 @@ const effectWorkflow = defineWorkflow(
 
 export const readInParent = async () => {
   const child = await step.invoke("child", effectWorkflow, { size: "3" });
-  //=> [effect-schema.workflow.read] child: { size: number }
+  //=> [effect-schema.workflow.read] child: { readonly size: number }
   return child;
 };
 

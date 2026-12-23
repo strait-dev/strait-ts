@@ -16,7 +16,7 @@ import type { WorkflowFailure } from "../errors";
  * ```ts
  * import { defineWorkflow, WorkflowError } from "@strait/ts";
  *
- * export const careful = defineWorkflow({ name: "careful" }, async (_input: unknown, step) => {
+ * export const careful = defineWorkflow({ slug: "careful" }, async (_input: unknown, step) => {
  *   try {
  *     return await step.run("charge", () => 1);
  *   } catch (error) {

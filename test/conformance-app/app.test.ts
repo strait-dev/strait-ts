@@ -412,7 +412,7 @@ const driveFlow = async (
       {
         kind: "invoke",
         step: "child",
-        target: { kind: "workflow", slug: childOf(flavor).name },
+        target: { kind: "workflow", slug: childOf(flavor).slug },
         input: { orderId: ORDER },
       },
     ],
@@ -589,7 +589,7 @@ test("conformance app: the child workflows end with their output on their own", 
 test("conformance app: each code version serves the same workflow slugs", () => {
   for (const codeVersion of ["v1", "v2"] as const) {
     expect(
-      workflowsFor(codeVersion, () => undefined).map((flow) => flow.name)
+      workflowsFor(codeVersion, () => undefined).map((flow) => flow.slug)
     ).toEqual([...workflowSlugs]);
   }
 });

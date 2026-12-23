@@ -5,12 +5,19 @@
  */
 import { Cause, Effect, Exit } from "effect";
 import { RunId } from "../client/ids";
+import type { InputOf, OutputJsonOf } from "../definition/carried";
 import type { JobOutcome } from "../job/job";
 import { runJob } from "../job/job";
 import { makeMemoryRunApi } from "../job/run-api";
-import type { Job, RunMeta } from "../job/types";
+import type { AnyJob, RunMeta } from "../job/types";
 import { declaredErrorOf } from "../serve/protocol";
+import type { AnyWorkflow } from "../workflow/authoring/types";
 import type { TestJobOptions, TestJobResult } from "./types";
+
+/** The input of a job as its caller sends it, or the mistake of a workflow in its place. */
+type TestInput<J extends AnyJob | AnyWorkflow> = J extends AnyWorkflow
+  ? "this is a workflow: test it with testWorkflow"
+  : InputOf<J>;
 
 /**
  * Runs one attempt of a job as `serve()` or a worker would, against Strait in memory: the input is checked by the
@@ -30,16 +37,16 @@ import type { TestJobOptions, TestJobResult } from "./types";
  * });
  * ```
  */
-export const testJob = <I, O>(
-  job: Job<I, O>,
-  input: I,
+export const testJob = <J extends AnyJob | AnyWorkflow>(
+  job: J,
+  input: TestInput<J>,
   options: TestJobOptions = {}
-): Promise<TestJobResult<O>> =>
+): Promise<TestJobResult<OutputJsonOf<J>>> =>
   Effect.runPromise(
     Effect.gen(function* () {
       const memory = yield* makeMemoryRunApi();
       const exit = yield* Effect.exit(
-        runJob(job, input, memory.api, metaOf(options))
+        runJob(job as AnyJob, input, memory.api, metaOf(options))
       );
       const calls = yield* memory.calls;
       if (Exit.isFailure(exit)) {
@@ -51,9 +58,9 @@ export const testJob = <I, O>(
             retryable: false,
           },
           calls,
-        } satisfies TestJobResult<O>;
+        } satisfies TestJobResult<OutputJsonOf<J>>;
       }
-      return resultOf<O>(exit.value, calls);
+      return resultOf<OutputJsonOf<J>>(exit.value, calls);
     })
   );
 

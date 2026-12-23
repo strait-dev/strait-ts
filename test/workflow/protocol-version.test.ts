@@ -11,7 +11,7 @@ import type * as Wire from "../../src/workflow/protocol/wire";
 import { baseCall, Drive, WORKFLOW_SECRET } from "./drive";
 import { STRAIT_API } from "./http-strait";
 
-const flow = defineWorkflow({ name: "flow" }, async (_input: unknown, step) =>
+const flow = defineWorkflow({ slug: "flow" }, async (_input: unknown, step) =>
   step.run("charge", () => ({ charged: true }))
 );
 
@@ -43,7 +43,7 @@ describe("WFL-232: An SDK on the previous protocol version", () => {
     test(`WFL-232: a call of protocol ${protocol} is refused protocol_unsupported with the versions this client speaks, and no code runs`, async () => {
       let ran = 0;
       const counted = defineWorkflow(
-        { name: "flow" },
+        { slug: "flow" },
         async (_input: unknown, step) =>
           step.run("charge", () => {
             ran += 1;
@@ -102,7 +102,7 @@ interface SignatureCase {
 }
 
 const checkout = defineWorkflow(
-  { name: "checkout" },
+  { slug: "checkout" },
   async (input: { readonly order_id: string }) => ({ order: input.order_id })
 );
 

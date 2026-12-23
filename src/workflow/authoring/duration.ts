@@ -15,6 +15,32 @@ const units: Readonly<Record<string, number>> = {
 const pattern = /^(?<amount>\d+(?:\.\d+)?)(?<unit>ms|s|m|h|d)$/u;
 
 /**
+ * The milliseconds of a duration, or why it is none.
+ *
+ * @internal
+ */
+export const readDuration = (
+  duration: Duration
+): Result.Result<number, string> => {
+  let ms: number;
+  if (typeof duration === "number") {
+    ms = duration;
+  } else {
+    const match = pattern.exec(duration);
+    if (match === null) {
+      return Result.fail(
+        `is "${duration}": write milliseconds, or a number and ms, s, m, h or d.`
+      );
+    }
+    const { amount = "", unit = "" } = match.groups ?? {};
+    ms = Number(amount) * (units[unit] ?? 1);
+  }
+  return Number.isFinite(ms) && ms >= 0
+    ? Result.succeed(ms)
+    : Result.fail(`is ${ms} ms: a duration is 0 or more.`);
+};
+
+/**
  * The milliseconds of a duration: 0 to 30 days, a whole number of milliseconds.
  *
  * @internal
@@ -23,27 +49,11 @@ export const durationMs = (
   duration: Duration,
   what: string
 ): Result.Result<number, WorkflowFailure> => {
-  let ms: number;
-  if (typeof duration === "number") {
-    ms = duration;
-  } else {
-    const match = pattern.exec(duration);
-    if (match === null) {
-      return Result.fail(
-        invalidStep(
-          `${what} is "${duration}": write milliseconds, or a number and ms, s, m, h or d.`
-        )
-      );
-    }
-    const { amount = "", unit = "" } = match.groups ?? {};
-    ms = Number(amount) * (units[unit] ?? 1);
+  const ms = readDuration(duration);
+  if (Result.isFailure(ms)) {
+    return Result.fail(invalidStep(`${what} ${ms.failure}`));
   }
-  if (!Number.isFinite(ms) || ms < 0) {
-    return Result.fail(
-      invalidStep(`${what} is ${ms} ms: a duration is 0 or more.`)
-    );
-  }
-  const whole = Math.round(ms);
+  const whole = Math.round(ms.success);
   if (whole > Limits.waitMs) {
     return Result.fail(
       clientError(

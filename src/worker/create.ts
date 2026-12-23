@@ -21,6 +21,7 @@ import {
 import { Digest, Mac, SecureRandom } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
 import { version as SDK_VERSION } from "../../package.json";
+import type { OptionsFor } from "../definition/app";
 import type { LoggerOption } from "../log/logger";
 import {
   definitionsCodeVersion,
@@ -31,7 +32,7 @@ import { checkCodeVersion } from "../register/request";
 import { apiUrlFromEnv, envString } from "../strait-env";
 import { checkTools } from "../tools/catalog";
 import type { AnyTool } from "../tools/define";
-import { workflowsByName } from "../workflow/authoring/engine";
+import { workflowsBySlug } from "../workflow/authoring/engine";
 import type { AnyWorkflow } from "../workflow/authoring/types";
 import { streamWorkflowCalls } from "../workflow/intake/stream";
 import type { WorkerJob } from "./call";
@@ -239,12 +240,12 @@ const workflowsOf = (
   if (list === undefined || list.length === 0) {
     return Effect.succeed(noWorkflows);
   }
-  const workflows = workflowsByName(list);
+  const workflows = workflowsBySlug(list);
   if (Result.isFailure(workflows)) {
     return Effect.fail(
       configError(
-        `Two workflows have the name "${workflows.failure}"`,
-        "Give each workflow of the worker its own name"
+        `Two workflows have the slug "${workflows.failure}"`,
+        "Give each workflow of the worker its own slug"
       )
     );
   }
@@ -411,7 +412,14 @@ const settle = <A>(exit: Exit.Exit<A, WorkerError>): Promise<A> =>
  * process.on("SIGTERM", () => void worker.drain())
  * ```
  */
-export const createWorker = (options: WorkerOptions = {}): WorkerHandle => {
+export const createWorker = <
+  const Jobs extends readonly object[] = readonly WorkerJob[],
+  const Workflows extends readonly object[] = readonly AnyWorkflow[],
+>(
+  given?: OptionsFor<Jobs, Workflows, WorkerOptions>
+): WorkerHandle => {
+  // The mistakes of OnlyTheirKind are for the compiler: past it, only the options are left.
+  const options = (given ?? {}) as WorkerOptions;
   const ready = Deferred.makeUnsafe<WorkerRuntime, WorkerError>();
   const program = Effect.scoped(
     Effect.gen(function* () {

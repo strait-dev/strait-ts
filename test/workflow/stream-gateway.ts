@@ -20,6 +20,7 @@ import {
   TaskAssignmentSchema,
   WorkflowOutcomeSchema,
 } from "../../src/worker/_generated/worker/v1/worker_pb";
+import type { WorkerHandle, WorkerOptions } from "../../src/worker/create";
 import { createWorker } from "../../src/worker/create";
 import type { AnyWorkflow } from "../../src/workflow/authoring/types";
 import type { SaveAnswer } from "../../src/workflow/ports/run-link";
@@ -302,7 +303,7 @@ export const sendOnStream = async (options: {
   readonly save: (body: string) => Promise<SaveAnswer>;
   readonly codeVersion?: string;
   /** The `createWorker` to run, such as that of a published release. Left out, the one of this repo. */
-  readonly createWorker?: typeof createWorker;
+  readonly createWorker?: (options: WorkerOptions) => WorkerHandle;
 }): Promise<StreamCall> => {
   const gateway = makeFakeGateway();
   const worker = (options.createWorker ?? createWorker)({

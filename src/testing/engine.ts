@@ -232,7 +232,7 @@ const decided = (
  */
 export class TestEngine {
   private code: WorkflowCode;
-  private readonly name: string;
+  private readonly slug: string;
   readonly strait: InMemoryStrait;
   private readonly input: Json | undefined;
   private readonly codeVersion: string;
@@ -260,7 +260,7 @@ export class TestEngine {
 
   private constructor(fields: {
     readonly code: WorkflowCode;
-    readonly name: string;
+    readonly slug: string;
     readonly input: Json | undefined;
     readonly codeVersion: string;
     readonly policy: Wire.RetryPolicy;
@@ -268,7 +268,7 @@ export class TestEngine {
     readonly journal: readonly Wire.Row[];
   }) {
     this.code = fields.code;
-    this.name = fields.name;
+    this.slug = fields.slug;
     this.input = fields.input;
     this.codeVersion = fields.codeVersion;
     this.policy = fields.policy;
@@ -336,7 +336,7 @@ export class TestEngine {
       const now = yield* nowOf(options.now);
       return new TestEngine({
         code,
-        name: (workflow as { readonly name: string }).name,
+        slug: (workflow as { readonly slug: string }).slug,
         input: input.success,
         codeVersion,
         policy: policyOf(options.retry),
@@ -458,11 +458,11 @@ export class TestEngine {
     const engine = this;
     return Effect.gen(function* () {
       const code = yield* codeOf(workflow);
-      const { name } = workflow as { readonly name: string };
-      if (name !== engine.name) {
+      const { slug } = workflow as { readonly slug: string };
+      if (slug !== engine.slug) {
         return yield* fail(
           "strait.test_not_a_workflow",
-          `replaceCode got the workflow "${name}", but the run is of "${engine.name}". Pass new code of the same workflow.`
+          `replaceCode got the workflow "${slug}", but the run is of "${engine.slug}". Pass new code of the same workflow.`
         );
       }
       engine.code = code;
@@ -760,7 +760,7 @@ export class TestEngine {
       return {
         protocol: PROTOCOL_VERSION,
         run_id: RUN_ID,
-        workflow: engine.name,
+        workflow: engine.slug,
         code_version: engine.codeVersion,
         claim: engine.claim,
         attempt: engine.attempt,

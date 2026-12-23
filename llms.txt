@@ -13,6 +13,7 @@
 - [docs/schema-adapters.md](./docs/schema-adapters.md): Pass an Effect Schema or any Standard Schema (Zod, Valibot, ArkType).
 - [docs/effect.md](./docs/effect.md): The Effect API of @strait/ts/effect, next to the Promise API.
 - [docs/compatibility.md](./docs/compatibility.md): Which server and protocol versions this release speaks, and code versions.
+- [docs/migrate-0.8.md](./docs/migrate-0.8.md): Move a project from 0.7 to 0.8.
 - [docs/migrate-0.7.md](./docs/migrate-0.7.md): Move a project from an earlier version (Strait v1) to 0.7 (Strait v2).
 - [llms-full.txt](./llms-full.txt): this file, AGENTS.md and every guide above in one file.
 
@@ -50,9 +51,11 @@ Strait runs your code on your infrastructure. Two modes:
 
 ## Authoring
 
-- `defineJob({ slug, input, output?, name?, description? }, async (input, ctx) => result)`: a job. `input` is a Standard Schema, an Effect Schema or a `SchemaAdapter`; an input that does not match fails the run with `strait.invalid_input`, not retried. The job is a `ServeJob` for `serve({ jobs })` and `createWorker({ jobs })`. Retries, timeouts and queues are server settings of the job.
-- `defineWorkflow({ name, errors? }, async (input, step) => result)`: a durable workflow. Steps: `step.run`, `step.sleep`, `step.sleepUntil`, `step.waitForEvent` (`null` on timeout), `step.invoke` (a job or workflow), `step.all` / `step.race` / `step.select` (each branch gets its own `step`), `step.patched`, `step.defer`. Code outside a step runs again on every call: put side effects in `step.run`. Two steps at once on one branch throw `strait.invalid_step`. See `docs/workflows.md`.
+- `defineJob({ slug, input, output?, errors?, name?, description? }, async (input, ctx) => result)`: a job that carries its slug, input, output and errors as types (`InputOf`, `OutputOf`, `ErrorOf`). `output` must go both ways (`z.codec`, an Effect Schema), not a `transform`. `input` is a Standard Schema, an Effect Schema or a `SchemaAdapter`; an input that does not match fails the run with `strait.invalid_input`, not retried. The job is a `ServeJob` for `serve({ jobs })` and `createWorker({ jobs })`. Retries, timeouts and queues are server settings of the job.
+- `defineWorkflow({ slug, name?, input?, output?, errors? }, async (input, step) => result)`: a durable workflow. Steps: `step.run`, `step.sleep`, `step.sleepUntil`, `step.waitForEvent` (`null` on timeout), `step.invoke` (a job or workflow), `step.all` / `step.race` / `step.select` (each branch gets its own `step`), `step.patched`, `step.defer`. Code outside a step runs again on every call: put side effects in `step.run`. Two steps at once on one branch throw `strait.invalid_step`. See `docs/workflows.md`.
 - `defineError(type, { data?, retry? })`: a declared error class. Throw it from a job or a step; `retry: false` stops retries; a child's declared error is thrown again by `step.invoke` in the parent.
+- `defineEvent("order.{orderId}.approved", schema)`: an event. `approved({ orderId })` is one, for `step.waitForEvent(name, approved({ orderId }), { timeout })`, `step.select` and `ctx.waitForEvent`. The payload is checked with the schema.
+- `defineApp({ jobs?, workflows?, events? })`: one value for a service. Two definitions of one slug do not compile. Export `typeof app` for other services.
 - `definePipeline({ slug, name?, steps: { ref: { job, dependsOn? } } })`: steps ordered by dependency; unknown dependencies and cycles throw `strait.invalid_input`.
 - `registerPipeline(client, pipeline, jobIds)`: creates it with `POST /v2/pipelines`; `jobIds` maps job slugs to ids. `createPipelineRequest(pipeline, jobIds)` of `@strait/ts/effect` gives the body.
 

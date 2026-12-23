@@ -7,6 +7,7 @@
 import { Predicate, Schema } from "effect";
 import type { StandardResult, StandardSchemaV1 } from "../standard-schema";
 import { isStandard, issuesError } from "./codec";
+import { hasCodec } from "./two-way";
 
 /**
  * A JSON Schema, as a plain object.
@@ -166,8 +167,8 @@ const converterOf = (value: unknown, side: JsonSide): Converter | undefined => {
 
 /**
  * The JSON Schema (draft 2020-12) of a schema, as registration sends it. For an input it describes what a caller
- * sends. For an output it describes the JSON the job answers with: the encoded side of an Effect Schema, which the
- * SDK encodes before it sends, and the output side of a Standard Schema, which is sent as it is. An adapter gives its
+ * sends. For an output it describes the JSON the job answers with: the encoded side of an Effect Schema or of a Zod
+ * codec, which the SDK encodes before it sends, and the output side of another Standard Schema. An adapter gives its
  * own `toJsonSchema`. `undefined` when the schema has no JSON Schema form, such as a Standard Schema without
  * Standard JSON Schema or a type JSON Schema cannot describe.
  */
@@ -187,7 +188,8 @@ export const jsonSchemaOf = (
     );
     convert = converterOf(standard, "input");
   } else if (isStandard(schema)) {
-    convert = converterOf(schema, side);
+    // A codec sends its encoded side, for an output too.
+    convert = converterOf(schema, hasCodec(schema) ? "input" : side);
   } else {
     return (schema as SchemaAdapter<unknown>).toJsonSchema?.();
   }

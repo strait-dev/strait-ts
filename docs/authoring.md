@@ -28,9 +28,16 @@ export const POST = serve({ jobs: [sendEmail] });
 `input` takes a Standard Schema (Zod 3.24+, Valibot 1.0+, ArkType 2.0+), an
 Effect Schema, or an adapter from [`schema-adapters.md`](./schema-adapters.md).
 An input that does not match fails the run with `strait.invalid_input`, which is
-not retried. Give `output` to check the result as well.
+not retried. Give `output` to check the result as well: a handler that returns a
+wrong or missing field then does not compile. The schema must take the JSON of
+what it gives, because each reader checks the output again; see
+[Input and output](./workflows.md#input-and-output).
 
-The job is a `ServeJob`: give it to `serve()` (see [`serve.md`](./serve.md)) or
+`errors` lists the errors of `defineError` the job may end with. A workflow that
+invokes the job gets each one as its class.
+
+The job carries its types: `InputOf`, `OutputOf` and `ErrorOf` read what a
+caller sends, what a reader gets and how it can fail. Give the job to `serve()` (see [`serve.md`](./serve.md)) or
 to `createWorker()` (see [`worker.md`](./worker.md)). The server routes a call
 to a job with `?strait_job=<slug>` on the endpoint URL. Retries, timeouts and
 queues are settings of the job on the server, not of the code.
@@ -53,6 +60,27 @@ export const sendEmail = defineJob(
 );
 ```
 
+## One value for the whole service
+
+`defineApp` puts the jobs, workflows and events of a service in one value. Two
+jobs of one slug, two workflows of one slug and two events of one key do not
+compile; where the types cannot show it, `defineApp` throws
+`strait.invalid_config`.
+
+```ts
+import { defineApp, defineEvent, defineJob, serve } from "@strait/ts";
+import { z } from "zod";
+
+const sendEmail = defineJob({ slug: "send-email", input: z.object({ to: z.string() }) }, async () => null);
+const bounced = defineEvent("email.{id}.bounced", z.object({ reason: z.string() }));
+
+export const app = defineApp({ jobs: [sendEmail], events: [bounced] });
+export type App = typeof app;
+export const POST = serve({ jobs: app.jobs, workflows: app.workflows });
+```
+
+[Events](./workflows.md#events) says what `defineEvent` gives.
+
 ## The run context
 
 The handler's `ctx` talks to `/v2/sdk/runs/{run_id}/...` with the run token the
@@ -71,9 +99,9 @@ ctx.checkpoint(state)
 ctx.output(key, value, { schema })
 ctx.data.get/set/delete/list(key)        // run data
 ctx.memory.get/set/delete/list(key)      // job memory, set takes { ttlSecs }
-ctx.spawn(jobSlug, payload, { awaitCompletion })
-ctx.continue(payload)
-ctx.waitForEvent(eventKey, { timeoutSecs, filter })
+ctx.spawn(sendReceipt, input, { waitForRun: true, timeout: "10m" }) // the definition of the child, whose input is checked
+ctx.continue(input)                      // the input of this job
+ctx.waitForEvent(paid({ orderId }), { timeout: "1h", filter }) // an event of defineEvent
 ctx.reportCost(costMicrousd) // adds to the cost of this execution; the SDK sends the sum
 ctx.chunk(text, { streamId, done })
 ```

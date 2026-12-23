@@ -18,13 +18,14 @@ you how to do the common tasks right the first time. Working on the SDK's own re
 | Step | One saved unit of a workflow: `step.run`, `step.sleep`, `step.waitForEvent`, ... |
 | Endpoint | Your HTTPS route that `serve()` answers. Strait signs each call with the endpoint signing secret. |
 | Worker | A long-lived process that takes runs over a gRPC stream: `createWorker`. No public URL needed. |
+| Event | A key and a payload that a run waits for and other code sends: `defineEvent`. |
 | Declared error | An error type you define with `defineError`; Strait records its type and data and knows whether to retry. |
 
 ## Imports
 
 | Import | What |
 |---|---|
-| `@strait/ts` | `defineJob`, `defineWorkflow`, `defineError`, `defineTool`, `serve`, `createClient`, `register`, schemas. Promises only. |
+| `@strait/ts` | `defineJob`, `defineWorkflow`, `defineEvent`, `defineError`, `defineTool`, `defineApp`, `serve`, `createClient`, `register`, schemas. Promises only. |
 | `@strait/ts/serve/cloudflare`, `/lambda`, `/express`, `/fastify`, `/sveltekit`, `/next-pages` | Host adapters. Next.js App Router, Bun, Deno, Hono, Netlify and Vercel Edge need none. |
 | `@strait/ts/worker` | `createWorker`. Also install `@bufbuild/protobuf @connectrpc/connect @connectrpc/connect-node`. |
 | `@strait/ts/testing` | `testWorkflow`, `testJob`: offline, no server, no key. |
@@ -53,11 +54,13 @@ export const sendWelcomeEmail = defineJob(
 ```
 
 - The input is checked before the handler runs; a bad input never reaches it.
-- Return JSON. `undefined` is saved as no output.
+- Give `output` a schema when other code reads the result. It must go both ways: `z.codec` or an Effect Schema, not a
+  `transform`. List the errors the job throws in `errors`, so a workflow that invokes it gets them typed.
+- Return JSON. A handler that returns nothing has the output `null`.
 - A thrown `defineError` class is a declared error: `retry: false` stops retries. Any other throw is retried by the
   job's policy in Strait.
 - `ctx` is the run: `ctx.log`, `ctx.progress`, `ctx.heartbeat()`, `ctx.checkpoint()`, `ctx.lastCheckpoint` (on a
-  retry), `ctx.data` (run data), `ctx.memory` (job memory), `ctx.spawn`, `ctx.secrets`, `ctx.signal` (aborted at the
+  retry), `ctx.data` (run data), `ctx.memory` (job memory), `ctx.spawn(job, input)` (the definition of the child, never its slug), `ctx.secrets`, `ctx.signal` (aborted at the
   deadline, or when Strait ended the run: pass it to `fetch`).
 
 ## Serve jobs and workflows over HTTPS
@@ -121,8 +124,10 @@ console; `logger` takes a level, a function or `false`. Set `STRAIT_CODE_VERSION
 ## A workflow
 
 ```ts
-import { defineError, defineWorkflow } from "@strait/ts";
+import { defineError, defineEvent, defineWorkflow } from "@strait/ts";
 import { Schema } from "effect";
+
+export const verified = defineEvent("user.{userId}.verified", Schema.Struct({ at: Schema.String }));
 
 export const CardDeclined = defineError("card_declined", {
   data: Schema.Struct({ last4: Schema.String }),
@@ -130,12 +135,12 @@ export const CardDeclined = defineError("card_declined", {
 });
 
 export const onboardUser = defineWorkflow(
-  { name: "onboard-user", errors: [CardDeclined] },
+  { slug: "onboard-user", errors: [CardDeclined] },
   async (input: { userId: string }, step) => {
     const { accountId } = await step.run("create-account", () => ({ accountId: `acc_${input.userId}` }));
     await step.sleep("wait-a-day", "1d");
-    const verified = await step.waitForEvent("verified", { event: "user.verified", timeout: "3d" });
-    if (verified === null) {
+    const answer = await step.waitForEvent("verified", verified({ userId: input.userId }), { timeout: "3d" });
+    if (answer === null) {
       await step.run("send-reminder", () => ({ sent: input.userId }));
       return { status: "reminded", accountId };
     }
@@ -169,10 +174,28 @@ The rules that matter:
    `CardDeclined`; catch it with `instanceof`. In Effect code, `Effect.catchTag("card_declined", ...)`.
 6. **Values are JSON.** A step's value is what JSON makes of it: a `Date` comes back as a string unless you pass
    `options.schema`.
-7. `waitForEvent` gives `null` on timeout. Its `filter` is `{ eq: [["path", "value"]], ne: [...], has: ["path"] }`.
-8. Names: 1 to 255 characters. A workflow's `name` is its slug in Strait, like a job's `slug`.
+7. **Give definitions, not names.** `step.invoke`, `step.select` and `ctx.spawn` take the job or workflow, and a wait
+   takes an event of `defineEvent`: `verified({ userId })`. The compiler then checks the input, the output and the
+   payload. Never write an event key by hand in two places.
+8. `waitForEvent` gives `null` on timeout. Its `filter` is `{ eq: [["path", "value"]], ne: [...], has: ["path"] }`.
+9. Step names: 1 to 255 characters.
 
 Every step: `docs/workflows.md`.
+
+## One value for the whole service
+
+```ts
+// src/app.ts
+import { defineApp } from "@strait/ts";
+import { sendWelcomeEmail } from "./jobs";
+import { onboardUser, verified } from "./workflows";
+
+export const app = defineApp({ jobs: [sendWelcomeEmail], workflows: [onboardUser], events: [verified] });
+export type App = typeof app;
+```
+
+Give `app.jobs` and `app.workflows` to `serve()`, `createWorker()` and `register()`. Two definitions with one slug do not
+compile.
 
 ## Test without a server
 
@@ -194,7 +217,7 @@ test("an event ends the wait", async () => {
   const run = testWorkflow(onboardUser, { input: { userId: "u_1" } });
   await run.drive();
   await run.advance("1d");
-  expect(await run.sendEvent("user.verified", { userId: "u_1" })).toMatchObject({ status: "completed" });
+  expect(await run.sendEvent("user.u_1.verified", { at: "2026-01-02" })).toMatchObject({ status: "completed" });
 });
 
 test("a job", async () => {
@@ -271,4 +294,5 @@ Never print or commit `STRAIT_API_KEY` or `STRAIT_SIGNING_SECRET`.
 | `code_changed` | The message names the steps that differ. Move clocks and random values into `step.run`, use `step.patched()` for a change, or deploy it as a new code version. |
 | `Cannot find module '@bufbuild/protobuf'` | Install the worker's peers (see Imports). |
 
-Each error code has a page at `https://docs.strait.dev/errors/<code>`. Moving from an earlier version? Read `docs/migrate-0.7.md`.
+Each error code has a page at `https://docs.strait.dev/errors/<code>`. Moving from an earlier version? Read `docs/migrate-0.8.md`, and
+`docs/migrate-0.7.md` before it when you come from 0.6 or earlier.
