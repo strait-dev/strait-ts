@@ -67,9 +67,6 @@ export interface EffectSchemaLike<A> {
   readonly Type: A;
 }
 
-/** The name of `AnySchema` in `src/trigger`, until its next change. @internal */
-export type SchemaInput<A> = AnySchema<A>;
-
 /**
  * The type a schema gives.
  *

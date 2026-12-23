@@ -251,6 +251,34 @@ const declaredFailure = (
   });
 
 /**
+ * What a job threw, as `serve()` and the worker send it: a declared error with the JSON side of its data. Data that does
+ * not fit its schema makes the error undeclared, as in a workflow. Any other value is given as it is.
+ *
+ * @internal
+ */
+export const errorToSend = (thrown: unknown): Effect.Effect<unknown> => {
+  const declared = declaredErrorOf(thrown);
+  if (
+    declared === undefined ||
+    typeof thrown !== "object" ||
+    thrown === null ||
+    schemaOf(thrown) === undefined
+  ) {
+    return Effect.succeed(thrown);
+  }
+  return Effect.map(
+    declaredFailure(thrown, declared),
+    ({ data, message, type }) =>
+      type === undefined
+        ? new Error(message, { cause: thrown })
+        : // The error itself, with its class, message and stack, and other data for the wire.
+          Object.create(thrown, {
+            [DeclaredErrorTypeId]: { value: { ...declared, data } },
+          })
+  );
+};
+
+/**
  * What the core gets for a value that customer code threw or failed with: a declared error with its type and data, a
  * workflow error as it was, or any other value as it is.
  *

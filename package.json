@@ -1,4 +1,70 @@
 {
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./api": {
+      "types": "./dist/api.d.ts",
+      "import": "./dist/api.js"
+    },
+    "./effect": {
+      "types": "./dist/effect/index.d.ts",
+      "import": "./dist/effect/index.js"
+    },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "import": "./dist/node/index.js"
+    },
+    "./ai": {
+      "types": "./dist/ai/index.d.ts",
+      "import": "./dist/ai/index.js"
+    },
+    "./otel": {
+      "types": "./dist/otel.d.ts",
+      "import": "./dist/otel.js"
+    },
+    "./browser-route": {
+      "types": "./dist/browser-route/index.d.ts",
+      "import": "./dist/browser-route/index.js"
+    },
+    "./serve": {
+      "types": "./dist/serve/index.d.ts",
+      "import": "./dist/serve/index.js"
+    },
+    "./serve/cloudflare": {
+      "types": "./dist/serve/cloudflare.d.ts",
+      "import": "./dist/serve/cloudflare.js"
+    },
+    "./serve/lambda": {
+      "types": "./dist/serve/lambda.d.ts",
+      "import": "./dist/serve/lambda.js"
+    },
+    "./serve/express": {
+      "types": "./dist/serve/express.d.ts",
+      "import": "./dist/serve/express.js"
+    },
+    "./serve/next-pages": {
+      "types": "./dist/serve/next-pages.d.ts",
+      "import": "./dist/serve/next-pages.js"
+    },
+    "./serve/sveltekit": {
+      "types": "./dist/serve/sveltekit.d.ts",
+      "import": "./dist/serve/sveltekit.js"
+    },
+    "./serve/fastify": {
+      "types": "./dist/serve/fastify.d.ts",
+      "import": "./dist/serve/fastify.js"
+    },
+    "./worker": {
+      "types": "./dist/worker/index.d.ts",
+      "import": "./dist/worker/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js"
+    }
+  },
   "name": "@strait/ts",
   "version": "0.7.2",
   "private": false,
@@ -52,88 +118,6 @@
     "postpack": "bun scripts/pack-exports.ts restore",
     "run-all": "bun run biome:format && bun run biome:write && bun run biome:fix:unsafe && bun run biome:lint && bun run typecheck",
     "update-all": "bunx npm-check-updates -ui"
-  },
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "bun": "./src/index.ts",
-      "import": "./dist/index.js"
-    },
-    "./api": {
-      "types": "./dist/api.d.ts",
-      "bun": "./src/client/_generated/types.ts",
-      "import": "./dist/api.js"
-    },
-    "./effect": {
-      "types": "./dist/effect/index.d.ts",
-      "bun": "./src/effect/index.ts",
-      "import": "./dist/effect/index.js"
-    },
-    "./node": {
-      "types": "./dist/node/index.d.ts",
-      "bun": "./src/node/index.ts",
-      "import": "./dist/node/index.js"
-    },
-    "./ai": {
-      "types": "./dist/ai/index.d.ts",
-      "bun": "./src/ai/index.ts",
-      "import": "./dist/ai/index.js"
-    },
-    "./otel": {
-      "types": "./dist/otel.d.ts",
-      "bun": "./src/otel.ts",
-      "import": "./dist/otel.js"
-    },
-    "./browser-route": {
-      "types": "./dist/browser-route/index.d.ts",
-      "bun": "./src/browser-route/index.ts",
-      "import": "./dist/browser-route/index.js"
-    },
-    "./serve": {
-      "types": "./dist/serve/index.d.ts",
-      "bun": "./src/serve/index.ts",
-      "import": "./dist/serve/index.js"
-    },
-    "./serve/cloudflare": {
-      "types": "./dist/serve/cloudflare.d.ts",
-      "bun": "./src/serve/cloudflare.ts",
-      "import": "./dist/serve/cloudflare.js"
-    },
-    "./serve/lambda": {
-      "types": "./dist/serve/lambda.d.ts",
-      "bun": "./src/serve/lambda.ts",
-      "import": "./dist/serve/lambda.js"
-    },
-    "./serve/express": {
-      "types": "./dist/serve/express.d.ts",
-      "bun": "./src/serve/express.ts",
-      "import": "./dist/serve/express.js"
-    },
-    "./serve/next-pages": {
-      "types": "./dist/serve/next-pages.d.ts",
-      "bun": "./src/serve/next-pages.ts",
-      "import": "./dist/serve/next-pages.js"
-    },
-    "./serve/sveltekit": {
-      "types": "./dist/serve/sveltekit.d.ts",
-      "bun": "./src/serve/sveltekit.ts",
-      "import": "./dist/serve/sveltekit.js"
-    },
-    "./serve/fastify": {
-      "types": "./dist/serve/fastify.d.ts",
-      "bun": "./src/serve/fastify.ts",
-      "import": "./dist/serve/fastify.js"
-    },
-    "./worker": {
-      "types": "./dist/worker/index.d.ts",
-      "bun": "./src/worker/index.ts",
-      "import": "./dist/worker/index.js"
-    },
-    "./testing": {
-      "types": "./dist/testing/index.d.ts",
-      "bun": "./src/testing/index.ts",
-      "import": "./dist/testing/index.js"
-    }
   },
   "peerDependencies": {
     "ai": ">=7.0.0",

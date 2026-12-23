@@ -12,6 +12,7 @@ import { RunId } from "../client/ids";
 import type { CallContext } from "../serve/job-call";
 import { callAccessOf } from "../serve/job-call";
 import { DeclaredErrorTypeId } from "../serve/protocol";
+import { errorToSend } from "../workflow/authoring/declared";
 import { attemptSourceOf } from "./bridge";
 import { executeAttempt } from "./job";
 import { makeHttpRunApi, makeMemoryRunApi } from "./run-api";
@@ -108,7 +109,7 @@ export const serveCall = async (
     case "completed":
       return outcome.output;
     case "failed":
-      throw outcome.cause;
+      throw await Effect.runPromise(errorToSend(outcome.cause));
     default:
       throw outcome.reason;
   }
