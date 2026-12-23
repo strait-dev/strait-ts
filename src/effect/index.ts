@@ -90,11 +90,9 @@ export type {
   KeyValue,
   LogLevel,
   MemorySetOptions,
-  OutputOptions,
   ProgressOptions,
-  SpawnOptions,
+  SaveOutputOptions,
   TraceContext,
-  WaitForEventOptions,
 } from "../job/types";
 export {
   createPipelineRequest,
@@ -131,6 +129,22 @@ export type {
   StandardSchemaV1,
 } from "../standard-schema";
 export { inputJsonSchema } from "../tools/schema";
+export type {
+  EffectRemoteApp as RemoteApp,
+  EffectRemoteDefinition as RemoteDefinition,
+  EffectRunHandle as RunHandle,
+  EffectStartedRun as StartedRun,
+  EffectTriggered as Triggered,
+} from "../trigger/effect-types";
+export type {
+  BufferedTrigger,
+  JobTriggerOptions,
+  RemoteError,
+  RunMessage,
+  SendEventOptions,
+  SentEvent,
+  TriggerOptions,
+} from "../trigger/types";
 export {
   type AnyDeclaredError,
   type DeclaredErrorArgs,

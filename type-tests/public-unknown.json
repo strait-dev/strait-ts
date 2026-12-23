@@ -21,7 +21,7 @@
       "SchemaInput",
       "ToolSchema",
       "JsonSchemaLike",
-      "OutputOptions.schema",
+      "SaveOutputOptions.schema",
       "RegisteredJobLike.input",
       "RegisteredJobLike.output",
       "WorkflowRegistration.input",
@@ -62,15 +62,14 @@
       "RunContext.checkpoint.state",
       "RunContext.lastCheckpoint",
       "RunContext.log.data",
-      "RunContext.output.value",
+      "RunContext.saveOutput.value",
       "EffectStore.get",
       "EffectStore.set.value",
       "EffectRunContext.checkpoint.state",
       "EffectRunContext.lastCheckpoint",
       "EffectRunContext.log.data",
-      "EffectRunContext.output.value",
-      "TestJobOptions.lastCheckpoint",
-      "WaitForEventOptions.filter"
+      "EffectRunContext.saveOutput.value",
+      "TestJobOptions.lastCheckpoint"
     ]
   },
   {
@@ -94,8 +93,9 @@
     ]
   },
   {
-    "reason": "The raw wire of the run API, the journal and the recorder, below the typed layer.",
+    "reason": "The raw wire of the REST client and the run API, the journal and the recorder, below the typed layer.",
     "paths": [
+      "RunStreamMessage.result",
       "RunApiShape.complete.result",
       "RunApiShape.setData.value",
       "RunApiShape.setMemory.value",
@@ -131,6 +131,12 @@
     "paths": [
       "UseSSEOptions.onMessage.data",
       "useSSE"
+    ]
+  },
+  {
+    "reason": "The data of a declared error for a reader with only the type of the app. Its schema is not there to check it.",
+    "paths": [
+      "RemoteError.data"
     ]
   },
   {

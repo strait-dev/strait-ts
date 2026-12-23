@@ -1,6 +1,6 @@
 /**
  * The run context of a job, in its Effect flavor: what job code may do on its run (logs, progress, heartbeat,
- * checkpoints, outputs, run data, job memory, spawn, continue, wait for event, cost). Every call goes through a guard
+ * checkpoints, outputs, run data, job memory, spawn, continue as new, cost). Every call goes through a guard
  * that turns `claim_lost` and `run_ended` into the end of the attempt (SDK-085).
  *
  * @module
@@ -8,7 +8,6 @@
 import { Deferred, Effect, Option, Predicate, Semaphore } from "effect";
 import type {
   JobRun,
-  OpenedWait,
   SDKRunEvent,
   SpawnedRun,
 } from "../client/_generated/types";
@@ -16,9 +15,6 @@ import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import type { RunId } from "../client/ids";
 import type { InputOf } from "../definition/carried";
-import type { EventRef } from "../definition/event";
-import type { Duration } from "../duration";
-import { readDuration } from "../duration";
 import { decodeWith } from "./codec";
 import type { RunApiShape } from "./run-api";
 import type { SchemaInput } from "./schema";
@@ -28,12 +24,10 @@ import type {
   KeyValue,
   LogLevel,
   MemorySetOptions,
-  OutputOptions,
   ProgressOptions,
   RunMeta,
-  SpawnOptions,
+  SaveOutputOptions,
   TraceContext,
-  WaitForEventOptions,
 } from "./types";
 
 /**
@@ -193,7 +187,7 @@ export interface EffectRunContext<Input = never> {
     options?: ChunkOptions
   ) => Effect.Effect<void, StraitError>;
   /** Ends this run and starts a new one of the same job with this input, as a caller sends it. */
-  readonly continue: (input: Input) => Effect.Effect<JobRun, StraitError>;
+  readonly continueAsNew: (input: Input) => Effect.Effect<JobRun, StraitError>;
   /** The run data: keys that live as long as the run. */
   readonly data: EffectStore<never>;
   /** Renews the lease of the attempt. It never fails: an error of the server does not stop the job. */
@@ -211,12 +205,6 @@ export interface EffectRunContext<Input = never> {
   };
   /** The job memory: keys shared by every run of the job. */
   readonly memory: EffectStore<MemorySetOptions>;
-  /** Saves a named output. */
-  readonly output: (
-    key: string,
-    value: unknown,
-    options?: OutputOptions
-  ) => Effect.Effect<void, StraitError>;
   /** The error of the previous attempt, when this one is a retry. */
   readonly previousError: string | undefined;
   /** Reports progress, from 0 to 100. */
@@ -234,24 +222,24 @@ export interface EffectRunContext<Input = never> {
   ) => Effect.Effect<void, StraitError>;
   /** The run. */
   readonly runId: RunId;
+  /** Saves a named value next to the output of the run. */
+  readonly saveOutput: (
+    key: string,
+    value: unknown,
+    options?: SaveOutputOptions
+  ) => Effect.Effect<void, StraitError>;
   /** The secrets of the job, by name. */
   readonly secrets: Readonly<Record<string, string>>;
   /**
-   * Starts a run of another job with the input its caller sends, which its schema checks first. It gives the run and
-   * not its output: to read the output of a child, call the job from a workflow with `step.invoke`.
+   * Starts a run of another job with the input its caller sends, which its schema checks first. It does not wait for the
+   * child and gives the run, not its output. To wait for a child, start it from a workflow with `step.invoke`.
    */
   readonly spawn: <J extends AnyJob>(
     job: J,
-    input: InputOf<J>,
-    options?: SpawnOptions
+    input: InputOf<J>
   ) => Effect.Effect<SpawnedRun, StraitError>;
   /** The trace headers of the call. */
   readonly trace: TraceContext | undefined;
-  /** Opens a wait for an event of `defineEvent`: `ctx.waitForEvent(paid({ orderId }))`. */
-  readonly waitForEvent: (
-    event: EventRef,
-    options?: WaitForEventOptions
-  ) => Effect.Effect<OpenedWait, StraitError>;
 }
 
 /**
@@ -290,31 +278,25 @@ const MAX_ANNOTATION_VALUE = 1024;
 const invalid = (what: string, field: string) =>
   Effect.fail(straitError("strait.invalid_input", what, { field }));
 
-/** The seconds the server takes for a duration: whole ones, rounded up so a wait is never shorter than asked. */
-const wholeSeconds = (
-  timeout: Duration | undefined
-): Effect.Effect<number | undefined, StraitError> => {
-  if (timeout === undefined) {
-    return Effect.undefined;
-  }
-  const ms = readDuration("timeout", timeout);
-  return typeof ms === "number"
-    ? Effect.succeed(Math.ceil(ms / 1000))
-    : invalid(`${ms.what}. ${ms.fix}`, "timeout");
-};
+/** The options that made a run wait for its child before 0.8.0. */
+const SPAWN_WAITS = [
+  "awaitCompletion",
+  "awaitTimeoutSecs",
+  "waitForRun",
+  "timeout",
+] as const;
 
-/** Refuses the name an option had before 0.8.0: code without types would lose the option in silence. */
-const checkRenamed = (
-  options: object | undefined,
-  call: string,
-  names: Readonly<Record<string, string>>
-): Effect.Effect<void, StraitError> => {
-  const old = Object.keys(names).find(
-    (name) => options !== undefined && name in options
-  );
-  return old === undefined
+/** Refuses a wait for the child. The types have no such option, so code without types would lose it in silence. */
+const refuseWait = (options: unknown): Effect.Effect<void, StraitError> => {
+  const wait = Predicate.isObjectKeyword(options)
+    ? SPAWN_WAITS.find((name) => name in options)
+    : undefined;
+  return wait === undefined
     ? Effect.void
-    : invalid(`${call} takes ${names[old]}, not ${old}`, old);
+    : invalid(
+        `ctx.spawn takes no ${wait}: a job does not wait for its child. To wait, call the job from a workflow with step.invoke`,
+        wait
+      );
 };
 
 const checkKey = (
@@ -456,7 +438,7 @@ export const makeRunContext = (
       ),
     heartbeat: Effect.ignore(guard(api.heartbeat)),
     checkpoint: (state) => Effect.asVoid(guard(api.checkpoint({ state }))),
-    output: (key, value, options) =>
+    saveOutput: (key, value, options) =>
       checkKey(key, "key").pipe(
         Effect.andThen(
           guard(
@@ -492,45 +474,14 @@ export const makeRunContext = (
         all.map((entry) => ({ key: entry.memory_key, value: entry.value }))
       ),
     },
-    spawn: (job, input, options) =>
-      Effect.gen(function* () {
-        yield* checkRenamed(options, "ctx.spawn", {
-          awaitCompletion: "waitForRun",
-          awaitTimeoutSecs: "timeout",
-        });
-        const timeout = yield* wholeSeconds(options?.timeout);
-        yield* decodeWith(job.input, input, `input of the job "${job.slug}"`);
-        return yield* guard(
-          api.spawn({
-            job_slug: job.slug,
-            payload: input,
-            ...(options?.waitForRun === undefined
-              ? {}
-              : { await_completion: options.waitForRun }),
-            ...(timeout === undefined ? {} : { await_timeout_secs: timeout }),
-          })
-        );
-      }),
-    continue: (input) => guard(api.continue({ payload: input })),
-    waitForEvent: ({ event }, options) =>
-      Effect.gen(function* () {
-        yield* checkRenamed(options, "ctx.waitForEvent", {
-          timeoutSecs: "timeout",
-        });
-        const timeout = yield* wholeSeconds(options?.timeout);
-        return yield* guard(
-          api.waitForEvent({
-            event_key: event,
-            ...(timeout === undefined ? {} : { timeout_secs: timeout }),
-            ...(options?.filter === undefined
-              ? {}
-              : { filter_expr: options.filter }),
-            ...(options?.notifyUrl === undefined
-              ? {}
-              : { notify_url: options.notifyUrl }),
-          })
-        );
-      }),
+    spawn: (job, input, ...rest: readonly unknown[]) =>
+      refuseWait(rest[0]).pipe(
+        Effect.andThen(
+          decodeWith(job.input, input, `input of the job "${job.slug}"`)
+        ),
+        Effect.andThen(guard(api.spawn({ job_slug: job.slug, payload: input })))
+      ),
+    continueAsNew: (input) => guard(api.continue({ payload: input })),
     reportCost: (costMicrousd) =>
       Number.isFinite(costMicrousd) && costMicrousd >= 0
         ? addCost(costMicrousd)

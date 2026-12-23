@@ -68,11 +68,9 @@ export type {
   KeyValue,
   LogLevel,
   MemorySetOptions,
-  OutputOptions,
   ProgressOptions,
-  SpawnOptions,
+  SaveOutputOptions,
   TraceContext,
-  WaitForEventOptions,
 } from "./job/types";
 export {
   definePipeline,
@@ -122,4 +120,19 @@ export {
   type ToolOptions,
 } from "./tools/define";
 export type { ToolSchema } from "./tools/types";
+export type {
+  BufferedTrigger,
+  JobTriggerOptions,
+  RemoteApp,
+  RemoteDefinition,
+  RemoteError,
+  RunHandle,
+  RunMessage,
+  RunResult,
+  SendEventOptions,
+  SentEvent,
+  StartedRun,
+  Triggered,
+  TriggerOptions,
+} from "./trigger/types";
 export * from "./workflow/index";

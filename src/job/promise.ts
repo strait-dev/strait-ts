@@ -4,15 +4,10 @@
  *
  * @module
  */
-import type {
-  JobRun,
-  OpenedWait,
-  SpawnedRun,
-} from "../client/_generated/types";
+import type { JobRun, SpawnedRun } from "../client/_generated/types";
 import type { RunId } from "../client/ids";
 import type { StraitClient } from "../client/promise";
 import type { InputOf } from "../definition/carried";
-import type { EventRef } from "../definition/event";
 import { contextOnSdk, detachedContext } from "./bridge";
 import type { SchemaInput } from "./schema";
 import type {
@@ -21,12 +16,10 @@ import type {
   KeyValue,
   LogLevel,
   MemorySetOptions,
-  OutputOptions,
   ProgressOptions,
   RunMeta,
-  SpawnOptions,
+  SaveOutputOptions,
   TraceContext,
-  WaitForEventOptions,
 } from "./types";
 
 /**
@@ -89,7 +82,7 @@ export interface RunContext<Input = never> {
   /** Sends a chunk of streamed output. */
   readonly chunk: (chunk: string, options?: ChunkOptions) => Promise<void>;
   /** Ends this run and starts a new one of the same job with this input, as a caller sends it. */
-  readonly continue: (input: Input) => Promise<JobRun>;
+  readonly continueAsNew: (input: Input) => Promise<JobRun>;
   /** The run data: keys that live as long as the run. */
   readonly data: Store<never>;
   /** Renews the lease of the attempt. It never rejects. */
@@ -104,12 +97,6 @@ export interface RunContext<Input = never> {
   };
   /** The job memory: keys shared by every run of the job. */
   readonly memory: Store<MemorySetOptions>;
-  /** Saves a named output. */
-  readonly output: (
-    key: string,
-    value: unknown,
-    options?: OutputOptions
-  ) => Promise<void>;
   /** The error of the previous attempt, when this one is a retry. */
   readonly previousError: string | undefined;
   /** Reports progress, from 0 to 100. */
@@ -125,26 +112,26 @@ export interface RunContext<Input = never> {
   readonly reportCost: (costMicrousd: number) => Promise<void>;
   /** The run. */
   readonly runId: RunId;
+  /** Saves a named value next to the output of the run. */
+  readonly saveOutput: (
+    key: string,
+    value: unknown,
+    options?: SaveOutputOptions
+  ) => Promise<void>;
   /** The secrets of the job, by name. */
   readonly secrets: Readonly<Record<string, string>>;
   /** Aborts when the attempt must stop: the run was taken over or has ended. */
   readonly signal: AbortSignal;
   /**
-   * Starts a run of another job with the input its caller sends, which its schema checks first. It gives the run and
-   * not its output: to read the output of a child, call the job from a workflow with `step.invoke`.
+   * Starts a run of another job with the input its caller sends, which its schema checks first. It does not wait for the
+   * child and gives the run, not its output. To wait for a child, start it from a workflow with `step.invoke`.
    */
   readonly spawn: <J extends AnyJob>(
     job: J,
-    input: InputOf<J>,
-    options?: SpawnOptions
+    input: InputOf<J>
   ) => Promise<SpawnedRun>;
   /** The trace headers of the call. */
   readonly trace: TraceContext | undefined;
-  /** Opens a wait for an event of `defineEvent`: `ctx.waitForEvent(paid({ orderId }))`. */
-  readonly waitForEvent: (
-    event: EventRef,
-    options?: WaitForEventOptions
-  ) => Promise<OpenedWait>;
 }
 
 /** The options of {@link createRunContextFromClient}. */

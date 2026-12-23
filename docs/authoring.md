@@ -79,6 +79,7 @@ export type App = typeof app;
 export const POST = serve({ jobs: app.jobs, workflows: app.workflows });
 ```
 
+`createClient<App>()` triggers by slug with that type alone: see [Trigger runs](./client.md#with-only-the-type-of-the-app).
 [Events](./workflows.md#events) says what `defineEvent` gives.
 
 ## The run context
@@ -96,15 +97,17 @@ ctx.annotate({ customer: "acme" })       // at most 50, keys 128 and values 1024
 ctx.progress(percent, message, { step, etaSecs })
 ctx.heartbeat()                          // also sent every 30 seconds while the handler runs
 ctx.checkpoint(state)
-ctx.output(key, value, { schema })
+ctx.saveOutput(key, value, { schema })   // a named value next to the output
 ctx.data.get/set/delete/list(key)        // run data
 ctx.memory.get/set/delete/list(key)      // job memory, set takes { ttlSecs }
-ctx.spawn(sendReceipt, input, { waitForRun: true, timeout: "10m" }) // the definition of the child, whose input is checked
-ctx.continue(input)                      // the input of this job
-ctx.waitForEvent(paid({ orderId }), { timeout: "1h", filter }) // an event of defineEvent
+ctx.spawn(sendReceipt, input)            // starts a child run by its definition, and does not wait for it
+ctx.continueAsNew(input)                 // ends this run and starts a new one of this job
 ctx.reportCost(costMicrousd) // adds to the cost of this execution; the SDK sends the sum
 ctx.chunk(text, { streamId, done })
 ```
+
+A job does not wait for an event or for the output of a child: that is what a
+[workflow](./workflows.md) is for, with `step.waitForEvent` and `step.invoke`.
 
 When the server answers `claim_lost` or `run_ended`, the attempt is over:
 `ctx.signal` aborts, the handler's result is dropped, and nothing more is sent.

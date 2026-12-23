@@ -11,7 +11,7 @@ import { CheckTypesError, compile } from "./workspace";
 const JOBS = 300;
 const LIMIT_MS = 1000;
 /** 1.05 times what the 300 jobs and their app take, so a type that compares each job with each other one shows here. */
-const LIMIT_INSTANTIATIONS = 474_000;
+const LIMIT_INSTANTIATIONS = 533_000;
 const ROUNDS = 3;
 const TOTAL = /^Total time:\s+(?<seconds>[\d.]+)s$/mu;
 const INSTANTIATIONS = /^Instantiations:\s+(?<count>\d+)$/mu;
@@ -22,10 +22,12 @@ export const job${index} = defineJob(
   async (input) => ({ out${index}: input.n })
 );
 export const run${index} = async (step: Step) => (await step.invoke("job", job${index}, { in${index}: "a", n: 1 })).out${index} + 1;
+export const sent${index} = async (strait: StraitClient) => (await (await strait.trigger(job${index}, { in${index}: "a", n: 1 })).output()).out${index} + 1;
+export const remote${index} = () => remote.app.jobs["job-${index}"].trigger({ in${index}: "a", n: 1 });
 export const test${index} = testJob(job${index}, { in${index}: "a", n: 1 });`;
 
 /**
- * Writes the file of 300 jobs, each with its own schemas, a workflow step that invokes it and a test, and one app with all of them.
+ * Writes the file of 300 jobs, each with its own schemas, a workflow step that invokes it, a trigger of it with the definition and by its slug, and a test, and one app with all of them.
  *
  * @example
  * ```ts
@@ -42,12 +44,13 @@ export const writeManyJobs = Effect.fn("writeManyJobs")(function* (
   yield* fs.makeDirectory(path.join(workspace, "speed"), { recursive: true });
   yield* fs.writeFileString(
     path.join(workspace, "speed", "many.ts"),
-    `import { defineApp, defineJob, type Step } from "@strait/ts";
+    `import { createClient, defineApp, defineJob, type Step, type StraitClient } from "@strait/ts";
 import { serve } from "@strait/ts/serve";
 import { testJob } from "@strait/ts/testing";
 import { z } from "zod";
 ${jobs.join("\n")}
 export const app = defineApp({ jobs: [${list}] });
+const remote = createClient<typeof app>();
 export const handler = serve({ jobs: [${list}] });
 `
   );

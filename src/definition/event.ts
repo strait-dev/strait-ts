@@ -19,8 +19,8 @@ type KeyArgs<Key extends string> = [PartsOf<Key>] extends [never]
   : [parts: { readonly [Part in PartsOf<Key>]: string }];
 
 /**
- * One event with its full key: what calling a definition of `defineEvent` gives. `step.waitForEvent`, `step.select` and
- * `ctx.waitForEvent` take it.
+ * One event with its full key: what calling a definition of `defineEvent` gives. `step.waitForEvent`,
+ * `step.select` and `strait.sendEvent` take it.
  *
  * @example
  * ```ts

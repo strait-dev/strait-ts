@@ -44,7 +44,7 @@ export const sendDay = defineJob(
   async (input, ctx) => {
     let sent = 0;
     for (const order of input.orders) {
-      const child = await ctx.spawn(sendReceipt, order, { waitForRun: true });
+      const child = await ctx.spawn(sendReceipt, order);
       ctx.log.info("receipt", { run: child.id });
       sent += 1;
       await ctx.checkpoint({ sent });

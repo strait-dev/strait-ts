@@ -60,8 +60,9 @@ export const sendWelcomeEmail = defineJob(
 - A thrown `defineError` class is a declared error: `retry: false` stops retries. Any other throw is retried by the
   job's policy in Strait.
 - `ctx` is the run: `ctx.log`, `ctx.progress`, `ctx.heartbeat()`, `ctx.checkpoint()`, `ctx.lastCheckpoint` (on a
-  retry), `ctx.data` (run data), `ctx.memory` (job memory), `ctx.spawn(job, input)` (the definition of the child, never its slug), `ctx.secrets`, `ctx.signal` (aborted at the
+  retry), `ctx.data` (run data), `ctx.memory` (job memory), `ctx.spawn(job, input)` (starts a child by its definition, never its slug, and does not wait), `ctx.continueAsNew(input)`, `ctx.saveOutput(key, value)`, `ctx.secrets`, `ctx.signal` (aborted at the
   deadline, or when Strait ended the run: pass it to `fetch`).
+- A job has no waits. To wait for an event or for the output of a child, write a workflow.
 
 ## Serve jobs and workflows over HTTPS
 
@@ -232,21 +233,30 @@ expectation prints the whole outcome, including what the run waits for.
 ## Call the API
 
 ```ts
-import { createClient, JobId } from "@strait/ts";
+import { createClient } from "@strait/ts";
+import { sendWelcomeEmail } from "./jobs";
+import { onboardUser, verified } from "./workflows";
 
 const client = createClient(); // reads STRAIT_API_KEY and STRAIT_API_URL
-const jobId = JobId("job_01HX8BQNP4");
 
-// Trigger and wait for the end.
-const ended = await client.triggerAndWait({ path: { job_id: jobId }, body: { payload: { userId: "u_1" } } });
-console.log(ended.status);
+// Trigger a job or a workflow with its definition, then wait for the output.
+const run = await client.trigger(sendWelcomeEmail, { userId: "u_1", email: "ada@example.com" });
+const { sent } = await run.output();
 
-// Or trigger and follow it. A debounced or batched trigger starts no run yet, so `id` can be missing.
-const triggered = await client.jobs.trigger({ path: { job_id: jobId }, body: { payload: { userId: "u_2" } } });
-if (triggered.id !== undefined) {
-  for await (const message of client.subscribe(triggered.id)) console.log(message.type, message.status);
-}
+// Or the output and the error as values, or each change as it happens.
+const started = await client.trigger(onboardUser, { userId: "u_2" }, { idempotencyKey: "onboard-u_2" });
+const ended = await started.result(); // { ok: true, output } | { ok: false, error }
+for await (const message of started.messages()) console.log(message.status);
+
+// Send an event to the runs that wait for it.
+await client.sendEvent(verified({ userId: "u_2" }), { at: "2030-01-01" });
 ```
+
+- Pass the definition, never its slug. Code with only the type of the app uses
+  `createClient<App>().app.jobs["send-welcome-email"].trigger(input)`.
+- With `debounceKey` or `batchKey` there may be no run yet: check `trigger.started` before `trigger.id`.
+- `client.run(sendWelcomeEmail, runId)` gives a run again from its id.
+- More: `docs/client.md`.
 
 Every REST operation is a method: `client.<domain>.<method>({ path, query, body })`. Lists return
 `{ data, has_more, next_cursor }`; `client.paginate` walks them. Errors are one `StraitError` with `code`, `message`,
@@ -289,6 +299,8 @@ Never print or commit `STRAIT_API_KEY` or `STRAIT_SIGNING_SECRET`.
 | `worker_config_invalid` | The message names the option and the environment variable to fix. |
 | `strait.missing_run_token` | A proxy dropped `X-Run-Token`: forward headers unchanged. |
 | `strait.invalid_step` | Two steps at once on one branch, the outer `step` in a branch, or a bad name or duration. |
+| `strait.run_failed` | The run ended without an output: the message says why. Declare the error to get it typed. |
+| `strait.trigger_buffered` | The job buffers its triggers, with a debounce window or a batch. Pass `debounceKey` or `batchKey`, and do not trigger again. |
 | `strait.step_not_awaited` | `await` the step the message names, or give parallel steps to `step.all`. |
 | `strait.invalid_result` | A saved result, an event payload or the output of a child does not fit its schema. The message names the step and the field. |
 | `code_changed` | The message names the steps that differ. Move clocks and random values into `step.run`, use `step.patched()` for a change, or deploy it as a new code version. |

@@ -9,7 +9,6 @@ import { FetchHttpClient } from "effect/http";
 import { makeClient } from "../src/client/client";
 import * as ids from "../src/client/ids";
 import { createClient } from "../src/client/promise";
-import { defineEvent } from "../src/definition/event";
 import { defineJob } from "../src/job/define";
 import { makeMemoryRunApi } from "../src/job/run-api";
 import { httpRunApiLayer, RunApi } from "../src/job/run-api-layer";
@@ -275,7 +274,7 @@ test("httpRunApiLayer calls the run API with the token of the attempt", async ()
         // @effect-diagnostics-next-line strictEffectProvide:off
         Effect.provide(
           httpRunApiLayer({
-            baseUrl: api.url,
+            apiUrl: api.url,
             runToken: "srt_1",
             runId: ids.RunId("run_1"),
           }).pipe(Layer.provide(FetchHttpClient.layer))
@@ -292,40 +291,16 @@ test("httpRunApiLayer calls the run API with the token of the attempt", async ()
 });
 
 describe("the run context sends each option under its name", () => {
-  test("spawn, waitForEvent, output and chunk", async () => {
+  test("spawn, saveOutput and chunk", async () => {
     const { ctx, record } = recordingContext();
     await ctx.spawn(
       defineJob({ slug: "resize", input: Schema.Unknown }, () => null),
-      { n: 1 },
-      {
-        waitForRun: true,
-        timeout: 29_001,
-      }
+      { n: 1 }
     );
-    await ctx.waitForEvent(defineEvent("paid", Schema.Unknown)(), {
-      timeout: "1m",
-      filter: "amount > 1",
-      notifyUrl: "https://a.example",
-    } as never);
-    await ctx.output("report", 1, { schema: { type: "number" } } as never);
+    await ctx.saveOutput("report", 1, { schema: { type: "number" } } as never);
     await ctx.chunk("hel", { streamId: "s", done: false } as never);
     const { named } = await record();
-    expect(named("spawn")).toEqual([
-      {
-        job_slug: "resize",
-        payload: { n: 1 },
-        await_completion: true,
-        await_timeout_secs: 30,
-      },
-    ]);
-    expect(named("waitForEvent")).toEqual([
-      {
-        event_key: "paid",
-        timeout_secs: 60,
-        filter_expr: "amount > 1",
-        notify_url: "https://a.example",
-      },
-    ]);
+    expect(named("spawn")).toEqual([{ job_slug: "resize", payload: { n: 1 } }]);
     expect(named("output")).toEqual([
       { output_key: "report", value: 1, schema: { type: "number" } },
     ]);
@@ -346,11 +321,8 @@ describe("the run context sends each option under its name", () => {
     expect((await record()).calls).toEqual([]);
   });
 
-  test("the in-memory run API answers a wait and a cost", async () => {
+  test("the in-memory run API answers a cost", async () => {
     const { api } = await Effect.runPromise(makeMemoryRunApi());
-    expect(
-      await Effect.runPromise(api.waitForEvent({ event_key: "paid" }))
-    ).toMatchObject({ event_key: "paid", status: "waiting" });
     await Effect.runPromise(api.reportCost(5));
   });
 });

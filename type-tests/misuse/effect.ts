@@ -1,6 +1,6 @@
 /** T2 for the Effect API: wrong code that must not compile, each with a correct twin. See `type-tests/README.md`. */
 import { effect as shop, orderApproved } from "@shop/jobs";
-import { defineError, defineJob, defineWorkflow, type EffectClient, type EffectStep, JobId, makeClient, type RunContext } from "@strait/ts/effect";
+import { defineError, defineJob, defineWorkflow, type EffectClient, type EffectStep, makeClient, type RunContext } from "@strait/ts/effect";
 import { Effect, Schema } from "effect";
 
 declare const step: EffectStep;
@@ -92,14 +92,19 @@ export const cases = Effect.gen(function* () {
   yield* ctx.spawn(shop.sendMail, { to: "a@example.com" });
 
   //! [effect.client.trigger.wrong-input] TS2322
-  yield* client.jobs.trigger({ path: { job_id: JobId("send-mail") }, body: { payload: { /*!*/to: 1 } } });
+  yield* client.trigger(shop.sendMail, { /*!*/to: 1 });
   //= twin
-  yield* client.jobs.trigger({ path: { job_id: JobId("send-mail") }, body: { payload: { to: "a@example.com" } } });
+  yield* client.trigger(shop.sendMail, { to: "a@example.com" });
+
+  //! [effect.client.output.misspelled-field] TS2551
+  (yield* (yield* client.trigger(shop.sendMail, { to: "a@example.com" })).output())./*!*/messageID;
+  //= twin
+  (yield* (yield* client.trigger(shop.sendMail, { to: "a@example.com" })).output()).messageId;
 
   //! [effect.client.send-event.wrong-payload] TS2322
-  yield* client.events.send({ body: { key: orderApproved({ orderId: "o_1" }).event, payload: { /*!*/by: 1 } } });
+  yield* client.sendEvent(orderApproved({ orderId: "o_1" }), { /*!*/by: 1 });
   //= twin
-  yield* client.events.send({ body: { key: orderApproved({ orderId: "o_1" }).event, payload: { by: "ana" } } });
+  yield* client.sendEvent(orderApproved({ orderId: "o_1" }), { by: "ana" });
 
   //! [effect.client.old-timeout] TS2561
   makeClient({ /*!*/timeoutMs: 1000 });

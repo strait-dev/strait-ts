@@ -4,6 +4,7 @@
  * @module
  */
 import { Cause, Effect, Exit, Stream } from "effect";
+import { WorkflowError } from "../workflow/authoring/workflow-error";
 import type { Caller } from "./caller";
 import { atCaller, callerOf } from "./caller";
 import type { StraitError } from "./errors";
@@ -13,7 +14,9 @@ const isStraitError = (error: unknown): boolean =>
 
 /** The error to give the caller. A bug of the SDK keeps its own stack. */
 const errorFor = (error: unknown, caller: Caller): unknown =>
-  isStraitError(error) ? atCaller(error, caller) : error;
+  isStraitError(error) || error instanceof WorkflowError
+    ? atCaller(error, caller)
+    : error;
 
 /**
  * Runs an Effect of the client and gives its value, or rejects with its error. The stack of the error starts at
@@ -27,7 +30,7 @@ const errorFor = (error: unknown, caller: Caller): unknown =>
  * ```
  */
 export const runPromise = <A>(
-  effect: Effect.Effect<A, StraitError>,
+  effect: Effect.Effect<A, StraitError | WorkflowError>,
   caller?: Caller
 ): Promise<A> => {
   const from = caller ?? callerOf(runPromise);

@@ -23,6 +23,7 @@ import { Effect, FileSystem, Path } from "effect";
  */
 export const GUIDES: readonly string[] = [
   "docs/authoring.md",
+  "docs/client.md",
   "docs/serve.md",
   "docs/worker.md",
   "docs/workflows.md",

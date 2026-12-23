@@ -102,9 +102,9 @@ _Avoid_: Trigger, invoke, fork
 One run in the hands of a caller, to wait for its output, follow it, cancel it or replay it.
 _Avoid_: Run (alone, for the handle), promise, future
 
-**Waiting trigger**:
+**Buffered trigger**:
 A trigger that Strait took and that has no run yet, because its job debounces or batches.
-_Avoid_: Pending run, delayed run
+_Avoid_: Waiting trigger, pending run, delayed run
 
 **Continue as new**:
 To end a job's run and start a new run of the same job with another input.
@@ -174,10 +174,6 @@ _Avoid_: Thread, fiber
 Something a workflow run needs before it can go on: a time, an event or a child run. A job has no waits.
 _Avoid_: Signal, block
 
-**Event**:
-A key and a payload that customer code sends to Strait, and that a run may wait for.
-_Avoid_: Signal, message, webhook
-
 **Time budget**:
 How long one call may start new steps before it hands the run back.
 _Avoid_: Timeout
@@ -233,14 +229,6 @@ A tool defined in code with a schema for its input, served by a worker.
 _Avoid_: Function tool, SDK tool
 
 ## Using the SDK
-
-**Definition**:
-The value that `defineJob`, `defineWorkflow` or `defineEvent` gives: a name, its schemas and its types.
-_Avoid_: Job object, registration, reference
-
-**App**:
-The jobs, workflows and events of one service in one value, from `defineApp`.
-_Avoid_: Registry, router, manifest
 
 **Coding agent**:
 An AI assistant that writes a customer's code with this SDK; the main reader of its types and docs.

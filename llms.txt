@@ -6,6 +6,7 @@
 
 - [AGENTS.md](./AGENTS.md): How to do the common tasks right the first time. Read it first.
 - [docs/authoring.md](./docs/authoring.md): Define jobs: slug, input schema, handler, the run context, declared errors.
+- [docs/client.md](./docs/client.md): Trigger jobs and workflows, read their runs and send events, all typed.
 - [docs/serve.md](./docs/serve.md): Serve jobs and workflows over HTTPS on every host, and verify signed requests.
 - [docs/worker.md](./docs/worker.md): Run jobs and workflows from a long-lived worker over a gRPC stream.
 - [docs/workflows.md](./docs/workflows.md): Durable workflows: steps, sleeps, events, child runs, parallel branches.
@@ -53,7 +54,7 @@ Strait runs your code on your infrastructure. Two modes:
 - `defineJob({ slug, input, output?, errors?, name?, description? }, async (input, ctx) => result)`: a job that carries its slug, input, output and errors as types (`InputOf`, `OutputOf`, `ErrorOf`). `output` must go both ways (`z.codec`, an Effect Schema), not a `transform`. `input` is a Standard Schema, an Effect Schema or a `SchemaAdapter`; an input that does not match fails the run with `strait.invalid_input`, not retried. The job is a `ServeJob` for `serve({ jobs })` and `createWorker({ jobs })`. Retries, timeouts and queues are server settings of the job.
 - `defineWorkflow({ slug, name?, input?, output?, errors? }, async (input, step) => result)`: a durable workflow. Steps: `step.run`, `step.sleep`, `step.sleepUntil`, `step.waitForEvent` (`null` on timeout), `step.invoke` (a job or workflow), `step.all` / `step.race` / `step.select` (each branch gets its own `step`), `step.patched`, `step.defer`. Code outside a step runs again on every call: put side effects in `step.run`. Two steps at once on one branch throw `strait.invalid_step`. See `docs/workflows.md`.
 - `defineError(type, { data?, retry? })`: a declared error class. Throw it from a job or a step; `retry: false` stops retries; a child's declared error is thrown again by `step.invoke` in the parent.
-- `defineEvent("order.{orderId}.approved", schema)`: an event. `approved({ orderId })` is one, for `step.waitForEvent(name, approved({ orderId }), { timeout })`, `step.select` and `ctx.waitForEvent`. The payload is checked with the schema.
+- `defineEvent("order.{orderId}.approved", schema)`: an event. `approved({ orderId })` is one, for `step.waitForEvent(name, approved({ orderId }), { timeout })`, `step.select` and `client.sendEvent`. The payload is checked with the schema.
 - `defineApp({ jobs?, workflows?, events? })`: one value for a service. Two definitions of one slug do not compile. Export `typeof app` for other services.
 - `definePipeline({ slug, name?, steps: { ref: { job, dependsOn? } } })`: steps ordered by dependency; unknown dependencies and cycles throw `strait.invalid_input`.
 - `registerPipeline(client, pipeline, jobIds)`: creates it with `POST /v2/pipelines`; `jobIds` maps job slugs to ids. `createPipelineRequest(pipeline, jobIds)` of `@strait/ts/effect` gives the body.
@@ -111,6 +112,13 @@ Strait runs your code on your infrastructure. Two modes:
   - `drain()` stops new calls, waits for running ones up to `drainTimeout` and waits for `drain_confirmed`.
 - `defineTool({ name, input, output, description?, hiddenFields?, timeout? }, (input, ctx) => output)` (import from `@strait/ts`): a typed tool; `input` and `output` take any Standard Schema library or an Effect `Schema`. Pass tools to `createWorker({ tools, codeVersion? })`: the worker checks them at start (`tool_catalog_invalid` for a repeated name, a name a model provider refuses, an input that is not an object, a hidden field the input lacks, or a size over the limits) and sends the catalog, with the input's JSON Schema from Standard JSON Schema, after `connected`.
   - A call whose job slug is a tool's name runs the tool: the input is checked first (`NON_RETRYABLE`, with field paths), the output after (`strait.tool_output_invalid`, no output sent); a throw is `JOB_ERROR`; `ctx.signal` aborts at the tool's timeout and on cancel; `ctx.idempotencyKey` is the same on every attempt.
+
+## Typed Calls
+
+- `client.trigger(definition, input, options?)`: starts a run of a job or a workflow. Gives `{ started: true, id, output(), result(), messages() }`; with `debounceKey` or `batchKey` it may be `{ started: false, bufferedBy }`
+- `client.run(definition, runId)`: the same run handle for a run that exists
+- `client.sendEvent(event(params), payload, { dedupeKey? })`: sends an event of `defineEvent`
+- `createClient<App>().app.jobs[slug]` and `.app.workflows[slug]`: `trigger(input, options?)` and `run(runId)`, for code that has only the type of `defineApp`
 
 ## Composition Helpers
 

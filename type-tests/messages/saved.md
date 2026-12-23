@@ -125,3 +125,33 @@ export const wrongList = serve({ jobs: [checkout] });
 ```text
 TS2353: Object literal may only specify known properties, and 'jobs' does not exist in type 'AWorkflowIsInJobsPutItInWorkflows'.
 ```
+
+## a slug given to trigger in place of a job
+
+```ts
+export const slugOfAJob = createClient().trigger("send-receipt", { orderId: "o_1", email: "a@example.com" });
+```
+
+```text
+TS2345: Argument of type 'string' is not assignable to parameter of type 'AnyJob | AnyWorkflow'.
+```
+
+## a job option in the trigger of a workflow
+
+```ts
+export const jobOption = createClient().trigger(reserveStock, { orderId: "o_1", items: [] }, { tags: { from: "web" } });
+```
+
+```text
+TS2353: Object literal may only specify known properties, and 'from' does not exist in type 'OnlyAJobTakesThisOption'.
+```
+
+## a client that was given a job in place of the type of an app
+
+```ts
+export const jobAsApp = createClient<typeof sendReceipt>();
+```
+
+```text
+TS2739: Type 'Job<"send-receipt", { orderId: string; email: string; }, { receiptId: string; }, readonly [], { receiptId: string; }, "always">' is missing the following properties from type 'App<readonly AnyJob[], readonly AnyWorkflow[], readonly AnyEvent[]>': events, jobs, workflows
+```

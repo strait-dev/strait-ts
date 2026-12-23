@@ -9,7 +9,7 @@ import type { AnySchema, Carried, Starts } from "../definition/carried";
 import type { JobContext } from "../serve/job-call";
 import type { StandardSchemaV1 } from "../standard-schema";
 import type { AnyDeclaredError } from "../workflow/authoring/declared";
-import type { Duration, Jsonified } from "../workflow/authoring/types";
+import type { Jsonified } from "../workflow/authoring/types";
 import type { RunContext } from "./promise";
 import type { SchemaAdapter } from "./schema";
 
@@ -80,65 +80,16 @@ export interface ProgressOptions {
 }
 
 /**
- * Options of `output`.
+ * Options of `saveOutput`.
  *
  * @example
  * ```ts
- * await ctx.output("report", { rows: 3 }, { schema: { type: "object" } });
+ * await ctx.saveOutput("report", { rows: 3 }, { schema: { type: "object" } });
  * ```
  */
-export interface OutputOptions {
+export interface SaveOutputOptions {
   /** The JSON Schema the server checks the value against. */
   readonly schema?: Readonly<Record<string, unknown>> | undefined;
-}
-
-/**
- * Options of `spawn`.
- *
- * @example
- * ```ts
- * import { shipOrder } from "./jobs";
- *
- * await ctx.spawn(shipOrder, { orderId: "o_1" }, { waitForRun: true, timeout: "1m" });
- * ```
- */
-export type SpawnOptions =
-  | {
-      /** Wait for the child to end before this run goes on. */
-      readonly waitForRun: true;
-      /**
-       * How long to wait for the child at most: milliseconds, or a text such as `"10m"`. It is sent in whole seconds,
-       * rounded up.
-       */
-      readonly timeout?: Duration | undefined;
-    }
-  | {
-      readonly waitForRun?: false | undefined;
-      readonly timeout?: undefined;
-    };
-
-/**
- * Options of `waitForEvent`.
- *
- * @example
- * ```ts
- * import { defineEvent } from "@strait/ts";
- * import { z } from "zod";
- *
- * const paid = defineEvent("order.{orderId}.paid", z.object({ amount: z.number() }));
- * await ctx.waitForEvent(paid({ orderId: "o_1" }), { timeout: "1h" });
- * ```
- */
-export interface WaitForEventOptions {
-  /** An expression the event must match. */
-  readonly filter?: unknown;
-  /** A URL the server calls when the event arrives. */
-  readonly notifyUrl?: string | undefined;
-  /**
-   * How long to wait at most: milliseconds, or a text such as `"3d"`. It is sent in whole seconds, rounded up. The
-   * server refuses more than its maximum.
-   */
-  readonly timeout?: Duration | undefined;
 }
 
 /**

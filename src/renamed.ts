@@ -15,6 +15,7 @@ export const RENAMED = {
     "retry.maxDelayMs": "retry.maxDelay",
   },
   connection: { intervalMs: "pollInterval" },
+  runApi: { baseUrl: "apiUrl", timeoutMs: "timeout" },
   serve: { secret: "signingSecret" },
   tool: { describe: "description", timeoutMs: "timeout" },
   wait: { intervalMs: "pollInterval", timeoutMs: "timeout" },

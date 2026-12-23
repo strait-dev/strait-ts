@@ -7,7 +7,6 @@ import { Effect, Schema } from "effect";
 import type { StraitError } from "../src/client/errors";
 import { RunId } from "../src/client/ids";
 import { createClient } from "../src/client/promise";
-import { defineEvent } from "../src/definition/event";
 import { isStraitError } from "../src/job/context";
 import { defineJob } from "../src/job/define";
 import { defineEffectJob } from "../src/job/define-effect";
@@ -38,10 +37,6 @@ const sendReceipt = defineJob(
   { slug: "send-receipt", input: Order },
   () => null
 );
-const orderPaid = defineEvent(
-  "order.paid",
-  Schema.Struct({ amount: Schema.Number })
-)();
 const NoFunds = defineError("no_funds");
 
 const sdkPath = (rest: string) => `/v2/sdk/runs/${RUN_ID}/${rest}`;
@@ -78,9 +73,6 @@ const routes =
     }
     if (tail === "spawn") {
       return json(201, fixtures.spawned);
-    }
-    if (tail === "wait-for-event") {
-      return json(200, fixtures.wait);
     }
     if (tail === "cost") {
       return json(200, fixtures.cost);
@@ -625,11 +617,11 @@ describe("run API", () => {
     expect(seen.length).toBe(1);
   });
 
-  test("SDK-090: annotate is an annotation event; checkpoint and output go to their routes", async () => {
+  test("SDK-090: annotate is an annotation event; checkpoint and saveOutput go to their routes", async () => {
     const { ctx, seen } = wireContext(routes());
     await ctx.annotate({ customer: "acme", region: "eu" });
     await ctx.checkpoint({ line: 1000 });
-    await ctx.output("report", { rows: 3 }, { schema: { type: "object" } });
+    await ctx.saveOutput("report", { rows: 3 }, { schema: { type: "object" } });
 
     expect(seen.map((request) => request.path)).toEqual([
       sdkPath("events"),
@@ -747,14 +739,10 @@ describe("run API", () => {
     expect(seen.length).toBe(0);
   });
 
-  test("SDK-092: spawn sends the job slug and the payload; continue sends the new payload", async () => {
+  test("SDK-092: spawn sends the job slug and the payload; continueAsNew sends the new payload", async () => {
     const { ctx, seen } = wireContext(routes());
-    const child = await ctx.spawn(
-      sendReceipt,
-      { orderId: "o_1" },
-      { waitForRun: true, timeout: "1m" }
-    );
-    const next = await ctx.continue({ page: 2 } as never);
+    const child = await ctx.spawn(sendReceipt, { orderId: "o_1" });
+    const next = await ctx.continueAsNew({ page: 2 } as never);
 
     expect(child.id).toBe(RunId("run_2"));
     expect(child.parent_run_id).toBe(RUN_ID);
@@ -766,39 +754,27 @@ describe("run API", () => {
     expect(seen[0]?.json).toEqual({
       job_slug: "send-receipt",
       payload: { orderId: "o_1" },
-      await_completion: true,
-      await_timeout_secs: 60,
     });
     expect(seen[1]?.json).toEqual({ payload: { page: 2 } });
   });
 
-  test("spawn and waitForEvent refuse a timeout that is no duration and the option names of 0.7", async () => {
-    const { ctx, seen } = wireContext(routes());
-    const order = { orderId: "o_1" };
-    const errors = await Promise.all([
-      rejection(
-        ctx.spawn(sendReceipt, order, {
-          waitForRun: true,
-          timeout: "1 minute" as never,
-        })
-      ),
-      rejection(ctx.waitForEvent(orderPaid, { timeout: -1 })),
-      rejection(
-        ctx.spawn(sendReceipt, order, { awaitCompletion: true } as never)
-      ),
-      rejection(ctx.waitForEvent(orderPaid, { timeoutSecs: 60 } as never)),
-    ]);
-    expect(errors.map((error) => [error.code, error.field])).toEqual([
-      ["strait.invalid_input", "timeout"],
-      ["strait.invalid_input", "timeout"],
-      ["strait.invalid_input", "awaitCompletion"],
-      ["strait.invalid_input", "timeoutSecs"],
-    ]);
-    expect(errors[2]?.message).toContain(
-      "ctx.spawn takes waitForRun, not awaitCompletion"
-    );
-    expect(seen).toEqual([]);
-  });
+  test.each(["awaitCompletion", "awaitTimeoutSecs", "waitForRun", "timeout"])(
+    "spawn refuses %s in code without types and points to step.invoke",
+    async (wait) => {
+      const { ctx, seen } = wireContext(routes());
+      const spawn = ctx.spawn as (...args: unknown[]) => Promise<unknown>;
+      const error = await rejection(
+        spawn(sendReceipt, { orderId: "o_1" }, { [wait]: true })
+      );
+      expect(error).toMatchObject({
+        code: "strait.invalid_input",
+        field: wait,
+      });
+      expect(error.message).toContain(`ctx.spawn takes no ${wait}`);
+      expect(error.message).toContain("step.invoke");
+      expect(seen).toEqual([]);
+    }
+  );
 
   test("spawn checks the input with the schema of the job before it sends anything", async () => {
     const { ctx, seen } = wireContext(routes());
@@ -809,40 +785,6 @@ describe("run API", () => {
     expect(error.message).toContain('the job "send-receipt"');
     expect(error.message).toContain("orderId");
     expect(seen).toEqual([]);
-  });
-
-  test("SDK-093: waitForEvent opens a wait and a timeout above the maximum is the server's validation error", async () => {
-    const { ctx, seen } = wireContext(
-      routes((request) =>
-        request.path.endsWith("/wait-for-event") &&
-        (request.json as { timeout_secs?: number }).timeout_secs === 10_000_000
-          ? apiError(
-              400,
-              "validation_failed",
-              "timeout_secs is above the maximum",
-              { field: "timeout_secs" }
-            )
-          : undefined
-      )
-    );
-
-    const wait = await ctx.waitForEvent(orderPaid, {
-      timeout: "10m",
-      filter: { amount: { gt: 10 } },
-    });
-    expect(wait).toEqual(fixtures.wait);
-    expect(seen[0]?.json).toEqual({
-      event_key: "order.paid",
-      timeout_secs: 600,
-      filter_expr: { amount: { gt: 10 } },
-    });
-
-    const error = await rejection(
-      ctx.waitForEvent(orderPaid, { timeout: 10_000_000_000 })
-    );
-    expect(error.code).toBe("validation_failed");
-    expect(error.field).toBe("timeout_secs");
-    expect(error.requestId).toBe("req_test_1");
   });
 
   test("an Effect job runs on the same runtime and its handler error fails the attempt", async () => {

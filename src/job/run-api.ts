@@ -12,7 +12,6 @@ import type { EffectDomains } from "../client/_generated/effect-domains";
 import type {
   JobMemory,
   JobRun,
-  OpenedWait,
   RunCheckpoint,
   RunState,
   SDKCheckpointRequest,
@@ -22,7 +21,6 @@ import type {
   SDKRunEvent,
   SDKSpawnRequest,
   SDKStreamChunkRequest,
-  SDKWaitForEventRequest,
   SpawnedRun,
 } from "../client/_generated/types";
 import { clientFromSettings } from "../client/client";
@@ -31,6 +29,8 @@ import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import type { RunId } from "../client/ids";
 import { pathProblem } from "../client/path-value";
+import type { Duration } from "../duration";
+import { renamedOption } from "../renamed";
 
 /**
  * The calls of the run API, on one run. Each fails with a {@link StraitError}.
@@ -113,10 +113,6 @@ export interface RunApiShape {
   readonly spawn: (
     body: SDKSpawnRequest
   ) => Effect.Effect<SpawnedRun, StraitError>;
-  /** Opens a wait for an event. */
-  readonly waitForEvent: (
-    body: SDKWaitForEventRequest
-  ) => Effect.Effect<OpenedWait, StraitError>;
 }
 
 /**
@@ -126,19 +122,19 @@ export interface RunApiShape {
  * ```ts
  * import { makeHttpRunApi, RunId, type HttpRunApiOptions } from "@strait/ts/effect";
  *
- * const options: HttpRunApiOptions = { baseUrl: "https://api.strait.dev", runId: RunId("run_1"), runToken };
+ * const options: HttpRunApiOptions = { apiUrl: "https://api.strait.dev", runId: RunId("run_1"), runToken };
  * const api = makeHttpRunApi(options);
  * ```
  */
 export interface HttpRunApiOptions {
-  /** The base URL of the Strait API. */
-  readonly baseUrl: string;
+  /** The URL of the Strait API. */
+  readonly apiUrl: string;
   /** The run. */
   readonly runId: RunId;
   /** The run token of the attempt, which the server sends with the call. */
   readonly runToken: string;
-  /** Milliseconds a request may take. Default 30000. */
-  readonly timeoutMs?: number | undefined;
+  /** How long a request may take. Default `"30s"`. */
+  readonly timeout?: Duration | undefined;
 }
 
 const orNone = <A>(
@@ -188,7 +184,6 @@ export const runApiFromSdk = (
     listMemory: Effect.map(sdk.listMemory({ path }), (page) => page.data ?? []),
     spawn: (body) => sdk.spawn({ path, body }),
     continue: (body) => sdk.continue({ path, body }),
-    waitForEvent: (body) => sdk.waitForEvent({ path, body }),
     reportCost: (costMicrousd) =>
       Effect.asVoid(
         sdk.reportCost({ path, body: { cost_microusd: costMicrousd } })
@@ -209,7 +204,7 @@ export const runApiFromSdk = (
  * import { makeHttpRunApi } from "@strait/ts/effect";
  *
  * const program = Effect.gen(function* () {
- *   const api = yield* makeHttpRunApi({ baseUrl: "https://api.strait.dev", runToken, runId });
+ *   const api = yield* makeHttpRunApi({ apiUrl: "https://api.strait.dev", runToken, runId });
  *   yield* api.heartbeat;
  * });
  * ```
@@ -217,10 +212,18 @@ export const runApiFromSdk = (
 export const makeHttpRunApi = Effect.fn("makeHttpRunApi")(function* (
   options: HttpRunApiOptions
 ) {
+  const renamed = renamedOption("runApi", options, "The run API");
+  if (renamed !== undefined) {
+    return yield* straitError(
+      "strait.invalid_config",
+      `${renamed.what}. ${renamed.fix}`,
+      { field: renamed.old }
+    );
+  }
   const settings = yield* resolveSettings({
-    apiUrl: options.baseUrl,
+    apiUrl: options.apiUrl,
     apiKey: options.runToken,
-    timeout: options.timeoutMs,
+    timeout: options.timeout,
   });
   const http = yield* HttpClient.HttpClient;
   const random = yield* SecureRandom.SecureRandom;
@@ -488,17 +491,6 @@ export const makeMemoryRunApi = Effect.fn("makeMemoryRunApi")(function* (
             "The in-memory run API does not start new runs on continue"
           )
         )
-      ),
-    waitForEvent: (body) =>
-      record(
-        "waitForEvent",
-        body,
-        Effect.succeed({
-          event_key: body.event_key,
-          expires_at: now(),
-          status: "waiting",
-          trigger_id: `trg_${body.event_key}`,
-        })
       ),
     reportCost: (costMicrousd) =>
       record("reportCost", costMicrousd, Effect.void),

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { Effect, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
-import { makeClient } from "../src/effect/index";
+import { makeClient, makeHttpRunApi } from "../src/effect/index";
 import {
   createClient,
   defineTool,
@@ -85,6 +85,23 @@ const CALLERS: readonly Caller[] = [
     run: (old) =>
       Effect.runPromise(
         makeClient({ ...access, ...old }).pipe(
+          Effect.provide([FetchHttpClient.layer, SecureRandom.layerWebCrypto])
+        )
+      ),
+  },
+  {
+    name: "makeHttpRunApi",
+    place: "runApi",
+    code: "strait.invalid_config",
+    error: StraitError,
+    run: (old) =>
+      Effect.runPromise(
+        makeHttpRunApi({
+          apiUrl: "https://api.example.com",
+          runId: RunId("run_1"),
+          runToken: "srt_1",
+          ...old,
+        }).pipe(
           Effect.provide([FetchHttpClient.layer, SecureRandom.layerWebCrypto])
         )
       ),
@@ -218,6 +235,7 @@ describe("a wrong duration names its option", () => {
     ["createClient", { timeout: "soon" }, "timeout"],
     ["createClient", { retry: { maxDelay: "soon" } }, "retry.maxDelay"],
     ["makeClient", { timeout: "soon" }, "timeout"],
+    ["makeHttpRunApi", { timeout: "soon" }, "timeout"],
     ["waitForRun", { pollInterval: "soon" }, "pollInterval"],
     ["triggerAndWait", { timeout: "soon" }, "timeout"],
     ["createWorker", { heartbeatInterval: "soon" }, "heartbeatInterval"],
