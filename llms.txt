@@ -165,34 +165,29 @@ Strait runs your code on your infrastructure. Two modes:
 
 ## React Hooks (`@strait/react`)
 
-On the v2 client of `@strait/ts` 0.7 (peer deps: `react` 18 or 19, `@tanstack/react-query` 5).
+On `@strait/ts` 0.8 (peer deps: `react` 18 or 19, `@tanstack/react-query` 5). The guide is `docs/react.md`.
 
-Every hook gives its error as `StraitError | null`: read `error.code` and `error.status`, or show `error.message`. An address that answers no 2xx is `strait.http_status`, a lost connection `strait.transport`.
+Every hook gives its error as `StraitError | null`: read `error.code` and `error.status`, or show `error.message`. An address that answers no 2xx is `strait.http_status`, a lost connection `strait.transport`. Every hook with a stream has `connection`: `"idle" | "connecting" | "connected" | "reconnecting" | "error" | "closed"`.
 
-### Provider
-- `<StraitProvider client={client} streams={optional} queryClient={optional}>`: wraps QueryClientProvider and the context. `streams: { baseUrl, headers? }` is where `useLLMStream` and `useRunLogs` open their SSE paths (the API, or a route of your app that adds the key); without it they stay idle.
+### The route of your server (`@strait/ts/browser-route`)
+- `createBrowserRoute({ allow, authorize, origins?, maxBodyBytes?, logger?, apiKey?, apiUrl?, fetch? })`: one `(Request) => Promise<Response>`, mounted for GET and POST at `/api/strait/browser`. `allow` lists the jobs and workflows a browser may use, each with an input schema. `authorize({ action, slug, input, runId, request })` must return `true` for each trigger and each read. It holds the API key, checks the input, refuses requests of another origin, and gives the browser no internal error text.
 
-### Live Hooks
-- `useRunStatus(runId)`: reads `GET /v2/runs/{run_id}`, then follows the run's stream through `client.subscribe` until it ended: `{ run, status, result, runError, isStreaming, isLoading, error }`
-- `useWorkflowProgress(runId)`: the steps of `GET /v2/runs/{run_id}/steps`, read again on each change of the run: `{ steps, completedCount, totalCount, isComplete, status }`
-- `useLLMStream(runId, { streamId? })`: the chunks of `GET /v2/runs/{run_id}/chunk-stream` (`{ type: "stream_chunk", chunk, stream_id, done }`), joined: `{ text, chunks, isDone }`
+### Typed hooks of an app
+- `createHooks<App>({ url?, headers? })`: made once, from the type of `defineApp` alone. No provider is needed, but for `useTriggerJob`
+- `useTrigger(slug)`: `{ trigger(input), runId, run, isLoading, connection, error }`. `run` is `{ id, status, attempt, output, error }`
+- `useRunStatus(slug, runId | null)`: `{ run, isLoading, connection, error }`. `run.error.type` is a declared error, `strait.run_failed` or `strait.invalid_output`
+- `useLLMStream(slug, runId | null, { streamId? })`: the text the run sends with `ctx.chunk`: `{ text, chunks, isDone, connection, error }`
+- `useTriggerJob()`: a TanStack mutation, `mutate({ job, input })`, with `data.id`; invalidates the runs
+
+### For a dashboard of a whole project
+- `<StraitProvider client={client} streams={optional} queryClient={optional}>`: the client of `@strait/ts` with the `apiUrl` of a proxy of yours that lets only your team in. `streams: { url, headers? }` is where `useLLMStream(runId)` and `useRunLogs` open their SSE paths; without it they stay idle.
+- `useWorkflowProgress(runId)`: the steps of `GET /v2/runs/{run_id}/steps`, read again on each change of the run: `{ steps, completedCount, totalCount, isComplete, status, connection }`
+- `useLLMStream(runId, { streamId? })`: the chunks of `GET /v2/runs/{run_id}/chunk-stream`, joined
 - `useRunLogs(runId)`: the `log` events of `GET /v2/runs/{run_id}/log-stream`: `{ lines: [{ level, message, timestampMs }] }`
-- `useSSE(url, options)`: low-level SSE hook with exponential backoff, named events, reconnect/close controls. With `transport: "fetch"` a stream the server ended is opened again; 410 and 204 close it, and 401, 403 and 404 are not tried again. An `onMessage` that throws is printed, and the stream goes on
-
-### Data Hooks (TanStack Query)
-- `useJobs({ query? })`, `useRuns({ query? })`: one page of `GET /v2/jobs` or `GET /v2/runs`, as the v2 envelope `{ data, has_more, next_cursor }`; pass `next_cursor` back as `query.cursor`
-- `useRun(runId)`: `GET /v2/runs/{run_id}`
-
-### Mutation Hooks (TanStack Query)
-- `useTriggerJob()`: `mutate({ jobId, payload?, idempotencyKey? })`, `POST /v2/jobs/{job_id}/trigger`; invalidates the runs
-- `useCancelRun()`: `mutate(runId)`, `POST /v2/runs/{run_id}/cancel`
-
-### Trigger Hooks
-- `useRealtimeTrigger(jobId)`: triggers the job, then follows the run it started: `{ trigger, runId, run, isStreaming }`
-
-### Utility Hooks
-- `useStraitConnection({ pollInterval? })`: whether `GET /health` answers
-- `useStraitClient()`: the client from context
+- `useJobs({ query? })`, `useRuns({ query? })`: one page as the v2 envelope `{ data, has_more, next_cursor }`; pass `next_cursor` back as `query.cursor`
+- `useRun(runId)`: `GET /v2/runs/{run_id}`. `useCancelRun()`: `mutate(runId)`
+- `useStraitConnection({ pollInterval? })`: whether `GET /health` answers. `useStraitClient()`: the client from context
+- `useSSE(url, { transport?, headers?, maxRetries?, initialRetryDelay?, maxRetryDelay? })`: low-level SSE hook; the two delays are durations. With `transport: "fetch"` a stream the server ended is opened again; 410 and 204 close it, and 401, 403 and 404 are not tried again. An `onMessage` that throws is printed, and the stream goes on
 
 ## Effect API (import from `@strait/ts/effect`)
 

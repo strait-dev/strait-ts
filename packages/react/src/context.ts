@@ -7,19 +7,19 @@ import { hookError } from "./errors";
 
 /**
  * Where the stream hooks that read an SSE path of the API directly (`useLLMStream`, `useRunLogs`) open it: the URL
- * of the Strait API, or of your own route that adds the key, and the headers to send.
+ * of a route of your app that adds the key, and the headers to send.
  *
  * @example
  * ```ts
  * import type { StraitStreams } from "@strait/react";
  *
  * // A route of your app that forwards /v2/runs/... to Strait with the API key, so the browser never holds it.
- * const streams: StraitStreams = { baseUrl: "/api/strait-proxy" };
+ * const streams: StraitStreams = { url: "/api/strait-proxy" };
  * ```
  */
 export type StraitStreams = {
   /** The URL the `/v2/...` stream paths are appended to. */
-  readonly baseUrl: string;
+  readonly url: string;
   /** Headers sent with each stream request, such as a session token your proxy checks. */
   readonly headers?: Readonly<Record<string, string>>;
 };
@@ -80,10 +80,10 @@ export const useRunStream = (
   name: "chunk-stream" | "log-stream"
 ): RunStream => {
   const { streams } = useStraitContext();
-  const baseUrl = streams?.baseUrl;
+  const base = streams?.url;
   const headers = streams?.headers;
   return useMemo(() => {
-    if (baseUrl === undefined) {
+    if (base === undefined) {
       return { url: null, headers, error: null };
     }
     const problem = pathProblem(runId);
@@ -95,8 +95,7 @@ export const useRunStream = (
       );
       return { url: null, headers, error };
     }
-    const base = baseUrl.replace(TRAILING_SLASH, "");
-    const url = `${base}/v2/runs/${encodeURIComponent(runId)}/${name}`;
+    const url = `${base.replace(TRAILING_SLASH, "")}/v2/runs/${encodeURIComponent(runId)}/${name}`;
     return { url, headers, error: null };
-  }, [baseUrl, headers, name, runId]);
+  }, [base, headers, name, runId]);
 };

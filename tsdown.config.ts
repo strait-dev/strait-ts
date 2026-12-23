@@ -18,6 +18,7 @@ const entry = {
   "node/index": "src/node/index.ts",
   "ai/index": "src/ai/index.ts",
   otel: "src/otel.ts",
+  "browser-route/index": "src/browser-route/index.ts",
   "serve/index": "src/serve/index.ts",
   "serve/cloudflare": "src/serve/cloudflare.ts",
   "serve/lambda": "src/serve/lambda.ts",

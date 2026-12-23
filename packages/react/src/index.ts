@@ -1,9 +1,11 @@
 /**
  * `@strait/react`: React hooks for the Strait API v2.
  *
- * TanStack Query data hooks on the v2 client of `@strait/ts` (pages of jobs and runs, a run, trigger, cancel), live
- * hooks that follow a run's stream through the client (status, workflow steps, trigger and follow), and SSE hooks
- * for the chunk and log streams of a run.
+ * `createHooks<typeof app>()` makes the typed hooks for the pages of your users: they trigger, follow a run and read
+ * its output and its text through `createBrowserRoute()` of `@strait/ts/browser-route`.
+ *
+ * With {@link StraitProvider} and a client of `@strait/ts` there are also hooks for a dashboard of a whole project:
+ * pages of jobs and runs, a run, cancel, the steps of a workflow run, and the text and log streams of any run.
  *
  * @module
  */
@@ -20,7 +22,6 @@ export { useCancelRun } from "./data/use-cancel-run";
 export { type UseJobsOptions, useJobs } from "./data/use-jobs";
 export { useRun } from "./data/use-run";
 export { type UseRunsOptions, useRuns } from "./data/use-runs";
-export { type TriggerJobInput, useTriggerJob } from "./data/use-trigger-job";
 export { StraitProvider, type StraitProviderProps } from "./provider";
 export {
   type UseLLMStreamOptions,
@@ -32,8 +33,6 @@ export {
   type UseRunLogsResult,
   useRunLogs,
 } from "./sse/use-run-logs";
-// Live hooks
-export { type UseRunStatusResult, useRunStatus } from "./sse/use-run-status";
 // SSE Primitive (advanced usage)
 export {
   type SSEConnectionState,
@@ -45,12 +44,20 @@ export {
   type UseWorkflowProgressResult,
   useWorkflowProgress,
 } from "./sse/use-workflow-progress";
-// Trigger Hooks
+// The typed hooks of an app
 export {
-  type UseRealtimeTriggerResult,
-  useRealtimeTrigger,
-} from "./triggers/use-realtime-trigger";
-
+  type AppHooks,
+  type CreateHooksOptions,
+  createHooks,
+} from "./typed/create-hooks";
+export type {
+  AppRun,
+  AppRunError,
+  TriggeredRun,
+  TriggerJobInput,
+  UseRunStatusResult,
+  UseTriggerResult,
+} from "./typed/types";
 // Utility Hooks
 export {
   type UseStraitConnectionOptions,

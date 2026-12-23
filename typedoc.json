@@ -7,6 +7,7 @@
     "src/ai/index.ts",
     "src/admin/index.ts",
     "src/otel.ts",
+    "src/browser-route/index.ts",
     "src/serve/index.ts",
     "src/serve/cloudflare.ts",
     "src/serve/lambda.ts",

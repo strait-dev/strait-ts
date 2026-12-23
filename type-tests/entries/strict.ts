@@ -2,6 +2,7 @@
 export type * as react from "@strait/react";
 export type * as root from "@strait/ts";
 export type * as api from "@strait/ts/api";
+export type * as browserRoute from "@strait/ts/browser-route";
 export type * as effect from "@strait/ts/effect";
 export type * as node from "@strait/ts/node";
 export type * as otel from "@strait/ts/otel";

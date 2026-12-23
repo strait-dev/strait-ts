@@ -234,6 +234,10 @@ _Avoid_: Function tool, SDK tool
 An AI assistant that writes a customer's code with this SDK; the main reader of its types and docs.
 _Avoid_: Agent (alone: in Strait an agent is something Strait runs), copilot, bot
 
+**Browser route**:
+The route of a customer's server that the hooks of a page call. It holds the API key and decides who may do what.
+_Avoid_: Proxy, token endpoint
+
 **Test engine**:
 An in-memory Strait that runs a workflow or a job by the same rules as the server.
 _Avoid_: Mock, test client, simulator

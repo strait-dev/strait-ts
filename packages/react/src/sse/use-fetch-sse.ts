@@ -7,11 +7,22 @@ import { hookError, streamError } from "../errors";
 import { hearMessage } from "./message";
 import type { SSEConnectionState } from "./use-sse";
 
+type HeaderRecord = Readonly<Record<string, string>>;
+type StreamHeaders =
+  HeaderRecord | (() => HeaderRecord | Promise<HeaderRecord>);
+
 /**
- * Options for the fetch-based SSE transport.
+ * Options for the fetch-based SSE transport, with its times in milliseconds.
  */
 export type UseFetchSSEOptions = {
-  readonly headers?: Readonly<Record<string, string>>;
+  /** What is wrong with an answer that is a success, if anything. */
+  readonly checkOpen?: (response: Response) => StraitError | undefined;
+  /** Headers of each request, or a function that gives them at each request. */
+  readonly headers?: StreamHeaders;
+  /** Whether nothing comes after this message: the stream is `closed` then, and not opened again. */
+  readonly isLast?: (data: unknown) => boolean;
+  /** The error of an answer that is no success. Left out, only the status is told. */
+  readonly readFailure?: (response: Response) => Promise<StraitError>;
   readonly onMessage?: (data: unknown) => void;
   readonly maxRetries?: number;
   readonly initialRetryDelay?: number;
@@ -32,8 +43,7 @@ export type UseFetchSSEOptions = {
  */
 export type UseFetchSSEResult<T> = {
   readonly data: T | null;
-  readonly isConnected: boolean;
-  readonly connectionState: SSEConnectionState;
+  readonly connection: SSEConnectionState;
   readonly error: StraitError | null;
   readonly retryCount: number;
   readonly close: () => void;
@@ -55,8 +65,9 @@ const isRefused = ({ status }: StraitError): boolean =>
 /** The body of the stream, or `undefined` when there is nothing to follow. */
 const openStream = async (
   url: string,
-  headers: Readonly<Record<string, string>> | undefined,
-  signal: AbortSignal
+  headers: HeaderRecord | undefined,
+  signal: AbortSignal,
+  options: UseFetchSSEOptions | undefined
 ): Promise<ReadableStream<Uint8Array> | undefined> => {
   const response = await fetch(url, {
     headers: { Accept: "text/event-stream", ...headers },
@@ -66,11 +77,19 @@ const openStream = async (
     return;
   }
   if (!response.ok) {
+    if (options?.readFailure !== undefined) {
+      throw await options.readFailure(response);
+    }
     throw hookError(
       "strait.http_status",
       `The stream answered ${response.status}`,
       { status: response.status }
     );
+  }
+  const problem = options?.checkOpen?.(response);
+  if (problem !== undefined) {
+    await response.body?.cancel();
+    throw problem;
   }
   if (!response.body) {
     throw hookError("strait.transport", "The stream has no body", {
@@ -96,7 +115,8 @@ const readEvents = async (
     for (const { data } of parse(
       decoder.decode(chunk.value, { stream: true })
     )) {
-      if (data !== "") {
+      // The message before may have been the last one.
+      if (data !== "" && !signal.aborted) {
         onData(data);
       }
     }
@@ -125,24 +145,19 @@ export const useFetchSSE = <T = unknown>(
   options?: UseFetchSSEOptions
 ): UseFetchSSEResult<T> => {
   const [data, setData] = useState<T | null>(null);
-  const [connectionState, setConnectionState] =
-    useState<SSEConnectionState>("idle");
+  const [connection, setConnection] = useState<SSEConnectionState>("idle");
   const [error, setError] = useState<StraitError | null>(null);
   const [retryCount, setRetryCount] = useState(0);
 
   const abortRef = useRef<AbortController | null>(null);
   const retryCountRef = useRef(0);
   const retryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const headersRef = useRef(options?.headers);
-  const onMessageRef = useRef(options?.onMessage);
-  const coalesceMsRef = useRef(options?.coalesceMs);
+  const optionsRef = useRef(options);
   const pendingDataRef = useRef<T | null>(null);
   const flushTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    headersRef.current = options?.headers;
-    onMessageRef.current = options?.onMessage;
-    coalesceMsRef.current = options?.coalesceMs;
+    optionsRef.current = options;
   });
 
   const maxRetries = options?.maxRetries ?? 10;
@@ -176,7 +191,7 @@ export const useFetchSSE = <T = unknown>(
   }, []);
 
   const commitData = useCallback((value: T) => {
-    const coalesceMs = coalesceMsRef.current;
+    const coalesceMs = optionsRef.current?.coalesceMs;
     if (!coalesceMs || coalesceMs <= 0) {
       setData(value);
       return;
@@ -204,7 +219,7 @@ export const useFetchSSE = <T = unknown>(
       const delay = calculateRetryDelay(retryCountRef.current);
       retryCountRef.current += 1;
       setRetryCount(retryCountRef.current);
-      setConnectionState("reconnecting");
+      setConnection("reconnecting");
       retryTimeoutRef.current = setTimeout(open, delay);
       return true;
     },
@@ -216,11 +231,11 @@ export const useFetchSSE = <T = unknown>(
     (failure: StraitError | undefined, open: () => void) => {
       if (failure === undefined) {
         if (!retryLater(open)) {
-          setConnectionState("closed");
+          setConnection("closed");
         }
         return;
       }
-      setConnectionState("error");
+      setConnection("error");
       setError(failure);
       if (!isRefused(failure)) {
         retryLater(open);
@@ -239,33 +254,50 @@ export const useFetchSSE = <T = unknown>(
     const controller = new AbortController();
     abortRef.current = controller;
 
-    setConnectionState(
-      retryCountRef.current > 0 ? "reconnecting" : "connecting"
-    );
+    setConnection(retryCountRef.current > 0 ? "reconnecting" : "connecting");
 
     let openedAt = Number.POSITIVE_INFINITY;
     let failure: StraitError | undefined;
+    let sent: HeaderRecord | undefined;
     try {
-      const body = await openStream(url, headersRef.current, controller.signal);
+      const { headers } = optionsRef.current ?? {};
+      sent = typeof headers === "function" ? await headers() : headers;
+      if (controller.signal.aborted) {
+        return;
+      }
+      const body = await openStream(
+        url,
+        sent,
+        controller.signal,
+        optionsRef.current
+      );
       if (controller.signal.aborted) {
         return;
       }
       setRetryCount(0);
       setError(null);
       if (body === undefined) {
-        setConnectionState("closed");
+        setConnection("closed");
         return;
       }
       openedAt = Date.now();
-      setConnectionState("connected");
+      setConnection("connected");
 
       await readEvents(body.getReader(), controller.signal, (raw) => {
         // Only a message sets the pause back: a server that closes at once would be asked all the time.
         retryCountRef.current = 0;
-        hearMessage<T>(raw, commitData, onMessageRef.current);
+        const message = hearMessage<T>(
+          raw,
+          commitData,
+          optionsRef.current?.onMessage
+        );
+        if (optionsRef.current?.isLast?.(message) === true) {
+          controller.abort();
+          setConnection("closed");
+        }
       });
     } catch (err) {
-      failure = streamError(err, headersRef.current);
+      failure = streamError(err, sent);
     }
 
     if (controller.signal.aborted) {
@@ -280,7 +312,7 @@ export const useFetchSSE = <T = unknown>(
 
   const close = useCallback(() => {
     cleanup();
-    setConnectionState("closed");
+    setConnection("closed");
   }, [cleanup]);
 
   const reconnect = useCallback(() => {
@@ -291,16 +323,22 @@ export const useFetchSSE = <T = unknown>(
   }, [connect]);
 
   useEffect(() => {
+    // Another address is another stream: what was wrong with the last one is not wrong with it.
+    retryCountRef.current = 0;
+    setRetryCount(0);
+    setError(null);
+    if (url === null) {
+      setConnection("idle");
+    }
     connect();
     return () => {
       cleanup();
     };
-  }, [connect, cleanup]);
+  }, [url, connect, cleanup]);
 
   return {
     data,
-    isConnected: connectionState === "connected",
-    connectionState,
+    connection,
     error,
     retryCount,
     close,

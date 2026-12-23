@@ -31,7 +31,7 @@ describe("useFetchSSE", () => {
       useFetchSSE<{ status: string }>("https://api.test/stream")
     );
 
-    await waitFor(() => expect(result.current.isConnected).toBe(true), {
+    await waitFor(() => expect(result.current.connection).toBe("connected"), {
       timeout: 2000,
     });
     await waitFor(() =>
@@ -67,9 +67,7 @@ describe("useFetchSSE", () => {
 
     await waitFor(() => expect(attempts).toBeGreaterThanOrEqual(1));
     await waitFor(() => {
-      expect(["error", "reconnecting"]).toContain(
-        result.current.connectionState
-      );
+      expect(["error", "reconnecting"]).toContain(result.current.connection);
     });
     unmount();
   });
@@ -94,7 +92,7 @@ describe("useFetchSSE", () => {
     expect(aborted).toBe(true);
   });
 
-  test("close() transitions connectionState to 'closed'", async () => {
+  test("close() transitions connection to 'closed'", async () => {
     globalThis.fetch = ((_url: string, _init?: RequestInit) =>
       Promise.resolve(
         new Response(makeSseStream([{ ping: 1 }], "stays open"), {
@@ -104,11 +102,11 @@ describe("useFetchSSE", () => {
 
     const { result } = renderHook(() => useFetchSSE("https://api.test/stream"));
 
-    await waitFor(() => expect(result.current.isConnected).toBe(true));
+    await waitFor(() => expect(result.current.connection).toBe("connected"));
     act(() => {
       result.current.close();
     });
-    expect(result.current.connectionState).toBe("closed");
+    expect(result.current.connection).toBe("closed");
   });
 
   test("reconnect() resets retry counter and re-attempts", async () => {
@@ -123,7 +121,7 @@ describe("useFetchSSE", () => {
     }) as typeof fetch;
 
     const { result } = renderHook(() => useFetchSSE("https://api.test/stream"));
-    await waitFor(() => expect(result.current.isConnected).toBe(true));
+    await waitFor(() => expect(result.current.connection).toBe("connected"));
     const before = attempts;
 
     act(() => {
@@ -179,9 +177,9 @@ const afterAnswers = async (
     })
   );
   await wait(80);
-  const { data, connectionState, error } = result.current;
+  const { data, connection, error } = result.current;
   unmount();
-  return { data, connectionState, error, requests };
+  return { data, connection, error, requests };
 };
 
 const text = (body: string) => () => new Response(body, { status: 200 });
@@ -236,7 +234,7 @@ describe("a stream that ends", () => {
     ]);
     expect(seen).toEqual({
       data: { n: 2 },
-      connectionState: "closed",
+      connection: "closed",
       error: null,
       requests: 3,
     });
@@ -245,7 +243,7 @@ describe("a stream that ends", () => {
   test("is closed after maxRetries when no message comes", async () => {
     const seen = await afterAnswers([text(": nothing\n\n")], { maxRetries: 2 });
     expect(seen).toMatchObject({
-      connectionState: "closed",
+      connection: "closed",
       error: null,
       requests: 3,
     });
@@ -274,7 +272,7 @@ describe("a stream that is refused", () => {
     for (const code of [401, 403, 404]) {
       // biome-ignore lint/performance/noAwaitInLoops: one server after the other
       const seen = await afterAnswers([status(code)]);
-      expect(seen).toMatchObject({ connectionState: "error", requests: 1 });
+      expect(seen).toMatchObject({ connection: "error", requests: 1 });
       expect(seen.error).toMatchObject({
         code: "strait.http_status",
         status: code,
@@ -286,7 +284,7 @@ describe("a stream that is refused", () => {
     for (const code of [429, 503]) {
       // biome-ignore lint/performance/noAwaitInLoops: one server after the other
       const seen = await afterAnswers([status(code)], { maxRetries: 2 });
-      expect(seen).toMatchObject({ connectionState: "error", requests: 3 });
+      expect(seen).toMatchObject({ connection: "error", requests: 3 });
     }
   });
 });

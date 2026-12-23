@@ -84,6 +84,11 @@
       "bun": "./src/otel.ts",
       "import": "./dist/otel.js"
     },
+    "./browser-route": {
+      "types": "./dist/browser-route/index.d.ts",
+      "bun": "./src/browser-route/index.ts",
+      "import": "./dist/browser-route/index.js"
+    },
     "./serve": {
       "types": "./dist/serve/index.d.ts",
       "bun": "./src/serve/index.ts",

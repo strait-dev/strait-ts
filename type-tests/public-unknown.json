@@ -136,6 +136,7 @@
   {
     "reason": "The data of a declared error for a reader with only the type of the app. Its schema is not there to check it.",
     "paths": [
+      "AppRunError.data",
       "RemoteError.data"
     ]
   },

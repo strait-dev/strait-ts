@@ -109,6 +109,10 @@ const SURFACE: Record<
       "writeBundle",
     ],
   },
+  "@strait/ts/browser-route": {
+    path: "../src/browser-route/index.ts",
+    exports: ["createBrowserRoute"],
+  },
   "@strait/ts/serve": {
     path: "../src/serve/index.ts",
     exports: [

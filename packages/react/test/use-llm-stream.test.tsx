@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 const streams = {
-  baseUrl: "https://api.test",
+  url: "https://api.test",
   headers: { Authorization: "Bearer session" },
 };
 
@@ -84,7 +84,7 @@ describe("useLLMStream", () => {
       sent += 1;
       return Promise.resolve(new Response(null, { status: 404 }));
     }) as unknown as typeof fetch;
-    const wrapper = makeWrapper({ streams: { baseUrl: "https://api.test" } });
+    const wrapper = makeWrapper({ streams: { url: "https://api.test" } });
     for (const runId of [".", "..", ""]) {
       const { result, unmount } = renderHook(() => useLLMStream(runId), {
         wrapper,
@@ -112,7 +112,7 @@ describe("useLLMStream", () => {
     expect(result.current.text).toBe("");
     expect(result.current.chunks).toEqual([]);
     expect(result.current.isDone).toBe(false);
-    expect(result.current.isConnected).toBe(false);
+    expect(result.current.connection).toBe("idle");
     expect(fetched).toBe(false);
   });
 });

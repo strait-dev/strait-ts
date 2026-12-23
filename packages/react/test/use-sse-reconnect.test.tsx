@@ -82,7 +82,7 @@ describe("useSSE over EventSource", () => {
     const { result } = renderHook(() =>
       useSSE(URL, { onMessage: (data) => heard.push(data) })
     );
-    expect(result.current.connectionState).toBe("connecting");
+    expect(result.current.connection).toBe("connecting");
     act(() => last().open());
     act(() => last().message('{"n":1}'));
     expect(result.current.data).toEqual({ n: 1 });
@@ -107,11 +107,11 @@ describe("useSSE over EventSource", () => {
     const { result } = renderHook(() => useSSE(URL, FAST));
     act(() => last().open());
     act(() => last().fail(false));
-    expect(result.current.connectionState).toBe("reconnecting");
+    expect(result.current.connection).toBe("reconnecting");
     expect(result.current.retryCount).toBe(0);
     expect(FakeEventSource.made).toHaveLength(1);
     act(() => last().open());
-    expect(result.current.isConnected).toBe(true);
+    expect(result.current.connection).toBe("connected");
   });
 
   test("opens a closed connection again after the last event it had, and counts from 0 once open", async () => {
@@ -124,7 +124,7 @@ describe("useSSE over EventSource", () => {
     expect(last().url).toBe(`${URL}?run=1&lastEventId=id%2F7`);
     act(() => last().open());
     expect(result.current).toMatchObject({
-      isConnected: true,
+      connection: "connected",
       retryCount: 0,
       error: null,
       // The data stays on the screen while the connection comes back.
@@ -139,14 +139,14 @@ describe("useSSE over EventSource", () => {
     act(() => last().fail(true));
     await waitFor(() => expect(FakeEventSource.made).toHaveLength(2));
     act(() => last().fail(true));
-    expect(result.current.connectionState).toBe("error");
+    expect(result.current.connection).toBe("error");
     expect(String(result.current.error)).toContain("after 1 attempts");
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 15)));
     expect(FakeEventSource.made).toHaveLength(2);
     act(() => result.current.reconnect());
     expect(FakeEventSource.made).toHaveLength(3);
     expect(result.current).toMatchObject({
-      connectionState: "connecting",
+      connection: "connecting",
       error: null,
       retryCount: 0,
     });
@@ -156,7 +156,7 @@ describe("useSSE over EventSource", () => {
     const first = renderHook(() => useSSE(URL, FAST));
     act(() => last().fail(true));
     act(() => first.result.current.close());
-    expect(first.result.current.connectionState).toBe("closed");
+    expect(first.result.current.connection).toBe("closed");
     const second = renderHook(() => useSSE(URL, FAST));
     const source = last();
     act(() => source.open());

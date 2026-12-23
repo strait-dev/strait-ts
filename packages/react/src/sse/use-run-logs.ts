@@ -2,6 +2,7 @@ import type { StraitError } from "@strait/ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useRunStream } from "../context";
+import type { SSEConnectionState } from "./use-sse";
 import { useSSE } from "./use-sse";
 
 /** One log line of a run. */
@@ -18,7 +19,8 @@ export type RunLogLine = {
 export type UseRunLogsResult = {
   /** The lines so far, oldest first. */
   readonly lines: readonly RunLogLine[];
-  readonly isConnected: boolean;
+  /** The stream of the lines. */
+  readonly connection: SSEConnectionState;
   readonly error: StraitError | null;
 };
 
@@ -76,7 +78,7 @@ export const useRunLogs = (runId: string): UseRunLogsResult => {
 
   return {
     lines: linesRef.current,
-    isConnected: sse.isConnected,
+    connection: stream.error === null ? sse.connection : "error",
     error: stream.error ?? sse.error,
   };
 };

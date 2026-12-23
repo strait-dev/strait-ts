@@ -18,6 +18,7 @@ export interface Name {
 }
 
 const ENTRIES = {
+  browserRoute: "src/browser-route/index.ts",
   domains: "src/client/_generated/domains.ts",
   root: "src/index.ts",
   serve: "src/serve/index.ts",

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { renderHook, waitFor } from "@testing-library/react";
 
+import type { UseSSEOptions } from "../src/sse/use-sse";
 import { useSSE } from "../src/sse/use-sse";
 import { makeSseStream } from "./helpers";
 
@@ -34,7 +35,7 @@ describe("useSSE", () => {
       })
     );
 
-    await waitFor(() => expect(result.current.isConnected).toBe(true));
+    await waitFor(() => expect(result.current.connection).toBe("connected"));
     expect(fetchCalled).toBeGreaterThan(0);
     expect(result.current.data).toEqual({ status: "ok" });
   });
@@ -81,7 +82,7 @@ describe("useSSE", () => {
     );
 
     await waitFor(() => expect(constructed).toBe(1));
-    await waitFor(() => expect(result.current.isConnected).toBe(true));
+    await waitFor(() => expect(result.current.connection).toBe("connected"));
     expect(lastUrl).toBe("https://api.test/stream");
     await waitFor(() => expect(result.current.data).toEqual({ tick: 1 }));
   });
@@ -96,6 +97,27 @@ describe("useSSE", () => {
     const { result } = renderHook(() => useSSE(null, { transport: "fetch" }));
 
     expect(fetched).toBe(0);
-    expect(result.current.isConnected).toBe(false);
+    expect(result.current.connection).toBe("idle");
+  });
+
+  test.each([
+    [{ initialRetryDelay: "soon" }, "initialRetryDelay"],
+    [{ maxRetryDelay: -1 }, "maxRetryDelay"],
+    [{ transport: "fetch", maxRetryDelay: "30" }, "maxRetryDelay"],
+  ])("refuses the pause in %j and does not connect", (options, field) => {
+    let opened = 0;
+    globalThis.fetch = (() => {
+      opened += 1;
+      return new Promise(() => undefined);
+    }) as unknown as typeof fetch;
+    const { result } = renderHook(() =>
+      useSSE("https://api.test/stream", options as UseSSEOptions)
+    );
+    expect(result.current.connection).toBe("error");
+    expect(result.current.error).toMatchObject({
+      code: "strait.invalid_config",
+      field,
+    });
+    expect(opened).toBe(0);
   });
 });

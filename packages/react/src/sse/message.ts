@@ -8,14 +8,14 @@ const parseData = (raw: string): unknown => {
 };
 
 /**
- * Keeps the data of one event, then gives it to the handler of the user once. A handler that throws is a bug of the
- * app: it is printed, and the stream goes on, as with a listener of `EventSource`.
+ * Keeps the data of one event, gives it to the handler of the user once, and returns it. A handler that throws is a
+ * bug of the app: it is printed, and the stream goes on, as with a listener of `EventSource`.
  */
 export const hearMessage = <T>(
   raw: string,
   keep: (data: T) => void,
   onMessage: ((data: unknown) => void) | undefined
-): void => {
+): unknown => {
   const data = parseData(raw);
   keep(data as T);
   try {
@@ -23,4 +23,5 @@ export const hearMessage = <T>(
   } catch (error) {
     console.error("@strait/react: onMessage threw", error);
   }
+  return data;
 };

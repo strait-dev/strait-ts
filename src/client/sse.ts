@@ -41,26 +41,27 @@ export const sseEvents = <E, R>(
   });
 
 /**
- * Opens the stream of a run once. The messages it gives end when the server closes the stream, and fail with
- * `strait.transport` when the connection drops. A run that has ended answers `410`, which fails with code `gone`. The
- * connection is held by the scope.
+ * Opens one of the event streams of a run once. The events it gives end when the server closes the stream, and fail
+ * with `strait.transport` when the connection drops. A run that has ended answers `410`, which fails with code `gone`.
+ * The connection is held by the scope.
  */
-export const openRunStream = Effect.fn("strait.openRunStream")(function* (
+export const openRunEvents = Effect.fn("strait.openRunEvents")(function* (
   settings: ClientSettings,
-  runId: Ids.RunIdType
+  runId: Ids.RunIdType,
+  name: "chunk-stream" | "stream"
 ) {
   const problem = pathProblem(runId);
   if (problem !== undefined) {
     return yield* straitError(
       "strait.invalid_input",
-      `stream-run needs path.run_id, which ${problem}`,
+      `${name === "stream" ? "stream-run" : "stream-run-chunks"} needs path.run_id, which ${problem}`,
       { field: "path.run_id" }
     );
   }
   const http = HttpClient.withScope(yield* HttpClient.HttpClient);
   const host = hostOf(settings.apiUrl);
   const request = HttpClientRequest.get(
-    `${settings.apiUrl}/v2/runs/${encodeURIComponent(runId)}/stream`
+    `${settings.apiUrl}/v2/runs/${encodeURIComponent(runId)}/${name}`
   ).pipe(
     withAccess(settings),
     HttpClientRequest.setHeader("Accept", "text/event-stream")
@@ -112,7 +113,17 @@ export const openRunStream = Effect.fn("strait.openRunStream")(function* (
     ),
     Stream.decodeText(),
     sseEvents,
-    Stream.filter((event) => event.event !== "error"),
+    Stream.filter((event) => event.event !== "error")
+  );
+});
+
+/** Opens the messages of a run once: the events of {@link openRunEvents} that can be read. */
+export const openRunStream = Effect.fn("strait.openRunStream")(function* (
+  settings: ClientSettings,
+  runId: Ids.RunIdType
+) {
+  const events = yield* openRunEvents(settings, runId, "stream");
+  return events.pipe(
     Stream.map((event) => decodeMessage(event.data)),
     Stream.filter(Option.isSome),
     Stream.map((message) => message.value)

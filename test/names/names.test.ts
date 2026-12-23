@@ -47,6 +47,7 @@ const PLACES: Readonly<Record<string, readonly [Entry, string]>> = {
 
 /** The exported types of options where the type of the function itself is a condition. */
 const OPTION_TYPES = {
+  browserRoute: { createBrowserRoute: "BrowserRouteOptions" },
   root: { defineApp: "App", defineJob: "JobDefinition", serve: "ServeOptions" },
   serve: { serve: "ServeOptions" },
   testing: { testWorkflow: "TestWorkflowOptions" },
@@ -99,6 +100,8 @@ const ONLY_TYPESCRIPT: Readonly<Record<string, string>> = {
   "package.WorkerId": BRAND,
   "package.WorkflowError": CLASS,
   "package.WorkflowId": BRAND,
+  "package.createBrowserRoute":
+    "the route that the React hooks call; another language has no hooks",
   "package.createClient(fetch)": "the fetch of a host that has its own",
   "package.createWorker(transport)": "the gRPC client of the runtime",
   "package.customSchema": "makes a Standard Schema, which is of TypeScript",
@@ -115,7 +118,7 @@ const ONLY_TYPESCRIPT: Readonly<Record<string, string>> = {
   "strait_error.stack": OF_ERROR,
 };
 
-const ENTRIES = ["root", "serve", "worker", "testing"] as const;
+const ENTRIES = ["root", "browserRoute", "serve", "worker", "testing"] as const;
 
 /** Every name that this SDK exports, as `<on>.<name>`. A function that two entries export is one. */
 const exported = new Map<string, Name>([
