@@ -145,8 +145,8 @@ const NEVER_RETRIED = new Set([
 ]);
 
 /**
- * The delay before the next try of a failed try of a step, or `undefined` when it gets none: the step's policy,
- * else the workflow's, as the server decides it.
+ * The delay before the next try of a failed try of a step or a cleanup, or `undefined` when it gets none: the step's
+ * policy, else the workflow's, as the protocol says. A cleanup has no policy of its own.
  *
  * @internal
  */
@@ -156,7 +156,7 @@ export const nextTry = (
   workflow: Wire.RetryPolicy
 ): number | undefined => {
   if (
-    step.type !== "run" ||
+    !(step.type === "run" || step.type === "cleanup") ||
     step.error?.retry === false ||
     NEVER_RETRIED.has(step.error?.type ?? "")
   ) {

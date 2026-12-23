@@ -54,7 +54,10 @@ export const waitTimes = Effect.fn("waitTimes")(function* (
   return times;
 });
 
-/** Reads a run until its status has ended, then gives it. Fails with `strait.timeout` when it waits too long. */
+/**
+ * Reads a run until its status has ended, then gives it. The last read is at the timeout; a run that has not ended by
+ * then fails with `strait.timeout`.
+ */
 export const waitForRunWithin = Effect.fn("waitForRun")(function* <R>(
   getRun: (input: {
     readonly path: { readonly run_id: RunId };
@@ -68,14 +71,14 @@ export const waitForRunWithin = Effect.fn("waitForRun")(function* <R>(
     if (isRunEnded(run.status)) {
       return run;
     }
-    const now = yield* Clock.currentTimeMillis;
-    if (now - started + pollMs > timeoutMs) {
+    const left = started + timeoutMs - (yield* Clock.currentTimeMillis);
+    if (left <= 0) {
       return yield* straitError(
         "strait.timeout",
         `Run ${runId} did not end within ${timeoutMs} ms (it is ${run.status})`
       );
     }
-    yield* Effect.sleep(Duration.millis(pollMs));
+    yield* Effect.sleep(Duration.millis(Math.min(pollMs, left)));
   }
 });
 

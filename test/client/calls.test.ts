@@ -23,7 +23,7 @@ import {
   startContractApi,
 } from "../support/contract-api";
 import { problemsOf, sample, sampleOf } from "../support/contract-schema";
-import type { Options } from "./flavors";
+import type { Options, TestClient } from "./flavors";
 import { API_KEY, FLAVORS, rejection } from "./flavors";
 
 const UUID =
@@ -151,6 +151,59 @@ for (const [flavor, make] of FLAVORS) {
       expect(keys.slice(2)).toEqual(["mine", "older"]);
     });
 
+    test("refuses a blank key before it sends anything", async () => {
+      const api = await start({});
+      const strait = client(api);
+      const { path } = TRIGGER;
+      const flow = { workflow_id: "wf_1" };
+      for (const blank of ["", " \t"]) {
+        const calls = [
+          [
+            "headers.Idempotency-Key",
+            "jobs",
+            "trigger",
+            { ...TRIGGER, headers: { "Idempotency-Key": blank } },
+          ],
+          [
+            "headers.X-Idempotency-Key",
+            "jobs",
+            "trigger",
+            { ...TRIGGER, headers: { "X-Idempotency-Key": blank } },
+          ],
+          [
+            "body.items.1.idempotency_key",
+            "jobs",
+            "bulkTrigger",
+            {
+              path,
+              body: {
+                items: [{ idempotency_key: "k" }, { idempotency_key: blank }],
+              },
+            },
+          ],
+          [
+            "body.idempotency_key",
+            "workflows",
+            "trigger",
+            { path: flow, body: { idempotency_key: blank } },
+          ],
+          [
+            "body.dedupe_key",
+            "events",
+            "send",
+            { body: { key: "paid", dedupe_key: blank } },
+          ],
+        ] as const;
+        for (const [field, domain, method, input] of calls) {
+          expect(
+            // biome-ignore lint/performance/noAwaitInLoops: one call after the other
+            await rejection(strait.any(domain, method)(input))
+          ).toMatchObject({ code: "strait.invalid_input", field });
+        }
+      }
+      expect(api.seen).toEqual([]);
+    });
+
     test("sends no idempotency key to an operation that takes none", async () => {
       const api = await start({ "get-run": () => run("queued") });
       await client(api).runs.get(RUN);
@@ -228,11 +281,75 @@ for (const [flavor, make] of FLAVORS) {
       expect(api.seen).toHaveLength(2);
     });
 
-    test("a client error and a 500 are not retried", async () => {
+    test("a 500, a 502 and a 504 are retried for a read and for a write with a key", async () => {
+      for (const status of [500, 502, 504]) {
+        const bad = raw(status, "<html>no</html>");
+        // biome-ignore lint/performance/noAwaitInLoops: one server after the other
+        const api = await start({
+          "get-run": (_, count) => (count === 0 ? bad : run("queued")),
+          "trigger-job": (_, count) => (count === 0 ? bad : triggered),
+        });
+        await client(api).runs.get(RUN);
+        await client(api).jobs.trigger(TRIGGER);
+        expect(api.of("get-run")).toHaveLength(2);
+        const keys = api
+          .of("trigger-job")
+          .map(({ headers }) => headers["idempotency-key"]);
+        expect(keys).toHaveLength(2);
+        expect(keys[0]).toBe(keys[1] as string);
+      }
+    });
+
+    test("no write without a key is sent again when it may have been done", async () => {
+      const writes = [
+        ["update-run", (c: TestClient) => c.runs.update({ ...RUN, body: {} })],
+        [
+          "delete-job",
+          (c: TestClient) => c.any("jobs", "delete")({ path: TRIGGER.path }),
+        ],
+        [
+          "bulk-trigger-job",
+          (c: TestClient) =>
+            c.jobs.bulkTrigger({
+              path: TRIGGER.path,
+              body: { items: [{ idempotency_key: "k" }, {}] },
+            }),
+        ],
+      ] as const;
+      const answers = [
+        ...[500, 502, 503, 504].map((status) => raw(status, "no")),
+        drop,
+      ];
+      for (const [operation, write] of writes) {
+        for (const given of answers) {
+          // biome-ignore lint/performance/noAwaitInLoops: one server after the other
+          const api = await start({ [operation]: () => given });
+          const error = await rejection(write(client(api)));
+          expect(api.seen).toHaveLength(1);
+          expect(error.message).not.toContain("sent the request");
+          expect(error.message).not.toContain("retried");
+        }
+      }
+    });
+
+    test("the error says how often the request was sent, only when it was more than once", async () => {
+      const api = await start({ "get-run": () => drop });
+      const message = async (maxRetries: number) =>
+        (
+          await rejection(
+            client(api, { retry: { maxRetries, maxDelay: 1 } }).runs.get(RUN)
+          )
+        ).message;
+      expect(await message(2)).toContain("The SDK sent the request 3 times.");
+      const once = await message(0);
+      expect(once).not.toContain("sent the request");
+      expect(once).not.toContain("retried");
+    });
+
+    test("a client error is not retried", async () => {
       for (const [status, code] of [
         [400, "bad_request"],
         [404, "not_found"],
-        [500, "internal_error"],
       ] as const) {
         // biome-ignore lint/performance/noAwaitInLoops: one server after the other
         const api = await start({ "get-run": () => failure(status, code) });
@@ -345,7 +462,7 @@ for (const [flavor, make] of FLAVORS) {
       const error = await rejection(client(api).runs.get(RUN));
       expect(error).toMatchObject({ code: "strait.http_status", status: 502 });
       expect(error.message).toContain("get-run answered 502");
-      expect(api.seen).toHaveLength(1);
+      expect(api.seen).toHaveLength(4);
     });
 
     test("an answer that breaks the contract gives strait.decode, and is not asked for again", async () => {

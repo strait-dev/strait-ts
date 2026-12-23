@@ -103,8 +103,9 @@ export interface StraitClient<A extends AnyApp | undefined = undefined>
    * When the connection drops or the server closes it early, the stream is opened again after a pause: 0.5 seconds at
    * most, doubled each time up to 30 seconds, never less than the server's `Retry-After`, and 0.5 seconds again after
    * a message. Messages are not replayed, so the run is read after each reopen and its status is given as a
-   * `status_change` message when it changed. It rejects when 10 tries in a row fail, at the first one with
-   * `retry.maxRetries: 0`, and at once for an error that a new try does not fix, such as 401, 403 or 404.
+   * `status_change` message when it changed. A run that has ended already gives one message, its end. It rejects when
+   * 10 tries in a row fail, at the first one with `retry.maxRetries: 0`, and at once for an error that a new try does
+   * not fix, such as 401, 403 or 404.
    *
    * @example
    * ```ts

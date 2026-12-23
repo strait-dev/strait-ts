@@ -55,7 +55,7 @@ export interface EffectHelpers {
   ) => Stream.Stream<T, StraitError>;
   /**
    * The messages of a run's stream until the run has ended. It connects again after a drop, and fails after 10 tries
-   * in a row that failed.
+   * in a row that failed. A run that has ended already gives one message, its end.
    */
   readonly subscribe: (
     runId: RunId

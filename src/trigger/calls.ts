@@ -18,6 +18,7 @@ import type {
 import type { EffectHelpers } from "../client/client";
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
+import { keyProblem } from "../client/idempotency-key";
 import type { JobId, RunId, WorkflowId } from "../client/ids";
 import type { RunStatus } from "../client/status";
 import { RUN_STATUSES } from "../client/status";
@@ -226,6 +227,15 @@ const checkOptions = (
           wrong
         )
       );
+};
+
+/** Refuses a key that is blank: the server takes it as no key. */
+const checkKey = (
+  key: unknown,
+  field: string
+): Effect.Effect<void, StraitError> => {
+  const problem = keyProblem(key, field);
+  return problem === undefined ? Effect.void : Effect.fail(problem);
 };
 
 /** The options of the trigger of a job, as its body has them. */
@@ -540,6 +550,7 @@ export const makeCalls = (
     options: JobTriggerOptions = {}
   ) {
     yield* checkOptions(target, options);
+    yield* checkKey(options.idempotencyKey, "idempotencyKey");
     const payload = yield* jsonToSend(
       input,
       target.input,
@@ -615,6 +626,7 @@ export const makeCalls = (
           "event"
         );
       }
+      yield* checkKey(options.dedupeKey, "dedupeKey");
       const json = yield* jsonToSend(
         payload,
         event.schema,

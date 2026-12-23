@@ -3,6 +3,7 @@
  * It keeps jobs, workflows with their code versions, and schedules, and reads them back as the server does: a zero, an
  * empty text and an empty list are left out, the queue is read as `queue`, a job has 3 attempts and 300 seconds unless
  * told, the URL of a job is read as its scheme and host, a new `retry_policy` replaces the old one, and a job has a debounce window or a batch, never both.
+ * The slug of a job is unique in the project, and a key of an environment reaches only the jobs of that environment.
  */
 import type { Answer, ContractApi, Handler, SeenCall } from "./contract-api";
 import { answer, failure, startContractApi } from "./contract-api";
@@ -98,6 +99,15 @@ export const startStrait = async (
     return `${prefix}_${ids}`;
   };
   const bodyOf = (call: SeenCall) => (call.body ?? {}) as Stored;
+  const caller: Stored = {
+    project_id: PROJECT,
+    environment_id: ENVIRONMENT,
+    ...options.me,
+  };
+  /** A key that is bound to an environment reaches only what is in it. */
+  const reaches = (environment: unknown) =>
+    caller.environment_id === undefined ||
+    caller.environment_id === environment;
   const page = (all: readonly unknown[], call: SeenCall): Answer => {
     const start = Number(call.query.cursor || 0);
     const end = start + Number(call.query.limit || 50);
@@ -135,28 +145,31 @@ export const startStrait = async (
       answer(200, {
         kind: "api_key",
         permissions: ["*"],
-        project_id: PROJECT,
-        environment_id: ENVIRONMENT,
-        ...options.me,
+        ...caller,
       }),
     "list-jobs": (call) =>
       page(
         [...jobs.values()]
           .filter(
             (job) =>
-              call.query.slug === undefined || job.slug === call.query.slug
+              reaches(job.environment_id) &&
+              (call.query.slug === undefined || job.slug === call.query.slug)
           )
           .map((job) => jobOf(job, options.wholeUrls)),
         call
       ),
     "create-job": (call) => {
       const body = bodyOf(call);
+      if (!reaches(body.environment_id)) {
+        return failure(403, "forbidden", {
+          message: "environment_id does not match authenticated environment",
+        });
+      }
       if (jobs.has(String(body.slug))) {
         return failure(409, "conflict");
       }
       const job: Stored = {
         project_id: PROJECT,
-        environment_id: ENVIRONMENT,
         dispatch_mode: "http",
         endpoint_url: "",
         enabled: true,

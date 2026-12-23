@@ -45,6 +45,30 @@ export const AREAS: readonly Area[] = [
     tests: ["test/workflow", "test/testing"],
     faults: [
       {
+        file: SAVER,
+        what: "a race goes on with its own winner, not with the saved one",
+        find: "saved.decided_by ?? (saved.fresh === true ? step.decided_by : undefined)",
+        replace: "step.decided_by ?? saved.decided_by",
+      },
+      {
+        file: SAVER,
+        what: "a save has more steps than Strait takes",
+        find: "        batch.length < Limits.saveRequestSteps &&\n",
+        replace: "",
+      },
+      {
+        file: STATE,
+        what: "a stopped branch that waits for its next try blocks the run",
+        find: "if (state.sleepers.delete(sleeper)) {\n              state.unblock(key);",
+        replace: "if (state.sleepers.delete(sleeper)) {",
+      },
+      {
+        file: "src/testing/rules.ts",
+        what: "the test engine does not try a cleanup again",
+        find: ' || step.type === "cleanup"',
+        replace: "",
+      },
+      {
         file: STATE,
         what: "a late row that is not final replaces a final one",
         find: "if (old !== undefined && isFinal(old) && !isFinal(row)) {",
@@ -372,8 +396,8 @@ export const AREAS: readonly Area[] = [
       {
         file: VERIFY,
         what: "an empty secret signs calls",
-        find: "input.secrets.filter((secret) => secret.length > 0)",
-        replace: "input.secrets.filter((secret) => secret.length >= 0)",
+        find: 'input.secrets.filter((secret) => secret.trim() !== "")',
+        replace: 'input.secrets.filter((secret) => secret !== "none")',
       },
       {
         file: VERIFY,
@@ -419,10 +443,10 @@ export const AREAS: readonly Area[] = [
         replace: "if (result.issues === null) {",
       },
       {
-        file: JOB_CALL,
+        file: "src/serve/body.ts",
         what: "a body over the limit is read when its length is not declared",
-        find: "return bytes.length > Limit.callBytes",
-        replace: "return bytes.length > Limit.callBytes * 1e6",
+        find: "if (size > most) {",
+        replace: "if (size > most * 1e6) {",
       },
       {
         file: JOB_CALL,
@@ -530,8 +554,32 @@ export const AREAS: readonly Area[] = [
       {
         file: HTTP,
         what: "an unavailable API is not tried again",
-        find: "    error.status === 503 ||\n",
-        replace: "",
+        find: "500, 502, 503, 504,",
+        replace: "500, 502, 504,",
+      },
+      {
+        file: HTTP,
+        what: "a 502 of a proxy is not tried again",
+        find: "500, 502, 503, 504,",
+        replace: "500, 503, 504,",
+      },
+      {
+        file: HTTP,
+        what: "a write that is no POST is sent twice without a key",
+        find: 'new Set(["GET", "HEAD"])',
+        replace: 'new Set(["GET", "HEAD", "PUT", "DELETE"])',
+      },
+      {
+        file: HTTP,
+        what: "a request with a blank idempotency key is sent",
+        find: "if (blank !== undefined) {",
+        replace: "if (blank === null) {",
+      },
+      {
+        file: HTTP,
+        what: "the error of a request that was sent once says it was sent again",
+        find: "retries === 0",
+        replace: "retries < 0",
       },
       {
         file: HTTP,
@@ -572,8 +620,8 @@ export const AREAS: readonly Area[] = [
       {
         file: "src/client/run-promise.ts",
         what: "the stack of an error shows Effect in place of the caller",
-        find: "isStraitError(error) ? atCaller(error, caller) : error",
-        replace: "isStraitError(error) ? error : error",
+        find: "    ? atCaller(error, caller)\n",
+        replace: "    ? error\n",
       },
       {
         file: SSE,
@@ -596,8 +644,20 @@ export const AREAS: readonly Area[] = [
       {
         file: "src/composition/wait.ts",
         what: "waitForRun waits for ever",
-        find: "if (now - started + interval > timeout) {",
-        replace: "if (now - started + interval > timeout * 1e6) {",
+        find: "if (left <= 0) {",
+        replace: "if (left <= -1e12) {",
+      },
+      {
+        file: "src/composition/wait.ts",
+        what: "waitForRun sleeps past its timeout",
+        find: "Math.min(pollMs, left)",
+        replace: "pollMs",
+      },
+      {
+        file: "src/composition/wait.ts",
+        what: "waitForRun gives up a poll before its timeout",
+        find: "if (left <= 0) {",
+        replace: "if (left <= pollMs) {",
       },
       {
         file: "src/composition/trigger-and-wait.ts",
@@ -640,6 +700,54 @@ export const AREAS: readonly Area[] = [
         what: "subscribe never gives up",
         find: "memory.failures >= limit",
         replace: "memory.failures >= limit * 1e6",
+      },
+      {
+        file: SUBSCRIBE,
+        what: "a stream that opens does not start the count of failures again",
+        find: "      memory.failures = 0;\n",
+        replace: "",
+      },
+      {
+        file: SUBSCRIBE,
+        what: "a run that had ended gives no message",
+        find: "? Stream.fromIterable(yield* readRun)\n",
+        replace: "? Stream.succeed(END)\n",
+      },
+    ],
+  },
+  {
+    name: "typed calls",
+    tests: ["test/trigger"],
+    faults: [
+      {
+        file: "src/trigger/many.ts",
+        what: "triggerMany says that an input with a 408 has no run",
+        find: "    status !== 408 &&\n",
+        replace: "",
+      },
+      {
+        file: "src/client/idempotency-key.ts",
+        what: "a blank idempotency key is a key",
+        find: 'key.trim() !== ""',
+        replace: 'key !== "none"',
+      },
+    ],
+  },
+  {
+    name: "register",
+    tests: ["test/register-app.test.ts"],
+    faults: [
+      {
+        file: "src/register/core.ts",
+        what: "a job of another environment is updated",
+        find: "environmentId === undefined || each.environment_id === environmentId",
+        replace: "true",
+      },
+      {
+        file: "src/register/core.ts",
+        what: "the environment of the key is not the one of the jobs",
+        find: "const environment = environmentId ?? me.environment_id;",
+        replace: "const environment = environmentId;",
       },
     ],
   },

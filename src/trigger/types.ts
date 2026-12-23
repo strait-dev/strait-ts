@@ -42,7 +42,7 @@ export interface TriggerOptions {
   readonly concurrencyKey?: string | undefined;
   /**
    * A second trigger with the same key gives the run of the first one. Left out, each call has a key of its own, so a
-   * request that is sent again starts no second run.
+   * request that is sent again starts no second run. A blank one is `strait.invalid_input`.
    */
   readonly idempotencyKey?: string | undefined;
   /** Runs with a higher priority start first. Default 0. */
@@ -106,8 +106,8 @@ export interface TriggerManyOptions<
   /** One key would start one run: use `idempotencyKeys`. */
   readonly idempotencyKey?: GiveIdempotencyKeysOneForEachInput | undefined;
   /**
-   * The idempotency key of each input, in the order of the inputs, no two the same. Call again with the same keys after
-   * an error: an input that has a run gives that run. Left out, each input has a new key.
+   * The idempotency key of each input, in the order of the inputs, no two the same and none blank. Call again with the
+   * same keys after an error: an input that has a run gives that run. Left out, each input has a new key.
    */
   readonly idempotencyKeys?: readonly string[] | undefined;
 }
@@ -230,7 +230,10 @@ export interface RunHandle<Output, Failure> {
   readonly cancel: (reason?: string) => Promise<void>;
   /** The id of the run. */
   readonly id: RunId;
-  /** Follows the run: a message for each change, until it has ended. It connects again after a drop. */
+  /**
+   * Follows the run: a message for each change, until it has ended. It connects again after a drop. A run that has
+   * ended already gives its end.
+   */
   readonly messages: () => AsyncIterable<RunMessage<Output>>;
   /**
    * Waits for the run to end and gives its output. When the run fails it rejects with the declared error it failed with,
@@ -398,7 +401,10 @@ export type AppOf<A extends AnyApp | undefined> = [A] extends [AnyApp]
  * ```
  */
 export interface SendEventOptions {
-  /** Names the event for 24 hours: a second one with the same key is not sent again to who already has it. */
+  /**
+   * Names the event for 24 hours: a second one with the same key is not sent again to who already has it. A blank one is
+   * `strait.invalid_input`.
+   */
   readonly dedupeKey?: string | undefined;
 }
 

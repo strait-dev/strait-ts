@@ -243,19 +243,34 @@ const jobPlan = (
   };
 };
 
-/** Finds the job of a slug in the environment that was asked for. */
-const findJob = (
+/**
+ * Finds the job of a slug in the environment. A slug is unique in a project, so one that a job of another environment
+ * has cannot be created here, and that job is not this one: it is refused.
+ */
+const findJob = Effect.fnUntraced(function* (
   api: RegistrationApi,
   slug: string,
   environmentId: EnvironmentId | undefined
-): Call<Job | undefined> =>
-  Effect.map(api.jobs(slug), (jobs) =>
-    jobs.find(
-      (job) =>
-        job.slug === slug &&
-        (environmentId === undefined || job.environment_id === environmentId)
-    )
+) {
+  const found = (yield* api.jobs(slug)).filter((each) => each.slug === slug);
+  const [other] = found;
+  const job = found.find(
+    (each) =>
+      environmentId === undefined || each.environment_id === environmentId
   );
+  if (job !== undefined || other === undefined) {
+    return job;
+  }
+  const owner =
+    other.environment_id === undefined
+      ? "belongs to no environment"
+      : `belongs to the environment ${other.environment_id}`;
+  return yield* straitError(
+    "conflict",
+    `The job "${slug}" ${owner}, and register works in the environment ${environmentId}. A slug is unique in a project, so register did not touch that job. Use another slug here, or register in the environment of that job`,
+    { field: "slug" }
+  );
+});
 
 /** Writes the plan of one job that is in Strait. */
 const updateJob = (
@@ -601,6 +616,7 @@ export const registerWith = Effect.fn("strait.register")(function* (
     : undefined;
 
   const me = yield* api.me;
+  const environment = environmentId ?? me.environment_id;
   // A workflow is known in the environment of the key and in no other one.
   const inStrait =
     workflows.length === 0
@@ -620,7 +636,7 @@ export const registerWith = Effect.fn("strait.register")(function* (
   const jobPlans = yield* Effect.forEach(
     checked.jobs,
     ([slug, fields]) =>
-      Effect.map(findJob(api, slug, environmentId), (existing) =>
+      Effect.map(findJob(api, slug, environment), (existing) =>
         jobPlan(slug, fields, existing, context)
       ),
     READS
@@ -685,9 +701,7 @@ export const registerWith = Effect.fn("strait.register")(function* (
   );
   const where = {
     ...(me.project_id === undefined ? {} : { projectId: me.project_id }),
-    ...((environmentId ?? me.environment_id) === undefined
-      ? {}
-      : { environmentId: environmentId ?? me.environment_id }),
+    ...(environment === undefined ? {} : { environmentId: environment }),
     ...(codeVersion === undefined ? {} : { codeVersion }),
   };
   if (options.dryRun === true) {
@@ -701,7 +715,7 @@ export const registerWith = Effect.fn("strait.register")(function* (
   }
 
   const written = yield* Effect.forEach(jobPlans, (one) =>
-    applyJob(api, one, environmentId, context)
+    applyJob(api, one, environment, context)
   );
   keep("job", written);
   let registered = plan.workflows;

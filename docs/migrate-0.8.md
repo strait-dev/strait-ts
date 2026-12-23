@@ -446,4 +446,12 @@ every visitor can read the key: give it only `apiUrl`, the route of your proxy. 
   [send an event from a step](./workflows.md#send-an-event-from-a-step).
 - `client.jobs.bulkTrigger` is sent again after a `503` or an error of the network when each of its items has an
   `idempotency_key`. Before, only a `429` was.
+- Reads, and calls with an idempotency key, are sent again after a 500, 502 or 504 too. A write without a key is sent once:
+  a `PUT` or a `DELETE` of `client.<domain>` is no longer sent again after a `503` or an error of the network.
+- A blank `idempotencyKey` or `dedupeKey`, also in a REST call, is `strait.invalid_input`. If you build a key from a value that
+  may be empty, leave the key out then.
+- `register` uses the environment of the key for jobs as well, and refuses a slug that a job of
+  [another environment](./register.md#register-an-app) has.
+- `client.subscribe` and `run.messages()` of a run that has ended give its end.
+- `testWorkflow` tries a cleanup that fails again, by the `retry` of the workflow.
 - An error about a step, such as `strait.invalid_step`, shows your line first in its stack.

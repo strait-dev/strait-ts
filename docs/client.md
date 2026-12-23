@@ -24,9 +24,9 @@ A run has:
 | Member | What it does |
 | -- | -- |
 | `run.id` | The id, to keep |
-| `run.output()` | Waits for the end and gives the output. It rejects with the error of a run that failed |
+| `run.output()` | Waits for the end and gives the output. It rejects with the error of a run that failed, and with `strait.timeout` when the run has not ended at the `timeout`, by default 5 minutes |
 | `run.result()` | Waits for the end and gives `{ ok: true, output }` or `{ ok: false, error }`, both typed |
-| `run.messages()` | Each change as it happens, until the end. The message of a completed run has its `output`, unless it is large |
+| `run.messages()` | Each change as it happens, until the end. The message of a completed run has its `output`, unless it is large. A run that has ended already gives one message, its end |
 | `run.status()` | The status now, without a wait |
 | `run.cancel(reason?)` | Cancels the run and the runs below it. A run that was canceled already is no error |
 | `run.replay()` | Starts a new run with the input of this one, which must have ended, and gives it with the same types |
@@ -38,6 +38,11 @@ same run again.
 Each call of `replay` starts a run. When the network fails, the client sends the request again with the same
 idempotency key, so one call never starts two. If the error still reaches you, the run may exist: look for it before you
 call `replay` again.
+
+A read, and a call with an idempotency key, is sent again after a 500, 502, 503 or 504, a timeout or an error of the
+network, up to `retry.maxRetries` times. Any other write is sent once, since nobody knows whether it was done. A 429 is
+always tried again: the server did nothing. The message of an error says how often the request was sent when it was more
+than once.
 
 The client finds the definition in Strait by its slug and keeps the id, so only the first trigger of a definition makes
 another request. When Strait has no such slug, the error is `not_found`: register your code first.
@@ -83,7 +88,8 @@ await createClient().trigger(
 ```
 
 Jobs and workflows take `idempotencyKey`, `concurrencyKey`, `priority` and `ttl`. Only jobs take `startAt`, `tags`,
-`maxAttempts`, `debounceKey` and `batchKey`.
+`maxAttempts`, `debounceKey` and `batchKey`. An empty or blank `idempotencyKey` is `strait.invalid_input`, and nothing is
+sent.
 
 With `debounceKey` or `batchKey` the job may buffer the trigger, which has no run yet. The types say so:
 
@@ -138,7 +144,7 @@ try {
 - Every input is checked before the first is sent. A wrong one is `strait.invalid_input` with its place in `field`,
   such as `inputs.3`.
 - The other options are those of `trigger` and count for every run. `idempotencyKeys` has one key for each input, no
-  two the same. Left out, each input has a new key.
+  two the same and none blank. Left out, each input has a new key.
 - Jobs go in requests of up to 500 inputs or 1 MB. An input that is larger goes on its own. Workflows go one by one,
   and so do jobs with a `debounceKey` or a `batchKey`: check `started` of each result, as with `trigger`.
 - When the server refuses an input, the others are still sent. A request starts all of its runs or none, so one wrong
@@ -189,7 +195,7 @@ import { verified } from "./workflows";
 await createClient().sendEvent(verified({ userId: "u_1" }), { at: "2030-01-01" }, { dedupeKey: "webhook-123" });
 ```
 
-The payload is checked with the schema of [the event](./workflows.md#events). Every run that waits for it goes on.
+A blank `dedupeKey` is `strait.invalid_input`. The payload is checked with the schema of [the event](./workflows.md#events). Every run that waits for it goes on.
 
 ## From Effect
 

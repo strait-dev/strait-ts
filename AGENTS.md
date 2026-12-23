@@ -256,7 +256,7 @@ await client.sendEvent(verified({ userId: "u_2" }), { at: "2030-01-01" });
 - Code that has only the type of the app: `createClient<App>().app.jobs["send-welcome-email"].trigger(input)`.
 - Every REST operation is a method too: `client.runs.list({ query })`. Ids and fields keep the snake_case of the API, and
   `client.paginate` walks a list.
-- Every error is a `StraitError` with a stable `code`. The client tries 429 and 503 again, never running a job twice.
+- Every error is a `StraitError` with a stable `code`. The client tries 429, 500 and 502 to 504 again where that is safe, never running a job twice.
 - An API key is never in a page: `createClient({ apiKey })` throws in a browser. More: `docs/client.md`.
 
 ## Runs in a React page

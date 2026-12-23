@@ -113,8 +113,31 @@ for (const [flavor, make] of FLAVORS) {
       expect(error.message).toContain(
         "Run run_1 did not end within 50 ms (it is waiting)"
       );
-      // It does not start a wait that would pass the timeout.
-      expect(api.seen.length).toBeLessThanOrEqual(3);
+    });
+
+    test("waits no longer than the time that is left, and reads once more at the timeout", async () => {
+      const api = await start({
+        "get-run": (_, count) => run(count === 0 ? "running" : "completed"),
+      });
+      const started = performance.now();
+      const ended = await make({ apiUrl: api.url }).waitForRun(RUN_ID, {
+        pollInterval: "10s",
+        timeout: 80,
+      });
+      expect(ended.status).toBe("completed");
+      expect(performance.now() - started).toBeGreaterThanOrEqual(75);
+      expect(api.seen).toHaveLength(2);
+    });
+
+    test("a 502 in the middle does not end the wait", async () => {
+      const api = await start({
+        "get-run": (_, count) =>
+          [run("running"), raw(502, "<html>Bad gateway</html>")][count] ??
+          run("completed"),
+      });
+      const ended = await make({ apiUrl: api.url }).waitForRun(RUN_ID, FAST);
+      expect(ended.status).toBe("completed");
+      expect(api.seen).toHaveLength(3);
     });
 
     test("an error of the API ends the wait", async () => {
@@ -357,15 +380,35 @@ for (const [flavor, make] of FLAVORS) {
       expect(messages.map((each) => each.type)).toEqual(["kept", "last"]);
     });
 
-    test("a run that has ended already answers 410: no message, no error", async () => {
+    test("a run that has ended already answers 410: its end is the only message", async () => {
       const api = await start({
         "stream-run": () => failure(410, "gone"),
-        "get-run": () => run("failed"),
+        "get-run": () => run("completed", { attempt: 2, result: { n: 1 } }),
       });
       expect(
         await collect(make({ apiUrl: api.url }).subscribe(RUN_ID))
-      ).toEqual([]);
+      ).toEqual([
+        {
+          type: "status_change",
+          runId: RUN_ID,
+          status: "completed",
+          attempt: 2,
+          result: { n: 1 },
+        },
+      ]);
       expect(api.of("stream-run")).toHaveLength(1);
+      expect(api.of("get-run")).toHaveLength(1);
+    });
+
+    test("a run that has ended already and cannot be read ends the stream with the error", async () => {
+      const api = await start({
+        "stream-run": () => failure(410, "gone"),
+        "get-run": () => failure(403, "forbidden"),
+      });
+      const error = await rejection(
+        collect(make({ apiUrl: api.url }).subscribe(RUN_ID))
+      );
+      expect(error).toMatchObject({ code: "forbidden", status: 403 });
     });
 
     test("opens the stream again when the server closes it before the run has ended", async () => {
@@ -631,10 +674,15 @@ for (const [flavor, make] of FLAVORS) {
 }
 
 describe("subscribe while the API is away", () => {
-  /** Runs `subscribe` on a clock of the test, against an API that always answers the same. */
-  const attempts = (code: number, reads = 200, text = "") =>
+  /** Runs `subscribe` on a clock of the test, against an API that answers the same, or by the number of the try. */
+  const attempts = (
+    code: number | ((count: number) => number),
+    reads = 200,
+    text = ""
+  ) =>
     Effect.gen(function* () {
       const asked: number[] = [];
+      const codeOf = typeof code === "number" ? () => code : code;
       const http = HttpClient.make((request) =>
         Effect.gen(function* () {
           if (request.url.endsWith("/stream")) {
@@ -644,7 +692,7 @@ describe("subscribe while the API is away", () => {
           return HttpClientResponse.fromWeb(
             request,
             new Response(isRead ? RUNNING : text, {
-              status: isRead ? reads : code,
+              status: isRead ? reads : codeOf(asked.length),
             })
           );
         })
@@ -683,6 +731,15 @@ describe("subscribe while the API is away", () => {
     const { asked, exit } = await attempts(200, 500);
     expect(asked).toHaveLength(10);
     expect(JSON.stringify(exit)).toContain("get-run answered 500");
+  });
+
+  test("a stream that opens starts the count of failures again", async () => {
+    // Never more than 5 in a row, and more than 10 in all.
+    const { asked, exit } = await attempts((count) =>
+      count % 6 === 0 ? 200 : 500
+    );
+    expect(asked.length).toBeGreaterThan(20);
+    expect(exit).toBeUndefined();
   });
 
   test("a stream that opens is no failure, however often it closes", async () => {

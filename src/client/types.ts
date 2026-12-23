@@ -38,7 +38,10 @@ export interface ClientOptions {
   readonly apiUrl?: string | undefined;
   /** Headers sent with every request, such as the session token your route checks when the client runs in a browser. */
   readonly headers?: Readonly<Record<string, string>> | undefined;
-  /** Retries of `429`, `503` and network failures. */
+  /**
+   * Retries of a `429`, and for a read or a call with an idempotency key also of a `500`, `502`, `503` or `504`, a
+   * timeout and a network failure.
+   */
   readonly retry?:
     | {
         /**
@@ -128,6 +131,6 @@ export interface PagedInput {
 export interface WaitOptions {
   /** The time between two reads of the run. Default `"1s"`. */
   readonly pollInterval?: Duration | undefined;
-  /** How long to wait in all. Then the call fails with `strait.timeout`; the run goes on. Default `"5m"`. */
+  /** How long to wait in all, with a last read of the run at the end. Then the call fails with `strait.timeout`; the run goes on. Default `"5m"`. */
   readonly timeout?: Duration | undefined;
 }

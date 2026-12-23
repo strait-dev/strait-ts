@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { RunStreamMessage, StraitClient } from "@strait/ts";
-import { StraitError } from "@strait/ts";
+import { createClient, StraitError } from "@strait/ts";
 import { renderHook, waitFor } from "@testing-library/react";
 
 import { useRunMessages } from "../src/sse/use-run-messages";
@@ -25,6 +25,47 @@ describe("useRunMessages", () => {
     expect(heard).toEqual([message(1), message(2)]);
     expect(result.current).toEqual({
       latest: message(2),
+      connection: "closed",
+      error: null,
+    });
+  });
+
+  test("a run that had ended before the hook gives its end", async () => {
+    const client = createClient({
+      apiKey: "sk_test",
+      apiUrl: "https://app.example.com/strait",
+      fetch: (input) =>
+        Promise.resolve(
+          String(input instanceof Request ? input.url : input).endsWith(
+            "/stream"
+          )
+            ? Response.json(
+                { error: { code: "gone", message: "the run has ended" } },
+                { status: 410 }
+              )
+            : Response.json({
+                id: "run_1",
+                kind: "job",
+                target: { kind: "job", id: "job_1" },
+                project_id: "proj_1",
+                parent_run_id: null,
+                replay_of_run_id: null,
+                schedule_id: null,
+                triggered_by: "api",
+                status: "completed",
+                attempt: 1,
+                created_at: "2026-01-01T00:00:00Z",
+              })
+        ),
+    });
+    const { result } = renderHook(() => useRunMessages("run_1"), {
+      wrapper: makeWrapper({ client }),
+    });
+    await waitFor(() =>
+      expect(result.current.connection).not.toBe("connected")
+    );
+    expect(result.current).toMatchObject({
+      latest: { type: "status_change", status: "completed" },
       connection: "closed",
       error: null,
     });

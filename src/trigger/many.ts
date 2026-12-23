@@ -15,6 +15,7 @@ import type {
 } from "../client/_generated/types";
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
+import { keyProblem } from "../client/idempotency-key";
 import { RunId } from "../client/ids";
 import { jsonSize, jsonText } from "../workflow/protocol/json";
 import type { AnyHandle, AnyTriggered, Target } from "./calls";
@@ -81,8 +82,9 @@ export const keysOf = Effect.fnUntraced(function* (
   const seen = new Map<unknown, number>();
   for (const [index, key] of given.entries()) {
     const field = `idempotencyKeys.${index}`;
-    if (typeof key !== "string" || key === "") {
-      return yield* invalid(`${field} must be a text`, field);
+    const problem = keyProblem(key ?? null, field);
+    if (problem !== undefined) {
+      return yield* problem;
     }
     const first = seen.get(key);
     if (first !== undefined) {

@@ -54,7 +54,10 @@ export interface EffectRunHandle<Output, Failure> {
   readonly cancel: (reason?: string) => Effect.Effect<void, StraitError>;
   /** The id of the run. */
   readonly id: RunId;
-  /** Follows the run: a message for each change, until it has ended. It connects again after a drop. */
+  /**
+   * Follows the run: a message for each change, until it has ended. It connects again after a drop. A run that has
+   * ended already gives its end.
+   */
   readonly messages: Stream.Stream<RunMessage<Output>, StraitError>;
   /**
    * Waits for the run to end and gives its output. It fails with the declared error the run failed with, by its class, or

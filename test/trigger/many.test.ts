@@ -381,6 +381,17 @@ for (const [flavor, make] of [
       });
     });
 
+    test("after a 408 the inputs may have a run", async () => {
+      await withApi(
+        { ...JOB, "bulk-trigger-job": () => raw(408, "") },
+        async (api) => {
+          const error = await rejection(make(api.url)(copy, texts(2)));
+          expect(error.code).toBe("strait.trigger_many_failed");
+          expect(states(error.items)).toEqual(["unknown", "unknown"]);
+        }
+      );
+    });
+
     test("an answer with too few runs is no success", async () => {
       await withApi(
         {

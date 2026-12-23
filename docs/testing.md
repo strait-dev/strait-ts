@@ -116,6 +116,8 @@ The engine decides as the server does:
 - A failed try of a `run` step is tried again after the delay of its `retry` option, else of the workflow's policy,
   else 3 tries from 1 second, doubling. A declared error with `retry: false` is not tried again. The engine adds no
   jitter, so the times in `waits` are exact.
+- A failed try of a cleanup is tried again by the policy of the workflow. The run has ended and its clock stands, so there
+  is no wait between the tries. A cleanup that used up its tries makes the cleanup run `failed`, and the next one runs.
 - An error that leaves the function ends the run: `failed` with `non_retryable` for a declared error with
   `retry: false`, else `dead_letter` with `job_error`.
 - A call that fails and saved a step is followed at once by the next call. A call that saved nothing counts against

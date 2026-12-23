@@ -1270,7 +1270,9 @@ export class TestEngine {
     const engine = this;
     return Effect.gen(function* () {
       const strait = new InMemoryStrait({}, [], {
-        retry: (step, attempt) => nextTry(step, attempt, engine.policy),
+        // The run has ended and its clock stands, so the next try of a cleanup does not wait.
+        retry: (step, attempt) =>
+          nextTry(step, attempt, engine.policy) === undefined ? undefined : 0,
       });
       const call: Wire.Call = {
         ...(yield* engine.callOf()),

@@ -152,7 +152,8 @@ for await (const message of run.messages()) {
 
 `messages`, and `strait.subscribe(runId)` below it, open the stream again after a drop. The pause before it is at most 0.5 seconds, doubles up to 30 seconds,
 starts again after a message, and is never shorter than the server's `Retry-After`. Strait replays no message, so the
-run is read after each reopen, and its status comes as a `status_change` message when it changed. The loop throws after
+run is read after each reopen, and its status comes as a `status_change` message when it changed. A run that has ended
+already gives one message, its end. The loop throws after
 10 tries in a row that failed (the first one with `retry: { maxRetries: 0 }`), and at once for 401, 403 or 404. Leaving
 the loop closes the connection.
 
@@ -165,7 +166,7 @@ the loop closes the connection.
 | `apiUrl` | `STRAIT_API_URL` (or `STRAIT_BASE_URL`) | `https://api.strait.dev` | The Strait API. In a browser there is no default: pass the address of your own server. |
 | `apiKey` | `STRAIT_API_KEY` | none | Required, except in a browser, which refuses it. Sent as a bearer token and never printed. |
 | `timeout` | inline | `"30s"` | How long one attempt may take, its body included: milliseconds, or a duration such as `"30s"`. |
-| `retry` | inline | `{ maxRetries: 3, maxDelay: "30s" }` | Retries after the first request: `maxRetries: 3` sends at most 4 requests. 429 is always retried; 503 and network errors only for reads and calls with an idempotency key. |
+| `retry` | inline | `{ maxRetries: 3, maxDelay: "30s" }` | Retries after the first request: `maxRetries: 3` sends at most 4 requests. 429 is always retried; 500, 502, 503, 504, timeouts and network errors only for reads and calls with an idempotency key. |
 | `headers` | inline | none | Extra headers on every request. |
 | `fetch` | inline | `globalThis.fetch` | Custom `FetchLike` for tests, mocks, proxies. |
 
