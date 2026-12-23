@@ -1,5 +1,7 @@
+import type { StraitError } from "@strait/ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { hookError } from "../errors";
 import { hearMessage } from "./message";
 import { useFetchSSE } from "./use-fetch-sse";
 
@@ -18,7 +20,7 @@ export type UseSSEResult<T> = {
   /** Granular connection state for UI indicators. */
   readonly connectionState: SSEConnectionState;
   /** The last error, if any. */
-  readonly error: unknown;
+  readonly error: StraitError | null;
   /** Number of reconnection attempts since last successful connection. */
   readonly retryCount: number;
   /** Manually close the connection. */
@@ -127,7 +129,7 @@ export const useSSE = <T = unknown>(
   const [data, setData] = useState<T | null>(null);
   const [connectionState, setConnectionState] =
     useState<SSEConnectionState>("idle");
-  const [error, setError] = useState<unknown>(null);
+  const [error, setError] = useState<StraitError | null>(null);
   const [retryCount, setRetryCount] = useState(0);
 
   const eventSourceRef = useRef<EventSource | null>(null);
@@ -237,7 +239,10 @@ export const useSSE = <T = unknown>(
         } else {
           setConnectionState("error");
           setError(
-            new Error(`SSE connection failed after ${maxRetries} attempts`)
+            hookError(
+              "strait.transport",
+              `The stream could not be opened after ${maxRetries} attempts`
+            )
           );
         }
       }

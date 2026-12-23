@@ -1,3 +1,4 @@
+import type { StraitError } from "@strait/ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useRunStream } from "../context";
@@ -18,7 +19,7 @@ export type UseRunLogsResult = {
   /** The lines so far, oldest first. */
   readonly lines: readonly RunLogLine[];
   readonly isConnected: boolean;
-  readonly error: unknown;
+  readonly error: StraitError | null;
 };
 
 /** One `log` event of `GET /v2/runs/{run_id}/log-stream`. */

@@ -250,6 +250,7 @@ if (executablePath === undefined && !REQUIRED) {
         };
 
         await page.goto(app.url.href);
+        await shows("refusal", "strait.invalid_config apiKey");
         await page.getByRole("button", { name: "Start" }).click();
         await shows("read", "run_1");
         // Both hooks must follow the run before it moves: a message has no replay.

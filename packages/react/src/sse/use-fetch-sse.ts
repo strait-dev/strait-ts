@@ -1,7 +1,9 @@
+import type { StraitError } from "@strait/ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 // Built into this package, so the client and the hooks read a stream the same way.
 import { makeSseParser } from "../../../../src/client/sse-parser";
+import { hookError, streamError } from "../errors";
 import { hearMessage } from "./message";
 import type { SSEConnectionState } from "./use-sse";
 
@@ -32,7 +34,7 @@ export type UseFetchSSEResult<T> = {
   readonly data: T | null;
   readonly isConnected: boolean;
   readonly connectionState: SSEConnectionState;
-  readonly error: unknown;
+  readonly error: StraitError | null;
   readonly retryCount: number;
   readonly close: () => void;
   readonly reconnect: () => void;
@@ -42,15 +44,13 @@ const BACKOFF_MULTIPLIER = 2;
 /** The server says that there is nothing to follow: the run has ended (410), or no content (204). */
 const NOTHING_TO_FOLLOW: ReadonlySet<number> = new Set([204, 410]);
 
-/** An answer that a new try does not change, such as 401, 403 or 404. */
-class RefusedError extends Error {}
-
-const refusal = (status: number): Error => {
-  const message = `SSE HTTP error: ${status}`;
-  const isFinal =
-    status >= 400 && status < 500 && status !== 408 && status !== 429;
-  return isFinal ? new RefusedError(message) : new Error(message);
-};
+/** Whether the server refused in a way that a new try does not change, such as 401, 403 or 404. */
+const isRefused = ({ status }: StraitError): boolean =>
+  status !== undefined &&
+  status >= 400 &&
+  status < 500 &&
+  status !== 408 &&
+  status !== 429;
 
 /** The body of the stream, or `undefined` when there is nothing to follow. */
 const openStream = async (
@@ -66,10 +66,16 @@ const openStream = async (
     return;
   }
   if (!response.ok) {
-    throw refusal(response.status);
+    throw hookError(
+      "strait.http_status",
+      `The stream answered ${response.status}`,
+      { status: response.status }
+    );
   }
   if (!response.body) {
-    throw new Error("No response body for SSE stream");
+    throw hookError("strait.transport", "The stream has no body", {
+      status: response.status,
+    });
   }
   return response.body;
 };
@@ -121,7 +127,7 @@ export const useFetchSSE = <T = unknown>(
   const [data, setData] = useState<T | null>(null);
   const [connectionState, setConnectionState] =
     useState<SSEConnectionState>("idle");
-  const [error, setError] = useState<unknown>(null);
+  const [error, setError] = useState<StraitError | null>(null);
   const [retryCount, setRetryCount] = useState(0);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -205,6 +211,24 @@ export const useFetchSSE = <T = unknown>(
     [maxRetries, calculateRetryDelay]
   );
 
+  /** Shows why a stream ended, and opens it again unless the server refused it. */
+  const endStream = useCallback(
+    (failure: StraitError | undefined, open: () => void) => {
+      if (failure === undefined) {
+        if (!retryLater(open)) {
+          setConnectionState("closed");
+        }
+        return;
+      }
+      setConnectionState("error");
+      setError(failure);
+      if (!isRefused(failure)) {
+        retryLater(open);
+      }
+    },
+    [retryLater]
+  );
+
   const connect = useCallback(async () => {
     if (!url) {
       return;
@@ -220,7 +244,7 @@ export const useFetchSSE = <T = unknown>(
     );
 
     let openedAt = Number.POSITIVE_INFINITY;
-    let failure: unknown;
+    let failure: StraitError | undefined;
     try {
       const body = await openStream(url, headersRef.current, controller.signal);
       if (controller.signal.aborted) {
@@ -241,7 +265,7 @@ export const useFetchSSE = <T = unknown>(
         hearMessage<T>(raw, commitData, onMessageRef.current);
       });
     } catch (err) {
-      failure = err;
+      failure = streamError(err, headersRef.current);
     }
 
     if (controller.signal.aborted) {
@@ -251,15 +275,8 @@ export const useFetchSSE = <T = unknown>(
       // A quiet stream that a proxy cuts now and then is healthy.
       retryCountRef.current = 0;
     }
-    if (failure !== undefined) {
-      setConnectionState("error");
-      setError(failure);
-    }
-    const isRetried = !(failure instanceof RefusedError) && retryLater(connect);
-    if (!isRetried && failure === undefined) {
-      setConnectionState("closed");
-    }
-  }, [url, maxRetryDelay, retryLater, cleanup, commitData]);
+    endStream(failure, connect);
+  }, [url, maxRetryDelay, endStream, cleanup, commitData]);
 
   const close = useCallback(() => {
     cleanup();

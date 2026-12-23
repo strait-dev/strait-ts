@@ -1,9 +1,9 @@
-import type { StraitClient } from "@strait/ts";
-import { straitError } from "@strait/ts";
+import type { StraitClient, StraitError } from "@strait/ts";
 import { createContext, useContext, useMemo } from "react";
 
 // Built into this package, so the client and the hooks refuse the same ids.
 import { pathProblem } from "../../../src/client/path-value";
+import { hookError } from "./errors";
 
 /**
  * Where the stream hooks that read an SSE path of the API directly (`useLLMStream`, `useRunLogs`) open it: the URL
@@ -68,7 +68,7 @@ const TRAILING_SLASH = /\/+$/u;
 /** Where a stream hook reads a run, or why it cannot. */
 export type RunStream = {
   /** The error of a run id that cannot go into a URL; nothing is sent then. */
-  readonly error: unknown;
+  readonly error: StraitError | null;
   readonly headers: Readonly<Record<string, string>> | undefined;
   /** `null` without stream settings, and with an error. */
   readonly url: string | null;
@@ -88,7 +88,7 @@ export const useRunStream = (
     }
     const problem = pathProblem(runId);
     if (problem !== undefined) {
-      const error = straitError(
+      const error = hookError(
         "strait.invalid_input",
         `The ${name} of a run needs runId, which ${problem}`,
         { field: "runId" }

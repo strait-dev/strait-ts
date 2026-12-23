@@ -1,3 +1,4 @@
+import type { StraitError } from "@strait/ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useRunStream } from "../context";
@@ -14,7 +15,7 @@ export type UseLLMStreamResult = {
   /** Whether the stream sent its last chunk (`done`). */
   readonly isDone: boolean;
   readonly isConnected: boolean;
-  readonly error: unknown;
+  readonly error: StraitError | null;
 };
 
 /** Options for {@link useLLMStream}. */

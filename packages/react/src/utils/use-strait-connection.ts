@@ -1,13 +1,15 @@
+import type { StraitError } from "@strait/ts";
 import { useQuery } from "@tanstack/react-query";
 
 import { useStraitClient } from "../context";
+import { calling } from "../errors";
 
 /**
  * Result from {@link useStraitConnection}.
  */
 export type UseStraitConnectionResult = {
   readonly isConnected: boolean;
-  readonly error: unknown;
+  readonly error: StraitError | null;
 };
 
 /** Options for {@link useStraitConnection}. */
@@ -34,9 +36,9 @@ export const useStraitConnection = (
   options?: UseStraitConnectionOptions
 ): UseStraitConnectionResult => {
   const client = useStraitClient();
-  const query = useQuery({
+  const query = useQuery<unknown, StraitError>({
     queryKey: ["strait", "health"],
-    queryFn: () => client.health.check(),
+    queryFn: () => calling(() => client.health.check()),
     refetchInterval: options?.intervalMs ?? 30_000,
     retry: false,
   });

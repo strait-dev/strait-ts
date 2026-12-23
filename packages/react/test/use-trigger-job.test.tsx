@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { StraitError } from "@strait/ts";
 import { QueryClient } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
@@ -78,7 +79,10 @@ describe("useTriggerJob", () => {
 
   test("surfaces the error of a refused trigger", async () => {
     const client = makeMockClient({
-      "jobs.trigger": () => Promise.reject(new Error("job_paused")),
+      "jobs.trigger": () =>
+        Promise.reject(
+          new StraitError({ code: "job_paused", message: "refused" })
+        ),
     });
     const { result } = renderHook(() => useTriggerJob(), {
       wrapper: makeWrapper({ client }),
@@ -89,6 +93,6 @@ describe("useTriggerJob", () => {
     });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect((result.current.error as Error).message).toBe("job_paused");
+    expect(result.current.error?.code).toBe("job_paused");
   });
 });

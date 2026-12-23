@@ -1,8 +1,7 @@
+import type { StraitClient } from "@strait/ts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
-
-import type { StraitClient } from "@strait/ts";
 import type { StraitStreams } from "./context";
 import { StraitContext } from "./context";
 
@@ -38,12 +37,15 @@ export type StraitProviderProps = {
  *
  * // Never put a Strait API key in browser code. `baseUrl` is a route of your app that checks the user's session and
  * // forwards the request to Strait with the API key, which stays on your server. The browser sends only its session.
+ * // `createClient` refuses the `apiKey` option in a browser.
  * declare const sessionToken: string;
- * const client = createClient({ baseUrl: "https://app.example.com/api/strait", apiKey: sessionToken });
+ * const baseUrl = "https://app.example.com/api/strait";
+ * const headers = { authorization: `Bearer ${sessionToken}` };
+ * const client = createClient({ baseUrl, headers });
  *
  * function App() {
  *   return (
- *     <StraitProvider client={client} streams={{ baseUrl: "https://app.example.com/api/strait" }}>
+ *     <StraitProvider client={client} streams={{ baseUrl, headers }}>
  *       <Dashboard />
  *     </StraitProvider>
  *   );

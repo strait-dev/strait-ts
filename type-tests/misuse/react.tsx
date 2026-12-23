@@ -26,5 +26,15 @@ export const Cases = () => {
   //= twin
   const right = status.result?.receiptId;
 
-  return <p>{String(wrong ?? right)}</p>;
+  //! [react.error.misspelled-field] TS2551
+  const why = again.error?./*!*/requestID;
+  //= twin
+  const code = again.error?.requestId;
+
+  //! [react.error.not-any-error] TS2339
+  const field = status.error?./*!*/response;
+  //= twin
+  const message = status.error?.message;
+
+  return <p title={String(why ?? code ?? field ?? message)}>{String(wrong ?? right)}</p>;
 };

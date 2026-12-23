@@ -1,8 +1,8 @@
+import type { RunId, RunStreamMessage, StraitError } from "@strait/ts";
 import { useEffect, useState } from "react";
 
-import type { RunId, RunStreamMessage } from "@strait/ts";
-
 import { useStraitClient } from "../context";
+import { asStraitError } from "../errors";
 
 /** What {@link useRunMessages} holds. */
 export type RunMessagesState = {
@@ -11,13 +11,13 @@ export type RunMessagesState = {
   /** Whether the stream is open: it closes when the run has ended or on an error. */
   readonly isStreaming: boolean;
   /** The error that closed the stream, if any. */
-  readonly error: unknown;
+  readonly error: StraitError | null;
 };
 
 const IDLE: RunMessagesState = {
   latest: null,
   isStreaming: false,
-  error: undefined,
+  error: null,
 };
 
 /**
@@ -39,7 +39,7 @@ export const useRunMessages = (
     }
     let stopped = false;
     const iterator = client.subscribe(runId as RunId)[Symbol.asyncIterator]();
-    setState({ latest: null, isStreaming: true, error: undefined });
+    setState({ latest: null, isStreaming: true, error: null });
     const pump = async () => {
       try {
         // The iterator itself, so the cleanup can let it go.
@@ -54,7 +54,10 @@ export const useRunMessages = (
         }
       } catch (error) {
         if (!stopped) {
-          setState((previous) => ({ ...previous, error }));
+          setState((previous) => ({
+            ...previous,
+            error: asStraitError(error),
+          }));
         }
       } finally {
         if (!stopped) {

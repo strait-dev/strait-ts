@@ -1,8 +1,9 @@
+import type { Api, RunId, StraitError } from "@strait/ts";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 
-import type { RunId } from "@strait/ts";
-
 import { useStraitClient } from "../context";
+import { calling } from "../errors";
 
 /**
  * Fetches a single run by id (`GET /v2/runs/{run_id}`) with TanStack Query.
@@ -23,11 +24,12 @@ import { useStraitClient } from "../context";
 export const useRun = (
   runId: string,
   options?: { readonly enabled?: boolean }
-) => {
+): UseQueryResult<Api.Run, StraitError> => {
   const client = useStraitClient();
   return useQuery({
     queryKey: ["strait", "run", runId],
-    queryFn: () => client.runs.get({ path: { run_id: runId as RunId } }),
+    queryFn: () =>
+      calling(() => client.runs.get({ path: { run_id: runId as RunId } })),
     enabled: options?.enabled,
   });
 };

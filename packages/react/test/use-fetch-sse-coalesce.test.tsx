@@ -88,6 +88,6 @@ describe("useFetchSSE", () => {
       useFetchSSE("https://api.test/stream", { maxRetries: 0 })
     );
     await waitFor(() => expect(result.current.connectionState).toBe("error"));
-    expect(String(result.current.error)).toContain("No response body");
+    expect(result.current.error?.code).toBe("strait.transport");
   });
 });
