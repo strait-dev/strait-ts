@@ -6,7 +6,18 @@
  * @module
  */
 import type { Context } from "effect";
-import { Cause, Deferred, Effect, Exit, Result } from "effect";
+import { Cause, Deferred, Effect, Exit, Option, Result } from "effect";
+import type { Caller } from "../../client/caller";
+import { atCaller, callerOf } from "../../client/caller";
+import type { AnySchema, Readable } from "../../definition/carried";
+import type {
+  CodeResult,
+  JsonType,
+  OrPromise,
+  OutputType,
+  Returned,
+} from "../../definition/output";
+import type { SchemaInput } from "../../job/schema";
 import { RunningCode } from "../../running-code";
 import type { Branch, CoreServices, StepCode } from "../core/branch";
 import type { WorkflowCode } from "../core/call";
@@ -24,10 +35,11 @@ import {
 } from "./engine";
 import type {
   BranchFunction,
-  CallerType,
+  EventWaitOptions,
   Step,
   StepInfo,
   WorkflowDefinition,
+  WorkflowInput,
   WorkflowOptions,
 } from "./types";
 import { WorkflowError } from "./workflow-error";
@@ -106,13 +118,24 @@ const promiseOf = <A>(
   return promise;
 };
 
-/** What the code gets for a step that failed: its error, or the fault of the SDK. */
-const rejectionOf = (cause: Cause.Cause<EngineError>): unknown => {
+/**
+ * What the code gets for a step that failed: its error, or the fault of the SDK. The stack of an error the SDK made
+ * starts at the line that called the step; what the code itself threw in a branch is left as it is.
+ */
+const rejectionOf = (
+  cause: Cause.Cause<EngineError>,
+  caller: Caller
+): unknown => {
   const error = Cause.findError(cause);
   if (Result.isFailure(error)) {
-    return new WorkflowError(`the SDK failed: ${String(Cause.squash(cause))}`);
+    return atCaller(
+      new WorkflowError(`the SDK failed: ${String(Cause.squash(cause))}`),
+      caller
+    );
   }
-  return isThrown(error.success) ? error.success.thrown : error.success;
+  return isThrown(error.success)
+    ? error.success.thrown
+    : atCaller(error.success, caller);
 };
 
 /** The `step` object of one branch: each method runs the effect of the engine and settles a Promise with its end. */
@@ -126,6 +149,7 @@ const makeStep = (
   const settle = <A>(
     kind: string,
     name: string,
+    caller: Caller,
     effect: Effect.Effect<A, EngineError, CoreServices>
   ): Promise<A> => {
     const use = branch.state.use(branch, kind, name, false);
@@ -145,7 +169,7 @@ const makeStep = (
           resolve(exit.value);
         } else if (!Cause.hasInterruptsOnly(exit.cause)) {
           use.state = "failed";
-          reject(rejectionOf(exit.cause));
+          reject(rejectionOf(exit.cause, caller));
         }
       });
     });
@@ -156,48 +180,71 @@ const makeStep = (
     (child) =>
       codeOf(() => fn(makeStep(child, context, errors)));
 
+  // Each method notes its caller itself: Bun takes a function that returns a call off the stack.
   const step: Step = {
     all: (name, branches, options) =>
       settle(
         "all",
         name,
+        callerOf(step.all),
         engine.all(name, labeled(branches, branchCode), options)
       ) as never,
     defer: (name, cleanup) =>
-      settle("defer", name, engine.defer(name, stepCodeOf(cleanup))),
+      settle(
+        "defer",
+        name,
+        callerOf(step.defer),
+        engine.defer(name, stepCodeOf(cleanup))
+      ),
     invoke: (name, target, input, options) =>
       settle(
         "invoke",
         name,
+        callerOf(step.invoke),
         engine.invoke(name, target, input, options)
       ) as never,
-    patched: (id) => settle("patched", id, engine.patched(id)),
+    patched: (id) =>
+      settle("patched", id, callerOf(step.patched), engine.patched(id)),
     race: (name, branches) =>
       settle(
         "race",
         name,
+        callerOf(step.race),
         engine.race(name, labeled(branches, branchCode))
       ) as never,
     run: ((name: string, fn: unknown, options?: Parameters<Engine["run"]>[2]) =>
       settle(
         "run",
         name,
+        callerOf(step.run),
         engine.run(name, stepCodeOf(fn), options)
       )) as Step["run"],
     select: (name, waits) =>
-      settle("select", name, engine.select(name, waits)) as never,
+      settle(
+        "select",
+        name,
+        callerOf(step.select),
+        engine.select(name, waits as Parameters<Engine["select"]>[1])
+      ) as never,
     sleep: (name, duration) =>
-      settle("sleep", name, engine.sleep(name, duration)),
+      settle("sleep", name, callerOf(step.sleep), engine.sleep(name, duration)),
     sleepUntil: (name, time) =>
-      settle("sleepUntil", name, engine.sleepUntil(name, time)),
+      settle(
+        "sleepUntil",
+        name,
+        callerOf(step.sleepUntil),
+        engine.sleepUntil(name, time)
+      ),
     waitForEvent: ((
       name: string,
-      wait: Parameters<Engine["waitForEvent"]>[1]
+      wait: Parameters<Engine["waitForEvent"]>[1],
+      options?: EventWaitOptions
     ) =>
       settle(
         "waitForEvent",
         name,
-        engine.waitForEvent(name, wait)
+        callerOf(step.waitForEvent),
+        Effect.map(engine.waitForEvent(name, wait, options), Option.getOrNull)
       )) as Step["waitForEvent"],
   };
   return step;
@@ -217,7 +264,7 @@ const promiseCode =
     });
 
 /**
- * Defines a workflow: a function that calls steps. Its `name` is its slug in Strait, as a job's `slug` is. Strait runs
+ * Defines a workflow: a function that calls steps. Its `slug` names it in Strait. Strait runs
  * it as many times as the run needs; each time, the steps that are saved return their saved result at once, so the
  * function must call the same steps in the same order for the same journal.
  *
@@ -232,7 +279,7 @@ const promiseCode =
  * import { defineWorkflow } from "@strait/ts";
  *
  * export const welcome = defineWorkflow(
- *   { name: "welcome", input: Schema.Struct({ userId: Schema.String }), output: Schema.Struct({ sent: Schema.Boolean }) },
+ *   { slug: "welcome", input: Schema.Struct({ userId: Schema.String }), output: Schema.Struct({ sent: Schema.Boolean }) },
  *   async (input, step) => {
  *     const user = await step.run("load-user", () => ({ id: input.userId, email: "a@example.com" }));
  *     await step.sleep("wait-a-day", "1d");
@@ -243,30 +290,37 @@ const promiseCode =
  * ```
  */
 export const defineWorkflow = <
+  const Slug extends string,
   Input,
-  Output,
+  R extends CodeResult,
+  In extends AnySchema | undefined = undefined,
+  Out extends AnySchema | undefined = undefined,
   const Errors extends readonly AnyDeclaredError[] = readonly [],
-  InputSchema = undefined,
-  OutputSchema = undefined,
 >(
-  options: WorkflowOptions<Errors, Input, Output> & {
-    readonly input?: InputSchema;
-    readonly output?: OutputSchema;
+  options: WorkflowOptions<Slug, In, Out, Errors> & {
+    readonly input?: SchemaInput<Input>;
+    readonly output?: Out & Readable<Out>;
   },
-  handler: (input: Input, step: Step) => Output | PromiseLike<Output>
+  handler: (input: Input, step: Step) => OrPromise<R, Returned<Out>>
 ): WorkflowDefinition<
-  CallerType<InputSchema, Input>,
-  CallerType<OutputSchema, Awaited<Output>>,
-  Errors
+  Slug,
+  WorkflowInput<In, Input>,
+  OutputType<R, Out>,
+  Errors,
+  JsonType<R, Out>
 > => {
   const errors = checkDefinition(options) as Errors;
   const definition: WorkflowDefinition<
-    CallerType<InputSchema, Input>,
-    CallerType<OutputSchema, Awaited<Output>>,
-    Errors
+    Slug,
+    WorkflowInput<In, Input>,
+    OutputType<R, Out>,
+    Errors,
+    JsonType<R, Out>
   > = {
-    name: options.name,
+    kind: "workflow",
+    slug: options.slug,
     errors,
+    ...(options.name === undefined ? {} : { name: options.name }),
     ...(options.input === undefined ? {} : { input: options.input }),
     ...(options.output === undefined ? {} : { output: options.output }),
   };

@@ -15,7 +15,7 @@ const thrown = (run: () => unknown): { code?: string; message?: string } => {
 };
 
 describe("serve() does not start", () => {
-  const flow = defineWorkflow({ name: "flow" }, () => 1);
+  const flow = defineWorkflow({ slug: "flow" }, () => 1);
 
   test("with two workflows of one name", () => {
     expect(

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Fiber, Schema } from "effect";
+import { z } from "zod";
 import flowsFile from "../../contracts/protocol/workflow/v1/testdata/vectors/flows.json";
+import { defineJob } from "../../src/job/define";
 import type { StraitScript } from "../../src/workflow/adapters/in-memory-strait";
 import type { StandardSchema } from "../../src/workflow/index";
 import { defineWorkflow, WorkflowError } from "../../src/workflow/index";
@@ -182,7 +184,7 @@ describe("waits", () => {
     const drive = new Drive();
     const ran = new Counter();
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         await step.sleep("nap", "1h");
         await step.sleepUntil("until", new Date(later));
@@ -215,7 +217,7 @@ describe("waits", () => {
     const drive = new Drive();
     const seen: string[] = [];
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         for (const wait of [
           () => step.sleep("long", "31d"),
@@ -252,7 +254,7 @@ describe("waits", () => {
       },
     };
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const shipped = await step.waitForEvent("shipped", {
           event: "order.shipped:ord_1",
@@ -294,7 +296,7 @@ describe("waits", () => {
     const drive = new Drive();
     const Paid = Schema.Struct({ amount: Schema.NumberFromString });
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const paid = await step.waitForEvent("paid", {
           event: "order.paid:ord_1",
@@ -324,7 +326,7 @@ describe("waits", () => {
   test("SDK-102: a payload that does not fit the Effect Schema of the wait is strait.invalid_result", async () => {
     const drive = new Drive();
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) =>
         step.waitForEvent("paid", {
           event: "order.paid:ord_1",
@@ -345,7 +347,7 @@ describe("waits", () => {
   test("SDK-102: a wait for an event with a timeout gives null when the timeout came first", async () => {
     const drive = new Drive();
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const payload = await step.waitForEvent("approved", {
           event: "approved:ord_1",
@@ -369,16 +371,16 @@ describe("waits", () => {
 
   test("SDK-103: step.invoke starts a job and a workflow with their input, the parent waits durably, and it gets the output of each child", async () => {
     const drive = new Drive();
-    const sendEmail = {
-      slug: "send-email",
-      run: (_input: { to: string }) => ({ sent: true }),
-    };
+    const sendEmail = defineJob(
+      { slug: "send-email", input: z.object({ to: z.string() }) },
+      () => ({ sent: true })
+    );
     const double = defineWorkflow(
-      { name: "double" },
+      { slug: "double" },
       (input: { n: number }) => input.n * 2
     );
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const email = await step.invoke("email", sendEmail, {
           to: "a@example.com",
@@ -432,7 +434,7 @@ describe("groups and markers", () => {
         return value;
       };
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const isNew = await step.patched("new-tax");
         const picked = await step.select("pick", {
@@ -492,7 +494,7 @@ describe("groups and markers", () => {
     const drive = new Drive();
     const order: string[] = [];
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const listed = await step.all(
           "listed",
@@ -532,7 +534,7 @@ describe("groups and markers", () => {
   test("SDK-105: a group with no branches takes its counter, saves nothing and gives an empty list", async () => {
     const drive = new Drive();
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         const none = await step.all("pages", []);
         await step.run("pages", () => 1);
@@ -559,7 +561,7 @@ const endedRun = async (
         : {},
   });
   const flow = defineWorkflow(
-    { name: "flow" },
+    { slug: "flow" },
     async (_input: unknown, step) => {
       await step.defer("release", () => undefined);
       await step.defer("refund", () => undefined);
@@ -582,7 +584,7 @@ describe("cleanups", () => {
       const keys: string[] = [];
       const ran: string[] = [];
       const flow = defineWorkflow(
-        { name: "flow" },
+        { slug: "flow" },
         async (_input: unknown, step) => {
           for (const name of ["release", "refund"]) {
             // biome-ignore lint/performance/noAwaitInLoops: the cleanups register in order
@@ -620,7 +622,7 @@ describe("cleanups", () => {
     const parent = await endedRun("completed");
     let tries = 0;
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) => {
         await step.defer("release", () => undefined);
         await step.defer("refund", () => {
@@ -657,7 +659,7 @@ describe("cancel and deadline", () => {
       script: { errors: [{ request: 1, status: 410, code: "run_ended" }] },
     });
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) =>
         step.all("both", [
           (branch) =>
@@ -685,7 +687,7 @@ describe("cancel and deadline", () => {
     let aborted = false;
     const drive = new Drive();
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) =>
         step.run("long", (info) =>
           untilAborted(info.signal, () => {
@@ -714,7 +716,7 @@ describe("cancel and deadline", () => {
       abort = resolve;
     });
     const flow = defineWorkflow(
-      { name: "flow" },
+      { slug: "flow" },
       async (_input: unknown, step) =>
         step.run("long", (info) => {
           started();

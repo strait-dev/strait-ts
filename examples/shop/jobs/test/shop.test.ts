@@ -46,7 +46,7 @@ test("a large order ships after a person approves it", async () => {
   const run = testWorkflow(checkout, { input: order });
   await run.drive();
   await run.resolveInvoke("reserve", { output: { reservationId: "res_1" } });
-  await run.sendEvent(orderApproved("o_1"), { by: "ana" });
+  await run.sendEvent(orderApproved({ orderId: "o_1" }).event, { by: "ana" });
   await run.resolveInvoke("charge", { output: { chargeId: "ch_1", total: 2000 } });
   await run.advance("1m");
   const outcome = await run.resolveInvoke("picked-up", { label: "receipt", output: { receiptId: "rcpt_1" } });

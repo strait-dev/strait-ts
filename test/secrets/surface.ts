@@ -144,7 +144,7 @@ const ENDS = [
 ] as const;
 
 const workflowsWith = (known: readonly string[]) => [
-  defineWorkflow({ name: "flow" }, async (given: { text: string }, step) => {
+  defineWorkflow({ slug: "flow" }, async (given: { text: string }, step) => {
     await step
       .run("caught", () => {
         throw leaky(...known);

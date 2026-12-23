@@ -11,7 +11,7 @@ const NOW = "2026-01-01T00:00:00.000Z";
 
 /** Drives a workflow that starts a step and does not wait for it. */
 const withLostStep = async (code: () => unknown) => {
-  const flow = defineWorkflow({ name: "lost" }, async (_: number, step) => {
+  const flow = defineWorkflow({ slug: "lost" }, async (_: number, step) => {
     await step.run("first", () => 1);
     // The mistake: no await.
     step.run("charge", code);
@@ -57,7 +57,7 @@ describe("a run that ends with a step nobody awaited", () => {
 
 test("[workflow-code-changed-names] code_changed names the steps of the journal the code did not meet, and the new ones", async () => {
   let name = "charge-card";
-  const flow = defineWorkflow({ name: "renamed" }, async (_: number, step) => {
+  const flow = defineWorkflow({ slug: "renamed" }, async (_: number, step) => {
     await step.run(name, () => 1);
     await step.sleep("nap", "1h");
     return "done";
@@ -76,13 +76,13 @@ test("[workflow-code-changed-names] code_changed names the steps of the journal 
 test("[testing-invoke-output] resolveInvoke refuses an output the schema of the child refuses", async () => {
   const child = defineWorkflow(
     {
-      name: "receipt",
+      slug: "receipt",
       input: Schema.String,
       output: Schema.Struct({ sent: Schema.Boolean }),
     },
     () => Promise.resolve({ sent: true })
   );
-  const parent = defineWorkflow({ name: "order" }, (_: number, step) =>
+  const parent = defineWorkflow({ slug: "order" }, (_: number, step) =>
     step.invoke("send", child, "ada")
   );
   const run = testWorkflow(parent, { input: 1, now: NOW });

@@ -41,14 +41,14 @@ class Mailer extends Context.Service<
 >()("test/Mailer") {}
 
 const child = defineWorkflow(
-  { name: "child", errors: [Timeout] },
+  { slug: "child", errors: [Timeout] },
   (input: { readonly id: string }) => Effect.succeed({ id: input.id, at: 1 })
 );
 
 describe("Effect API types", () => {
   test("defineWorkflow of @strait/ts/effect carries the input and output types, and is a workflow of either flavor", () => {
     const flow = defineWorkflow(
-      { name: "typed", errors: [CardDeclined] },
+      { slug: "typed", errors: [CardDeclined] },
       (input: { readonly id: string }, step) =>
         step.run("load", Effect.succeed({ id: input.id, at: new Date() }))
     );
@@ -60,12 +60,12 @@ describe("Effect API types", () => {
       at: string;
     }>();
     const any: AnyWorkflow = flow;
-    expect(any.name).toBe("typed");
+    expect(any.slug).toBe("typed");
     expect(typeof serve({ workflows: [flow, child], signingSecret: "s" })).toBe(
       "function"
     );
     const parent = definePromiseWorkflow(
-      { name: "parent" },
+      { slug: "parent" },
       async (_input: unknown, step) => step.invoke("call", flow, { id: "1" })
     );
     expectTypeOf<OutputOf<typeof parent>>().toEqualTypeOf<{
@@ -75,7 +75,7 @@ describe("Effect API types", () => {
   });
 
   test("SDK-115: a step fails with UndeclaredError and the declared errors of its code, which catchTag takes", () => {
-    defineWorkflow({ name: "errors" }, (_input: unknown, step: EffectStep) => {
+    defineWorkflow({ slug: "errors" }, (_input: unknown, step: EffectStep) => {
       const declined = step.run(
         "charge",
         Effect.fail(new CardDeclined()).pipe(Effect.as(1))
@@ -111,7 +111,7 @@ describe("Effect API types", () => {
   });
 
   test("the value of a step is what JSON makes of it, or what its schema gives", () => {
-    defineWorkflow({ name: "values" }, (_input: unknown, step) =>
+    defineWorkflow({ slug: "values" }, (_input: unknown, step) =>
       Effect.gen(function* () {
         const at = yield* step.run("at", Effect.succeed(EPOCH));
         expectTypeOf(at).toEqualTypeOf<string>();
@@ -136,23 +136,26 @@ describe("Effect API types", () => {
   });
 
   test("invoke takes the input of its target and gives its output, failing with the target's declared errors", () => {
-    defineWorkflow({ name: "parent" }, (_input: unknown, step) => {
-      const called = step.invoke("call", child, { id: "1" });
-      expectTypeOf<Effect.Success<typeof called>>().toEqualTypeOf<{
-        id: string;
-        at: number;
-      }>();
-      expectTypeOf<Effect.Error<typeof called>>().toEqualTypeOf<
-        UndeclaredError | InstanceType<typeof Timeout>
-      >();
-      // @ts-expect-error the input of the child has an id
-      const wrong = step.invoke("wrong", child, { name: "1" });
-      return Effect.zip(called, wrong);
-    });
+    defineWorkflow(
+      { slug: "parent", errors: [Timeout] },
+      (_input: unknown, step) => {
+        const called = step.invoke("call", child, { id: "1" });
+        expectTypeOf<Effect.Success<typeof called>>().toEqualTypeOf<{
+          id: string;
+          at: 1;
+        }>();
+        expectTypeOf<Effect.Error<typeof called>>().toEqualTypeOf<
+          UndeclaredError | InstanceType<typeof Timeout>
+        >();
+        // @ts-expect-error the input of the child has an id
+        const wrong = step.invoke("wrong", child, { name: "1" });
+        return Effect.zip(called, wrong);
+      }
+    );
   });
 
   test("all and race give the values of their branches by label, with the failures and services of the branches", () => {
-    defineWorkflow({ name: "groups" }, (_input: unknown, step) =>
+    defineWorkflow({ slug: "groups" }, (_input: unknown, step) =>
       Effect.gen(function* () {
         const both = yield* step.all("both", {
           a: (branch) => branch.run("a", Effect.succeed(1)),
@@ -193,7 +196,7 @@ describe("Effect API types", () => {
       retry: false,
     });
     const charge = defineWorkflow(
-      { name: "charge", input: Order, output: Amount, errors: [Declined] },
+      { slug: "charge", input: Order, output: Amount, errors: [Declined] },
       (order, step) =>
         Effect.gen(function* () {
           expectTypeOf(order).toEqualTypeOf<{
@@ -226,11 +229,11 @@ describe("Effect API types", () => {
       readonly amount: number;
     }>();
     const wrongOutput = defineWorkflow(
-      { name: "wrong-output", output: Amount },
+      { slug: "wrong-output", output: Amount },
       // @ts-expect-error the code gives the type of the output schema
       () => Effect.succeed({ amount: "1" })
     );
-    expect(wrongOutput.name).toBe("wrong-output");
+    expect(wrongOutput.slug).toBe("wrong-output");
   });
 
   test("SDK-115: a declared error stays in the errors of a workflow next to the errors of its other steps, so catchTag takes it", () => {
@@ -243,7 +246,7 @@ describe("Effect API types", () => {
         ? Effect.fail(new Declined({ code: "no_order" }))
         : Effect.succeed({ id: orderId });
     const flow = defineWorkflow(
-      { name: "flow", errors: [Declined] },
+      { slug: "flow", errors: [Declined] },
       (_input: unknown, step) => {
         const both = Effect.gen(function* () {
           const charged = yield* step.run("charge", charge("ord_1"));
@@ -262,7 +265,7 @@ describe("Effect API types", () => {
         );
       }
     );
-    expect(flow.name).toBe("flow");
+    expect(flow.slug).toBe("flow");
   });
 
   test("SDK-115: an all of two branches, one failing with a declared error, keeps that error so catchTag takes it", () => {
@@ -271,7 +274,7 @@ describe("Effect API types", () => {
       retry: false,
     });
     const flow = defineWorkflow(
-      { name: "flow", errors: [Declined] },
+      { slug: "flow", errors: [Declined] },
       (_input: unknown, step) => {
         const all = step.all("checks", {
           ok: (branch) =>
@@ -296,26 +299,19 @@ describe("Effect API types", () => {
         );
       }
     );
-    expect(flow.name).toBe("flow");
+    expect(flow.slug).toBe("flow");
   });
 
   test("misuse the compiler refuses", () => {
     // @ts-expect-error the code of a workflow is an Effect in @strait/ts/effect, not a Promise
-    defineWorkflow({ name: "promise" }, async () => 1);
+    defineWorkflow({ slug: "promise" }, async () => 1);
     // A workflow needs no service: its code provides what it uses.
-    type HandlerOf = Parameters<
-      typeof defineWorkflow<unknown, boolean, never>
-    >[1];
-    expectTypeOf<
-      (
-        input: unknown,
-        step: EffectStep
-      ) => Effect.Effect<boolean, never, Mailer>
-    >().not.toExtend<HandlerOf>();
-    expectTypeOf<
-      (input: unknown, step: EffectStep) => Effect.Effect<boolean>
-    >().toExtend<HandlerOf>();
-    defineWorkflow({ name: "provided" }, () =>
+    defineWorkflow({ slug: "needs-a-service" }, () =>
+      // @ts-expect-error the Mailer is not provided
+      // @effect-diagnostics-next-line missingEffectContext:off
+      Mailer.use((mailer) => mailer.send("a@example.com"))
+    );
+    defineWorkflow({ slug: "provided" }, () =>
       Mailer.use((mailer) => mailer.send("a@example.com")).pipe(
         Effect.provideService(Mailer, { send: () => Effect.succeed(true) })
       )

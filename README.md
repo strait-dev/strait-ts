@@ -98,13 +98,16 @@ a typed `WorkerError`. See [`docs/worker.md`](./docs/worker.md).
 ### Durable workflows
 
 ```ts
-import { defineWorkflow } from "@strait/ts";
+import { defineEvent, defineWorkflow } from "@strait/ts";
+import { z } from "zod";
 
-export const onboard = defineWorkflow({ name: "onboard" }, async (input: { userId: string }, step) => {
+export const verified = defineEvent("user.{userId}.verified", z.object({ at: z.string() }));
+
+export const onboard = defineWorkflow({ slug: "onboard" }, async (input: { userId: string }, step) => {
   const account = await step.run("create-account", () => ({ id: `acc_${input.userId}` }));
   await step.sleep("wait-a-day", "1d");
-  const verified = await step.waitForEvent("verified", { event: "user.verified", timeout: "3d" });
-  return { account: account.id, verified: verified !== null };
+  const answer = await step.waitForEvent("verified", verified({ userId: input.userId }), { timeout: "3d" });
+  return { account: account.id, verified: answer !== null };
 });
 ```
 

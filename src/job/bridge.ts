@@ -62,10 +62,10 @@ const toStore = <S>(store: EffectStore<S>, run: Runner): Store<S> => ({
  * const ctx = toPromiseContext(effectCtx, signal);
  * ```
  */
-export const toPromiseContext = (
-  ctx: EffectRunContext,
+export const toPromiseContext = <Input>(
+  ctx: EffectRunContext<Input>,
   signal: AbortSignal
-): RunContext => {
+): RunContext<Input> => {
   const controller = new AbortController();
   if (signal.aborted) {
     controller.abort(signal.reason);
@@ -88,11 +88,11 @@ export const toPromiseContext = (
   return contextWith(ctx, controller.signal, run);
 };
 
-const contextWith = (
-  ctx: EffectRunContext,
+const contextWith = <Input>(
+  ctx: EffectRunContext<Input>,
   signal: AbortSignal,
   run: Runner
-): RunContext => ({
+): RunContext<Input> => ({
   runId: ctx.runId,
   attempt: ctx.attempt,
   signal,

@@ -8,6 +8,15 @@
  * @module
  */
 import { Effect } from "effect";
+import type { AnySchema, Handled, Readable, Sent } from "../definition/carried";
+import type {
+  CodeResult,
+  JsonType,
+  OrPromise,
+  OutputType,
+  Returned,
+} from "../definition/output";
+import type { AnyDeclaredError } from "../workflow/authoring/declared";
 import { toPromiseContext } from "./bridge";
 import { HandlerFailed, makeJob } from "./job";
 import type { RunContext } from "./promise";
@@ -15,9 +24,9 @@ import { serveCall } from "./serve-call";
 import type { Job, JobDefinition } from "./types";
 
 /**
- * Defines a job. Its `slug` is its slug in Strait, as a workflow's `name` is. The input is checked against `input`
- * before the handler runs; the value the handler gives is the result of the run. Give the job to `serve()` or
- * `createWorker()`.
+ * Defines a job. Its `slug` is its slug in Strait. The input is checked against `input` before the handler runs; the
+ * value the handler gives is the result of the run, checked against `output` when the job has one. Give the job to
+ * `serve()` or `createWorker()`, and to `step.invoke` and `ctx.spawn`, which take its input and give its output typed.
  *
  * @example
  * ```ts
@@ -36,17 +45,37 @@ import type { Job, JobDefinition } from "./types";
  * export const POST = serve({ jobs: [chargeOrder] });
  * ```
  */
-export const defineJob = <I, O>(
-  definition: JobDefinition<I, O>,
-  handler: (input: I, ctx: RunContext) => Promise<O> | O
-): Job<I, O> =>
-  makeJob<I, O>(
+export const defineJob = <
+  const Slug extends string,
+  In extends AnySchema,
+  R extends CodeResult,
+  Out extends AnySchema | undefined = undefined,
+  const Errors extends readonly AnyDeclaredError[] = readonly [],
+>(
+  definition: JobDefinition<Slug, In, Out, Errors> & {
+    readonly output?: Out & Readable<Out>;
+  },
+  handler: (
+    input: Handled<In>,
+    ctx: RunContext<Sent<In>>
+  ) => OrPromise<R, Returned<Out>>
+): Job<
+  Slug,
+  Sent<In>,
+  OutputType<R, Out>,
+  Errors,
+  JsonType<R, Out>,
+  "always"
+> =>
+  makeJob(
     definition,
     (input, ctx) =>
       Effect.tryPromise({
         try: (signal) =>
-          new Promise<O>((resolve) =>
-            resolve(handler(input, toPromiseContext(ctx, signal)))
+          new Promise<unknown>((resolve) =>
+            resolve(
+              handler(input as Handled<In>, toPromiseContext(ctx, signal))
+            )
           ),
         catch: (cause) => new HandlerFailed({ cause }),
       }),

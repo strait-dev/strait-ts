@@ -7,6 +7,7 @@ import { Effect, Schema } from "effect";
 import type { StraitError } from "../src/client/errors";
 import { RunId } from "../src/client/ids";
 import { createClient } from "../src/client/promise";
+import { defineEvent } from "../src/definition/event";
 import { isStraitError } from "../src/job/context";
 import { defineJob } from "../src/job/define";
 import { defineEffectJob } from "../src/job/define-effect";
@@ -15,9 +16,10 @@ import { makeFinisher, runJob } from "../src/job/job";
 import { createRunContextFromClient } from "../src/job/promise";
 import type { RunApiShape } from "../src/job/run-api";
 import { makeMemoryRunApi } from "../src/job/run-api";
-import type { AnyServeJob, ServeJob } from "../src/serve";
+import type { AnyServeJob } from "../src/serve";
 import { serve } from "../src/serve";
 import type { WorkerJob, WorkerRunContext } from "../src/worker";
+import { defineError } from "../src/workflow/authoring/declared";
 import { SECRET, signedRequest } from "./serve/harness";
 import type { Route } from "./support/fake-api";
 import {
@@ -32,6 +34,15 @@ import {
 } from "./support/fake-api";
 
 const Order = Schema.Struct({ orderId: Schema.String });
+const sendReceipt = defineJob(
+  { slug: "send-receipt", input: Order },
+  () => null
+);
+const orderPaid = defineEvent(
+  "order.paid",
+  Schema.Struct({ amount: Schema.Number })
+)();
+const NoFunds = defineError("no_funds");
 
 const sdkPath = (rest: string) => `/v2/sdk/runs/${RUN_ID}/${rest}`;
 
@@ -210,10 +221,7 @@ describe("run API", () => {
           return { sent: true };
         }
       );
-      const typed: ServeJob<
-        { readonly to: string },
-        { readonly sent: boolean }
-      > = sendEmail;
+      const typed: AnyServeJob = sendEmail;
       const any: AnyServeJob = sendEmail;
       expect(typed.slug).toBe(any.slug);
 
@@ -742,11 +750,11 @@ describe("run API", () => {
   test("SDK-092: spawn sends the job slug and the payload; continue sends the new payload", async () => {
     const { ctx, seen } = wireContext(routes());
     const child = await ctx.spawn(
-      "send-receipt",
+      sendReceipt,
       { orderId: "o_1" },
-      { awaitCompletion: true, awaitTimeoutSecs: 60 }
+      { waitForRun: true, timeout: "1m" }
     );
-    const next = await ctx.continue({ page: 2 });
+    const next = await ctx.continue({ page: 2 } as never);
 
     expect(child.id).toBe(RunId("run_2"));
     expect(child.parent_run_id).toBe(RUN_ID);
@@ -764,6 +772,45 @@ describe("run API", () => {
     expect(seen[1]?.json).toEqual({ payload: { page: 2 } });
   });
 
+  test("spawn and waitForEvent refuse a timeout that is no duration and the option names of 0.7", async () => {
+    const { ctx, seen } = wireContext(routes());
+    const order = { orderId: "o_1" };
+    const errors = await Promise.all([
+      rejection(
+        ctx.spawn(sendReceipt, order, {
+          waitForRun: true,
+          timeout: "1 minute" as never,
+        })
+      ),
+      rejection(ctx.waitForEvent(orderPaid, { timeout: -1 })),
+      rejection(
+        ctx.spawn(sendReceipt, order, { awaitCompletion: true } as never)
+      ),
+      rejection(ctx.waitForEvent(orderPaid, { timeoutSecs: 60 } as never)),
+    ]);
+    expect(errors.map((error) => [error.code, error.field])).toEqual([
+      ["strait.invalid_input", "timeout"],
+      ["strait.invalid_input", "timeout"],
+      ["strait.invalid_input", "awaitCompletion"],
+      ["strait.invalid_input", "timeoutSecs"],
+    ]);
+    expect(errors[2]?.message).toContain(
+      "ctx.spawn takes waitForRun, not awaitCompletion"
+    );
+    expect(seen).toEqual([]);
+  });
+
+  test("spawn checks the input with the schema of the job before it sends anything", async () => {
+    const { ctx, seen } = wireContext(routes());
+    const error = await rejection(
+      ctx.spawn(sendReceipt, { orderId: 1 } as never)
+    );
+    expect(error.code).toBe("strait.invalid_input");
+    expect(error.message).toContain('the job "send-receipt"');
+    expect(error.message).toContain("orderId");
+    expect(seen).toEqual([]);
+  });
+
   test("SDK-093: waitForEvent opens a wait and a timeout above the maximum is the server's validation error", async () => {
     const { ctx, seen } = wireContext(
       routes((request) =>
@@ -779,8 +826,8 @@ describe("run API", () => {
       )
     );
 
-    const wait = await ctx.waitForEvent("order.paid", {
-      timeoutSecs: 600,
+    const wait = await ctx.waitForEvent(orderPaid, {
+      timeout: "10m",
       filter: { amount: { gt: 10 } },
     });
     expect(wait).toEqual(fixtures.wait);
@@ -791,7 +838,7 @@ describe("run API", () => {
     });
 
     const error = await rejection(
-      ctx.waitForEvent("order.paid", { timeoutSecs: 10_000_000 })
+      ctx.waitForEvent(orderPaid, { timeout: 10_000_000_000 })
     );
     expect(error.code).toBe("validation_failed");
     expect(error.field).toBe("timeout_secs");
@@ -801,16 +848,16 @@ describe("run API", () => {
   test("an Effect job runs on the same runtime and its handler error fails the attempt", async () => {
     const memory = await Effect.runPromise(makeMemoryRunApi({ runId: RUN_ID }));
     const job = defineEffectJob(
-      { slug: "effect-job", input: Order },
+      { slug: "effect-job", input: Order, errors: [NoFunds] },
       (input, ctx) =>
         ctx.log
           .info(`charging ${input.orderId}`)
-          .pipe(Effect.andThen(Effect.fail("no funds")))
+          .pipe(Effect.andThen(Effect.fail(new NoFunds())))
     );
 
     const outcome = await run(job, { orderId: "o_1" }, memory.api);
 
-    expect(outcome.kind === "failed" && outcome.error).toBe("no funds");
+    expect(outcome.kind === "failed" && outcome.error).toBe("no_funds");
     const calls = await Effect.runPromise(memory.calls);
     expect(calls).toEqual([
       {

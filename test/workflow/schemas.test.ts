@@ -1,5 +1,5 @@
 /**
- * The schemas of a workflow (sdk-design section 3): `defineWorkflow({ name, input, output, errors })`. The input is
+ * The schemas of a workflow (sdk-design section 3): `defineWorkflow({ slug: name, input, output, errors })`. The input is
  * checked at the start of each call, before any step, and the code gets what the schema gives; the output is checked,
  * and encoded by an Effect Schema, before the run completes. Each takes an Effect Schema as it is, or any Standard
  * Schema, as `defineJob` does. No coverage row names these checks yet: the tests are named for what they prove.
@@ -38,7 +38,7 @@ describe("the input schema", () => {
     });
     const seen: unknown[] = [];
     const flow = defineWorkflow(
-      { name: "flow", input: Order },
+      { slug: "flow", input: Order },
       async (order, step) => {
         seen.push(order);
         const doubled = await step.run("double", () => order.total * 2);
@@ -64,7 +64,7 @@ describe("the input schema", () => {
     const drive = new Drive({ call: { input: { orderId: "ord_1" } } });
     const flow = defineWorkflow(
       {
-        name: "flow",
+        slug: "flow",
         input: counted(
           Schema.toStandardSchemaV1(Schema.Struct({ orderId: Schema.String })),
           checks
@@ -89,7 +89,7 @@ describe("the input schema", () => {
     });
     const ran = new Counter();
     const flow = defineWorkflow(
-      { name: "flow", input: Order },
+      { slug: "flow", input: Order },
       async (order, step) => {
         ran.add("code");
         return await step.run("charge", () => order.total);
@@ -116,7 +116,7 @@ describe("the input schema", () => {
 
   test("a Standard Schema of another library is checked the same way: Zod", async () => {
     const flow = defineWorkflow(
-      { name: "flow", input: z.object({ orderId: z.string() }) },
+      { slug: "flow", input: z.object({ orderId: z.string() }) },
       async (order) => order.orderId
     );
     const good = new Drive({ call: { input: { orderId: "ord_1" } } });
@@ -138,7 +138,7 @@ describe("the output schema", () => {
     const drive = new Drive();
     const flow = defineWorkflow(
       {
-        name: "flow",
+        slug: "flow",
         output: Schema.Struct({ total: Schema.NumberFromString }),
       },
       async (_input: unknown, step) => ({
@@ -154,7 +154,7 @@ describe("the output schema", () => {
   test("an output that does not fit ends the run with strait.invalid_output, never tried again, and the steps stay saved", async () => {
     const drive = new Drive();
     const flow = defineWorkflow(
-      { name: "flow", output: Schema.Struct({ total: Schema.Number }) },
+      { slug: "flow", output: Schema.Struct({ total: Schema.Number }) },
       async (_input: unknown, step) => {
         const total = await step.run("total", () => "not a number");
         return { total } as unknown as { total: number };
@@ -178,7 +178,7 @@ describe("the output schema", () => {
   test("a Standard Schema of another library checks the output and gives what it gives", async () => {
     const drive = new Drive();
     const flow = defineWorkflow(
-      { name: "flow", output: z.object({ sent: z.boolean() }) },
+      { slug: "flow", output: z.object({ sent: z.boolean() }) },
       async () => ({ sent: true, extra: "dropped by the schema" })
     );
     expect(await drive.call(flow)).toMatchObject({
@@ -192,8 +192,8 @@ describe("the output schema", () => {
 describe("defineWorkflow", () => {
   test("refuses an input or an output that is not a schema, with strait.invalid_step", () => {
     for (const options of [
-      { name: "flow", input: { orderId: "string" } },
-      { name: "flow", output: "a string" },
+      { slug: "flow", input: { orderId: "string" } },
+      { slug: "flow", output: "a string" },
     ]) {
       let thrown: unknown;
       try {
@@ -212,12 +212,12 @@ describe("defineWorkflow", () => {
   test("keeps its schemas on the workflow it gives", () => {
     const output = Schema.Struct({ sent: Schema.Boolean });
     const flow = defineWorkflow(
-      { name: "flow", input: Order, output },
+      { slug: "flow", input: Order, output },
       async () => ({ sent: true })
     );
     expect(flow.input).toBe(Order);
     expect(flow.output).toBe(output);
-    const bare = defineWorkflow({ name: "bare" }, async () => null);
+    const bare = defineWorkflow({ slug: "bare" }, async () => null);
     expect(bare).not.toHaveProperty("input");
     expect(bare).not.toHaveProperty("output");
   });

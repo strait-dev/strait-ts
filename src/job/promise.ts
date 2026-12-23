@@ -11,9 +11,12 @@ import type {
 } from "../client/_generated/types";
 import type { RunId } from "../client/ids";
 import type { StraitClient } from "../client/promise";
+import type { InputOf } from "../definition/carried";
+import type { EventRef } from "../definition/event";
 import { contextOnSdk, detachedContext } from "./bridge";
 import type { SchemaInput } from "./schema";
 import type {
+  AnyJob,
   ChunkOptions,
   KeyValue,
   LogLevel,
@@ -74,7 +77,7 @@ export interface Store<SetOptions> {
  * });
  * ```
  */
-export interface RunContext {
+export interface RunContext<Input = never> {
   /** Adds annotations: an event of the run whose keys join its metadata. */
   readonly annotate: (
     annotations: Readonly<Record<string, string>>
@@ -85,8 +88,8 @@ export interface RunContext {
   readonly checkpoint: (state: unknown) => Promise<void>;
   /** Sends a chunk of streamed output. */
   readonly chunk: (chunk: string, options?: ChunkOptions) => Promise<void>;
-  /** Ends this run and starts a new one of the same job with this payload. */
-  readonly continue: (payload: unknown) => Promise<JobRun>;
+  /** Ends this run and starts a new one of the same job with this input, as a caller sends it. */
+  readonly continue: (input: Input) => Promise<JobRun>;
   /** The run data: keys that live as long as the run. */
   readonly data: Store<never>;
   /** Renews the lease of the attempt. It never rejects. */
@@ -126,17 +129,20 @@ export interface RunContext {
   readonly secrets: Readonly<Record<string, string>>;
   /** Aborts when the attempt must stop: the run was taken over or has ended. */
   readonly signal: AbortSignal;
-  /** Triggers a child job. */
-  readonly spawn: (
-    jobSlug: string,
-    payload: unknown,
+  /**
+   * Starts a run of another job with the input its caller sends, which its schema checks first. It gives the run and
+   * not its output: to read the output of a child, call the job from a workflow with `step.invoke`.
+   */
+  readonly spawn: <J extends AnyJob>(
+    job: J,
+    input: InputOf<J>,
     options?: SpawnOptions
   ) => Promise<SpawnedRun>;
   /** The trace headers of the call. */
   readonly trace: TraceContext | undefined;
-  /** Opens a wait for an event. */
+  /** Opens a wait for an event of `defineEvent`: `ctx.waitForEvent(paid({ orderId }))`. */
   readonly waitForEvent: (
-    eventKey: string,
+    event: EventRef,
     options?: WaitForEventOptions
   ) => Promise<OpenedWait>;
 }

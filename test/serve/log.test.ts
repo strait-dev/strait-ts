@@ -108,7 +108,7 @@ test("a workflow call that fails is one entry with its name", async () => {
   const entries: LogEntry[] = [];
   const handler = serve({
     workflows: [
-      defineWorkflow({ name: "flow" }, () => {
+      defineWorkflow({ slug: "flow" }, () => {
         throw new Error("no paper");
       }),
     ],

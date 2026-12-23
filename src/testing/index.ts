@@ -9,10 +9,11 @@
 import { Effect } from "effect";
 import { Digest } from "effect/crypto";
 import type {
-  AnyWorkflow,
+  AnyDefinition,
   InputOf,
-  OutputOf,
-} from "../workflow/authoring/types";
+  OutputJsonOf,
+} from "../definition/carried";
+import type { AnyWorkflow } from "../workflow/authoring/types";
 import { runSyncOrThrow, TestEngine } from "./engine";
 import type { TestEngineErrorClass } from "./errors";
 import type { TestOutcome, TestRun, TestWorkflowOptions } from "./types";
@@ -40,7 +41,7 @@ export type {
 } from "./types";
 
 /** The options argument: required when the workflow takes an input, so a test cannot forget it. */
-type OptionsArgs<W> =
+type OptionsArgs<W extends AnyDefinition> =
   undefined extends InputOf<W>
     ? [options?: TestWorkflowOptions<InputOf<W>>]
     : [
@@ -64,7 +65,7 @@ type OptionsArgs<W> =
  * import { defineWorkflow } from "@strait/ts";
  * import { testWorkflow } from "@strait/ts/testing";
  *
- * const checkout = defineWorkflow({ name: "checkout" }, async (input: { orderId: string }, step) => {
+ * const checkout = defineWorkflow({ slug: "checkout" }, async (input: { orderId: string }, step) => {
  *   await step.run("charge", () => ({ charged: input.orderId }));
  *   const paid = await step.waitForEvent("paid", { event: `order.paid:${input.orderId}` });
  *   await step.sleep("cool-off", "10m");
@@ -83,7 +84,7 @@ type OptionsArgs<W> =
 export const testWorkflow = <W extends AnyWorkflow>(
   workflow: W,
   ...[options]: OptionsArgs<W>
-): TestRun<OutputOf<W>> => {
+): TestRun<OutputJsonOf<W>> => {
   const engine = runSyncOrThrow(
     TestEngine.make(workflow, (options ?? {}) as TestWorkflowOptions<unknown>)
   );
@@ -91,14 +92,14 @@ export const testWorkflow = <W extends AnyWorkflow>(
   /** Runs one step of the test after the one before it, and gives where the run stands then. */
   const step = (
     effect: Effect.Effect<void, TestEngineErrorClass, Digest.Digest>
-  ): Promise<TestOutcome<OutputOf<W>>> => {
+  ): Promise<TestOutcome<OutputJsonOf<W>>> => {
     const next = queue.then(() =>
       Effect.runPromise(
         effect.pipe(
           // Each method of the handle is an entry point: it provides WebCrypto once.
           // @effect-diagnostics-next-line strictEffectProvide:off
           Effect.provide(Digest.layerWebCrypto),
-          Effect.map(() => engine.outcome() as TestOutcome<OutputOf<W>>)
+          Effect.map(() => engine.outcome() as TestOutcome<OutputJsonOf<W>>)
         )
       )
     );
@@ -113,6 +114,6 @@ export const testWorkflow = <W extends AnyWorkflow>(
     crash: (at = {}) => engine.crash(at),
     replaceCode: (next) => runSyncOrThrow(engine.replaceCode(next)),
     journal: () => engine.journal(),
-    outcome: () => engine.outcome() as TestOutcome<OutputOf<W>>,
+    outcome: () => engine.outcome() as TestOutcome<OutputJsonOf<W>>,
   };
 };

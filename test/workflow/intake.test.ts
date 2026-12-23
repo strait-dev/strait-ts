@@ -25,7 +25,7 @@ describe("serve() and a workflow call it must not run", () => {
     const ran = new Counter();
     const handler = serve({
       workflows: [
-        defineWorkflow({ name: "flow" }, () => {
+        defineWorkflow({ slug: "flow" }, () => {
           ran.add("flow");
           return 1;
         }),
@@ -147,7 +147,7 @@ describe("serve() and a workflow call it must not run", () => {
 
 describe("a journal in pages", () => {
   const flow = (ran: Counter) =>
-    defineWorkflow({ name: "flow" }, async (_input: unknown, step) => {
+    defineWorkflow({ slug: "flow" }, async (_input: unknown, step) => {
       const one = await step.run("one", () => {
         ran.add("one");
         return -1;
@@ -205,7 +205,7 @@ describe("a journal in pages", () => {
       ({ name, type: "defer", state: "completed", order }) as Wire.Row;
     const { outcome } = await callWith(
       drive,
-      defineWorkflow({ name: "flow" }, async (_input: unknown, step) => {
+      defineWorkflow({ slug: "flow" }, async (_input: unknown, step) => {
         await step.defer("a", () => undone.push("a"));
         await step.defer("b", () => undone.push("b"));
       }),
@@ -247,7 +247,7 @@ describe("the size of an error", () => {
   const thrown = async (error: () => Error) => {
     const drive = new Drive();
     await drive.call(
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.run("a", () => {
           throw error();
         })
@@ -316,7 +316,7 @@ describe("a result that is not JSON", () => {
   for (const [what, value, reason] of cases) {
     test(`${what} fails the step with the reason`, async () => {
       const outcome = await new Drive().call(
-        defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+        defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
           step.run("a", () => value)
         )
       );
@@ -328,7 +328,7 @@ describe("a result that is not JSON", () => {
   test("the same object twice is not a cycle, and a pair of surrogates is a character", async () => {
     const shared = { n: 1 };
     const outcome = await new Drive().call(
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.run("a", () => ({ a: shared, b: shared, c: "\u{1f600}" }))
       )
     );

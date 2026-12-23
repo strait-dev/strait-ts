@@ -124,6 +124,8 @@ export type WorkerRunContext = RunContext & {
  * ```
  */
 export interface WorkerJob {
+  /** A job of `defineJob` says that it is one. A workflow is none: it goes in `workflows`. */
+  readonly kind?: "job" | undefined;
   // `never` takes a handler of any input type: the schema decides what reaches it.
   readonly run?: ((input: never, ctx: WorkerRunContext) => unknown) | undefined;
   readonly schema?:

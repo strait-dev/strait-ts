@@ -9,6 +9,7 @@ import { FetchHttpClient } from "effect/http";
 import { makeClient } from "../src/client/client";
 import * as ids from "../src/client/ids";
 import { createClient } from "../src/client/promise";
+import { defineEvent } from "../src/definition/event";
 import { defineJob } from "../src/job/define";
 import { makeMemoryRunApi } from "../src/job/run-api";
 import { httpRunApiLayer, RunApi } from "../src/job/run-api-layer";
@@ -294,15 +295,15 @@ describe("the run context sends each option under its name", () => {
   test("spawn, waitForEvent, output and chunk", async () => {
     const { ctx, record } = recordingContext();
     await ctx.spawn(
-      "resize",
+      defineJob({ slug: "resize", input: Schema.Unknown }, () => null),
       { n: 1 },
       {
-        awaitCompletion: true,
-        awaitTimeoutSecs: 30,
+        waitForRun: true,
+        timeout: 29_001,
       }
     );
-    await ctx.waitForEvent("paid", {
-      timeoutSecs: 60,
+    await ctx.waitForEvent(defineEvent("paid", Schema.Unknown)(), {
+      timeout: "1m",
       filter: "amount > 1",
       notifyUrl: "https://a.example",
     } as never);

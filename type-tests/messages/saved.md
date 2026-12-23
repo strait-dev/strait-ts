@@ -9,7 +9,8 @@ export const noInput = defineJob({ slug: "a" }, async () => null);
 ```
 
 ```text
-TS2741: Property 'input' is missing in type '{ slug: string; }' but required in type 'JobDefinition<unknown, null>'.
+TS2345: Argument of type '{ slug: "a"; }' is not assignable to parameter of type 'JobDefinition<"a", AnySchema, undefined, readonly []> & { readonly output?: undefined; }'.
+  Property 'input' is missing in type '{ slug: "a"; }' but required in type 'JobDefinition<"a", AnySchema, undefined, readonly []>'.
 ```
 
 ## an output that does not match the schema
@@ -19,11 +20,10 @@ export const wrongOutput = defineJob({ slug: "a", input: z.object({}), output: z
 ```
 
 ```text
-TS2322: Type 'Promise<{ id: number; }>' is not assignable to type 'Promise<{ id: string; }> | { id: string; }'.
-  Type 'Promise<{ id: number; }>' is not assignable to type 'Promise<{ id: string; }>'.
-    Type '{ id: number; }' is not assignable to type '{ id: string; }'.
-      Types of property 'id' are incompatible.
-        Type 'number' is not assignable to type 'string'.
+TS2322: Type 'Promise<{ id: 1; }>' is not assignable to type 'OrPromise<{ id: 1; }, { id: string; }>'.
+  Type 'Promise<{ id: 1; }>' is not assignable to type 'Promise<Checked<{ id: 1; }, { id: string; }>>'.
+    Type '{ id: 1; }' is not assignable to type 'Checked<{ id: 1; }, { id: string; }>'.
+      Property '"the output must be"' is missing in type '{ id: 1; }' but required in type '{ readonly "the output must be": { id: string; }; }'.
 ```
 
 ## a misspelled option of a job
@@ -33,7 +33,7 @@ export const wrongOption = defineJob({ slug: "a", inputs: z.object({}) }, async 
 ```
 
 ```text
-TS2561: Object literal may only specify known properties, but 'inputs' does not exist in type 'JobDefinition<unknown, null>'. Did you mean to write 'input'?
+TS2561: Object literal may only specify known properties, but 'inputs' does not exist in type 'JobDefinition<string, AnySchema, undefined, readonly []> & { readonly output?: undefined; }'. Did you mean to write 'input'?
 ```
 
 ## the input of a job without a field
@@ -63,7 +63,7 @@ export const notAJob = testJob(checkout, {});
 ```
 
 ```text
-TS2739: Type 'WorkflowDefinition<{ orderId: string; email: string; last4: string; total: number; items: { sku: string; quantity: number; }[]; }, { readonly status: "declined" | "refused" | "shipped" | "sold-out"; readonly receiptId?: string; }, ...>' is missing the following properties from type 'Job<{}, unknown>': description, kind, run, schema, slug
+TS2345: Argument of type '{}' is not assignable to parameter of type '"this is a workflow: test it with testWorkflow"'.
 ```
 
 ## a duration written in words
@@ -123,5 +123,5 @@ export const wrongList = serve({ jobs: [checkout] });
 ```
 
 ```text
-TS2739: Type 'WorkflowDefinition<{ orderId: string; email: string; last4: string; total: number; items: { sku: string; quantity: number; }[]; }, { readonly status: "declined" | "refused" | "shipped" | "sold-out"; readonly receiptId?: string; }, ...>' is missing the following properties from type 'AnyServeJob': slug, run
+TS2353: Object literal may only specify known properties, and 'jobs' does not exist in type 'AWorkflowIsInJobsPutItInWorkflows'.
 ```

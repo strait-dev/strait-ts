@@ -53,7 +53,7 @@ const saved = async <T>(
 
 /** The child workflow, `conformance-child`. */
 export const childFlow = defineWorkflow(
-  { name: "conformance-child" },
+  { slug: "conformance-child" },
   async (input: { readonly orderId: string }, step) =>
     step.run("greet", () => ({ child: input.orderId }))
 );
@@ -64,7 +64,7 @@ export const childFlow = defineWorkflow(
  */
 export const makeFlow = (codeVersion: CodeVersion, onSaved: OnSaved) =>
   defineWorkflow(
-    { name: "conformance-flow", errors: [ConformanceDeclined] },
+    { slug: "conformance-flow", errors: [ConformanceDeclined] },
     async (input: FlowInput, step) => {
       await step.defer("release", () => ({ released: input.orderId }));
       const charge = await saved(step, onSaved, "charge", () => ({

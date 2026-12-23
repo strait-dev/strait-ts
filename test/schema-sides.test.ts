@@ -1,7 +1,7 @@
 /**
  * T4 of the 0.8.0 plan at run time: with each schema library, the caller sends the encoded value, the code gets the
  * decoded one, and the reader gets what the code gave. `type-tests/schemas/sides.ts` checks the types of the same
- * definitions. A `test.failing` is a known failure: it must be made a plain test once it passes.
+ * definitions.
  */
 import { describe, expect, test } from "bun:test";
 import { type } from "arktype";
@@ -13,8 +13,8 @@ import type { AnyJob, AnyWorkflow } from "../src/index";
 import { defineJob, defineWorkflow } from "../src/index";
 import { testJob, testWorkflow } from "../src/testing/index";
 
-/** What a caller sends. The types of `testJob` ask for the decoded value today: `promise.test-job.decoded-input`. */
-const send = (job: AnyJob, input: unknown) => testJob(job, input);
+/** What a caller sends, of any type: the types of the sides are in `type-tests/schemas/sides.ts`. */
+const send = (job: AnyJob, input: unknown) => testJob(job, input as never);
 
 const start = (workflow: AnyWorkflow, input: unknown) =>
   testWorkflow(workflow, { input: input as never }).drive();
@@ -33,7 +33,7 @@ describe("the caller sends the encoded input and the code gets the decoded one",
       year: input.at.getUTCFullYear(),
     }));
     const workflow = defineWorkflow(
-      { name: "zod", input: zodInput },
+      { slug: "zod", input: zodInput },
       async (input) => ({ year: input.at.getUTCFullYear() })
     );
     const expected = { status: "completed", output: { year: 2026 } };
@@ -47,7 +47,7 @@ describe("the caller sends the encoded input and the code gets the decoded one",
       (input) => ({ year: input.at.getUTCFullYear() })
     );
     const workflow = defineWorkflow(
-      { name: "valibot", input: valibotInput },
+      { slug: "valibot", input: valibotInput },
       async (input) => ({ year: input.at.getUTCFullYear() })
     );
     const expected = { status: "completed", output: { year: 2026 } };
@@ -63,7 +63,7 @@ describe("the caller sends the encoded input and the code gets the decoded one",
       })
     );
     const workflow = defineWorkflow(
-      { name: "arktype", input: arktypeInput },
+      { slug: "arktype", input: arktypeInput },
       async (input) => ({ next: input.size + 1 })
     );
     const expected = { status: "completed", output: { next: 4 } };
@@ -76,7 +76,7 @@ describe("the caller sends the encoded input and the code gets the decoded one",
       next: input.size + 1,
     }));
     const workflow = defineWorkflow(
-      { name: "effect", input: effectInput },
+      { slug: "effect", input: effectInput },
       async (input) => ({ next: input.size + 1 })
     );
     const expected = { status: "completed", output: { next: 4 } };
@@ -104,7 +104,7 @@ describe("the code gives the decoded output and the wire has the encoded one", (
       () => ({ size: 3 })
     );
     const workflow = defineWorkflow(
-      { name: "effect", output: effectInput },
+      { slug: "effect", output: effectInput },
       async () => ({ size: 3 })
     );
     expect((await send(job, {})) as unknown).toMatchObject({
@@ -117,8 +117,7 @@ describe("the code gives the decoded output and the wire has the encoded one", (
     });
   });
 
-  // Phase 2: a job takes the Date for the wire value and refuses its own output.
-  test.failing("a Zod codec, in a job", async () => {
+  test("a Zod codec, in a job", async () => {
     const job = defineJob(
       { slug: "zod", input: z.object({}), output: z.object({ day }) },
       () => ({ day: new Date(AT) })
@@ -129,10 +128,9 @@ describe("the code gives the decoded output and the wire has the encoded one", (
     });
   });
 
-  // Phase 2: the same in a workflow.
-  test.failing("a Zod codec, in a workflow", async () => {
+  test("a Zod codec, in a workflow", async () => {
     const workflow = defineWorkflow(
-      { name: "zod", output: z.object({ day }) },
+      { slug: "zod", output: z.object({ day }) },
       async () => ({ day: new Date(AT) })
     );
     expect((await start(workflow, undefined)) as unknown).toMatchObject({
@@ -149,7 +147,7 @@ describe("the reader gets the decoded output", () => {
   );
 
   const readInParent = async () => {
-    const parent = defineWorkflow({ name: "parent" }, async (_input, step) => {
+    const parent = defineWorkflow({ slug: "parent" }, async (_input, step) => {
       const read = await step.invoke("child", child, {});
       return { type: typeof read.size };
     });

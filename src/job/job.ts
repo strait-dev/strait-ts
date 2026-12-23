@@ -14,12 +14,14 @@ import {
   Exit,
   Formatter,
   Ref,
-  Schema,
 } from "effect";
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
+import type { AnySchema } from "../definition/carried";
 import type { JobContext } from "../serve/job-call";
-import { decodeWith, encodeWith } from "./codec";
+import type { AnyDeclaredError } from "../workflow/authoring/declared";
+import { isErrorList } from "../workflow/authoring/declared";
+import { decodeWith, outputWith } from "./codec";
 import type { EffectRunContext } from "./context";
 import {
   isEnding,
@@ -50,7 +52,7 @@ export class HandlerFailed extends Data.TaggedError("HandlerFailed")<{
 /** Runs the handler of a job on a context. Kept out of the public type, so it names no Effect type. */
 type Runner = (
   input: unknown,
-  ctx: EffectRunContext
+  ctx: EffectRunContext<unknown>
 ) => Effect.Effect<unknown, HandlerFailed | StraitError>;
 
 const runners = new WeakMap<AnyJob, Runner>();
@@ -65,18 +67,21 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
  * const job = makeJob(definition, (input, ctx) => Effect.succeed(input));
  * ```
  */
-export const makeJob = <I, O>(
-  definition: JobDefinition<I, O>,
-  run: (
-    input: I,
-    ctx: EffectRunContext
-  ) => Effect.Effect<O, HandlerFailed | StraitError>,
+export const makeJob = <
+  Slug extends string,
+  Errors extends readonly AnyDeclaredError[],
+  Input,
+  Output,
+  Json,
+>(
+  definition: JobDefinition<Slug, AnySchema, AnySchema | undefined, Errors>,
+  run: Runner,
   serveCall: (
     job: AnyJob,
     input: unknown,
     ctx: JobContext | RunContext
   ) => Promise<unknown>
-): Job<I, O> => {
+): Job<Slug, Input, Output, Errors, Json, "always"> => {
   if (!SLUG.test(definition.slug)) {
     throw straitError(
       "strait.invalid_input",
@@ -84,17 +89,25 @@ export const makeJob = <I, O>(
       { field: "slug" }
     );
   }
-  const job: Job<I, O> = {
+  if (definition.errors !== undefined && !isErrorList(definition.errors)) {
+    throw straitError(
+      "strait.invalid_input",
+      `The errors of the job "${definition.slug}" are classes of defineError`,
+      { field: "errors" }
+    );
+  }
+  const job: Job<Slug, Input, Output, Errors, Json, "always"> = {
     kind: "job",
+    errors: (definition.errors ?? []) as Errors,
     slug: definition.slug,
     name: definition.name ?? definition.slug,
     description: definition.description,
     input: toStandardSchema(definition.input),
     schema: toSchemaAdapter(definition.input),
     output: definition.output,
-    run: (input, ctx) => serveCall(job, input, ctx) as Promise<O>,
+    run: (input, ctx) => serveCall(job, input, ctx),
   };
-  runners.set(job, run as Runner);
+  runners.set(job, run);
   return job;
 };
 
@@ -244,10 +257,7 @@ const attemptOf = Effect.fn("strait.attempt")(function* (
     if (job.output === undefined) {
       return output;
     }
-    const encoded = yield* encodeWith(job.output, output, "output");
-    return Schema.isSchema(job.output)
-      ? encoded
-      : yield* decodeWith(job.output, encoded, "output");
+    return yield* outputWith(job.output, output);
   });
 
   const outcome = yield* Effect.scoped(

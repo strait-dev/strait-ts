@@ -43,6 +43,7 @@ import {
 } from "../src/register/index";
 import { serve } from "../src/serve/index";
 import { WORKFLOW_PROTOCOL } from "../src/serve/protocol-version";
+import type { WorkerOptions } from "../src/worker/index";
 import { createWorker } from "../src/worker/index";
 import { PROTOCOL_VERSION } from "../src/worker/protocol";
 import { defineWorkflow } from "../src/workflow/index";
@@ -383,7 +384,7 @@ const chargeOrder = defineJob(
   {
     slug: "charge-order",
     input: Schema.Struct({ orderId: Schema.String }),
-    output: Schema.Struct({ chargedAt: Schema.Date }),
+    output: Schema.Struct({ chargedAt: Schema.DateFromString }),
   },
   async () => ({ chargedAt: new Date(0) })
 );
@@ -624,7 +625,7 @@ describe("workflows and the code version (SDK-150)", () => {
     const strait = fakeStrait();
     const charge = defineWorkflow(
       {
-        name: "charge",
+        slug: "charge",
         input: Schema.Struct({ orderId: Schema.String }),
         output: Schema.Struct({ charged: Schema.Boolean }),
       },
@@ -871,9 +872,7 @@ const withVersionEnv = async <A>(
 };
 
 /** The registration a worker sends when it connects. */
-const workerRegistration = async (
-  options: Parameters<typeof createWorker>[0]
-) => {
+const workerRegistration = async (options: WorkerOptions) => {
   const gateway = makeFakeGateway();
   const worker = createWorker({
     apiKey: "sk_test_worker",
@@ -1139,18 +1138,18 @@ describe("the code version of the running code (SDK-152)", () => {
 describe("the code version of workflows with schemas (SDK-152)", () => {
   const order = Schema.Struct({ orderId: Schema.String });
   const chargeWith = (output: Schema.Codec<unknown, unknown>) =>
-    defineWorkflow({ name: "charge", input: order, output }, async () => ({
+    defineWorkflow({ slug: "charge", input: order, output }, async () => ({
       charged: true,
     }));
 
   test("SDK-152: the hash changes with the input or the output schema of a workflow of defineWorkflow", async () => {
     const plain = await resolveCodeVersion({
-      workflows: [defineWorkflow({ name: "charge" }, async () => 1)],
+      workflows: [defineWorkflow({ slug: "charge" }, async () => 1)],
       env: {},
     });
     const withInput = await resolveCodeVersion({
       workflows: [
-        defineWorkflow({ name: "charge", input: order }, async () => 1),
+        defineWorkflow({ slug: "charge", input: order }, async () => 1),
       ],
       env: {},
     });

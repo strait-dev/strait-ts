@@ -3,7 +3,7 @@ import { type } from "arktype";
 import { Effect, Result, Schema } from "effect";
 import { z } from "zod";
 import { StraitError } from "../../src/client/errors";
-import { decodeWith, encodeWith } from "../../src/job/codec";
+import { decodeWith, outputWith } from "../../src/job/codec";
 import type { SchemaAdapter } from "../../src/job/schema";
 import {
   jsonSchemaOf,
@@ -132,37 +132,42 @@ describe("decodeWith", () => {
   test("something that is no schema is refused with the three kinds it may be", async () => {
     const error = await failureOf({ id: "string" } as never, good);
     expect(error.message).toContain(
-      "The input schema is not an Effect Schema, a Standard Schema or a SchemaAdapter"
+      "it is not an Effect Schema, a Standard Schema or a SchemaAdapter"
     );
   });
 });
 
-describe("encodeWith", () => {
+describe("outputWith", () => {
   const Placed = Schema.Struct({ at: Schema.DateFromString });
 
   test("an Effect Schema encodes the value for the wire", async () => {
     const encoded = await Effect.runPromise(
-      encodeWith(Placed, { at: new Date("2026-01-02T03:04:05.000Z") }, "output")
+      outputWith(Placed, { at: new Date("2026-01-02T03:04:05.000Z") })
     );
     expect(encoded).toEqual({ at: "2026-01-02T03:04:05.000Z" });
   });
 
   test("a value the Effect Schema cannot encode is an invalid input that names the label", async () => {
     const error = (await rejection(
-      Effect.runPromise(encodeWith(Placed as never, { at: "today" }, "output"))
+      Effect.runPromise(outputWith(Placed as never, { at: "today" }))
     )) as StraitError;
     expect(error.code).toBe("strait.invalid_input");
     expect(error.message).toStartWith("The output does not match its schema:");
   });
 
-  test("the other schemas and no schema leave the value as it is", async () => {
-    const value = { id: 1 };
+  test("another schema sends the JSON it takes, without what it does not name", async () => {
     expect(
-      await Effect.runPromise(encodeWith(zodOrder as never, value, "output"))
-    ).toBe(value);
-    expect(
-      await Effect.runPromise(encodeWith(undefined, value, "output"))
-    ).toBe(value);
+      await Effect.runPromise(outputWith(zodOrder, { ...good, extra: 1 }))
+    ).toEqual(good);
+  });
+
+  test("a schema that does not take its own output again is refused with the reason", async () => {
+    const oneWay = z.object({ size: z.string().transform(Number) });
+    const error = (await rejection(
+      Effect.runPromise(outputWith(oneWay, { size: "3" }))
+    )) as StraitError;
+    expect(error.code).toBe("strait.invalid_input");
+    expect(error.message).toContain("cannot check its own output again");
   });
 });
 

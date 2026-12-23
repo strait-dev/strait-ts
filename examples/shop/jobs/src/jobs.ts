@@ -24,6 +24,7 @@ export const chargeCard = defineJob(
     slug: "charge-card",
     input: Schema.Struct({ orderId: Schema.String, last4: Schema.String, total: Schema.Finite }),
     output: Schema.Struct({ chargeId: Schema.String, total: Schema.Finite }),
+    errors: [CardDeclined],
   },
   async (input) => {
     //=> [job.input.effect-schema] input: { readonly orderId: string; readonly last4: string; readonly total: number }
@@ -43,7 +44,7 @@ export const sendDay = defineJob(
   async (input, ctx) => {
     let sent = 0;
     for (const order of input.orders) {
-      const child = await ctx.spawn("send-receipt", order, { awaitCompletion: true });
+      const child = await ctx.spawn(sendReceipt, order, { waitForRun: true });
       ctx.log.info("receipt", { run: child.id });
       sent += 1;
       await ctx.checkpoint({ sent });

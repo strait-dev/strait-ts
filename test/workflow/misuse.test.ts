@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
+import { defineJob } from "../../src/job/define";
 import type { Step } from "../../src/workflow/index";
 import { defineWorkflow, WorkflowError } from "../../src/workflow/index";
 import { Drive } from "./drive";
@@ -175,7 +177,7 @@ describe("a wrong use of a step", () => {
       const drive = new Drive();
       let caught: unknown;
       const outcome = await drive.call(
-        defineWorkflow({ name: "flow" }, async (_input: unknown, step) => {
+        defineWorkflow({ slug: "flow" }, async (_input: unknown, step) => {
           try {
             await use(step);
           } catch (error) {
@@ -203,7 +205,7 @@ describe("a wrong use of a step", () => {
         ? Promise.resolve("deep")
         : step.all("g".repeat(250), [(inner) => nest(inner, left - 1)]);
     const outcome = await drive.call(
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         nest(step, 40)
       )
     );
@@ -213,7 +215,7 @@ describe("a wrong use of a step", () => {
 
   test("a select takes a time, an event with a filter and a child, and gives the label that resolved", async () => {
     const drive = new Drive();
-    const flow = defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+    const flow = defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
       step.select("first", {
         at: { until: new Date("2099-01-01T00:00:00Z") },
         paid: {
@@ -222,7 +224,7 @@ describe("a wrong use of a step", () => {
           filter: { eq: [["amount", 5]], ne: [["test", true]] },
         },
         child: {
-          invoke: { slug: "job", run: (n: number) => n },
+          invoke: defineJob({ slug: "job", input: z.number() }, (n) => n),
           input: 1,
         },
       })
@@ -250,7 +252,7 @@ describe("a group whose first failure decides it", () => {
   test("failFast ends the all with the error of its branch and stops the others; a replay gives the same error", async () => {
     const drive = new Drive();
     let late = 0;
-    const flow = defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+    const flow = defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
       step.all(
         "both",
         {
@@ -281,7 +283,7 @@ describe("a group whose first failure decides it", () => {
   test("a value of a branch that is not JSON is the failure of that branch", async () => {
     const drive = new Drive();
     const outcome = await drive.call(
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.race("r", { a: () => 1n as never })
       )
     );

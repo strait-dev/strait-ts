@@ -18,6 +18,8 @@ const readExceptions = Schema.decodeUnknownEffect(
 );
 
 const GENERATED = /^export (?:interface|type) (?<name>\w+)/gmu;
+/** The bundler calls the second type of one name `Job$1`. */
+const SECOND_NAME = /\$\d+(?=\.|$)/u;
 const HASH = /-[0-9a-f]{8}(?=\.d\.ts$)/u;
 
 /**
@@ -65,7 +67,7 @@ export const declarationFailures = Effect.fn("declarationFailures")(function* (
     for (const file of files) {
       const text = yield* fs.readFileString(path.join(dist, file));
       for (const loose of looseTypes(file, text)) {
-        const [first = ""] = loose.path.split(".");
+        const [first = ""] = loose.path.replace(SECOND_NAME, "").split(".");
         if (loose.type === "unknown" && excused.has(loose.path)) {
           used.add(loose.path);
         } else if (loose.type === "any" || !generated.has(first)) {

@@ -7,7 +7,7 @@ import { runWithChildren } from "./shared/children";
 const children = [chargeCard, reserveStock] as never[];
 
 test("the workflows have their slugs", () => {
-  expect([chargeCard, reserveStock, checkout].map((workflow) => (workflow as { name: string }).name)).toEqual([
+  expect([chargeCard, reserveStock, checkout].map((workflow) => (workflow as { slug: string }).slug)).toEqual([
     "charge-card",
     "reserve-stock",
     "checkout",

@@ -4,7 +4,7 @@ export const PaymentFailed = defineError("payment_failed", { retry: true });
 
 /** Charges a subscription, retrying a failed payment; the customer can cancel while a retry waits. */
 export const renewSubscription = defineWorkflow(
-  { name: "renew-subscription", errors: [PaymentFailed] },
+  { slug: "renew-subscription", errors: [PaymentFailed] },
   async (input: { subscriptionId: string; cardOk: boolean }, step) => {
     for (let attempt = 1; attempt <= 3; attempt++) {
       const paid = await step.run(`charge-${attempt}`, () => {

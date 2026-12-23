@@ -109,6 +109,17 @@ export interface DeclaredErrorOptions<Data> {
   readonly retry?: boolean;
 }
 
+/** Whether a value is a list of classes of {@link defineError}, as the `errors` of a definition. @internal */
+export const isErrorList = (
+  list: unknown
+): list is readonly AnyDeclaredError[] =>
+  Array.isArray(list) &&
+  list.every(
+    (error: unknown) =>
+      typeof error === "function" &&
+      typeof (error as { readonly type?: unknown }).type === "string"
+  );
+
 const typePattern = /^[A-Za-z][A-Za-z0-9_.:-]*$/u;
 const schemas = new WeakMap<object, SchemaInput<unknown>>();
 
@@ -124,7 +135,7 @@ const schemas = new WeakMap<object, SchemaInput<unknown>>();
  *
  * export const CardDeclined = defineError("card_declined", { data: Schema.Struct({ code: Schema.String }), retry: false });
  *
- * export const charge = defineWorkflow({ name: "charge", errors: [CardDeclined] }, async (_input: unknown, step) => {
+ * export const charge = defineWorkflow({ slug: "charge", errors: [CardDeclined] }, async (_input: unknown, step) => {
  *   const score = await step.run("score", () => 0.95);
  *   if (score > 0.9) {
  *     throw new CardDeclined({ code: "fraud" });

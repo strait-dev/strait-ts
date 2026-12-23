@@ -89,7 +89,7 @@ describe("the describe call (CLI-041)", () => {
   });
 
   test("CLI-041: a workflow of defineWorkflow is described as its name and runs; a registration next to it is only described", async () => {
-    const refund = defineWorkflow({ name: "refund" }, async () => ({
+    const refund = defineWorkflow({ slug: "refund" }, async () => ({
       refunded: true,
     }));
     const handler = serve({
@@ -130,7 +130,7 @@ describe("the describe call (CLI-041)", () => {
   test("CLI-041: a workflow of defineWorkflow with schemas is described with input_schema and result_schema, in the hash too", async () => {
     const charge = defineWorkflow(
       {
-        name: "charge",
+        slug: "charge",
         input: Schema.Struct({ orderId: Schema.String }),
         output: Schema.Struct({ charged: Schema.Boolean }),
       },

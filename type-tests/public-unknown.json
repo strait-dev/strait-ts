@@ -22,21 +22,18 @@
       "ToolSchema",
       "JsonSchemaLike",
       "OutputOptions.schema",
-      "WorkflowOptions",
-      "WorkflowDefinition.input",
-      "WorkflowDefinition.output",
       "RegisteredJobLike.input",
       "RegisteredJobLike.output",
       "WorkflowRegistration.input",
       "inputJsonSchema",
-      "effectSchema.schema"
+      "effectSchema.schema",
+      "AnySchema"
     ]
   },
   {
     "reason": "A type for \"any job, workflow, tool or branch\", which lists take. The precise type is on the definition.",
     "paths": [
       "AnyWorkflow",
-      "InvokeTarget",
       "ServeJob",
       "ServeJob.input",
       "AnyServeJob.input",
@@ -49,7 +46,9 @@
       "Step.defer.cleanup",
       "EffectStep.defer.cleanup",
       "Jsonified",
-      "Dropped"
+      "Dropped",
+      "AnyJob",
+      "AnyDefinition.~types"
     ]
   },
   {
@@ -132,6 +131,21 @@
     "paths": [
       "UseSSEOptions.onMessage.data",
       "useSSE"
+    ]
+  },
+  {
+    "reason": "A check the compiler adds to a type. `X & unknown` is `X`, so a correct use keeps its own type.",
+    "paths": [
+      "Checked",
+      "Declared",
+      "Returned",
+      "Readable"
+    ]
+  },
+  {
+    "reason": "The input of a child in `step.select` as the code wrote it. `CheckedWaits` then says what it must be.",
+    "paths": [
+      "WrittenWait.input"
     ]
   }
 ]

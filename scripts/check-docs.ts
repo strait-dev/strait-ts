@@ -413,19 +413,21 @@ export const jobs = [chargeOrder, reserveStock, shipOrder, sendEmail];
 `;
 
 /** The sample workflows a guide may import from `./workflows` (or `../src/workflows`). */
-const WORKFLOWS = `import { defineWorkflow } from "@strait/ts";
+const WORKFLOWS = `import { Schema } from "effect";
+import { defineEvent, defineWorkflow } from "@strait/ts";
 
-export const onboardUser = defineWorkflow({ name: "onboard-user" }, async (input: { userId: string }, step) => {
+export const verified = defineEvent("user.{userId}.verified", Schema.Struct({ at: Schema.String }));
+export const onboardUser = defineWorkflow({ slug: "onboard-user" }, async (input: { userId: string }, step) => {
   const { accountId } = await step.run("create-account", () => ({ accountId: \`acc_\${input.userId}\` }));
   await step.sleep("wait-a-day", "1d");
-  const verified = await step.waitForEvent("verified", { event: "user.verified", timeout: "3d" });
-  if (verified === null) {
+  const answer = await step.waitForEvent("verified", verified({ userId: input.userId }), { timeout: "3d" });
+  if (answer === null) {
     await step.run("send-reminder", () => ({ sent: input.userId }));
     return { status: "reminded", accountId };
   }
   return { status: "verified", accountId };
 });
-export const checkout = defineWorkflow({ name: "checkout" }, async (input: { orderId: string }, step) =>
+export const checkout = defineWorkflow({ slug: "checkout" }, async (input: { orderId: string }, step) =>
   step.run("charge", () => ({ charged: input.orderId })),
 );
 `;

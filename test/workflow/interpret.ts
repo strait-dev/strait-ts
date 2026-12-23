@@ -1,7 +1,9 @@
 import { Data, Effect, Option } from "effect";
 import { Digest } from "effect/crypto";
-import type { EffectStep } from "../../src/effect/index";
+import { z } from "zod";
+import type { EffectStep, UndeclaredError } from "../../src/effect/index";
 import { defineWorkflow as defineEffectWorkflow } from "../../src/effect/index";
+import { defineJob } from "../../src/job/define";
 import type { SelectWait, Step } from "../../src/workflow/index";
 import { defineWorkflow, WorkflowError } from "../../src/workflow/index";
 import { stepKey } from "../../src/workflow/protocol/key";
@@ -80,8 +82,8 @@ const settled = (promise: Promise<unknown>): Promise<unknown> =>
 /** The child of an invoke: a workflow or a job with that slug. */
 const targetOf = (op: Op) =>
   op.kind === "workflow"
-    ? defineWorkflow({ name: op.slug ?? "" }, () => null)
-    : { slug: op.slug ?? "", run: (_input: unknown) => null };
+    ? defineWorkflow({ slug: op.slug ?? "" }, () => null)
+    : defineJob({ slug: op.slug ?? "", input: z.unknown() }, () => null);
 
 const waitsOf = (op: Op): Record<string, SelectWait> => {
   const waits: Record<string, SelectWait> = {};
@@ -199,7 +201,7 @@ export const interpret = async (
 
 /** The workflow `flow` whose function runs the code of a case. */
 export const flowOf = (code: readonly Op[], ran: Ran) =>
-  defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+  defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
     interpret(step, code, ran)
   );
 
@@ -221,8 +223,8 @@ const errorLabel = (error: unknown): string =>
 
 const effectTargetOf = (op: Op) =>
   op.kind === "workflow"
-    ? defineEffectWorkflow({ name: op.slug ?? "" }, () => Effect.succeed(null))
-    : { slug: op.slug ?? "", run: (_input: unknown) => null };
+    ? defineEffectWorkflow({ slug: op.slug ?? "" }, () => Effect.succeed(null))
+    : defineJob({ slug: op.slug ?? "", input: z.unknown() }, () => null);
 
 type Value = Effect.Effect<unknown, WorkflowError | Error>;
 
@@ -339,8 +341,15 @@ export const interpretEffect = (
 export const flowIn = (flavor: Flavor, code: readonly Op[], ran: Ran) =>
   flavor === "promise"
     ? flowOf(code, ran)
-    : defineEffectWorkflow({ name: "flow" }, (_input: unknown, step) =>
-        interpretEffect(step, code, ran)
+    : defineEffectWorkflow(
+        { slug: "flow" },
+        (_input: unknown, step) =>
+          // The cases of flows.json fail with errors no workflow declares, which the types refuse.
+          // @effect-diagnostics-next-line unsafeEffectTypeAssertion:off
+          interpretEffect(step, code, ran) as Effect.Effect<
+            unknown,
+            UndeclaredError
+          >
       );
 
 /** The step key of a reference of flows.json. */

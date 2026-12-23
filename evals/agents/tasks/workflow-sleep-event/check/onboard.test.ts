@@ -5,7 +5,7 @@ import { onboardUser } from "../src/workflows";
 const start = () => testWorkflow(onboardUser as never, { input: { userId: "u_1" } } as never) as ReturnType<typeof testWorkflow>;
 
 test("the workflow is named onboard-user", () => {
-  expect((onboardUser as { name: string }).name).toBe("onboard-user");
+  expect((onboardUser as { slug: string }).slug).toBe("onboard-user");
 });
 
 test("a user who verifies after the day of sleep is verified", async () => {

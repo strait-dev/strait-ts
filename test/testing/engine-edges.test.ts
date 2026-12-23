@@ -1,6 +1,7 @@
 /** What the test engine and `testJob` do at their edges: waits in a select, crashes, retry policies and wrong options. */
 import { describe, expect, test } from "bun:test";
 import { Schema } from "effect";
+import { z } from "zod";
 import type { Duration } from "../../src/duration";
 import { defineJob } from "../../src/job/define";
 import type { JournalRow, TestWorkflowOptions } from "../../src/testing/index";
@@ -29,11 +30,14 @@ const start = (
   options: Partial<TestWorkflowOptions<unknown>> = {}
 ) =>
   testWorkflow(
-    defineWorkflow({ name: "flow" }, (_input: unknown, step) => code(step)),
+    defineWorkflow({ slug: "flow" }, (_input: unknown, step) => code(step)),
     { now: T0, ...options }
   );
 
-const job = { slug: "resize", run: (input: { n: number }) => input.n };
+const job = defineJob(
+  { slug: "resize", input: z.object({ n: z.number() }) },
+  (input) => input.n
+);
 
 const codeOf = (error: unknown): string => {
   expect(error).toBeInstanceOf(TestEngineError);
@@ -199,7 +203,7 @@ describe("large values in the test engine", () => {
   test("an input and an output over the inline limit arrive whole", async () => {
     const text = "x".repeat(300_000);
     const run = testWorkflow(
-      defineWorkflow({ name: "flow" }, (input: { text: string }) => ({
+      defineWorkflow({ slug: "flow" }, (input: { text: string }) => ({
         back: input.text,
       })),
       { now: T0, input: { text } }
@@ -334,7 +338,7 @@ describe("options the engine cannot use", () => {
     expect(codeOf(await rejection(run.sendEvent("e", { n: 1n })))).toBe(
       "strait.test_not_json"
     );
-    const other = defineWorkflow({ name: "other" }, () => 1);
+    const other = defineWorkflow({ slug: "other" }, () => 1);
     expect(() => run.replaceCode(other)).toThrow('the run is of "flow"');
     expect((await run.advance("1.5m")).status).toBe("completed");
   });
@@ -495,7 +499,7 @@ describe("testJob", () => {
   test("a job that defineJob did not make is a failure, never a pass", async () => {
     const result = await testJob(
       { kind: "job", slug: "fake" } as never,
-      undefined
+      undefined as never
     );
     expect(result).toMatchObject({
       status: "failed",

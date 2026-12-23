@@ -155,9 +155,9 @@ describe("createWorker: a setting it cannot use stops the start", () => {
     expect(await refused({ ...usable, jobs: [job, job] })).toContain(
       'Two jobs have the slug "resize"'
     );
-    const flow = defineWorkflow({ name: "flow" }, () => 1);
+    const flow = defineWorkflow({ slug: "flow" }, () => 1);
     expect(await refused({ ...usable, workflows: [flow, flow] })).toContain(
-      'Two workflows have the name "flow"'
+      'Two workflows have the slug "flow"'
     );
     // 43 characters of three bytes: over the limit in bytes only.
     expect(

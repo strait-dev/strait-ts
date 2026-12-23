@@ -39,8 +39,9 @@ import { makeWorkflows } from "./workflows";
  *
  * - `not-awaited`: decision 6 of the 0.8.0 plan. A run that ends with a step nobody awaited fails and names the step.
  *   docs/workflows.md says what happens to such a run that is in flight.
- * - `invoke`: the output of a child job is what its output schema gives, as the types of `step.invoke` say. A field the
- *   schema does not name (`extra`) is gone; the run goes on and completes as before.
+ * - `invoke`: decision of 0.8.0: a parent that has the definition of its child gets the decoded output, as the types of
+ *   `step.invoke` say. `paid` was the text "1250" and is the number 1250 its schema gives. A field the schema does not
+ *   name (`extra`) is gone; the run goes on and completes as before.
  */
 const EXPECTED_CHANGES: Readonly<
   Record<string, Readonly<Record<number, Partial<Wire.Outcome>>>>
@@ -60,7 +61,7 @@ const EXPECTED_CHANGES: Readonly<
       outcome: "completed",
       output: {
         email: { id: "em_1" },
-        paid: { paid: "1250" },
+        paid: { paid: 1250 },
         declined: { typed: true, type: "card_declined" },
         broken: { type: "strait.child_failed" },
         echo: { at: "2026-12-22T00:00:00.000Z" },

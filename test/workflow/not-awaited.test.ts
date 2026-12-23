@@ -5,8 +5,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sleep } from "bun";
 import { Effect, Fiber } from "effect";
-import type { EffectStep } from "../../src/effect";
+import { z } from "zod";
+import type { EffectStep, UndeclaredError } from "../../src/effect";
 import { defineWorkflow as defineEffectWorkflow } from "../../src/effect";
+import { defineJob } from "../../src/job/define";
 import { testWorkflow } from "../../src/testing";
 import type { Step } from "../../src/workflow";
 import { defineWorkflow } from "../../src/workflow";
@@ -14,14 +16,15 @@ import type { AnyWorkflow } from "./drive";
 import { Drive } from "./drive";
 
 const TYPE = "strait.step_not_awaited";
+const job = defineJob({ slug: "j", input: z.unknown() }, () => 1);
 
 const promised = (code: (step: Step) => unknown): AnyWorkflow =>
-  defineWorkflow({ name: "flow" }, async (_input: unknown, step) => code(step));
+  defineWorkflow({ slug: "flow" }, async (_input: unknown, step) => code(step));
 
 const effectful = (
-  code: (step: EffectStep) => Effect.Effect<unknown, Error>
+  code: (step: EffectStep) => Effect.Effect<unknown, UndeclaredError>
 ): AnyWorkflow =>
-  defineEffectWorkflow({ name: "flow" }, (_input: unknown, step) => code(step));
+  defineEffectWorkflow({ slug: "flow" }, (_input: unknown, step) => code(step));
 
 const names = (drive: Drive) => drive.strait.journal().map((row) => row.name);
 
@@ -142,7 +145,7 @@ describe("a step nobody awaited fails the run", () => {
     ["sleep", (s) => s.sleep("x", "1h")],
     ["sleepUntil", (s) => s.sleepUntil("x", "2099-01-01T00:00:00Z")],
     ["waitForEvent", (s) => s.waitForEvent("x", { event: "e" })],
-    ["invoke", (s) => s.invoke("x", { slug: "j", run: () => 1 }, undefined)],
+    ["invoke", (s) => s.invoke("x", job, undefined)],
     ["select", (s) => s.select("x", { nap: { sleep: 1 } })],
     ["patched", (s) => s.patched("x")],
     ["race", (s) => s.race("x", { a: () => 1 })],
@@ -212,7 +215,7 @@ describe("a step nobody awaited fails the run", () => {
   test("and the run ends at once, with its cleanups", async () => {
     let released = 0;
     const run = testWorkflow(
-      defineWorkflow({ name: "flow" }, async (_input: undefined, step) => {
+      defineWorkflow({ slug: "flow" }, async (_input: undefined, step) => {
         await step.defer("release", () => {
           released += 1;
         });
@@ -261,7 +264,7 @@ describe("what is not that mistake", () => {
 
   test("a step that is returned", () =>
     expectCompleted(
-      defineWorkflow({ name: "flow" }, (_input: unknown, step) =>
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.run("a", () => 1)
       ),
       1

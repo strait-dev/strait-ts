@@ -33,6 +33,23 @@ export type {
   RunStreamMessage,
   WaitOptions,
 } from "./client/types";
+export { type AnyApp, type App, defineApp } from "./definition/app";
+export type {
+  AnyDefinition,
+  AnySchema,
+  Carried,
+  ErrorOf,
+  InputOf,
+  OutputJsonOf,
+  OutputOf,
+  Starts,
+} from "./definition/carried";
+export {
+  type AnyEvent,
+  defineEvent,
+  type EventDefinition,
+  type EventRef,
+} from "./definition/event";
 export { StraitError } from "./errors";
 export { defineJob } from "./job/define";
 export type { RunContext, Store } from "./job/promise";

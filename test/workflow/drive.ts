@@ -16,9 +16,11 @@ import { sendOnStream } from "./stream-gateway";
 
 /** Any workflow of `defineWorkflow`, of either flavor. */
 export type AnyWorkflow = WorkflowDefinition<
+  string,
   never,
   unknown,
-  readonly AnyDeclaredError[]
+  readonly AnyDeclaredError[],
+  unknown
 >;
 
 /** How a call reaches the code: the core called directly, `serve()` over HTTP, or a worker over its stream. */

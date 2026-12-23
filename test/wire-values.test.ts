@@ -1,7 +1,6 @@
 /**
  * T5 of the 0.8.0 plan: types do not lie at run time. A value from the network that does not fit its schema never
- * reaches the code as the type: it gives a typed error. The values are generated. A `test.failing` is a known
- * failure: it must be made a plain test once it passes.
+ * reaches the code as the type: it gives a typed error. The values are generated.
  */
 import { describe, expect, test } from "bun:test";
 import { Schema } from "effect";
@@ -65,7 +64,7 @@ describe("a wrong value from the network gives a typed error", () => {
   test("the input of a workflow", () =>
     forEach(async (value) => {
       const workflow = defineWorkflow(
-        { name: "a", input: Receipt },
+        { slug: "a", input: Receipt },
         async () => "ran"
       );
       const outcome = await testWorkflow(workflow, {
@@ -75,7 +74,7 @@ describe("a wrong value from the network gives a typed error", () => {
     }));
 
   const waiting = async (payload: Json) => {
-    const workflow = defineWorkflow({ name: "a" }, async (_input, step) => {
+    const workflow = defineWorkflow({ slug: "a" }, async (_input, step) => {
       await step.waitForEvent("paid", { event: "paid", schema: Receipt });
       return "ran";
     });
@@ -89,9 +88,7 @@ describe("a wrong value from the network gives a typed error", () => {
 
   test("the payload of an event never reaches the code", () =>
     forEach(async (value) => {
-      if (value !== null) {
-        expect((await waiting(value)).status).toBe("dead_letter");
-      }
+      expect((await waiting(value)).status).toBe("dead_letter");
     }));
 
   test("the payload of an event says which field is wrong", async () => {
@@ -101,8 +98,7 @@ describe("a wrong value from the network gives a typed error", () => {
     expect(error?.message).toContain("receiptId");
   });
 
-  // Phase 2: the schema is not asked, and `null` also means that the wait timed out.
-  test.failing("the payload null of an event is not a timeout", async () => {
+  test("the payload null of an event is not a timeout", async () => {
     expect((await waiting(null)).status).toBe("dead_letter");
   });
 
@@ -112,7 +108,7 @@ describe("a wrong value from the network gives a typed error", () => {
         { slug: "child", input: Schema.Struct({}), output: Receipt },
         () => ({ receiptId: "r" })
       );
-      const workflow = defineWorkflow({ name: "a" }, async (_input, step) => {
+      const workflow = defineWorkflow({ slug: "a" }, async (_input, step) => {
         await step.invoke("child", child, {});
         return "ran";
       });

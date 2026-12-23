@@ -11,7 +11,7 @@ vectors: `step-keys.json`, `replay.json`, `messages.json`, `signatures.json` and
 
 ```ts
 import { Schema } from "effect";
-import { defineError, defineWorkflow } from "@strait/ts";
+import { defineError, defineEvent, defineWorkflow } from "@strait/ts";
 
 const chargeCard = async (orderId: string) => ({ id: `ch_${orderId}` });
 const refund = async (chargeId: string) => ({ refunded: chargeId });
@@ -21,31 +21,29 @@ export const CardDeclined = defineError("card_declined", {
   retry: false,
 });
 
+export const shipped = defineEvent("order.{orderId}.shipped", Schema.Struct({ tracking: Schema.String }));
+
 export const checkout = defineWorkflow(
   {
-    name: "checkout",
+    slug: "checkout",
     input: Schema.Struct({ orderId: Schema.String }),
     output: Schema.Struct({ status: Schema.String }),
     errors: [CardDeclined],
   },
   async (order, step) => {
     const charge = await step.run("charge", () => chargeCard(order.orderId));
-    const shipped = await step.waitForEvent("shipped", {
-      event: `order.shipped:${order.orderId}`,
-      schema: Schema.Struct({ tracking: Schema.String }),
-      timeout: "7d",
-    });
-    if (shipped === null) {
+    const parcel = await step.waitForEvent("shipped", shipped({ orderId: order.orderId }), { timeout: "7d" });
+    if (parcel === null) {
       await step.run("refund", () => refund(charge.id));
       return { status: "refunded" };
     }
     await step.sleep("cool-off", "1d");
-    return { status: `shipped ${shipped.tracking}` };
+    return { status: `shipped ${parcel.tracking}` };
   }
 );
 ```
 
-The name is the slug of the workflow in Strait, as `slug` is for a job. The code outside of steps runs again on every
+`slug` names the workflow in Strait, as it does for a job, and `name` is an optional text for people. The code outside of steps runs again on every
 call, so it must do the same thing each time: read the clock, random numbers and the network inside `step.run`.
 
 | Step                                                             | What it does                                                                                                                                         |
@@ -53,17 +51,51 @@ call, so it must do the same thing each time: read the clock, random numbers and
 | `step.run(name, fn, options?)`                                   | Runs `fn` once and saves its value, which is what JSON makes of it, or what `options.schema` gives. A failed try is tried again by the retry policy. |
 | `step.sleep(name, duration)`                                     | Waits for a number of milliseconds, or `"30s"`, `"5m"`, `"1h"`, `"1d"`, up to 30 days.                                                               |
 | `step.sleepUntil(name, time)`                                    | Waits until a `Date` or an RFC 3339 time.                                                                                                            |
-| `step.waitForEvent(name, { event, timeout?, filter?, schema? })` | Waits for an event and gives its payload, or what `schema` gives, or `null` after the timeout.                                                       |
-| `step.invoke(name, target, input, options?)`                     | Starts a child run of a workflow, job or pipeline and gives its output.                                                                              |
+| `step.waitForEvent(name, event, { timeout?, filter? }?)`         | Waits for an [event](#events) and gives its payload, checked with its schema, or `null` after the timeout.                                           |
+| `step.invoke(name, target, input, options?)`                     | Starts a child run of a workflow, job or pipeline and gives its output. It takes the definition, so the input, the output and the errors are typed.  |
 | `step.all(name, branches, options?)`                             | Runs branches at the same time and gives each value. Each branch gets a `step` of its own.                                                           |
 | `step.race(name, branches)`                                      | Runs branches at the same time; the first that ends decides.                                                                                         |
-| `step.select(name, waits)`                                       | Waits for the first of several sleeps and events.                                                                                                    |
+| `step.select(name, waits)`                                       | Waits for the first of several sleeps, events and child runs.                                                                                        |
 | `step.patched(id)`                                               | Whether this run takes the new way of a code change. It never changes for a run.                                                                     |
 | `step.defer(name, cleanup)`                                      | Registers a cleanup that runs after the run ended, the last registered first.                                                                        |
 
 `step.select` and two waits met at once: over `serve()` the wait written first wins; on a worker Strait gets the waits
 as a map with no order and takes the label that sorts first. Do not rely on either: when the winner matters, check the
 values after the select, or wait for one thing at a time.
+
+### Events
+
+`defineEvent(key, schema)` defines an event once, for the code that sends it and the code that waits for it. The parts
+of the key that change are in braces, and calling the definition with them gives one event:
+
+```ts
+import { defineEvent, defineWorkflow } from "@strait/ts";
+import { z } from "zod";
+
+export const approved = defineEvent("order.{orderId}.approved", z.object({ by: z.string() }));
+export const canceled = defineEvent("order.{orderId}.canceled", z.object({ reason: z.string() }));
+
+export const review = defineWorkflow(
+  { slug: "review", input: z.object({ orderId: z.string() }) },
+  async ({ orderId }, step) => {
+    const first = await step.select("answer", {
+      approved: approved({ orderId }),
+      canceled: canceled({ orderId }),
+      late: { sleep: "3d" },
+    });
+    return first.label === "approved" ? { by: first.value?.by ?? null } : { by: null };
+  }
+);
+```
+
+- The payload is checked with the schema where it is waited for. One that does not fit ends the run with
+  `strait.invalid_result`.
+- A part goes into the key as it is. Do not make one from text a stranger writes: with a `.` in it, it may name the
+  event of someone else.
+- A payload that is `null` goes through the schema too. When the schema takes `null`, `step.waitForEvent` of the Promise
+  API gives `null` for it and for the timeout; the Effect API gives `Option.some(null)` and `Option.none()`.
+- An event with no definition is `{ event: "some.key", schema }` in the place of one. Without `schema` its payload is
+  `unknown`.
 
 ### Await every step
 
@@ -74,7 +106,7 @@ again. The fix is to `await` the step, or to give steps that run at the same tim
 ```ts
 import { defineWorkflow } from "@strait/ts";
 
-export const checkout = defineWorkflow({ name: "checkout" }, async (input: { orderId: string }, step) => {
+export const checkout = defineWorkflow({ slug: "checkout" }, async (input: { orderId: string }, step) => {
   // Without this `await` the run fails: step.run("audit") was not awaited.
   await step.run("audit", () => ({ audited: input.orderId }));
   return { done: true };
@@ -126,10 +158,17 @@ so the second of them is refused with `strait.invalid_step`. Give a patch an id 
   `defineWorkflow` as `serve()` does, so they send and hash what `serve()` reports.
 
 The output of a child is checked too: `step.invoke`, and an `invoke` of `step.select`, check it with the output schema
-of the definition they get. A job with an Effect Schema gives the JSON of the decoded value, so a
-`Schema.NumberFromString` field is a number; a workflow and any other schema give the JSON as it came. The schema is
-checked on the JSON of the output, so it must also take what it gives: a Zod schema that turns a string into a `Date`
-does not. An output that does not fit, and the payload of an event that does not fit the `schema` of its wait, give a
+of the definition they get, and give what that schema gives. So with a two-way schema (an Effect Schema such as
+`Schema.NumberFromString`, or a Zod `z.codec`) the parent gets the decoded value of a job and of a workflow alike: a
+number, or a `Date`.
+
+Every reader checks the output again, so an output schema must take the JSON of what it gives. A schema that goes one
+way only does not, such as `z.string().transform((text) => new Date(text))`: it does not compile as `output`, and where
+the types cannot show it the run ends with `strait.invalid_output`. Use `z.codec`, or an Effect Schema that encodes to
+JSON (`Schema.DateFromString`, not `Schema.Date`). A workflow or a job without an `output` schema gives what JSON makes
+of the value its code returned, and `null` when it returns nothing.
+
+An output that does not fit, and the payload of an event that does not fit the `schema` of its wait, give a
 `WorkflowError` with the type `strait.invalid_result`, which names the step and the field and is never tried again.
 Catch it, or it ends the run `dead_letter`.
 
@@ -153,12 +192,14 @@ schema. Any other error is a `WorkflowError` with its `type`, `message`, `data`,
 
 ```ts
 import { Effect, Option, Schema } from "effect";
-import { defineError, defineWorkflow } from "@strait/ts/effect";
+import { defineError, defineEvent, defineWorkflow } from "@strait/ts/effect";
 
 const CardDeclined = defineError("card_declined", {
   data: Schema.Struct({ code: Schema.String }),
   retry: false,
 });
+
+const shipped = defineEvent("order.{orderId}.shipped", Schema.Struct({ tracking: Schema.String }));
 
 const chargeCard = (orderId: string) =>
   orderId.startsWith("blocked")
@@ -167,18 +208,15 @@ const chargeCard = (orderId: string) =>
 
 export const checkout = defineWorkflow(
   {
-    name: "checkout",
+    slug: "checkout",
     input: Schema.Struct({ orderId: Schema.String }),
     errors: [CardDeclined],
   },
   (order, step) =>
     Effect.gen(function* () {
       const charge = yield* step.run("charge", chargeCard(order.orderId));
-      const shipped = yield* step.waitForEvent("shipped", {
-        event: `order.shipped:${order.orderId}`,
-        timeout: "7d",
-      });
-      return Option.match(shipped, {
+      const parcel = yield* step.waitForEvent("shipped", shipped({ orderId: order.orderId }), { timeout: "7d" });
+      return Option.match(parcel, {
         onNone: () => ({ status: "refunded", charge: charge.id }),
         onSome: () => ({ status: "done", charge: charge.id }),
       });
@@ -194,6 +232,8 @@ export const checkout = defineWorkflow(
   error as its class, so `Effect.catchTag` takes `"WorkflowError"` and the type of each declared error, also when the
   errors of several steps or branches meet in one effect. A failure of step code that is not a workflow error is saved
   as an undeclared error and comes back as an `UndeclaredError`.
+- The code may fail only with the errors of `errors` and those of the SDK. Another one does not compile, and the
+  compiler names it: declare it, catch it, or end with `Effect.orDie`.
 - `step.waitForEvent` gives an `Option`.
 - The code of a workflow needs no service: provide what it uses inside it.
 - A step is stopped by interruption, so its info has no `signal`.
@@ -210,7 +250,7 @@ import { defineWorkflow } from "@strait/ts";
 import { serve } from "@strait/ts/serve";
 import { jobs } from "./jobs";
 
-const checkout = defineWorkflow({ name: "checkout" }, async (input: { orderId: string }, step) =>
+const checkout = defineWorkflow({ slug: "checkout" }, async (input: { orderId: string }, step) =>
   step.run("charge", () => ({ charged: input.orderId }))
 );
 
@@ -227,7 +267,7 @@ On a [worker](./worker.md), with the stream to the gateway:
 import { defineWorkflow } from "@strait/ts";
 import { createWorker } from "@strait/ts/worker";
 
-const checkout = defineWorkflow({ name: "checkout" }, async (input: { orderId: string }, step) =>
+const checkout = defineWorkflow({ slug: "checkout" }, async (input: { orderId: string }, step) =>
   step.run("charge", () => ({ charged: input.orderId }))
 );
 
@@ -244,8 +284,7 @@ Each call runs against the Strait API with the run token of the call: `POST /v2/
 The code version says which build a call needs. A handler or a worker answers a call of another version with
 `version_gone`, and Strait moves the run to a handler of its version or holds it, as the workflow's
 `version_gone_policy` says. The version of a deploy is `codeVersion`, else `STRAIT_CODE_VERSION`, else the host's git
-commit, else `sha256:` and the hash of the job and workflow definitions, where a workflow counts as its slug (its
-name), the JSON Schema of its input as `input_schema` and of its output as `result_schema`
+commit, else `sha256:` and the hash of the job and workflow definitions, where a workflow counts as its slug, its `name` when it has one, the JSON Schema of its input as `input_schema` and of its output as `result_schema`
 ([rule](./compatibility.md#code-versions)).
 
 ## Protocol versions

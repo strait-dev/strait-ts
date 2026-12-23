@@ -1,4 +1,4 @@
-import { type checkout, OrderApproved, orderApproved, type sendReceipt } from "@shop/jobs";
+import { type checkout, orderApproved, type sendReceipt } from "@shop/jobs";
 import { createClient, type InputOf, JobId, type RunId, WorkflowId } from "@strait/ts";
 
 const client = createClient();
@@ -36,7 +36,7 @@ export const readReceipt = async (runId: RunId) => {
 /** Accepts a large order. The schema of the event is checked by hand: today's `events.send` takes any payload. */
 export const approve = async (orderId: string, by: string) => {
   const sent = await client.events.send({
-    body: { key: orderApproved(orderId), payload: OrderApproved.parse({ by }) },
+    body: { key: orderApproved({ orderId }).event, payload: orderApproved.payload.parse({ by }) },
   });
   return sent.event_id;
 };

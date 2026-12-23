@@ -134,7 +134,7 @@ export type WorkflowEntry = WorkflowRegistration & {
 };
 
 /**
- * A workflow of `defineWorkflow` as registration reads it: its name is its slug, its input schema gives
+ * A workflow of `defineWorkflow` as registration reads it: its slug, its name for people, its input schema gives
  * `input_schema` and its output schema `result_schema`. A `WorkflowRegistration` is taken as it is.
  *
  * @internal
@@ -142,13 +142,14 @@ export type WorkflowEntry = WorkflowRegistration & {
 export const registrationOf = (
   workflow: AnyWorkflow | WorkflowRegistration
 ): WorkflowEntry =>
-  "slug" in workflow
-    ? workflow
-    : {
-        slug: workflow.name,
+  "kind" in workflow
+    ? {
+        slug: workflow.slug,
+        ...(workflow.name === undefined ? {} : { name: workflow.name }),
         ...(workflow.input === undefined ? {} : { input: workflow.input }),
         ...(workflow.output === undefined ? {} : { output: workflow.output }),
-      };
+      }
+    : workflow;
 
 const invalid = (field: string, what: string): StraitError =>
   straitError("strait.invalid_config", what, { field });

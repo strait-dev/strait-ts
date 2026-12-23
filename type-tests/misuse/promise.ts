@@ -3,10 +3,11 @@
  * `type-tests/README.md`.
  */
 import { CardDeclined, checkout, orderApproved, reserveStock, sendReceipt } from "@shop/jobs";
-import { createClient, defineJob, defineTool, defineWorkflow, JobId, register, type RunContext, RunId, type Step, serve, type StraitClient, WorkflowId } from "@strait/ts";
-import { createWorker } from "@strait/ts/worker";
+import { createClient, defineApp, defineEvent, defineJob, defineTool, defineWorkflow, JobId, register, type RunContext, RunId, type Step, type StraitClient, WorkflowId } from "@strait/ts";
 import { toCloudflareHandler } from "@strait/ts/serve/cloudflare";
 import { testJob, testWorkflow } from "@strait/ts/testing";
+import { serve } from "@strait/ts/serve";
+import { createWorker } from "@strait/ts/worker";
 import { Schema } from "effect";
 import { z } from "zod";
 
@@ -17,6 +18,9 @@ declare const client: StraitClient;
 const Receipt = z.object({ receiptId: z.string() });
 const State = z.object({ state: z.enum(["open", "shut"]) });
 const Order = z.object({ orderId: z.string() });
+/** Text in, a number out: its JSON is no value of it, so a reader cannot check the output again. */
+const OneWay = z.object({ size: z.string().transform(Number) });
+const TwoWay = z.object({ size: z.codec(z.string(), z.number(), { decode: Number, encode: String }) });
 /** A job whose caller sends text and whose code gets a number. */
 export const remind = defineJob(
   { slug: "remind", input: Schema.Struct({ minutes: Schema.NumberFromString }) },
@@ -41,19 +45,19 @@ export const cases = async () => {
   defineJob({ slug: "a", input: Order }, async (input) => input.orderId);
 
   //! [promise.workflow.wrong-output] TS2322
-  defineWorkflow({ name: "a", input: Order, output: Receipt }, async () => /*!*/({ receiptId: 1 }));
+  defineWorkflow({ slug: "a", input: Order, output: Receipt }, async () => /*!*/({ receiptId: 1 }));
   //= twin
-  defineWorkflow({ name: "a", input: Order, output: Receipt }, async () => ({ receiptId: "1" }));
+  defineWorkflow({ slug: "a", input: Order, output: Receipt }, async () => ({ receiptId: "1" }));
 
   //! [promise.workflow.missing-output-field] TS2322
-  defineWorkflow({ name: "a", input: Order, output: Receipt }, async () => /*!*/({}));
+  defineWorkflow({ slug: "a", input: Order, output: Receipt }, async () => /*!*/({}));
   //= twin
-  defineWorkflow({ name: "a", input: Order, output: Receipt }, async () => ({ receiptId: "1" }));
+  defineWorkflow({ slug: "a", input: Order, output: Receipt }, async () => ({ receiptId: "1" }));
 
   //! [promise.workflow.misspelled-input-field] TS2551
-  defineWorkflow({ name: "a", input: Order }, async (input) => input./*!*/orderID);
+  defineWorkflow({ slug: "a", input: Order }, async (input) => input./*!*/orderID);
   //= twin
-  defineWorkflow({ name: "a", input: Order }, async (input) => input.orderId);
+  defineWorkflow({ slug: "a", input: Order }, async (input) => input.orderId);
 
   //! [promise.step.run.saved-date] TS2339
   (await step.run("a", () => ({ at: new Date() }))).at./*!*/getTime();
@@ -95,15 +99,35 @@ export const cases = async () => {
   //= twin
   (await step.waitForEvent("a", { event: "a", schema: Receipt, timeout: "1d" }))?.receiptId;
 
-  //! [promise.step.wait-for-event.misspelled-event] TS2322
-  await step.waitForEvent("a", { /*!*/event: "order.o_1.aproved" });
+  //! [promise.step.wait-for-event.misspelled-event] TS2561
+  await step.waitForEvent("a", orderApproved({ /*!*/orderID: "o_1" }));
   //= twin
-  await step.waitForEvent("a", { event: orderApproved("o_1") });
+  await step.waitForEvent("a", orderApproved({ orderId: "o_1" }));
 
-  //! [promise.step.wait-for-event.missing-key-part] TS2322
-  await step.waitForEvent("a", { /*!*/event: "order.approved" });
+  //! [promise.step.wait-for-event.missing-key-part] TS2554
+  await step.waitForEvent("a", /*!*/orderApproved());
   //= twin
-  await step.waitForEvent("a", { event: orderApproved("o_1") });
+  await step.waitForEvent("a", orderApproved({ orderId: "o_1" }));
+
+  //! [promise.step.wait-for-event.misspelled-payload-field] TS2339
+  (await step.waitForEvent("a", orderApproved({ orderId: "o_1" })))?./*!*/bye;
+  //= twin
+  (await step.waitForEvent("a", orderApproved({ orderId: "o_1" })))?.by;
+
+  //! [promise.step.select.misspelled-payload-field] TS2339
+  (await step.select("a", { yes: orderApproved({ orderId: "o_1" }) })).value?./*!*/bye;
+  //= twin
+  (await step.select("a", { yes: orderApproved({ orderId: "o_1" }) })).value?.by;
+
+  //! [promise.ctx.wait-for-event.bare-key] TS2345
+  await ctx.waitForEvent(/*!*/"order.o_1.approved");
+  //= twin
+  await ctx.waitForEvent(orderApproved({ orderId: "o_1" }));
+
+  //! [promise.event.no-schema] TS2554
+  /*!*/defineEvent("day-closed");
+  //= twin
+  defineEvent("day-closed", Order);
 
   //! [promise.step.sleep.wrong-duration] TS2345
   await step.sleep("a", /*!*/"3 days");
@@ -113,12 +137,17 @@ export const cases = async () => {
   //! [promise.ctx.spawn.unknown-slug] TS2345
   await ctx.spawn(/*!*/"send-recept", { orderId: "1", email: "a@example.com" });
   //= twin
-  await ctx.spawn("send-receipt", { orderId: "1", email: "a@example.com" });
+  await ctx.spawn(sendReceipt, { orderId: "1", email: "a@example.com" });
 
   //! [promise.ctx.spawn.wrong-input] TS2322
-  await ctx.spawn("send-receipt", { /*!*/orderId: 1, email: "a@example.com" });
+  await ctx.spawn(sendReceipt, { /*!*/orderId: 1, email: "a@example.com" });
   //= twin
-  await ctx.spawn("send-receipt", { orderId: "1", email: "a@example.com" });
+  await ctx.spawn(sendReceipt, { orderId: "1", email: "a@example.com" });
+
+  //! [promise.ctx.spawn.timeout-without-wait] TS2345
+  await ctx.spawn(sendReceipt, { orderId: "1", email: "a@example.com" }, /*!*/{ timeout: "1m" });
+  //= twin
+  await ctx.spawn(sendReceipt, { orderId: "1", email: "a@example.com" }, { waitForRun: true, timeout: "1m" });
 
   //! [promise.ctx.continue.wrong-input] TS2322
   defineJob({ slug: "a", input: Order }, async (_input, run) => run.continue({ /*!*/orderId: 1 }));
@@ -191,9 +220,9 @@ export const cases = async () => {
   testWorkflow(reserveStock, { input: { orderId: "1", items: [] } });
 
   //! [promise.test-workflow.wrong-event-payload] TS2322
-  await testWorkflow(reserveStock, { input: { orderId: "1", items: [] } }).sendEvent(orderApproved("1"), { /*!*/by: 1 });
+  await testWorkflow(reserveStock, { input: { orderId: "1", items: [] } }).sendEvent(orderApproved({ orderId: "1" }).event, { /*!*/by: 1 });
   //= twin
-  await testWorkflow(reserveStock, { input: { orderId: "1", items: [] } }).sendEvent(orderApproved("1"), { by: "ana" });
+  await testWorkflow(reserveStock, { input: { orderId: "1", items: [] } }).sendEvent(orderApproved({ orderId: "1" }).event, { by: "ana" });
 
   //! [promise.client.trigger.unknown-slug] TS2345
   await client.jobs.trigger({ path: { job_id: JobId(/*!*/"send-recept") }, body: { payload: { orderId: "1", email: "a@example.com" } } });
@@ -211,19 +240,74 @@ export const cases = async () => {
   (await client.triggerAndWait({ path: { job_id: JobId("send-receipt") }, body: {} })).result?.receiptId;
 
   //! [promise.client.workflow-trigger.wrong-input] TS2322
-  await client.workflows.trigger({ path: { workflow_id: WorkflowId(checkout.name) }, body: { payload: { /*!*/orderId: 1 } } });
+  await client.workflows.trigger({ path: { workflow_id: WorkflowId(checkout.slug) }, body: { payload: { /*!*/orderId: 1 } } });
   //= twin
-  await client.workflows.trigger({ path: { workflow_id: WorkflowId(checkout.name) }, body: { payload: { orderId: "1" } } });
+  await client.workflows.trigger({ path: { workflow_id: WorkflowId(checkout.slug) }, body: { payload: { orderId: "1" } } });
 
   //! [promise.client.send-event.misspelled-event] TS2322
   await client.events.send({ body: { /*!*/key: "order.o_1.aproved", payload: { by: "ana" } } });
   //= twin
-  await client.events.send({ body: { key: orderApproved("o_1"), payload: { by: "ana" } } });
+  await client.events.send({ body: { key: orderApproved({ orderId: "o_1" }).event, payload: { by: "ana" } } });
 
   //! [promise.client.send-event.wrong-payload] TS2322
-  await client.events.send({ body: { key: orderApproved("o_1"), payload: { /*!*/by: 1 } } });
+  await client.events.send({ body: { key: orderApproved({ orderId: "o_1" }).event, payload: { /*!*/by: 1 } } });
   //= twin
-  await client.events.send({ body: { key: orderApproved("o_1"), payload: { by: "ana" } } });
+  await client.events.send({ body: { key: orderApproved({ orderId: "o_1" }).event, payload: { by: "ana" } } });
+
+  //! [promise.job.one-way-output] TS2375
+  defineJob({ slug: "a", input: Order, /*!*/output: OneWay }, () => ({ size: 1 }));
+  //= twin
+  defineJob({ slug: "a", input: Order, output: TwoWay }, () => ({ size: 1 }));
+
+  //! [promise.workflow.one-way-output] TS2375
+  defineWorkflow({ slug: "a", input: Order, /*!*/output: OneWay }, () => ({ size: 1 }));
+  //= twin
+  defineWorkflow({ slug: "a", input: Order, output: TwoWay }, () => ({ size: 1 }));
+
+  //! [promise.app.two-jobs-of-one-slug] TS2353
+  defineApp({ /*!*/jobs: [sendReceipt, defineJob({ slug: "send-receipt", input: Order }, () => null)] });
+  //= twin
+  defineApp({ jobs: [sendReceipt, defineJob({ slug: "send-copy", input: Order }, () => null)] });
+
+  //! [promise.app.two-events-of-one-key] TS2353
+  defineApp({ /*!*/events: [orderApproved, defineEvent("order.{orderId}.approved", Order)] });
+  //= twin
+  defineApp({ events: [orderApproved, defineEvent("order.{orderId}.refused", Order)] });
+
+  //! [promise.app.workflow-in-jobs] TS2353
+  defineApp({ /*!*/jobs: [checkout] });
+  //= twin
+  defineApp({ workflows: [checkout] });
+
+  //! [promise.app.job-in-workflows] TS2353
+  defineApp({ /*!*/workflows: [sendReceipt] });
+  //= twin
+  defineApp({ jobs: [sendReceipt] });
+
+  //! [promise.serve.workflow-in-jobs] TS2353
+  serve({ /*!*/jobs: [sendReceipt, checkout] });
+  //= twin
+  serve({ jobs: [sendReceipt], workflows: [checkout] });
+
+  //! [promise.app.event-written-in-the-list] TS2339
+  defineApp({ events: [defineEvent("day-closed", Order)] }).events[0]./*!*/kee;
+  //= twin
+  defineApp({ events: [defineEvent("day-closed", Order)] }).events[0].key satisfies "day-closed";
+
+  //! [promise.serve.misspelled-option] TS2561
+  serve({ jobs: [sendReceipt], /*!*/signingsecret: "whsec" });
+  //= twin
+  serve({ jobs: [sendReceipt], signingSecret: "whsec" });
+
+  //! [promise.worker.workflow-in-jobs] TS2353
+  createWorker({ /*!*/jobs: [checkout] });
+  //= twin
+  createWorker({ workflows: [checkout] });
+
+  //! [promise.worker.job-in-workflows] TS2353
+  createWorker({ /*!*/workflows: [sendReceipt] });
+  //= twin
+  createWorker({ jobs: [sendReceipt] });
 
   //! [promise.client.old-api-url] TS2353
   createClient({ /*!*/baseUrl: "https://api.example.com" });

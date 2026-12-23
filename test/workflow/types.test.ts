@@ -1,10 +1,10 @@
 import { describe, expect, expectTypeOf, test } from "bun:test";
 import { Schema } from "effect";
 import { z } from "zod";
+import type { InputOf, OutputOf } from "../../src/definition/carried";
+import { defineJob } from "../../src/job/define";
 import type {
-  InputOf,
   Jsonified,
-  OutputOf,
   RaceResult,
   StandardSchema,
   WorkflowDefinition,
@@ -46,7 +46,7 @@ describe("workflow types", () => {
 
   test("defineWorkflow carries the input and output types", () => {
     const flow = defineWorkflow(
-      { name: "typed" },
+      { slug: "typed" },
       async (input: { id: string }, step) => {
         const at = await step.run("at", () => new Date());
         expectTypeOf(at).toEqualTypeOf<string>();
@@ -68,13 +68,13 @@ describe("workflow types", () => {
       }
     );
     expectTypeOf(flow).toEqualTypeOf<
-      WorkflowDefinition<{ id: string }, { id: string; at: string }>
+      WorkflowDefinition<"typed", { id: string }, { id: string; at: string }>
     >();
-    expect(flow.name).toBe("typed");
+    expect(flow.slug).toBe("typed");
   });
 
   test("misuse of the step API does not compile", () => {
-    const flow = defineWorkflow({ name: "misuse" }, async (_input, step) => {
+    const flow = defineWorkflow({ slug: "misuse" }, async (_input, step) => {
       // @ts-expect-error a duration is milliseconds or a number and ms, s, m, h or d
       await step.sleep("nap", "1y");
       // @ts-expect-error a run needs its function
@@ -88,10 +88,10 @@ describe("workflow types", () => {
       return [at, text];
     });
     expect(() =>
-      // @ts-expect-error a workflow needs a name
+      // @ts-expect-error a workflow needs a slug
       defineWorkflow({}, () => 1)
     ).toThrow("is not valid");
-    expect(flow.name).toBe("misuse");
+    expect(flow.slug).toBe("misuse");
   });
 
   test("the steps that wait, group and mark carry their types", () => {
@@ -102,15 +102,15 @@ describe("workflow types", () => {
         validate: (value) => ({ value: value as { tracking: string } }),
       },
     };
-    const sendEmail = {
-      slug: "send-email",
-      run: (input: { to: string }) => ({ sent: input.to.length > 0 }),
-    };
-    const child = defineWorkflow({ name: "child" }, (input: { n: number }) => ({
+    const sendEmail = defineJob(
+      { slug: "send-email", input: z.object({ to: z.string() }) },
+      (input) => ({ sent: input.to.length > 0 })
+    );
+    const child = defineWorkflow({ slug: "child" }, (input: { n: number }) => ({
       at: new Date(),
       n: input.n,
     }));
-    const flow = defineWorkflow({ name: "waits" }, async (_input, step) => {
+    const flow = defineWorkflow({ slug: "waits" }, async (_input, step) => {
       const shipped = await step.waitForEvent("shipped", {
         event: "order.shipped",
         schema: tracking,
@@ -150,7 +150,7 @@ describe("workflow types", () => {
       ).toEqualTypeOf<void>();
       return 1;
     });
-    expect(flow.name).toBe("waits");
+    expect(flow.slug).toBe("waits");
   });
 
   test("a declared error has its type as its tag and typed data", () => {
@@ -170,7 +170,7 @@ describe("workflow types", () => {
     expectTypeOf(declined).toMatchTypeOf<WorkflowError>();
     expectTypeOf(new Timeout().data).toEqualTypeOf<undefined>();
     const flow = defineWorkflow(
-      { name: "charge", errors: [CardDeclined, Timeout] },
+      { slug: "charge", errors: [CardDeclined, Timeout] },
       (_input: unknown) => 1
     );
     expectTypeOf(flow.errors).toEqualTypeOf<
@@ -179,18 +179,18 @@ describe("workflow types", () => {
   });
 
   test("misuse of the waits, groups and declared errors does not compile", () => {
-    const sendEmail = {
-      slug: "send-email",
-      run: (input: { to: string }) => input.to,
-    };
+    const sendEmail = defineJob(
+      { slug: "send-email", input: z.object({ to: z.string() }) },
+      (input) => input.to
+    );
     const child = defineWorkflow(
-      { name: "child" },
+      { slug: "child" },
       (input: { n: number }) => input.n
     );
     const CardDeclined = defineError("card_declined", {
       data: positive,
     });
-    const flow = defineWorkflow({ name: "misuse" }, async (_input, step) => {
+    const flow = defineWorkflow({ slug: "misuse" }, async (_input, step) => {
       // @ts-expect-error the input of a job is its type
       await step.invoke("email", sendEmail, { to: 1 });
       // @ts-expect-error the input of a child workflow is its type
@@ -213,7 +213,7 @@ describe("workflow types", () => {
     const missing = new CardDeclined();
     // @ts-expect-error the data of a declared error is the type of its schema
     const wrong = new CardDeclined("fraud");
-    expect([flow.name, missing.type, wrong.type]).toEqual([
+    expect([flow.slug, missing.type, wrong.type]).toEqual([
       "misuse",
       "card_declined",
       "card_declined",
@@ -230,7 +230,7 @@ describe("workflow types", () => {
       data: Schema.Struct({ code: Schema.String }),
     });
     const charge = defineWorkflow(
-      { name: "charge", input: Order, output: Amount, errors: [Declined] },
+      { slug: "charge", input: Order, output: Amount, errors: [Declined] },
       async (order, step) => {
         expectTypeOf(order).toEqualTypeOf<{
           readonly orderId: string;
@@ -269,7 +269,7 @@ describe("workflow types", () => {
       readonly code: string;
     }>();
     const zodFlow = defineWorkflow(
-      { name: "zod", input: z.object({ id: z.string() }) },
+      { slug: "zod", input: z.object({ id: z.string() }) },
       async (input) => input.id
     );
     expectTypeOf<InputOf<typeof zodFlow>>().toEqualTypeOf<{ id: string }>();
@@ -283,24 +283,24 @@ describe("workflow types", () => {
       data: Schema.Struct({ code: Schema.String }),
     });
     const wrongOutput = defineWorkflow(
-      { name: "wrong-output", output: Total },
+      { slug: "wrong-output", output: Total },
       // @ts-expect-error the code returns the type of the output schema
       async () => ({ total: "1" })
     );
     const wrongInput = defineWorkflow(
       // @ts-expect-error the input of the code is the type of the input schema
-      { name: "wrong-input", input: Order },
+      { slug: "wrong-input", input: Order },
       async (input: { orderId: number }) => input.orderId
     );
     const notSchema = () =>
       defineWorkflow(
         // @ts-expect-error a schema is an Effect Schema or a Standard Schema
-        { name: "not-a-schema", input: { orderId: "string" } },
+        { slug: "not-a-schema", input: { orderId: "string" } },
         async () => 1
       );
     // @ts-expect-error the data of a declared error is the type of its Effect Schema
     const wrongData = new Declined({ code: 1 });
-    expect([wrongOutput.name, wrongInput.name, typeof notSchema]).toEqual([
+    expect([wrongOutput.slug, wrongInput.slug, typeof notSchema]).toEqual([
       "wrong-output",
       "wrong-input",
       "function",

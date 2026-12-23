@@ -36,6 +36,7 @@ import {
   patchedStep,
   selectStep,
   sleepWait,
+  TimedOut,
   untilWait,
   waitStep,
 } from "../core/steps";
@@ -50,7 +51,7 @@ import { validName } from "../protocol/key";
 import type { Thrown } from "../thrown";
 import { isThrown } from "../thrown";
 import type { AnyDeclaredError } from "./declared";
-import { errorForCode, failureOf } from "./declared";
+import { errorForCode, failureOf, isErrorList } from "./declared";
 import { durationMs } from "./duration";
 import {
   checkChildOutput,
@@ -67,6 +68,7 @@ import type {
   AnyWorkflow,
   Duration,
   EventWait,
+  EventWaitOptions,
   InvokeOptions,
   StepRetryPolicy,
 } from "./types";
@@ -81,6 +83,8 @@ export type BranchCode = (
 export interface LabeledBranches {
   readonly entries: ReadonlyArray<readonly [string, BranchCode]>;
   readonly list: boolean;
+  /** The label of the first branch that is no function, which is a mistake. */
+  readonly notCode: string | undefined;
 }
 
 /** A wait of a select, as both flavors take it. @internal */
@@ -151,19 +155,21 @@ export interface Engine {
     name: string,
     time: unknown
   ) => Effect.Effect<void, EngineError, CoreServices>;
+  /** The payload, or none when the time of the wait ran out. */
   readonly waitForEvent: (
     name: string,
-    wait: EventWait<unknown>
-  ) => Effect.Effect<unknown, EngineError, CoreServices>;
+    wait: EventWait<unknown>,
+    options: EventWaitOptions | undefined
+  ) => Effect.Effect<Option.Option<unknown>, EngineError, CoreServices>;
 }
 
 const codes = new WeakMap<object, WorkflowCode>();
 
-/** What `registerCode` reads of a workflow: its name and its schemas. */
+/** What `registerCode` reads of a workflow: its slug and its schemas. */
 interface CheckedWorkflow {
   readonly input?: SchemaInput<unknown> | undefined;
-  readonly name: string;
   readonly output?: SchemaInput<unknown> | undefined;
+  readonly slug: string;
 }
 
 /**
@@ -175,7 +181,7 @@ const checkedCode = (
   workflow: CheckedWorkflow,
   code: WorkflowCode
 ): WorkflowCode => {
-  const { input: inputSchema, name, output: outputSchema } = workflow;
+  const { input: inputSchema, slug, output: outputSchema } = workflow;
   if (inputSchema === undefined && outputSchema === undefined) {
     return code;
   }
@@ -184,11 +190,11 @@ const checkedCode = (
       const checked =
         inputSchema === undefined
           ? input
-          : yield* checkInput(inputSchema, input, name);
+          : yield* checkInput(inputSchema, input, slug);
       const output = yield* code(checked, root);
       return outputSchema === undefined
         ? output
-        : yield* checkOutput(outputSchema, output, name);
+        : yield* checkOutput(outputSchema, output, slug);
     });
 };
 
@@ -221,17 +227,17 @@ export const workflowCode = (definition: object): WorkflowCode => {
 };
 
 /** Throws the mistake when a schema of a workflow is given and is not a schema. */
-const checkSchema = (name: unknown, side: string, schema: unknown): void => {
+const checkSchema = (slug: unknown, side: string, schema: unknown): void => {
   if (schema !== undefined && !isSchemaInput(schema)) {
     throw new WorkflowError(
-      `The ${side} schema of the workflow "${String(name)}" is not a schema: give an Effect Schema or a Standard Schema (Zod, Valibot, ArkType, ...).`,
+      `The ${side} schema of the workflow "${String(slug)}" is not a schema: give an Effect Schema or a Standard Schema (Zod, Valibot, ArkType, ...).`,
       { type: "strait.invalid_step", retry: false }
     );
   }
 };
 
 /**
- * Checks the name, the schemas and the errors of a workflow, as both flavors of `defineWorkflow` do. It throws the
+ * Checks the slug, the schemas and the errors of a workflow, as both flavors of `defineWorkflow` do. It throws the
  * mistake.
  *
  * @internal
@@ -239,33 +245,33 @@ const checkSchema = (name: unknown, side: string, schema: unknown): void => {
 export const checkDefinition = (options: {
   readonly errors?: unknown;
   readonly input?: unknown;
-  readonly name: unknown;
+  readonly name?: unknown;
   readonly output?: unknown;
+  readonly slug: unknown;
 }): readonly AnyDeclaredError[] => {
-  const { name } = options;
-  if (!validName(name)) {
+  const { name, slug } = options;
+  if (slug === undefined && name !== undefined) {
     throw new WorkflowError(
-      `The workflow name "${String(name)}" is not valid: a name has 1 to 255 characters and no control characters.`,
+      `The workflow "${String(name)}" has no slug. Since 0.8.0 its slug is \`slug\`, and \`name\` is a text for people: write slug: "${String(name)}".`,
       { type: "strait.invalid_step", retry: false }
     );
   }
-  checkSchema(name, "input", options.input);
-  checkSchema(name, "output", options.output);
+  if (!validName(slug)) {
+    throw new WorkflowError(
+      `The workflow slug "${String(slug)}" is not valid: a slug has 1 to 255 characters and no control characters.`,
+      { type: "strait.invalid_step", retry: false }
+    );
+  }
+  checkSchema(slug, "input", options.input);
+  checkSchema(slug, "output", options.output);
   const list = options.errors ?? [];
-  if (
-    !Array.isArray(list) ||
-    list.some(
-      (error: unknown) =>
-        typeof error !== "function" ||
-        typeof (error as { readonly type?: unknown }).type !== "string"
-    )
-  ) {
+  if (!isErrorList(list)) {
     throw new WorkflowError(
-      `The errors of the workflow "${String(name)}" are classes of defineError.`,
+      `The errors of the workflow "${String(slug)}" are classes of defineError.`,
       { type: "strait.invalid_step", retry: false }
     );
   }
-  return list as readonly AnyDeclaredError[];
+  return list;
 };
 
 /**
@@ -418,36 +424,27 @@ const targetOf = (
   const value = (
     typeof target === "object" && target !== null ? target : {}
   ) as Partial<{
-    readonly name: unknown;
     readonly slug: unknown;
     readonly errors: unknown;
     readonly output: unknown;
   }>;
   const { output } = value;
-  const childOf = (kind: "job" | "workflow", slug: string): Child => ({
-    slug,
-    check: isSchemaInput(output) ? outputCheck(kind, output) : undefined,
-  });
   const errors = Array.isArray(value.errors)
     ? (value.errors as readonly AnyDeclaredError[])
     : [];
-  if (codes.has(value) && typeof value.name === "string") {
-    return Result.succeed({
-      ref: { kind: "workflow", slug: value.name },
-      errors,
-      child: childOf("workflow", value.name),
-    });
-  }
   if (typeof value.slug === "string") {
     return Result.succeed({
-      ref: { kind: "job", slug: value.slug },
+      ref: { kind: codes.has(value) ? "workflow" : "job", slug: value.slug },
       errors,
-      child: childOf("job", value.slug),
+      child: {
+        slug: value.slug,
+        check: isSchemaInput(output) ? outputCheck(output) : undefined,
+      },
     });
   }
   return Result.fail(
     invalidStep(
-      "The target of an invoke is a workflow of defineWorkflow, or a job with a slug and a run function."
+      "The target of an invoke is a job of defineJob or a workflow of defineWorkflow, not its slug."
     )
   );
 };
@@ -532,20 +529,32 @@ const selectSpec = (
 export const labeled = <F>(
   branches: readonly F[] | Readonly<Record<string, F>>,
   code: (fn: F) => BranchCode
-): LabeledBranches =>
-  Array.isArray(branches)
-    ? {
-        list: true,
-        entries: (branches as readonly F[]).map(
-          (fn, index) => [String(index), code(fn)] as const
-        ),
-      }
-    : {
-        list: false,
-        entries: Object.entries(branches as Readonly<Record<string, F>>).map(
-          ([label, fn]) => [label, code(fn)] as const
-        ),
-      };
+): LabeledBranches => {
+  // A list has the keys "0", "1", ... too.
+  const given = Object.entries<F>(branches);
+  return {
+    list: Array.isArray(branches),
+    entries: given.map(([label, fn]) => [label, code(fn)] as const),
+    notCode: given.find(([, fn]) => typeof fn !== "function")?.[0],
+  };
+};
+
+/** The mistake of a group: a branch that is no function, or what the core refuses. */
+const checkBranches = (
+  branch: Branch,
+  kind: "all" | "race",
+  name: string,
+  { entries, notCode }: LabeledBranches
+) =>
+  notCode === undefined
+    ? checkGroup(
+        branch,
+        name,
+        entries.map(([label]) => label)
+      )
+    : invalidStep(
+        `step.${kind}("${name}") needs a function for the branch "${notCode}".`
+      );
 
 /** The values of an all, as a list for a list of branches and as an object for an object. */
 const valuesOf = (list: boolean, results: readonly Settled[]): unknown =>
@@ -596,7 +605,10 @@ const checkPicked = (
     return childOutput(child, picked.value, where, id);
   }
   const { schema } = wait;
-  return schema === undefined || picked.value === null
+  if (picked.value === TimedOut) {
+    return Effect.succeed(null);
+  }
+  return schema === undefined
     ? Effect.succeed(picked.value)
     : Effect.flatMap(keyOf(id), (key) =>
         checkPayload(schema, picked.value, where, key)
@@ -755,7 +767,11 @@ export const makeEngine = (
     );
   };
 
-  const waitForEvent: Engine["waitForEvent"] = (name, wait) => {
+  const waitForEvent: Engine["waitForEvent"] = (name, event, options) => {
+    const wait =
+      typeof event === "object" && event !== null
+        ? { ...event, ...options }
+        : event;
     const spec = eventSpec(wait);
     return call(
       "waitForEvent",
@@ -768,15 +784,20 @@ export const makeEngine = (
             return yield* spec.failure;
           }
           const value = yield* waitStep(branch, id, spec.success);
-          if (wait.schema === undefined || value === null) {
-            return value;
+          if (value === TimedOut) {
+            return Option.none();
+          }
+          if (wait.schema === undefined) {
+            return Option.some(value);
           }
           const key = yield* keyOf(id);
-          return yield* checkPayload(
-            wait.schema,
-            value,
-            `step.waitForEvent("${name}")`,
-            key
+          return Option.some(
+            yield* checkPayload(
+              wait.schema,
+              value,
+              `step.waitForEvent("${name}")`,
+              key
+            )
           );
         })
     );
@@ -820,11 +841,7 @@ export const makeEngine = (
         checkConcurrency(options?.concurrency) ??
         (branches.entries.length === 0
           ? undefined
-          : checkGroup(
-              branch,
-              name,
-              branches.entries.map(([label]) => label)
-            )),
+          : checkBranches(branch, "all", name, branches)),
       (id) =>
         Effect.gen(function* () {
           if (branches.entries.length === 0) {
@@ -855,12 +872,7 @@ export const makeEngine = (
       "race",
       name,
       groupShape,
-      () =>
-        checkGroup(
-          branch,
-          name,
-          branches.entries.map(([label]) => label)
-        ),
+      () => checkBranches(branch, "race", name, branches),
       (id) =>
         runGroup(
           branch,
@@ -965,19 +977,19 @@ export const makeEngine = (
 };
 
 /**
- * The code of each workflow by name, or the name that two workflows share.
+ * The code of each workflow by slug, or the slug that two workflows share.
  *
  * @internal
  */
-export const workflowsByName = (
+export const workflowsBySlug = (
   workflows: readonly AnyWorkflow[]
 ): Result.Result<ReadonlyMap<string, WorkflowCode>, string> => {
-  const byName = new Map<string, WorkflowCode>();
+  const bySlug = new Map<string, WorkflowCode>();
   for (const workflow of workflows) {
-    if (byName.has(workflow.name)) {
-      return Result.fail(workflow.name);
+    if (bySlug.has(workflow.slug)) {
+      return Result.fail(workflow.slug);
     }
-    byName.set(workflow.name, workflowCode(workflow));
+    bySlug.set(workflow.slug, workflowCode(workflow));
   }
-  return Result.succeed(byName);
+  return Result.succeed(bySlug);
 };

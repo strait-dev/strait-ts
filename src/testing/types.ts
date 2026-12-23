@@ -212,7 +212,7 @@ export interface TestCleanup {
  * import { defineWorkflow } from "@strait/ts";
  * import { testWorkflow, type TestOutcome } from "@strait/ts/testing";
  *
- * const checkout = defineWorkflow({ name: "checkout" }, async (input: { orderId: string }, step) => {
+ * const checkout = defineWorkflow({ slug: "checkout" }, async (input: { orderId: string }, step) => {
  *   await step.waitForEvent("paid", { event: `order.paid:${input.orderId}` });
  *   await step.sleep("cool-off", "1d");
  *   return { shipped: true };
@@ -320,7 +320,7 @@ export interface TestWorkflowOptions<Input> {
  * import { defineWorkflow } from "@strait/ts";
  * import { testWorkflow } from "@strait/ts/testing";
  *
- * const checkout = defineWorkflow({ name: "checkout" }, async (input: { orderId: string }, step) => {
+ * const checkout = defineWorkflow({ slug: "checkout" }, async (input: { orderId: string }, step) => {
  *   await step.waitForEvent("paid", { event: `order.paid:${input.orderId}` });
  *   await step.sleep("cool-off", "1d");
  *   return { shipped: true };

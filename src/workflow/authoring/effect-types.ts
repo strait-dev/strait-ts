@@ -5,20 +5,28 @@
  * @module
  */
 import type { Effect, Option } from "effect";
+import type {
+  AnySchema,
+  ErrorOf,
+  Handled,
+  InputOf,
+  OutputOf,
+} from "../../definition/carried";
+import type { EventRef } from "../../definition/event";
 import type { SchemaInput } from "../../job/schema";
 import type {
   AllOptions,
   Duration,
   EventWait,
-  InputOf,
+  EventWaitOptions,
   InvokeOptions,
   InvokeTarget,
   Jsonified,
-  OutputOf,
   RunOptions,
   SelectResult,
-  SelectWait,
+  SelectWaits,
   StepInfo,
+  WrittenWaits,
 } from "./types";
 import type { WorkflowError } from "./workflow-error";
 
@@ -200,29 +208,14 @@ export type UndeclaredError = WorkflowError & {
  */
 export type DeclaredOf<E> = Extract<E, WorkflowError>;
 
-/**
- * The declared errors of an invoke target, as instances.
- *
- * @example
- * ```ts
- * import { defineError, defineWorkflow } from "@strait/ts/effect";
- * import type { TargetErrors } from "@strait/ts/effect";
- * import { Effect } from "effect";
- *
- * const Timeout = defineError("timeout");
- * const child = defineWorkflow({ name: "child", errors: [Timeout] }, () => Effect.succeed(1));
- * type Child = TargetErrors<typeof child>; // the Timeout instance
- * ```
- */
-export type TargetErrors<T> = T extends {
-  readonly errors: ReadonlyArray<infer C>;
-}
-  ? C extends abstract new (
-      ...args: never[]
-    ) => infer I
-    ? I
-    : never
-  : never;
+/** The declared errors of the children of a select. */
+type ChildErrors<W> = {
+  [K in keyof W]: W[K] extends {
+    readonly invoke: infer T extends InvokeTarget;
+  }
+    ? ErrorOf<T>
+    : never;
+}[keyof W];
 
 /**
  * The steps of a workflow in the Effect API: the same methods as the Promise API, each returning an `Effect`. A step
@@ -234,7 +227,7 @@ export type TargetErrors<T> = T extends {
  * import { Effect } from "effect";
  * import { defineWorkflow } from "@strait/ts/effect";
  *
- * export const welcome = defineWorkflow({ name: "welcome" }, (input: { userId: string }, step) =>
+ * export const welcome = defineWorkflow({ slug: "welcome" }, (input: { userId: string }, step) =>
  *   Effect.gen(function* () {
  *     const user = yield* step.run("load-user", Effect.succeed({ id: input.userId }));
  *     yield* step.sleep("wait-a-day", "1d");
@@ -265,7 +258,7 @@ export interface EffectStep {
     target: T,
     input: InputOf<T>,
     options?: InvokeOptions
-  ) => Effect.Effect<Jsonified<OutputOf<T>>, UndeclaredError | TargetErrors<T>>;
+  ) => Effect.Effect<OutputOf<T>, UndeclaredError | ErrorOf<T>>;
   /** Whether this run takes the new way of the change `id`. The answer never changes for a run. */
   readonly patched: (id: string) => Effect.Effect<boolean, UndeclaredError>;
   /** Runs the branches at the same time; the first that ends decides. */
@@ -297,10 +290,10 @@ export interface EffectStep {
    * Waits for the first of several waits and gives its label and value. When two waits are met at once, over `serve()`
    * the one written first wins; on a worker, the one whose label sorts first. Do not rely on either.
    */
-  readonly select: <const W extends Readonly<Record<string, SelectWait>>>(
+  readonly select: <const W extends WrittenWaits>(
     name: string,
-    waits: W
-  ) => Effect.Effect<SelectResult<W>, UndeclaredError>;
+    waits: SelectWaits<W>
+  ) => Effect.Effect<SelectResult<W>, UndeclaredError | ChildErrors<W>>;
   /** Waits for a length of time, from 0 to 30 days. */
   readonly sleep: (
     name: string,
@@ -311,17 +304,19 @@ export interface EffectStep {
     name: string,
     time: Date | string
   ) => Effect.Effect<void, UndeclaredError>;
-  /** Waits for an event and gives its payload, or `Option.none()` after the timeout. */
+  /**
+   * Waits for an event and gives its payload, or `Option.none()` after the timeout. Give it an event of `defineEvent`,
+   * or a key and a schema. A payload that is `null` is `Option.some(null)` when the schema takes it.
+   */
   readonly waitForEvent: {
-    <Payload>(
+    <Payload extends AnySchema>(
       name: string,
-      wait: EventWait<Payload> & {
-        readonly schema: SchemaInput<Payload>;
-      }
-    ): Effect.Effect<Option.Option<Payload>, UndeclaredError>;
+      wait: EventRef<Payload> & EventWaitOptions,
+      options?: EventWaitOptions
+    ): Effect.Effect<Option.Option<Handled<Payload>>, UndeclaredError>;
     (
       name: string,
-      wait: EventWait
+      wait: EventWait & { readonly schema?: undefined }
     ): Effect.Effect<Option.Option<unknown>, UndeclaredError>;
   };
 }
