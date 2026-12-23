@@ -34,7 +34,7 @@ describe("useRunLogs", () => {
     }) as typeof fetch;
 
     const { result } = renderHook(() => useRunLogs("run_1"), {
-      wrapper: makeWrapper({ streams: { baseUrl: "https://api.test" } }),
+      wrapper: makeWrapper({ streams: { url: "https://api.test" } }),
     });
 
     await waitFor(() => expect(result.current.lines.length).toBe(2), {
@@ -53,7 +53,7 @@ describe("useRunLogs", () => {
       sent += 1;
       return Promise.resolve(new Response(null, { status: 404 }));
     }) as unknown as typeof fetch;
-    const wrapper = makeWrapper({ streams: { baseUrl: "https://api.test" } });
+    const wrapper = makeWrapper({ streams: { url: "https://api.test" } });
     for (const runId of [".", "..", ""]) {
       const { result, unmount } = renderHook(() => useRunLogs(runId), {
         wrapper,
@@ -72,6 +72,6 @@ describe("useRunLogs", () => {
       wrapper: makeWrapper(),
     });
     expect(result.current.lines).toEqual([]);
-    expect(result.current.isConnected).toBe(false);
+    expect(result.current.connection).toBe("idle");
   });
 });

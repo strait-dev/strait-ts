@@ -17,7 +17,9 @@ export const RENAMED = {
   connection: { intervalMs: "pollInterval" },
   runApi: { baseUrl: "apiUrl", timeoutMs: "timeout" },
   serve: { secret: "signingSecret" },
+  streams: { baseUrl: "url" },
   tool: { describe: "description", timeoutMs: "timeout" },
+  triggerJob: { jobId: "job", payload: "input" },
   wait: { intervalMs: "pollInterval", timeoutMs: "timeout" },
   worker: {
     drainTimeoutMs: "drainTimeout",

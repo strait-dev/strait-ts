@@ -20,12 +20,12 @@ describe("useRunMessages", () => {
       () => useRunMessages("run_1", (each) => heard.push(each)),
       { wrapper: makeWrapper({ client }) }
     );
-    expect(result.current.isStreaming).toBe(true);
-    await waitFor(() => expect(result.current.isStreaming).toBe(false));
+    expect(result.current.connection).toBe("connected");
+    await waitFor(() => expect(result.current.connection).toBe("closed"));
     expect(heard).toEqual([message(1), message(2)]);
     expect(result.current).toEqual({
       latest: message(2),
-      isStreaming: false,
+      connection: "closed",
       error: null,
     });
   });
@@ -46,7 +46,7 @@ describe("useRunMessages", () => {
       wrapper: makeWrapper({ client }),
     });
     await waitFor(() => expect(result.current.error).toBe(lost));
-    expect(result.current.isStreaming).toBe(false);
+    expect(result.current.connection).toBe("error");
   });
 
   test("another run lets the first stream go, and null goes back to idle", async () => {
@@ -61,13 +61,16 @@ describe("useRunMessages", () => {
     await waitFor(() => expect(result.current.latest).toEqual(message(1)));
     rerender({ id: "run_2" });
     // The message of the first run is never shown for the second.
-    expect(result.current).toMatchObject({ latest: null, isStreaming: true });
+    expect(result.current).toMatchObject({
+      latest: null,
+      connection: "connected",
+    });
     expect(client.released).toContain("run_1");
     rerender({ id: null });
     expect(client.released).toContain("run_2");
     expect(result.current).toEqual({
       latest: null,
-      isStreaming: false,
+      connection: "idle",
       error: null,
     });
     expect(client.subscribed).toEqual(["run_1", "run_2"]);

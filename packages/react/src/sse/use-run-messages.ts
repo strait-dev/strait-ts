@@ -3,20 +3,24 @@ import { useEffect, useState } from "react";
 
 import { useStraitClient } from "../context";
 import { asStraitError } from "../errors";
+import type { SSEConnectionState } from "./use-sse";
 
 /** What {@link useRunMessages} holds. */
 export type RunMessagesState = {
   /** The last message of the run's stream, or `null` before the first. */
   readonly latest: RunStreamMessage | null;
-  /** Whether the stream is open: it closes when the run has ended or on an error. */
-  readonly isStreaming: boolean;
+  /**
+   * `connected` while the run is followed, also while the client connects again by itself; `closed` once the run has
+   * ended.
+   */
+  readonly connection: SSEConnectionState;
   /** The error that closed the stream, if any. */
   readonly error: StraitError | null;
 };
 
 const IDLE: RunMessagesState = {
   latest: null,
-  isStreaming: false,
+  connection: "idle",
   error: null,
 };
 
@@ -39,7 +43,7 @@ export const useRunMessages = (
     }
     let stopped = false;
     const iterator = client.subscribe(runId as RunId)[Symbol.asyncIterator]();
-    setState({ latest: null, isStreaming: true, error: null });
+    setState({ latest: null, connection: "connected", error: null });
     const pump = async () => {
       try {
         // The iterator itself, so the cleanup can let it go.
@@ -56,12 +60,17 @@ export const useRunMessages = (
         if (!stopped) {
           setState((previous) => ({
             ...previous,
+            connection: "error",
             error: asStraitError(error),
           }));
         }
       } finally {
         if (!stopped) {
-          setState((previous) => ({ ...previous, isStreaming: false }));
+          setState((previous) =>
+            previous.connection === "error"
+              ? previous
+              : { ...previous, connection: "closed" }
+          );
         }
       }
     };

@@ -64,7 +64,7 @@ interface Caller {
     | typeof ServeConfigError
     | typeof WorkerError;
   readonly name: string;
-  readonly place: Exclude<Place, "connection">;
+  readonly place: Exclude<Place, "connection" | "streams" | "triggerJob">;
   /** Calls the function with options the types refuse. */
   readonly run: (old: object) => unknown;
 }

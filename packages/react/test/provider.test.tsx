@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react";
 
+import type { StraitStreams } from "../src/context";
 import { useRunStream, useStraitClient } from "../src/context";
 import { makeMockClient, makeWrapper } from "./helpers";
 
@@ -42,7 +43,7 @@ describe("StraitProvider / useStraitClient", () => {
   });
 
   test("gives the stream settings, and the v2 stream URL under their base URL", () => {
-    const streams = { baseUrl: "https://api.test/", headers: { a: "b" } };
+    const streams = { url: "https://api.test/", headers: { a: "b" } };
     const { result } = renderHook(() => useRunStream("run/1", "log-stream"), {
       wrapper: makeWrapper({ streams }),
     });
@@ -51,6 +52,19 @@ describe("StraitProvider / useStraitClient", () => {
       headers: { a: "b" },
       error: null,
     });
+  });
+
+  test("refuses the old name of the stream settings, which would leave the hooks idle", () => {
+    const streams = { baseUrl: "https://api.test" } as unknown as StraitStreams;
+    expect(() =>
+      renderHook(() => useStraitClient(), { wrapper: makeWrapper({ streams }) })
+    ).toThrow(
+      expect.objectContaining({
+        code: "strait.invalid_config",
+        field: "streams.baseUrl",
+        message: expect.stringContaining("it is url now"),
+      })
+    );
   });
 
   test("without stream settings a run has no stream URL, and no error", () => {

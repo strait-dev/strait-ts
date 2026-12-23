@@ -264,8 +264,49 @@ Every REST operation is a method: `client.<domain>.<method>({ path, query, body 
 one, so a retry never runs a job twice. Ids are checked before they go into a path; a
 wrong one is `strait.invalid_input`. An error of the network says why in its message and keeps the error of
 the runtime as `cause`; the stack starts at your line. `client.subscribe` connects again after a drop, reads the run
-for what it missed, and throws after 10 tries in a row that failed. Never put an API key in browser code: `createClient({ apiKey })` throws there. Call a route of
-your server that adds the key, and pass the session of the visitor in `headers`.
+for what it missed, and throws after 10 tries in a row that failed. Never put an API key in browser code: `createClient({ apiKey })` throws there. Pages use the route
+and the hooks below.
+
+## Use runs in a React page
+
+```ts
+// app/api/strait/browser/route.ts: the server. It holds the API key.
+import { createBrowserRoute } from "@strait/ts/browser-route";
+import { sendWelcomeEmail } from "./jobs";
+
+declare const userOf: (request: Request) => Promise<{ readonly id: string } | null>;
+
+const route = createBrowserRoute({
+  allow: [sendWelcomeEmail],
+  authorize: async ({ request, input }) => {
+    const user = await userOf(request);
+    return user !== null && user.id === input.userId;
+  },
+});
+export { route as GET, route as POST };
+```
+
+```tsx
+// The page. It imports only the type of the app.
+import { createHooks } from "@strait/react";
+import type { App } from "./app";
+
+const { useTrigger } = createHooks<App>();
+
+export const Welcome = ({ userId, email }: { readonly userId: string; readonly email: string }) => {
+  const { trigger, run, error, isLoading } = useTrigger("send-welcome-email");
+  return (
+    <button disabled={isLoading} onClick={() => trigger({ userId, email })} type="button">
+      {error?.message ?? run?.error?.message ?? run?.status ?? "Send"}
+    </button>
+  );
+};
+```
+
+- `authorize` decides on every trigger and every read. Always compare the input or the `runId` with the user of the
+  request; `authorize: () => true` opens the jobs of `allow` to everybody.
+- `import type` for the app: a value import would put the code of your jobs in the page.
+- `error` is a request that failed; `run.error` is why the run failed. More: `docs/react.md`.
 
 ## Register and code versions
 

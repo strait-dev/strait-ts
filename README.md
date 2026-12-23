@@ -172,8 +172,12 @@ An option wins over its variable, and an empty variable counts as not set. A run
 Cloudflare Worker without `nodejs_compat`, gets the options as arguments. `readStraitEnv()` from `@strait/ts/node`
 gives every variable of the SDK, `STRAIT_TIMEOUT_MS` too, which `createClient()` does not read.
 
-An API key must never be in a page: a browser shows it to every visitor. `createClient({ apiKey })` throws there. Send
-the calls through a route of your server that adds the key, and pass the session of the visitor in `headers`:
+An API key must never be in a page: a browser shows it to every visitor. `createClient({ apiKey })` throws there. For
+the pages of your users, mount `createBrowserRoute()` on your server and use the typed hooks of `@strait/react`: the
+route holds the key, and lets a user trigger and read only what you allow. See [`docs/react.md`](./docs/react.md).
+
+A dashboard for your own team can call the whole REST API through a proxy of yours that checks who is asking and adds
+the key:
 
 ```ts
 import { createClient } from "@strait/ts";

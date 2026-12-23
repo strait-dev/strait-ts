@@ -9,8 +9,8 @@ stay as they are: `path: { job_id }`, `run.started_at`.
 2. Run `tsc`. An old name does not compile.
 3. Rename it by the table below.
 4. Start the app once. In JavaScript, and in options the compiler does not see, an old name is refused at run time:
-   `createClient`, `createWorker`, `serve`, `register`, `defineTool`, `waitForRun`, `triggerAndWait` and
-   `useStraitConnection` give an error that says the new name.
+   `createClient`, `createWorker`, `serve`, `register`, `defineTool`, `waitForRun`, `triggerAndWait`, `StraitProvider`,
+   `useTriggerJob` and `useStraitConnection` give an error that says the new name.
 
 A coding agent can do this move: point it at this file and the root `AGENTS.md`.
 
@@ -39,6 +39,9 @@ A coding agent can do this move: point it at this file and the root `AGENTS.md`.
 | `makeHttpRunApi`, `httpRunApiLayer` of `@strait/ts/effect` | `baseUrl: "https://..."` | `apiUrl: "https://..."` |
 | | `timeoutMs: 30_000` | `timeout: "30s"` |
 | `useStraitConnection` of `@strait/react` | `intervalMs: 30_000` | `pollInterval: "30s"` |
+| `StraitProvider streams` of `@strait/react` | `baseUrl: "/api/proxy"` | `url: "/api/proxy"` |
+| `useTriggerJob` of `@strait/react`: `mutate` | `jobId: "job_01HX8BQNP4"` | `job: "send-receipt"` |
+| | `payload: { orderId }` | `input: { orderId }` |
 
 ### Fields
 
@@ -47,6 +50,9 @@ A coding agent can do this move: point it at this file and the root `AGENTS.md`.
 | A message of `client.subscribe` | `message.run_id` | `message.runId` |
 | | `message.event_id` | `message.eventId` |
 | `error` of every hook of `@strait/react` | `unknown`, and `undefined` for none | `StraitError` or `null` |
+| Every hook of `@strait/react` with a stream | `isStreaming`, `isConnected`, `connectionState` | `connection`: `"idle"`, `"connecting"`, `"connected"`, `"reconnecting"`, `"error"` or `"closed"` |
+| `useRunStatus` of `@strait/react` | `runError` | `run.error`, with its `type` and `message` |
+| | `result`, `status` | `run.output`, `run.status` |
 
 ### Imports and names
 
@@ -73,6 +79,9 @@ A coding agent can do this move: point it at this file and the root `AGENTS.md`.
 | `detachedRunContext()` | `testJob` of `@strait/ts/testing` |
 | `createRunContextFromClient(...)`, `CreateRunContextOptions`, `StraitClientLike` | gone; the handler gets its `ctx` |
 | `createPipelineRequest(...)` of `@strait/ts` | `registerPipeline`, or `createPipelineRequest` of `@strait/ts/effect` |
+| `useRealtimeTrigger(jobId)` of `@strait/react` | [`useTrigger(slug)`](#the-react-hooks) of `createHooks` |
+| `useRunStatus(runId)`, `useTriggerJob()` of `@strait/react` | `useRunStatus(slug, runId)`, `useTriggerJob()` of `createHooks` |
+| `mutate({ idempotencyKey })` of `useTriggerJob` | gone: trigger on your server to set a key |
 | `resolveCodeVersion` of `@strait/ts` | `resolveCodeVersion` of `@strait/ts/node` |
 
 ## Definitions
@@ -204,6 +213,34 @@ await client.sendEvent(approved({ orderId }), { by });
 ```
 
 They need no id: the client finds the job by its slug. See [Trigger runs](./client.md).
+
+## The React hooks
+
+The hooks that trigger and follow a run have the types of your app now, and call a route of your server that decides
+who may do what. The proxy you wrote for them can go.
+
+```tsx fragment
+// 0.7
+const { trigger, run } = useRealtimeTrigger("job_01HX8BQNP4");
+const { result, runError } = useRunStatus(runId);
+
+// 0.8, in one file of the page
+export const { useTrigger, useRunStatus } = createHooks<App>();
+
+// and in a component
+const { trigger, run } = useTrigger("send-receipt");
+const { run } = useRunStatus("send-receipt", runId); // run.output, run.error
+```
+
+1. Mount [`createBrowserRoute`](./react.md#the-route-of-your-server) at `/api/strait/browser`, with the jobs a browser
+   may use and the function that decides.
+2. Make the hooks once with `createHooks<App>()`, and import them from there.
+3. Give them the slug of the job in place of its id.
+
+`StraitProvider` stays for a dashboard of a whole project: `useJobs`, `useRuns`, `useRun`, `useCancelRun`,
+`useWorkflowProgress`, `useRunLogs` and `useLLMStream(runId)`. Such a page still needs a proxy of your own, that lets only
+your team in. `initialRetryDelay` and `maxRetryDelay` of `useSSE` take a duration such as `"2s"`; a number still means
+milliseconds.
 
 ## Durations
 

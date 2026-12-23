@@ -6,10 +6,11 @@ import type { BuildMetafile } from "bun";
 import { build, gzipSync } from "bun";
 import { rolldown } from "rolldown";
 
-/** The entries that must run on every runtime: the root, the verifier, serve() and its Web hosts. */
+/** The entries that must run on every runtime: the root, the verifier, the browser route, serve() and its Web hosts. */
 const EDGE_ENTRIES = [
   "src/index.ts",
   "src/verify/index.ts",
+  "src/browser-route/index.ts",
   "src/serve/index.ts",
   "src/serve/cloudflare.ts",
   "src/serve/sveltekit.ts",

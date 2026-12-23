@@ -37,7 +37,7 @@ describe("useFetchSSE", () => {
       rendered.push(state.data);
       return state;
     });
-    await waitFor(() => expect(result.current.isConnected).toBe(true));
+    await waitFor(() => expect(result.current.connection).toBe("connected"));
     write("data: 1\n\ndata: 2\n\ndata: 3\n\n");
     await wait(20);
     expect(heard).toEqual([1, 2, 3]);
@@ -87,7 +87,7 @@ describe("useFetchSSE", () => {
     const { result } = renderHook(() =>
       useFetchSSE("https://api.test/stream", { maxRetries: 0 })
     );
-    await waitFor(() => expect(result.current.connectionState).toBe("error"));
+    await waitFor(() => expect(result.current.connection).toBe("error"));
     expect(result.current.error?.code).toBe("strait.transport");
   });
 });

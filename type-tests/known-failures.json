@@ -1,17 +1,5 @@
 [
   {
-    "id": "react.use-realtime-trigger",
-    "state": "not-exact",
-    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
-    "id": "react.use-run-status",
-    "state": "not-exact",
-    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
     "id": "test-job.error.data",
     "state": "not-exact",
     "why": "The test helpers do not carry the declared errors, the outputs of children and the payloads of events.",
@@ -27,30 +15,6 @@
     "id": "promise.test-workflow.wrong-event-payload",
     "state": "accepted",
     "why": "An event has no definition: its key is any string and its payload `unknown`.",
-    "until": "phase 2"
-  },
-  {
-    "id": "react.use-trigger-job.unknown-slug",
-    "state": "accepted",
-    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
-    "id": "react.use-trigger-job.wrong-input",
-    "state": "accepted",
-    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
-    "id": "react.use-realtime-trigger.wrong-input",
-    "state": "accepted",
-    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
-    "id": "react.use-run-status.misspelled-output-field",
-    "state": "twin-refused",
-    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
     "until": "phase 2"
   },
   {
@@ -75,24 +39,6 @@
     "id": "public.unknown.TestRun.sendEvent.payload",
     "state": "public",
     "why": "The test helpers do not carry the declared errors, the outputs of children and the payloads of events.",
-    "until": "phase 2"
-  },
-  {
-    "id": "public.unknown.UseRunStatusResult.result",
-    "state": "public",
-    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
-    "id": "public.unknown.UseRealtimeTriggerResult.trigger.payload",
-    "state": "public",
-    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
-    "id": "public.unknown.TriggerJobInput.payload",
-    "state": "public",
-    "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
     "until": "phase 2"
   },
   {

@@ -137,7 +137,8 @@ export interface StraitClient<A extends AnyApp | undefined = undefined>
   readonly waitForRun: (runId: RunId, options?: WaitOptions) => Promise<Run>;
 }
 
-const services = (fetch: FetchLike | undefined) => {
+/** The services a client needs, on the global `fetch` or one of the user. */
+export const services = (fetch: FetchLike | undefined) => {
   const live = Layer.mergeAll(
     FetchHttpClient.layer,
     SecureRandom.layerWebCrypto

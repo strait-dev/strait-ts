@@ -31,7 +31,7 @@ How the root stays free of Effect types:
   `job/serve-call.ts`, and `client/_generated/effect-domains.ts` beside `domains.ts`. Plain types live in
   `client/types.ts`, `client/error-codes.ts`, `job/types.ts` and `standard-schema.ts`, which import nothing from
   Effect, as do `client/caller.ts`, `client/network-error.ts`, `client/path-value.ts` and `client/sse-parser.ts`. The
-  last two are built into `@strait/react` as well. `src/errors.ts` gives the Promise entry its error classes as plain interfaces.
+  last two and `browser-route/wire.ts` are built into `@strait/react` as well. `src/errors.ts` gives the Promise entry its error classes as plain interfaces.
 - `tsdown.config.ts` treats a package import as free of side effects, so a declaration that tree-shaking drops
   takes its `import "effect"` with it.
 - `test/parity/entries.test.ts` builds the package, walks the declaration files of every Promise entry and fails
@@ -69,7 +69,7 @@ fails the check.
 
 Two places may step outside the rules, and both are named in `tsconfig.json`, not in comments: the Promise API adapter
 (it calls `Effect.runPromise` at the edge: `client/promise.ts`, `client/run-promise.ts`, `job/promise.ts`,
-`job/bridge.ts`, `job/define.ts`, `job/serve-call.ts`), the host adapters in `src/serve/<host>.ts`, and
+`job/bridge.ts`, `job/define.ts`, `job/serve-call.ts`, `browser-route/index.ts`), the host adapters in `src/serve/<host>.ts`, and
 `src/node/node-fs.ts`, the Node edge that provides `FileSystem` and `Path` on `node:fs/promises` (the SDK depends on no
 Effect platform package).
 

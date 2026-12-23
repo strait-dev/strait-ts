@@ -1,11 +1,16 @@
-import type { StraitError } from "@strait/ts";
+import type { Duration, StraitError } from "@strait/ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+// Built into this package, so an option reads as one of the client.
+import { LONGEST_TIMER_MS, readDuration } from "../../../../src/duration";
 import { hookError } from "../errors";
 import { hearMessage } from "./message";
 import { useFetchSSE } from "./use-fetch-sse";
 
-/** Granular SSE connection state. */
+/**
+ * Where a stream stands, in the `connection` of every hook that has one: `idle` before there is anything to follow,
+ * `connecting`, `connected`, `reconnecting` after a drop, `error` when it stopped with one, and `closed` at its end.
+ */
 export type SSEConnectionState =
   "idle" | "connecting" | "connected" | "reconnecting" | "error" | "closed";
 
@@ -15,10 +20,8 @@ export type SSEConnectionState =
 export type UseSSEResult<T> = {
   /** The latest parsed event data, or `null` before the first event. */
   readonly data: T | null;
-  /** Whether the connection is currently open. */
-  readonly isConnected: boolean;
-  /** Granular connection state for UI indicators. */
-  readonly connectionState: SSEConnectionState;
+  /** Where the stream stands. */
+  readonly connection: SSEConnectionState;
   /** The last error, if any. */
   readonly error: StraitError | null;
   /** Number of reconnection attempts since last successful connection. */
@@ -48,10 +51,10 @@ export type UseSSEOptions = {
    * a stream that the server ended counts as well.
    */
   readonly maxRetries?: number;
-  /** Initial retry delay in milliseconds. */
-  readonly initialRetryDelay?: number;
-  /** Maximum retry delay in milliseconds. */
-  readonly maxRetryDelay?: number;
+  /** The pause before the first retry: milliseconds, or a duration such as `"2s"`. It grows with each retry. Default: `"1s"`. */
+  readonly initialRetryDelay?: Duration;
+  /** The longest pause between two retries: milliseconds, or a duration. Default: `"30s"`. */
+  readonly maxRetryDelay?: Duration;
   /**
    * Custom headers to send with the SSE request.
    *
@@ -82,9 +85,30 @@ export type UseSSEOptions = {
 };
 
 const DEFAULT_MAX_RETRIES = 10;
-const DEFAULT_INITIAL_RETRY_DELAY = 1000;
-const DEFAULT_MAX_RETRY_DELAY = 30_000;
 const BACKOFF_MULTIPLIER = 2;
+
+/** The two pauses in milliseconds, or the error of an option that is wrong. */
+const delaysOf = (
+  options: UseSSEOptions | undefined
+): { readonly initial: number; readonly most: number } | StraitError => {
+  const read = (
+    name: "initialRetryDelay" | "maxRetryDelay",
+    value: Duration
+  ) => {
+    const ms = readDuration(name, value, { most: LONGEST_TIMER_MS });
+    return typeof ms === "number"
+      ? ms
+      : hookError("strait.invalid_config", `${ms.what}. ${ms.fix}`, {
+          field: name,
+        });
+  };
+  const initial = read("initialRetryDelay", options?.initialRetryDelay ?? "1s");
+  const most = read("maxRetryDelay", options?.maxRetryDelay ?? "30s");
+  if (typeof initial !== "number") {
+    return initial;
+  }
+  return typeof most === "number" ? { initial, most } : most;
+};
 
 /**
  * Internal hook that manages a Server-Sent Events connection.
@@ -94,19 +118,25 @@ const BACKOFF_MULTIPLIER = 2;
  * - Last-Event-ID replay for seamless recovery
  * - Named event type support (not just `message`)
  * - Manual `close()` and `reconnect()` controls
- * - Granular connection state for UI indicators
+ * - One value that says where the stream stands
  * - Proper cleanup of timers on unmount
  *
- * Pass `null` as `url` to disable the connection.
+ * Pass `null` as `url` to disable the connection. With an option that is wrong it does not connect, and `error` says
+ * why.
  *
- * @param url - The SSE endpoint URL, or `null` to disable.
+ * @param address - The SSE endpoint URL, or `null` to disable.
  * @param options - Connection configuration.
  * @returns Connection state, data, controls, and error info.
  */
 export const useSSE = <T = unknown>(
-  url: string | null,
+  address: string | null,
   options?: UseSSEOptions
 ): UseSSEResult<T> => {
+  const delays = delaysOf(options);
+  const wrong = "code" in delays ? delays : undefined;
+  const { initial: initialRetryDelay, most: maxRetryDelay } =
+    "code" in delays ? { initial: 0, most: 0 } : delays;
+  const url = wrong === undefined ? address : null;
   const transport = options?.transport ?? "eventsource";
 
   // Fetch-based transport: delegate entirely to useFetchSSE
@@ -117,8 +147,8 @@ export const useSSE = <T = unknown>(
           headers: options?.headers,
           onMessage: options?.onMessage,
           maxRetries: options?.maxRetries,
-          initialRetryDelay: options?.initialRetryDelay,
-          maxRetryDelay: options?.maxRetryDelay,
+          initialRetryDelay,
+          maxRetryDelay,
         }
       : undefined
   );
@@ -127,8 +157,7 @@ export const useSSE = <T = unknown>(
   const esUrl = transport === "eventsource" ? url : null;
 
   const [data, setData] = useState<T | null>(null);
-  const [connectionState, setConnectionState] =
-    useState<SSEConnectionState>("idle");
+  const [connection, setConnection] = useState<SSEConnectionState>("idle");
   const [error, setError] = useState<StraitError | null>(null);
   const [retryCount, setRetryCount] = useState(0);
 
@@ -147,9 +176,6 @@ export const useSSE = <T = unknown>(
   });
 
   const maxRetries = options?.maxRetries ?? DEFAULT_MAX_RETRIES;
-  const initialRetryDelay =
-    options?.initialRetryDelay ?? DEFAULT_INITIAL_RETRY_DELAY;
-  const maxRetryDelay = options?.maxRetryDelay ?? DEFAULT_MAX_RETRY_DELAY;
 
   const calculateRetryDelay = useCallback(
     (attempt: number): number => {
@@ -180,9 +206,7 @@ export const useSSE = <T = unknown>(
     }
 
     cleanup();
-    setConnectionState(
-      retryCountRef.current > 0 ? "reconnecting" : "connecting"
-    );
+    setConnection(retryCountRef.current > 0 ? "reconnecting" : "connecting");
 
     const separator = esUrl.includes("?") ? "&" : "?";
     const fullUrl = lastEventIdRef.current
@@ -198,7 +222,7 @@ export const useSSE = <T = unknown>(
     es.onopen = () => {
       retryCountRef.current = 0;
       setRetryCount(0);
-      setConnectionState("connected");
+      setConnection("connected");
       setError(null);
     };
 
@@ -219,7 +243,7 @@ export const useSSE = <T = unknown>(
     }
 
     es.onerror = () => {
-      setConnectionState(
+      setConnection(
         es.readyState === EventSource.CLOSED ? "error" : "reconnecting"
       );
 
@@ -237,7 +261,7 @@ export const useSSE = <T = unknown>(
             connect();
           }, delay);
         } else {
-          setConnectionState("error");
+          setConnection("error");
           setError(
             hookError(
               "strait.transport",
@@ -252,7 +276,7 @@ export const useSSE = <T = unknown>(
 
   const close = useCallback(() => {
     cleanup();
-    setConnectionState("closed");
+    setConnection("closed");
   }, [cleanup]);
 
   const reconnect = useCallback(() => {
@@ -269,18 +293,11 @@ export const useSSE = <T = unknown>(
     };
   }, [connect, cleanup]);
 
-  // Return fetch transport result when active, otherwise EventSource result
-  if (transport === "fetch") {
-    return fetchResult;
-  }
-
-  return {
-    data,
-    isConnected: connectionState === "connected",
-    connectionState,
-    error,
-    retryCount,
-    close,
-    reconnect,
-  };
+  const result: UseSSEResult<T> =
+    transport === "fetch"
+      ? fetchResult
+      : { data, connection, error, retryCount, close, reconnect };
+  return wrong === undefined
+    ? result
+    : { ...result, connection: "error", error: wrong };
 };

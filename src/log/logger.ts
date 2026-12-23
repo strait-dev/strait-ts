@@ -31,6 +31,7 @@ export interface LogEntry {
   /**
    * What happened:
    *
+   * - `browser_call`: the browser route refused a call or could not answer it.
    * - `attempt_failed`: an attempt of a job, a workflow call, a step or a tool failed.
    * - `connected`, `connect_failed`, `disconnected`, `reconnected`: the connection of a worker.
    * - `stopped`: a worker stopped on an error.
@@ -39,6 +40,7 @@ export interface LogEntry {
    */
   readonly event:
     | "attempt_failed"
+    | "browser_call"
     | "connect_failed"
     | "connected"
     | "disconnected"

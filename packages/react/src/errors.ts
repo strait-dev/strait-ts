@@ -46,18 +46,17 @@ export const asStraitError = (error: unknown): StraitError =>
         cause: error,
       });
 
-/** Why a stream could not be read. The text of the browser stays in `cause`, without the headers that were sent. */
+/** Why a stream could not be read, or what else failed. The text of the browser stays in `cause`, without the headers that were sent. */
 export const streamError = (
   error: unknown,
-  headers: Readonly<Record<string, string>> | undefined
+  headers: Readonly<Record<string, string>> | undefined,
+  what = "The stream could not be read"
 ): StraitError =>
   isStraitError(error)
     ? error
-    : hookError(
-        "strait.transport",
-        `The stream could not be read: ${networkReason(error)}`,
-        { cause: causeWithout(error, Object.values(headers ?? {})) }
-      );
+    : hookError("strait.transport", `${what}: ${networkReason(error)}`, {
+        cause: causeWithout(error, Object.values(headers ?? {})),
+      });
 
 /** A call for TanStack Query that rejects with a {@link StraitError} only. */
 export const calling = <A>(call: () => Promise<A>): Promise<A> =>

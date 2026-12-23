@@ -60,6 +60,6 @@ describe("useWorkflowProgress", () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.totalCount).toBe(0);
     expect(result.current.isComplete).toBe(false);
-    expect(result.current.isConnected).toBe(true);
+    expect(result.current.connection).toBe("connected");
   });
 });

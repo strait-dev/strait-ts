@@ -367,6 +367,7 @@
             // edge and hands customers Promises, AsyncIterables and AbortSignals. The AI SDK
             // middleware is an edge too: the AI SDK calls it with Promises.
             "include": [
+              "src/browser-route/index.ts",
               "src/client/promise.ts",
               "src/client/run-promise.ts",
               "src/job/promise.ts",

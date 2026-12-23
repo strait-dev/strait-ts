@@ -5,6 +5,7 @@ import { useStraitClient } from "../context";
 import { useReadAgain } from "../data/use-read-again";
 import { calling } from "../errors";
 import { useRunMessages } from "./use-run-messages";
+import type { SSEConnectionState } from "./use-sse";
 
 /**
  * Result from {@link useWorkflowProgress}.
@@ -20,8 +21,8 @@ export type UseWorkflowProgressResult = {
   /** The status of the run: the last message's. */
   readonly status: string | undefined;
   readonly isLoading: boolean;
-  /** Whether the run's stream is open. */
-  readonly isConnected: boolean;
+  /** The run's stream: `connected` while the run is followed, `closed` once it has ended. */
+  readonly connection: SSEConnectionState;
   readonly error: StraitError | null;
 };
 
@@ -71,7 +72,7 @@ export const useWorkflowProgress = (
     isComplete: steps.length > 0 && completedCount === steps.length,
     status: stream.latest?.status,
     isLoading: query.isLoading,
-    isConnected: stream.isStreaming,
+    connection: stream.connection,
     error: query.error ?? stream.error,
   };
 };

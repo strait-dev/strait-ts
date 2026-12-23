@@ -79,6 +79,7 @@ const isEffect = (line: string): boolean => EFFECT_IMPORT.test(line);
 const PROMISE_ENTRIES = [
   "index.d.ts",
   "api.d.ts",
+  "browser-route/index.d.ts",
   "serve/index.d.ts",
   "serve/cloudflare.d.ts",
   "serve/express.d.ts",
