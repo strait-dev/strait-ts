@@ -1,9 +1,9 @@
-// Registers the jobs of this handler with Strait. Run it after each deploy: `bun run register`.
-// Reads STRAIT_API_URL, STRAIT_API_KEY and STRAIT_SIGNING_SECRET, and STRAIT_HANDLER_URL, the public URL of the handler.
-import { register } from "@strait/ts";
-import { createClientFromEnv } from "@strait/ts/node";
+// Tells Strait which jobs this handler runs, their settings and its URL. Run it after each deploy: `npm run register`.
+// Reads STRAIT_API_KEY, STRAIT_HANDLER_URL and STRAIT_SIGNING_SECRET, and STRAIT_API_URL when Strait is not at
+// https://api.strait.dev.
+import { createClient, register } from "@strait/ts";
 
-import { jobs } from "../src/jobs";
+import { app } from "../src/app.ts";
 
 const url = process.env.STRAIT_HANDLER_URL;
 if (url === undefined || url === "") {
@@ -12,10 +12,8 @@ if (url === undefined || url === "") {
   );
 }
 
-const result = await register(createClientFromEnv(), {
+const result = await register(createClient(), app, {
   url,
-  jobs,
-  // Sent only when a job is created; rotate it later with client.jobs.updateEndpoint.
   signingSecret: process.env.STRAIT_SIGNING_SECRET,
 });
 for (const job of result.jobs) {

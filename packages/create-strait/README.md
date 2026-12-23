@@ -1,36 +1,32 @@
 # create-strait
 
-Scaffold a new Strait project in seconds.
+Makes a new [Strait](https://strait.dev) project on `@strait/ts` 0.8.
 
 ```bash
-bunx create-strait@latest
-# or: pnpm create strait
-# or: npm create strait
+npm create strait@latest my-app -- --template worker
+pnpm create strait@latest my-app --template worker
+bunx create-strait@latest my-app --template worker
 ```
 
-## What it does
+Without a name or a template it asks. In CI, or when a coding agent runs it, nobody can answer: then it stops and says
+what to give.
 
-Drops a runnable starter on `@strait/ts` 0.7 into a fresh directory, based on
-the template you pick. Every template has its jobs in `src/jobs.ts` (made with
-`defineJob` and zod), a `README.md` with the deploy steps, and an `AGENTS.md`
-that tells a coding agent how to work on it.
+| Template           | What you get                               | Runs on                     |
+| ------------------ | ------------------------------------------ | --------------------------- |
+| `worker`           | A long-lived process, without a public URL | Node 22.18 or later, Bun    |
+| `serve-hono`       | A Hono app with an HTTP handler            | Node 22.18 or later, Bun    |
+| `serve-bun`        | A `Bun.serve` app with an HTTP handler     | Bun                         |
+| `serve-vercel`     | A Next.js App Router app                   | Vercel, Node 22.18 or later |
+| `serve-cloudflare` | A Worker with Wrangler                     | Cloudflare Workers          |
 
-| Template           | What you get                                                            |
-| ------------------ | ----------------------------------------------------------------------- |
-| `worker`           | Long-lived worker on one gRPC stream (worker protocol 1.0)              |
-| `serve-vercel`     | Next.js App Router app with `app/api/strait/route.ts`                   |
-| `serve-cloudflare` | Cloudflare Worker + `wrangler.toml`                                     |
-| `serve-bun`        | Single-file `Bun.serve` app that routes `POST /api/strait` to `serve()` |
-| `serve-hono`       | Minimal Hono app that passes `c.req.raw` to `serve()`                   |
+Each project has a job with its settings in `src/jobs.ts`, a test that needs no server, a script that registers the app
+with Strait, a `README.md` with the deploy steps, and an `AGENTS.md` for coding agents. Its commands are those of the
+package manager that made it. A project made with Bun also runs on Bun.
 
-## CLI
+| Option             | What it does                |
+| ------------------ | --------------------------- |
+| `-t`, `--template` | The template to start from. |
+| `-v`, `--version`  | Prints the version.         |
+| `-h`, `--help`     | Prints the options.         |
 
-```bash
-bunx create-strait                          # interactive (prompts for name + template)
-bunx create-strait my-app                   # name first, prompts for template
-bunx create-strait my-app --template=worker # fully non-interactive
-```
-
-After scaffolding, follow the printed steps (`cd`, `bun install`,
-`bun run dev`). Each serve template has `bun run register`, which registers
-its jobs with Strait after a deploy; its README has the deploy notes.
+The project goes in a new or empty folder with the name of the project. A folder with files in it is left as it is.

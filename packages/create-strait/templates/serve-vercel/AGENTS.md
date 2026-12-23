@@ -1,32 +1,56 @@
 # AGENTS.md
 
-How to work on this project. It is a `serve()` handler of `@strait/ts` 0.7: Strait calls it over HTTPS to run jobs.
+This project runs jobs of Strait with `@strait/ts` 0.8. It is a `serve()` handler: Strait calls `POST /api/strait` over HTTPS to run a job.
+
+## Commands
+
+| Command                                  | What it does                                                                                                          |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `npm install`                            | Installs the packages.                                                                                                |
+| `npm test`                               | Runs the tests. No server, key or network.                                                                            |
+| `npm run typecheck`                      | Checks the types.                                                                                                     |
+| `npm run dev`                            | Starts the handler on port 3000. It does not end by itself. Needs no secret.                                          |
+| `npm run call -- <slug> <input as JSON>` | Calls a job of that server and prints the status and the output.                                                      |
+| `npm run register`                       | Tells Strait about the jobs, their settings and the URL. It changes the Strait project, so run it only when asked to. |
+
+Before you say that work is done, `npm run typecheck` and `npm test` must pass.
 
 ## Layout
 
-- `src/jobs.ts`: every job, made with `defineJob(spec, run)` from `@strait/ts`, and the `jobs` list.
-- `app/api/strait/route.ts`: `serve({ jobs })` mounted at `POST /api/strait`. Do not parse the body before `serve()` sees it: the signature covers the exact bytes.
-- `scripts/register.ts`: `register(client, { url, jobs })` after a deploy.
+- `src/jobs.ts`: the jobs, made with `defineJob`, with their settings.
+- `src/app.ts`: `defineApp`, the list of everything this project runs.
+- `app/api/strait/route.ts`: the handler. It reads `src/app.ts`, so a new job or workflow needs no change here.
+- `test/`: one test or more for each job, with `testJob` and `node:test`.
 
 ## Add a job
 
-1. In `src/jobs.ts`, add `export const myJob = defineJob({ slug: "my-job", input: z.object({ ... }), output: z.object({ ... }) }, async (input, ctx) => ...)`. A slug is lowercase letters, digits and dashes. `input` and `output` take any Standard Schema (zod, valibot, arktype) or an Effect `Schema`.
-2. Add it to the `jobs` list. `serve()` routes by `?strait_job=<slug>`.
-3. Run `bun run typecheck`, then deploy and `bun run register`.
+1. In `src/jobs.ts`, export a `defineJob({ slug, input, output }, async (input, ctx) => ...)`. A slug has lowercase letters, digits and dashes. `input` and `output` are Zod schemas.
+2. Add it to `jobs` in `src/app.ts`.
+3. Add a test in `test/`: `const result = await testJob(myJob, input)`, then check `result.status` and `result.output`.
 
-In `run`, `ctx` has `runId`, `attempt`, a `signal` that aborts at the deadline, and the run API: `ctx.log`, `ctx.checkpoint`, `ctx.progress`, `ctx.chunk` (text a UI reads live), `ctx.spawn` and more. For a failure that must not be retried, throw an error of a class of `defineError("card_declined", { retry: false })` (`defineError` from `@strait/ts`).
+## Rules
+
+- Import a file with its extension, `./jobs.ts`: the code runs as it is, without a build. For the same reason write no `enum` and no `namespace`.
+- A job can run more than once, since a failed attempt is tried again. Give `ctx.idempotencyKey` to each service that you call.
+- Pass `ctx.signal` to `fetch`: it aborts when the attempt must end.
+- For a failure that must not be tried again, throw an error of `defineError("card_declined", { retry: false })`.
+- Retries, timeouts, concurrency and schedules are options of `defineJob`. `npm run register` sends them to Strait.
+- A job does not wait. To sleep, or to wait for an event or for another job, write a workflow with `defineWorkflow`, add it to `workflows` in `src/app.ts` and test it with `testWorkflow`.
+- Do not read or parse the body before `serve()`: the signature covers its exact bytes.
+- Next.js 16 differs from older versions. Its guides are in `node_modules/next/dist/docs/`.
 
 ## Environment
 
-| Variable                                                 | Where              | What                                                                                          |
-| -------------------------------------------------------- | ------------------ | --------------------------------------------------------------------------------------------- |
-| `STRAIT_SIGNING_SECRET`                                  | the handler        | Checks the signature of each call. `serve()` refuses to start without it outside development. |
-| `STRAIT_CODE_VERSION`                                    | the handler        | The build you deploy. Not needed on Vercel: the commit is read from `VERCEL_GIT_COMMIT_SHA`.  |
-| `STRAIT_API_URL`, `STRAIT_API_KEY`, `STRAIT_HANDLER_URL` | `bun run register` | Where to register, with which key, and the public URL of the handler.                         |
+`.env.example` has them. Never print or commit the key or the secret.
 
-Never print `STRAIT_API_KEY` or `STRAIT_SIGNING_SECRET`, and never commit them.
+| Variable                | Who reads it                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ |
+| `STRAIT_SIGNING_SECRET` | The handler checks each call with it, and `npm run register` gives it to Strait. Needed in production. |
+| `STRAIT_API_KEY`        | `npm run register`.                                                                                    |
+| `STRAIT_HANDLER_URL`    | `npm run register`: the public URL of the handler.                                                     |
+| `STRAIT_API_URL`        | Only when Strait is not at `https://api.strait.dev`.                                                   |
+| `STRAIT_CODE_VERSION`   | The build you deploy. Not needed on Vercel.                                                            |
 
-## Check your work
+## More
 
-- `bun run typecheck` must pass.
-- The SDK's README ships in `node_modules/@strait/ts/README.md`, and the types carry TSDoc with an example for every export.
+`node_modules/@strait/ts/AGENTS.md` has every task with code, and `node_modules/@strait/ts/docs/` has the guides.

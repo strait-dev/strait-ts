@@ -1,16 +1,14 @@
 import { serve } from "@strait/ts/serve";
 
-import { jobs } from "./jobs";
+import { app } from "./app.ts";
 
-// serve() reads STRAIT_SIGNING_SECRET from the environment and refuses to start without it outside development.
-const strait = serve({ jobs });
+// In production serve() needs STRAIT_SIGNING_SECRET and does not start without it. `npm run dev` runs without one.
+const strait = serve({ jobs: app.jobs, workflows: app.workflows });
 
 const port = Number(process.env.PORT ?? 3000);
-
 Bun.serve({
   port,
   routes: { "/api/strait": { POST: strait } },
   fetch: () => new Response("Not Found", { status: 404 }),
 });
-
-console.log(`Strait serve listening on http://localhost:${port}/api/strait`);
+console.log(`Listening on http://localhost:${port}/api/strait`);

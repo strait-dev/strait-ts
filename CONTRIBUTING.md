@@ -114,6 +114,7 @@ Frequent commands:
 | Lint | `bun run lint` (biome) |
 | Test | `bun test` |
 | Runtime matrix | `bun run test:matrix`: the packed SDK on Node 22, 24 and 26, Bun, Deno and workerd |
+| Templates | `bun run test:templates`: each template of `create-strait` with npm, pnpm and Bun, installed with the packed SDK, tested, started and called (about 90 seconds) |
 | Regen contracts | `bun run generate:contracts` |
 | Regen proto stubs | `bun run generate:proto` (from `contracts/proto`) |
 | Check pinned server contracts | `bun run check:contracts` |

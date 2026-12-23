@@ -187,7 +187,7 @@ const resolveSecrets = Effect.fn("strait.serve.resolveSecrets")(
         return yield* new ServeConfigErrorClass({
           code: "strait.missing_secret",
           message:
-            "serve({ signingSecret }) was given an empty secret. Pass the endpoint signing secret shown in Strait, or a list of non-empty secrets during a rotation.",
+            "serve({ signingSecret }) was given an empty secret. Pass the signing secret of the endpoint, the one that register gives to Strait, or a list of non-empty secrets during a rotation.",
         });
       }
       return given;
@@ -220,7 +220,7 @@ const resolveSecrets = Effect.fn("strait.serve.resolveSecrets")(
       new ServeConfigErrorClass({
         code: "strait.missing_secret",
         message:
-          "serve() could not read STRAIT_SIGNING_SECRET or NODE_ENV from the environment. Pass serve({ signingSecret }) with the endpoint signing secret shown in Strait.",
+          "serve() could not read STRAIT_SIGNING_SECRET or NODE_ENV from the environment. Pass serve({ signingSecret }) with the signing secret of the endpoint, the one that register gives to Strait.",
       })
     )
   )

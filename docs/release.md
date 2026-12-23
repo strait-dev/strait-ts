@@ -35,6 +35,8 @@ Maintainers only. Publishing cannot be undone: get the owner's yes first.
    (cd packages/react && npm publish --access public)           # @strait/react
    (cd packages/create-strait && npm publish --access public)   # create-strait
    ```
+   `create-strait` goes last: its templates ask for `"@strait/ts": "^0.8.0"`, which must be on npm by then. A test
+   fails when that range does not fit the version of the SDK: then change it in `packages/create-strait/templates`.
    `prepack` drops the `bun` export conditions, which point at `src/`, and `postpack` puts them back.
    `prepublishOnly` builds each package (`@strait/react` with its own `tsdown.config.ts`), so `dist/` is fresh.
 4. Tag the release commit `v<version>` and push the tag. `release.yml` runs on a `v*` tag and publishes the root
@@ -98,4 +100,4 @@ Manual smokes at minimum once per release:
 
 - `bun run examples/serve-vercel` (or curl the local handler) → 200.
 - `bun run examples/worker-k8s` → registers, receives an assignment, completes.
-- `bunx create-strait@local <tmpdir>` from the freshly-built scaffolder.
+- `bun run test:templates` before the release, and `npm create strait@latest` with each package manager after it.
