@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds the Strait server, starts it with its Postgres and Redis, and runs the live tests of this folder against it:
-# the worker of the packed SDK on Node 22, Node 26, Bun and Deno, over the real gateway, and checkDeploy on runs that wait
-# there.
+# the worker of the packed SDK on Node 22, Node 26, Bun and Deno, over the real gateway, checkDeploy on runs that wait
+# there, and `register` with every setting of a job and a workflow.
 #
 # For Linux, with bun, go, docker, git, curl and jq. It puts Node and Deno in $WORK when they are missing. Nothing is
 # left running at the end.
@@ -99,6 +99,8 @@ export INTERNAL_SECRET=local-dev-internal-secret-change-me
 export JWT_SIGNING_KEY=local-dev-jwt-signing-key-change-me-32chars
 export ENCRYPTION_KEY=0123456789abcdef0123456789abcdef
 export GRPC_PORT=15051 GRPC_ALLOW_PLAINTEXT=true
+# The server calls the `serve()` handler of the tests on 127.0.0.1.
+export ALLOW_PRIVATE_ENDPOINTS=true
 # The default is 10 triggers a minute, fewer than the tests make.
 export RATE_LIMIT_REQUESTS=100000 TRIGGER_RATE_LIMIT_REQUESTS=1000
 
