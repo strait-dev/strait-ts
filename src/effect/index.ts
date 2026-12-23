@@ -143,6 +143,8 @@ export type {
   RunMessage,
   SendEventOptions,
   SentEvent,
+  TriggerManyItem,
+  TriggerManyOptions,
   TriggerOptions,
 } from "../trigger/types";
 export {
@@ -182,6 +184,7 @@ export type {
   SelectWait,
   StandardSchema,
   StepRetryPolicy,
+  WorkflowContext,
   WorkflowDefinition,
   WorkflowOptions,
 } from "../workflow/authoring/types";

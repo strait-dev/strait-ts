@@ -197,7 +197,7 @@ export const defineApp = <
   const Workflows extends readonly AnyKind[] = readonly [],
   const Events extends readonly AnyEvent[] = readonly [],
 >(
-  lists: OnlyTheirKind<
+  options: OnlyTheirKind<
     Jobs,
     Workflows,
     [Repeated<Jobs> | Repeated<Workflows>] extends [never]
@@ -211,7 +211,7 @@ export const defineApp = <
   Extract<Workflows, readonly AnyWorkflow[]>,
   Events
 > => {
-  const { jobs, workflows, events } = lists as AppLists<
+  const { jobs, workflows, events } = options as AppLists<
     readonly AnyJob[],
     readonly AnyWorkflow[],
     readonly AnyEvent[]

@@ -57,7 +57,7 @@ export const defineEffectJob = <
   Out extends AnySchema | undefined = undefined,
   const Errors extends readonly AnyDeclaredError[] = readonly [],
 >(
-  definition: JobDefinition<Slug, In, Out, Errors> & {
+  options: JobDefinition<Slug, In, Out, Errors> & {
     readonly output?: Out & Readable<Out>;
   },
   handler: (
@@ -76,7 +76,7 @@ export const defineEffectJob = <
   "always"
 > =>
   makeJob(
-    definition,
+    options,
     (input, ctx) =>
       handler(input as Handled<In>, ctx).pipe(
         Effect.mapError((cause) => new HandlerFailed({ cause }))

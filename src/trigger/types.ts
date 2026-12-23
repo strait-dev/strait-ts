@@ -80,6 +80,64 @@ export interface JobTriggerOptions<
   readonly tags?: Readonly<Record<string, string>> | undefined;
 }
 
+/** The mistake the compiler names when `triggerMany` is given one key for every input. @internal */
+export interface GiveIdempotencyKeysOneForEachInput {
+  readonly "~mistake": never;
+}
+
+/**
+ * The options of `strait.triggerMany`. Each one counts for every run, but `idempotencyKeys` has a key for each input.
+ *
+ * With `debounceKey` or `batchKey` each input is a trigger of its own that the job may buffer, so check `started` of
+ * each result. A `debounceKey` keeps only the last trigger, here the last input.
+ *
+ * @example
+ * ```ts
+ * import type { TriggerManyOptions } from "@strait/ts";
+ *
+ * const orders = [{ id: "o_1" }, { id: "o_2" }];
+ * const options: TriggerManyOptions = { idempotencyKeys: orders.map(({ id }) => id), ttl: "10m" };
+ * ```
+ */
+export interface TriggerManyOptions<
+  Batch extends string | undefined = string | undefined,
+  Debounce extends string | undefined = string | undefined,
+> extends Omit<JobTriggerOptions<Batch, Debounce>, "idempotencyKey"> {
+  /** One key would start one run: use `idempotencyKeys`. */
+  readonly idempotencyKey?: GiveIdempotencyKeysOneForEachInput | undefined;
+  /**
+   * The idempotency key of each input, in the order of the inputs, no two the same. Call again with the same keys after
+   * an error: an input that has a run gives that run. Left out, each input has a new key.
+   */
+  readonly idempotencyKeys?: readonly string[] | undefined;
+}
+
+/**
+ * What became of one input of `strait.triggerMany`, in the `items` of the error `strait.trigger_many_failed`:
+ *
+ * - `started`: it has the run `runId`.
+ * - `buffered`: Strait took it, and a debounce or a batch of the job holds it. Do not send it again.
+ * - `not_started`: it has no run. `code` and `message` say why.
+ * - `unknown`: the request got no whole answer, so it may have a run. Send it again with its `idempotencyKey` only.
+ *
+ * @example
+ * ```ts
+ * import { StraitError, type TriggerManyItem } from "@strait/ts";
+ *
+ * const isOpen = (item: TriggerManyItem) => item.state === "not_started" || item.state === "unknown";
+ * const openOf = (error: unknown) => (error instanceof StraitError ? (error.items ?? []).filter(isOpen) : []);
+ * ```
+ */
+export interface TriggerManyItem {
+  /** The code of the error, when there was one. */
+  readonly code?: string | undefined;
+  /** The key the input was sent with, also when the SDK made it. */
+  readonly idempotencyKey: string;
+  readonly message?: string | undefined;
+  readonly runId?: RunId | undefined;
+  readonly state: "started" | "buffered" | "not_started" | "unknown";
+}
+
 /** The mistake the compiler names when the trigger of a workflow has an option of a job. @internal */
 export interface OnlyAJobTakesThisOption {
   readonly "~mistake": never;
@@ -101,6 +159,16 @@ export type OptionsOf<
 > = D extends AnyWorkflow
   ? WorkflowTriggerOptions
   : JobTriggerOptions<Batch, Debounce>;
+
+/** The options of `strait.triggerMany` for `D`. @internal */
+export type ManyOptionsOf<
+  D,
+  Batch extends string | undefined,
+  Debounce extends string | undefined,
+> = D extends AnyWorkflow
+  ? Omit<WorkflowTriggerOptions, "idempotencyKey"> &
+      Pick<TriggerManyOptions, "idempotencyKey" | "idempotencyKeys">
+  : TriggerManyOptions<Batch, Debounce>;
 
 /**
  * One message of a run as it goes: a change of its status, with its output once it completed.
@@ -155,6 +223,11 @@ export type RunResult<Output, Failure> =
  * ```
  */
 export interface RunHandle<Output, Failure> {
+  /**
+   * Cancels the run and the runs below it. The reason, at most 500 characters, is stored as the error of the run. A run
+   * that was canceled already is no error; one that ended in another way rejects with `invalid_run_status`.
+   */
+  readonly cancel: (reason?: string) => Promise<void>;
   /** The id of the run. */
   readonly id: RunId;
   /** Follows the run: a message for each change, until it has ended. It connects again after a drop. */
@@ -165,11 +238,18 @@ export interface RunHandle<Output, Failure> {
    */
   readonly output: (options?: WaitOptions) => Promise<Output>;
   /**
+   * Starts a new run with the input of this one, and gives it. This run must have ended, or it rejects with
+   * `invalid_run_status`. The request has no idempotency key: each call starts a run.
+   */
+  readonly replay: () => Promise<RunHandle<Output, Failure>>;
+  /**
    * Waits for the run to end and gives its output or its error, both typed. It rejects only when the run cannot be read.
    */
   readonly result: (
     options?: WaitOptions
   ) => Promise<RunResult<Output, Failure>>;
+  /** The status of the run now, without a wait. */
+  readonly status: () => Promise<RunStatus>;
 }
 
 /**
@@ -414,5 +494,37 @@ export interface TypedCalls<A extends AnyApp | undefined> {
     options?: OptionsOf<D, Batch, Debounce>
   ) => Promise<
     Triggered<OutputOf<D>, ErrorOf<D>, StartsOf<D>, Batch | Debounce>
+  >;
+  /**
+   * Starts a run of a job or a workflow for each input, and gives the runs in the order of the inputs. Every input is
+   * checked before the first is sent. Jobs go up to 500 in a request, workflows one by one.
+   *
+   * It gives runs only when every input got through. When no run started it rejects with the error of the first input
+   * that failed. When some did, or may have, it rejects with `strait.trigger_many_failed`, whose `items` say what became
+   * of each input.
+   *
+   * @example
+   * ```ts
+   * import { summarize } from "./jobs";
+   *
+   * const texts = [{ id: "a_1", text: "one" }, { id: "a_2", text: "two" }];
+   * const runs = await client.triggerMany(
+   *   summarize,
+   *   texts.map(({ text }) => ({ text })),
+   *   { idempotencyKeys: texts.map(({ id }) => id) }
+   * );
+   * const first = await runs[0]?.output();
+   * ```
+   */
+  readonly triggerMany: <
+    D extends AnyJob | AnyWorkflow,
+    const Batch extends string | undefined = undefined,
+    const Debounce extends string | undefined = undefined,
+  >(
+    definition: D,
+    inputs: readonly InputOf<D>[],
+    options?: ManyOptionsOf<D, Batch, Debounce>
+  ) => Promise<
+    readonly Triggered<OutputOf<D>, ErrorOf<D>, StartsOf<D>, Batch | Debounce>[]
   >;
 }

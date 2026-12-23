@@ -16,7 +16,7 @@ import type { AnyApp } from "../definition/app";
 import type { Calls } from "../trigger/calls";
 import { makeApp, makeCalls, targetOf } from "../trigger/calls";
 import type { EffectTypedCalls } from "../trigger/effect-types";
-import type { JobTriggerOptions } from "../trigger/types";
+import type { JobTriggerOptions, TriggerManyOptions } from "../trigger/types";
 import type { EffectDomains } from "./_generated/effect-domains";
 import { operations } from "./_generated/operations";
 import type { Operations, Run } from "./_generated/types";
@@ -126,9 +126,13 @@ const typedCalls = (calls: Calls): EffectTypedCalls<undefined> => {
       );
       return {
         id,
+        cancel: (reason?: string) =>
+          Effect.flatMap(handle, ({ cancel }) => cancel(reason)),
         messages: Stream.unwrap(Effect.map(handle, ({ messages }) => messages)),
         output: (options?: WaitOptions) =>
           Effect.flatMap(handle, ({ output }) => output(options)),
+        replay: Effect.flatMap(handle, ({ replay }) => replay),
+        status: Effect.flatMap(handle, ({ status }) => status),
       };
     },
     sendEvent: calls.sendEvent,
@@ -139,6 +143,14 @@ const typedCalls = (calls: Calls): EffectTypedCalls<undefined> => {
     ) =>
       Effect.flatMap(targetOf(definition, "client.trigger"), (target) =>
         calls.trigger(target, input, options)
+      ),
+    triggerMany: (
+      definition: unknown,
+      inputs: readonly unknown[],
+      options?: TriggerManyOptions
+    ) =>
+      Effect.flatMap(targetOf(definition, "client.triggerMany"), (target) =>
+        calls.triggerMany(target, inputs, options)
       ),
   };
   return typed as unknown as EffectTypedCalls<undefined>;
@@ -169,7 +181,7 @@ export const clientFromSettings = (
       ),
   };
   const rest = { ...domains, ...helpers };
-  return { ...rest, ...typedCalls(makeCalls(rest)) };
+  return { ...rest, ...typedCalls(makeCalls(rest, random)) };
 };
 
 /**

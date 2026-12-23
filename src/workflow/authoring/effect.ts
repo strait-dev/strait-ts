@@ -41,12 +41,14 @@ import type { BranchCode, EngineError, LabeledBranches } from "./engine";
 import {
   asCodeFailure,
   checkDefinition,
+  contextOf,
   labeled,
   makeEngine,
   registerCode,
 } from "./engine";
 import type {
   EventWaitOptions,
+  WorkflowContext,
   WorkflowDefinition,
   WorkflowInput,
   WorkflowOptions,
@@ -254,7 +256,11 @@ const makeEffectStep = (
 /** The code of a workflow written with Effect, as the core runs it. */
 const effectCode =
   <Input, Output, E>(
-    handler: (input: Input, step: EffectStep) => Effect.Effect<Output, E>,
+    handler: (
+      input: Input,
+      step: EffectStep,
+      ctx: WorkflowContext
+    ) => Effect.Effect<Output, E>,
     errors: readonly AnyDeclaredError[]
   ): WorkflowCode =>
   (input, root) =>
@@ -262,7 +268,11 @@ const effectCode =
       const core = yield* Effect.context<CoreServices>();
       return yield* asCode(
         Effect.suspend(() =>
-          handler(input as Input, makeEffectStep(root, errors, core))
+          handler(
+            input as Input,
+            makeEffectStep(root, errors, core),
+            contextOf(root)
+          )
         ),
         core
       );
@@ -317,7 +327,8 @@ export const defineWorkflow = <
   },
   handler: (
     input: Input,
-    step: EffectStep
+    step: EffectStep,
+    ctx: WorkflowContext
   ) => Effect.Effect<
     Checked<R, Returned<Out>>,
     Declared<E, InstanceOf<Errors> | UndeclaredError>

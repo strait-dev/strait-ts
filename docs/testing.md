@@ -50,6 +50,8 @@ The options are `input` (required when the workflow takes one), `journal` (rows 
 that ran before), `now` (the time the run starts, a `Date`, an ISO string or epoch milliseconds), `codeVersion`
 (default `test`) and `retry` (the retry policy of the workflow, as `register()` sends it).
 
+The `ctx` of the workflow has the `runId` `run_test` and the `idempotencyKey` `ik_test` in every call.
+
 ## The outcome
 
 The outcome is plain data, so a failing `expect` prints the whole decision.

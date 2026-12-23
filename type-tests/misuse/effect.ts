@@ -91,6 +91,21 @@ export const cases = Effect.gen(function* () {
   //= twin
   yield* ctx.spawn(shop.sendMail, { to: "a@example.com" });
 
+  //! [effect.client.trigger-many.wrong-input] TS2322
+  yield* client.triggerMany(shop.sendMail, [{ /*!*/to: 1 }]);
+  //= twin
+  yield* client.triggerMany(shop.sendMail, [{ to: "a@example.com" }]);
+
+  //! [effect.client.trigger-many.one-key-for-all] TS2322
+  yield* client.triggerMany(shop.sendMail, [{ to: "a@example.com" }], { /*!*/idempotencyKey: "1" });
+  //= twin
+  yield* client.triggerMany(shop.sendMail, [{ to: "a@example.com" }], { idempotencyKeys: ["1"] });
+
+  //! [effect.client.run.replay-keeps-the-types] TS2551
+  (yield* (yield* (yield* client.trigger(shop.sendMail, { to: "a@example.com" })).replay).output())./*!*/messageID;
+  //= twin
+  (yield* (yield* (yield* client.trigger(shop.sendMail, { to: "a@example.com" })).replay).output()).messageId;
+
   //! [effect.client.trigger.wrong-input] TS2322
   yield* client.trigger(shop.sendMail, { /*!*/to: 1 });
   //= twin

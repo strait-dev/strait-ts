@@ -27,9 +27,16 @@ A run has:
 | `run.output()` | Waits for the end and gives the output. It rejects with the error of a run that failed |
 | `run.result()` | Waits for the end and gives `{ ok: true, output }` or `{ ok: false, error }`, both typed |
 | `run.messages()` | Each change as it happens, until the end. The message of a completed run has its `output`, unless it is large |
+| `run.status()` | The status now, without a wait |
+| `run.cancel(reason?)` | Cancels the run and the runs below it. A run that was canceled already is no error |
+| `run.replay()` | Starts a new run with the input of this one, which must have ended, and gives it with the same types |
 
 The output is checked with the output schema and decoded. With an id that you kept, `strait.run(summarize, id)` gives the
 same run again.
+
+`cancel` rejects with `invalid_run_status` when the run ended in another way, and `replay` when it has not ended.
+`replay` sends no idempotency key, because the API takes none there: each call starts a run. After an error of the
+network, look for the new run before you call it again.
 
 The client finds the definition in Strait by its slug and keeps the id, so only the first trigger of a definition makes
 another request. When Strait has no such slug, the error is `not_found`: register your code first.
@@ -94,6 +101,61 @@ if (trigger.started) {
 A job with a debounce window or a batch buffers every trigger. Without one of the two keys, that trigger rejects with
 `strait.trigger_buffered`: Strait took it, so do not send it again.
 
+A workflow refuses the options of a job with `strait.invalid_input`, which names the option. The types refuse them too.
+
+## Many runs at once
+
+`strait.triggerMany` starts a run for each input and gives the runs in the order of the inputs:
+
+```ts
+import { createClient, StraitError } from "@strait/ts";
+import { summarize } from "./jobs";
+
+const articles = [
+  { id: "a_1", text: "one" },
+  { id: "a_2", text: "two" },
+];
+
+try {
+  const runs = await createClient().triggerMany(
+    summarize,
+    articles.map(({ text }) => ({ text })),
+    { idempotencyKeys: articles.map(({ id }) => id) }
+  );
+  console.log(runs.map(({ id }) => id));
+} catch (error) {
+  if (error instanceof StraitError && error.items !== undefined) {
+    for (const [index, item] of error.items.entries()) {
+      console.log(articles[index]?.id, item.state, item.runId ?? item.message);
+    }
+  }
+  throw error;
+}
+```
+
+- Every input is checked before the first is sent. A wrong one is `strait.invalid_input` with its place in `field`,
+  such as `inputs.3`.
+- The other options are those of `trigger` and count for every run. `idempotencyKeys` has one key for each input, no
+  two the same. Left out, each input has a new key.
+- Jobs go in requests of up to 500 inputs or 1 MB. An input that is larger goes on its own. Workflows go one by one,
+  and so do jobs with a `debounceKey` or a `batchKey`: check `started` of each result, as with `trigger`.
+- When the server refuses an input, the others are still sent. A request starts all of its runs or none, so one wrong
+  input also holds back those that went with it.
+- After any other error, such as a missing permission or no network, nothing more is sent.
+
+When no run started, the promise rejects with the first error. When some did, or may have, it rejects with
+`strait.trigger_many_failed`. Its `items` say for each input, in order, what became of it:
+
+| `state` | Meaning |
+| -- | -- |
+| `started` | It has the run `runId` |
+| `buffered` | Strait took it, and a debounce or a batch of the job holds it. Do not send it again |
+| `not_started` | It has no run. `code` and `message` say why |
+| `unknown` | The request got no whole answer, so it may have a run |
+
+Send the inputs that are `not_started` or `unknown` again, each with its `idempotencyKey` from `items`. One that has a
+run gives that run.
+
 ## With only the type of the app
 
 Another service often has no code of your jobs, only a type. Export the type of [`defineApp`](./authoring.md#one-value-for-the-whole-service),
@@ -130,7 +192,7 @@ The payload is checked with the schema of [the event](./workflows.md#events). Ev
 ## From Effect
 
 `makeClient` of `@strait/ts/effect` has the same calls as Effects. `output()` fails with the declared errors, so there is
-no `result()`, and `messages` is a `Stream`.
+no `result()`, `messages` is a `Stream`, and `status` and `replay` are Effects, not functions: `yield* run.status`.
 
 ```ts
 import { Effect } from "effect";

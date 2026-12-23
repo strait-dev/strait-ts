@@ -12,6 +12,7 @@
  */
 
 import { DateTime, Deferred, Effect, Option, Result } from "effect";
+import { RunId } from "../../client/ids";
 import type { SchemaInput } from "../../job/schema";
 import type { Branch, CoreServices, StepCode } from "../core/branch";
 import { keyOf, resultOf, runStep } from "../core/branch";
@@ -71,6 +72,7 @@ import type {
   EventWaitOptions,
   InvokeOptions,
   StepRetryPolicy,
+  WorkflowContext,
 } from "./types";
 import { WorkflowError } from "./workflow-error";
 
@@ -225,6 +227,17 @@ export const workflowCode = (definition: object): WorkflowCode => {
   }
   return code;
 };
+
+/**
+ * The context the code of a workflow gets. A cleanup call has a run of its own and walks the code of the run that ended,
+ * so the code gets the id of that run; its idempotency key is the same in both.
+ *
+ * @internal
+ */
+export const contextOf = ({ state: { call } }: Branch): WorkflowContext => ({
+  idempotencyKey: call.idempotency_key,
+  runId: RunId(call.cleanup?.run_id ?? call.run_id),
+});
 
 /** Throws the mistake when a schema of a workflow is given and is not a schema. */
 const checkSchema = (slug: unknown, side: string, schema: unknown): void => {
