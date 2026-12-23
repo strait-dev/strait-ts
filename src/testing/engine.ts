@@ -1301,7 +1301,7 @@ export class TestEngine {
 }
 
 /** The code of a workflow that `defineWorkflow` made, or the error that says it was not. */
-const codeOf = (
+export const codeOf = (
   workflow: object
 ): Effect.Effect<WorkflowCode, TestEngineErrorClass> =>
   Effect.try({

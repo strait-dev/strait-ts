@@ -135,6 +135,37 @@ The engine decides as the server does:
 It does not model pause, cancel, `giveUpAfter`, or a timeout of `step.invoke`. A `waiting` row given in `options.journal` has
 no wait of its own, so neither time nor an event resolves it. An event sent after the run ended is dropped.
 
+## A real run in a test
+
+`testWorkflow.fromRun(workflow, run)` takes the saved steps of one real run through the workflow, and says whether they
+fit: the check that [`checkDeploy`](./check-deploy.md) makes for every open run. It runs no code of a step. The code
+between the steps does run.
+
+```ts
+import { expect, test } from "bun:test";
+import { createClient, RunId } from "@strait/ts";
+import { testWorkflow } from "@strait/ts/testing";
+import { onboardUser } from "../src/workflows";
+
+test("the run of last week still fits", async () => {
+  const run = await testWorkflow.fromRun(onboardUser, { client: createClient(), runId: RunId("run_01HX8BQNP4") });
+  expect(run).toMatchObject({ result: "ok" });
+});
+
+test("a run from a file still fits", async () => {
+  const run = await testWorkflow.fromRun(onboardUser, {
+    input: { userId: "u_1" },
+    journal: [{ name: "create-account", type: "run", state: "completed", result: { accountId: "acc_1" } }],
+  });
+  expect(run).toMatchObject({ result: "ok" });
+});
+```
+
+The journal is what `client.runs.getJournal` gives in `steps`, all pages together, or what `journal()` of a test run
+gives. A saved result may hold personal data, so look at it before you commit it. A result that the journal has only by
+`result_ref` cannot be read from a file: the run is then `not_checked`. The answer has the fields of a run of
+[`checkDeploy`](./check-deploy.md#the-answer): `result`, `message`, and `mismatch` with `step`, or `reason`.
+
 ## Jobs
 
 `testJob(job, input, options?)` runs one attempt of a job as `serve()` or a worker would, on a run API in memory: the
@@ -238,8 +269,8 @@ where the run stands and the fix.
 | `strait.test_invalid_output`   | `resolveInvoke` got an output that the output schema of the child refuses.           |
 | `strait.test_invalid_payload`  | `sendEvent` got a payload that the schema of the event refuses.                      |
 | `strait.test_invalid_error`    | `resolveInvoke` got an error that the child does not declare, or data that its schema refuses. |
-| `strait.test_invalid_journal`  | A row of `options.journal` that is not a row of the protocol.                        |
-| `strait.test_invalid_option`   | An option or a duration of `advance` that cannot be read.                            |
+| `strait.test_invalid_journal`  | A row of `options.journal` or of `fromRun` that is not a row of the protocol.        |
+| `strait.test_invalid_option`   | An option or a duration of `advance` that cannot be read, or a run of another workflow in `fromRun`. |
 | `strait.test_not_a_workflow`   | A value that `defineWorkflow` did not make, or new code of another workflow.         |
 | `strait.test_runaway`          | The run took 1,000 calls without waiting or ending.                                  |
 | `strait.test_invalid_tool`     | `testTool` got a tool that no worker takes. The message says why: change the tool.   |
@@ -258,4 +289,5 @@ recording fails with `strait.replay_exhausted`, and with `strict: true` one of a
 
 - [`workflows.md`](./workflows.md): the steps and their rules.
 - [`agents.md`](./agents.md): an agent and its test, with a fake model.
+- [`check-deploy.md`](./check-deploy.md): the same check for every open run.
 - [`authoring.md`](./authoring.md): jobs and the run context.

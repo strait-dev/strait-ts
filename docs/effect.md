@@ -67,11 +67,12 @@ Effect 4 marks some modules unstable. `allowedUnstableApis` in `tsconfig.json` n
 `effect/crypto`, `effect/FileSystem`, `effect/Path`, `effect/PlatformError`, `effect/process`, `@effect/platform-bun`); any other unstable API
 fails the check.
 
-Two places may step outside the rules, and both are named in `tsconfig.json`, not in comments: the Promise API adapter
+These places may step outside the rules, and all are named in `tsconfig.json`, not in comments: the Promise API adapter
 (it calls `Effect.runPromise` at the edge: `client/promise.ts`, `client/run-promise.ts`, `job/promise.ts`,
 `job/bridge.ts`, `job/define.ts`, `job/serve-call.ts`, `browser-route/index.ts`), the host adapters in `src/serve/<host>.ts`, `src/worker/run.ts`, which hears the signals of a worker's process and ends it, and
 `src/node/node-fs.ts`, the Node edge that provides `FileSystem` and `Path` on `node:fs/promises` (the SDK depends on no
-Effect platform package).
+Effect platform package), with `src/check-deploy/node.ts`, which prints, sets the exit code of the process and watches it
+from a thread.
 
 `tsconfig.json` also has a legacy list: v1 files that later PRs rewrite. Each entry names the PR that removes it. Never add
 an entry; new code follows every rule.

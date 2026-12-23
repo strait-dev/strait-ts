@@ -63,6 +63,31 @@ export const executeCall = (
     })
   );
 
+/** A retrace of a run: how the call ended, and its state then. @internal */
+export interface Retraced {
+  readonly outcome: Outcome;
+  readonly state: CallState;
+}
+
+/**
+ * Runs the code of a workflow over the saved steps of a run, as {@link executeCall} does, and starts no new step: the
+ * call is paused from its start, so the first step without a saved result ends it. The journal is compared as in every
+ * call.
+ *
+ * @internal
+ */
+export const retraceCall = (
+  call: Call,
+  code: WorkflowCode,
+  received: number
+): Effect.Effect<Retraced, never, CoreServices> =>
+  Effect.gen(function* () {
+    const state = new CallState(call, received);
+    state.pause = true;
+    const outcome = yield* runCall(state, new Saver(state), code);
+    return { outcome, state };
+  });
+
 const runCall = (
   state: CallState,
   saver: Saver,

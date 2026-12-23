@@ -1,12 +1,14 @@
 #!/bin/bash
 # Builds the Strait server, starts it with its Postgres and Redis, and runs the live tests of this folder against it:
-# the worker of the packed SDK on Node 22, Node 26, Bun and Deno, over the real gateway.
+# the worker of the packed SDK on Node 22, Node 26, Bun and Deno, over the real gateway, and checkDeploy on runs that wait
+# there.
 #
 # For Linux, with bun, go, docker, git, curl and jq. It puts Node and Deno in $WORK when they are missing. Nothing is
 # left running at the end.
 #
 #   STRAIT_SERVER_REF  the branch, tag or commit of strait-dev/strait to build (default: v2)
 #   STRAIT_TS_TARBALL  a tarball of the SDK to test, in place of one packed from this checkout
+#   STRAIT_LIVE_TESTS  the test files to run (default: test/integration, all of them)
 #   WORK               where the server and the runtimes go (default: ~/.cache/strait-gateway-test)
 set -euo pipefail
 
@@ -17,6 +19,7 @@ log=$work/server.log
 postgres=strait-gateway-test-postgres
 redis=strait-gateway-test-redis
 server=
+objects=
 mkdir -p "$work"
 
 say() { printf '== %s\n' "$*"; }
@@ -26,6 +29,9 @@ cleanup() {
   if [ -n "$server" ]; then
     kill "$server" 2>/dev/null || true
     wait "$server" 2>/dev/null || true
+  fi
+  if [ -n "$objects" ]; then
+    kill "$objects" 2>/dev/null || true
   fi
   docker rm -f "$postgres" "$redis" >/dev/null 2>&1 || true
   if [ "$status" -ne 0 ] && [ -f "$log" ]; then
@@ -96,7 +102,13 @@ export GRPC_PORT=15051 GRPC_ALLOW_PLAINTEXT=true
 # The default is 10 triggers a minute, fewer than the tests make.
 export RATE_LIMIT_REQUESTS=100000 TRIGGER_RATE_LIMIT_REQUESTS=1000
 
+# Large values of runs go to a bucket in memory.
+export BLOB_S3_BUCKET=values BLOB_S3_ENDPOINT=http://127.0.0.1:19000 BLOB_S3_REGION=us-east-1
+export AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local
+
 say "start"
+bun "$root/test/integration/objects.ts" 19000 &
+objects=$!
 "$work/strait-server" serve >"$log" 2>&1 &
 server=$!
 for _ in $(seq 120); do
@@ -112,4 +124,4 @@ say "the live tests"
 cd "$root"
 [ -d node_modules ] || bun install --frozen-lockfile
 STRAIT_TEST_INTEGRATION=1 STRAIT_API_URL=http://localhost:$PORT STRAIT_WORKER_ADDR=http://localhost:$GRPC_PORT \
-  STRAIT_API_KEY=$key bun test test/integration
+  STRAIT_API_KEY=$key bun test ${STRAIT_LIVE_TESTS:-test/integration}

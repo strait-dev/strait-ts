@@ -24,6 +24,8 @@ export interface SeenCall {
   readonly operation: string;
   readonly path: Readonly<Record<string, string>>;
   readonly query: Readonly<Record<string, string>>;
+  /** The query as it was sent, which also has a parameter that is there twice. */
+  readonly search: string;
 }
 
 /** What a stream answer does with its connection. */
@@ -373,6 +375,7 @@ export const startContractApi = async (
         ])
       ),
       query: Object.fromEntries(url.searchParams),
+      search: url.search,
       headers: request.headers as SeenCall["headers"],
       body,
       bytes,

@@ -8,6 +8,7 @@ import { WorkflowError } from "../workflow/authoring/workflow-error";
 import type { Caller } from "./caller";
 import { atCaller, callerOf } from "./caller";
 import type { StraitError } from "./errors";
+import { straitError } from "./errors";
 
 const isStraitError = (error: unknown): boolean =>
   error instanceof Error && "_tag" in error && error._tag === "StraitError";
@@ -74,3 +75,17 @@ export const iterate = <A>(
     },
   };
 };
+
+/** A call of the Promise client as an Effect, for the code that runs in Effect. */
+export const fromPromise = <A>(
+  promise: () => Promise<A>
+): Effect.Effect<A, StraitError> =>
+  Effect.tryPromise({
+    try: promise,
+    catch: (error) =>
+      error instanceof Error && "_tag" in error && error._tag === "StraitError"
+        ? (error as StraitError)
+        : straitError("strait.transport", `A call failed: ${String(error)}`, {
+            cause: error,
+          }),
+  });

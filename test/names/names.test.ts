@@ -42,6 +42,7 @@ const PLACES: Readonly<Record<string, readonly [Entry, string]>> = {
   strait_error: ["root", "StraitError"],
   test_run: ["testing", "TestRun"],
   test_worker: ["testing", "TestWorker"],
+  test_workflow: ["testing", "testWorkflow"],
   worker: ["worker", "WorkerHandle"],
   workflow_context: ["root", "WorkflowContext"],
 };

@@ -29,6 +29,7 @@ export const GUIDES: readonly string[] = [
   "docs/workflows.md",
   "docs/agents.md",
   "docs/testing.md",
+  "docs/check-deploy.md",
   "docs/schema-adapters.md",
   "docs/effect.md",
   "docs/compatibility.md",

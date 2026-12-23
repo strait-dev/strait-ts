@@ -3,8 +3,9 @@
  * `type-tests/README.md`.
  */
 import { type App, CardDeclined, chargeCard, checkout, orderApproved, reserveStock, sendReceipt } from "@shop/jobs";
-import { createClient, defineApp, defineEvent, defineJob, defineTool, defineWorkflow, register, type RunContext, RunId, type Step, type StraitClient } from "@strait/ts";
+import { checkDeploy, createClient, defineApp, defineEvent, defineJob, defineTool, defineWorkflow, register, type RunContext, RunId, type Step, type StraitClient } from "@strait/ts";
 import { toCloudflareHandler } from "@strait/ts/serve/cloudflare";
+import { runCheckDeploy } from "@strait/ts/node";
 import { testJob, testTool, testWorker, testWorkflow } from "@strait/ts/testing";
 import { serve } from "@strait/ts/serve";
 import { createWorker } from "@strait/ts/worker";
@@ -591,4 +592,34 @@ export const cases = async () => {
   toCloudflareHandler(/*!*/(env: { readonly SECRET: string }) => ({ jobs: [], secret: env.SECRET }));
   //= twin
   toCloudflareHandler((env: { readonly SECRET: string }) => ({ jobs: [], signingSecret: env.SECRET }));
+
+  //! [promise.check-deploy.misspelled-option] TS2561
+  await checkDeploy(client, defineApp({ workflows: [checkout] }), { /*!*/ignoreWorkflow: ["billing"] });
+  //= twin
+  await checkDeploy(client, defineApp({ workflows: [checkout] }), { ignoreWorkflows: ["billing"] });
+
+  //! [promise.check-deploy.wrong-duration] TS2322
+  await checkDeploy(client, defineApp({ workflows: [checkout] }), { /*!*/timeout: "10 seconds" });
+  //= twin
+  await checkDeploy(client, defineApp({ workflows: [checkout] }), { timeout: "10s" });
+
+  //! [promise.check-deploy.wrong-result] TS2367
+  (await checkDeploy(client, defineApp({ workflows: [checkout] }))).runs.filter((run) => /*!*/run.result === "safe");
+  //= twin
+  (await checkDeploy(client, defineApp({ workflows: [checkout] }))).runs.filter((run) => run.result === "ok");
+
+  //! [promise.check-deploy.wrong-unchecked] TS2322
+  await runCheckDeploy(client, defineApp({ workflows: [checkout] }), { /*!*/unchecked: "ignore" });
+  //= twin
+  await runCheckDeploy(client, defineApp({ workflows: [checkout] }), { unchecked: "warn" });
+
+  //! [promise.testing.from-run.plain-id] TS2322
+  await testWorkflow.fromRun(checkout, { client, /*!*/runId: "run_1" });
+  //= twin
+  await testWorkflow.fromRun(checkout, { client, runId: RunId("run_1") });
+
+  //! [promise.testing.from-run.missing-input] TS2345
+  await testWorkflow.fromRun(checkout, /*!*/{ journal: [] });
+  //= twin
+  await testWorkflow.fromRun(checkout, { journal: [], input: { orderId: "o_1", email: "a@example.com", last4: "4242", total: 1, items: [] } });
 };

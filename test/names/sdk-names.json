@@ -25,6 +25,7 @@
     "worker": "what create_worker gives",
     "test_run": "what test_workflow gives",
     "test_worker": "what test_worker gives",
+    "test_workflow": "test_workflow itself: a call that starts no test run",
     "strait_error": "the one error type of the SDK",
     "declared_error": "an error of define_error"
   },
@@ -192,6 +193,13 @@
       "on": "run",
       "word": "status",
       "arguments": []
+    },
+    {
+      "part": "workflows",
+      "on": "package",
+      "word": "check_deploy",
+      "arguments": ["client", "app", "options"],
+      "options": ["ignore_workflows", "timeout"]
     },
     {
       "part": "workflows",
@@ -625,6 +633,13 @@
         "retry",
         "run_timeout"
       ]
+    },
+    {
+      "part": "testing",
+      "on": "test_workflow",
+      "word": "from_run",
+      "arguments": ["workflow", "options"],
+      "options": ["client", "input", "journal", "run_id", "timeout"]
     },
     {
       "part": "testing",

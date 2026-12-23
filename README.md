@@ -112,7 +112,8 @@ export const onboard = defineWorkflow({ slug: "onboard" }, async (input: { userI
 
 Serve it with `serve({ workflows: [onboard] })` or a worker, and test it offline with `testWorkflow` from
 `@strait/ts/testing`. Code outside a step runs again on every call, so side effects go inside `step.run`. See
-[`docs/workflows.md`](./docs/workflows.md) and [`docs/testing.md`](./docs/testing.md).
+[`docs/workflows.md`](./docs/workflows.md) and [`docs/testing.md`](./docs/testing.md). Before a deploy, `checkDeploy` says
+which open runs the new code would break: [`docs/check-deploy.md`](./docs/check-deploy.md).
 
 ### 3. Trigger a run
 
@@ -335,7 +336,7 @@ Contributing: see [`CONTRIBUTING.md`](./CONTRIBUTING.md). Using the SDK from a c
 | `Cannot find module '@bufbuild/protobuf'` when starting a worker | The worker's gRPC packages are optional peers. | `bun add @bufbuild/protobuf @connectrpc/connect @connectrpc/connect-node`. |
 | Worker stops with `WorkerError` `upgrade_required` or `auth_failed` | The gateway refused the protocol version or the API key. | Upgrade `@strait/ts`; check `STRAIT_API_KEY` has the `workers:connect` scope. |
 | `serve()` throws `strait.missing_secret` at start | No `STRAIT_SIGNING_SECRET` outside `NODE_ENV=development`. | Set it to the endpoint signing secret shown in Strait, or pass `serve({ signingSecret })`. |
-| A workflow run ends `dead_letter` with `code_changed` | The code changed the steps a run already saved. | Wrap the change in `step.patched(id)`, or deploy it as a new code version. See [docs/workflows.md](./docs/workflows.md). |
+| A workflow run ends `dead_letter` with `code_changed` | The code changed the steps a run already saved. | Wrap the change in `step.patched(id)`, or deploy it as a new code version. [`checkDeploy`](./docs/check-deploy.md) finds such runs before a deploy. |
 | A call fails with `strait.transport` | The message says why: the connection was refused, the host was not found, the certificate was not accepted, or the connection timed out. | Check `apiUrl` and the network. `error.cause` is the error of the runtime. |
 | Generated types stale | OpenAPI changed; `_generated/` is out of date. | `bun run generate:contracts` then `bun run typecheck`. |
 
