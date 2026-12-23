@@ -36,6 +36,57 @@ describe("generated REST client", () => {
     expect(stale).toEqual([]);
   });
 
+  test("a download and a CSV export keep their types when the spec names what is on the wire", async () => {
+    const files = await Effect.runPromise(
+      Effect.gen(function* () {
+        const spec = yield* readSpec(root);
+        const answers = (
+          of: (id: string) => Readonly<Record<string, object>> | undefined
+        ) =>
+          Object.fromEntries(
+            Object.entries(spec.paths).map(([route, item]) => {
+              const id = item.get?.operationId;
+              const content = id === undefined ? undefined : of(id);
+              return [
+                route,
+                content === undefined
+                  ? item
+                  : {
+                      ...item,
+                      get: { ...item.get, responses: { "200": { content } } },
+                    },
+              ];
+            })
+          );
+        const binary = { schema: { type: "string", format: "binary" } };
+        const paths = answers((id) => {
+          if (id === "export-usage") {
+            return { "text/csv": { schema: { type: "string" } } };
+          }
+          return id.startsWith("download-run-") || id === "sdk-read-value"
+            ? { "application/octet-stream": binary }
+            : undefined;
+        });
+        return {
+          now: yield* render(spec),
+          proposed: yield* render({ ...spec, paths } as typeof spec),
+        };
+      }).pipe(Effect.provide(BunServices.layer))
+    );
+    const file = "src/client/_generated/types.ts";
+    const changed = (files.proposed[file] ?? "")
+      .split("\n")
+      .filter((line) => !(files.now[file] ?? "").split("\n").includes(line));
+    expect(files.now[file]?.match(/Uint8Array;/gu)).toHaveLength(5);
+    expect(files.proposed[file]?.match(/Uint8Array;/gu)).toHaveLength(5);
+    expect(changed.filter((line) => line.includes("void"))).toEqual([]);
+    const kinds = (text: string | undefined) =>
+      text?.match(/responseKind: "bytes"/gu)?.length;
+    const table = "src/client/_generated/operations.ts";
+    expect(kinds(files.now[table])).toBe(4);
+    expect(kinds(files.proposed[table])).toBe(4);
+  });
+
   test("a domain comes from the tag and a method from the operation id without the noun", () => {
     expect(domainName("Job Groups")).toBe("jobGroups");
     expect(methodName("list-run-events", "Runs")).toBe("listEvents");

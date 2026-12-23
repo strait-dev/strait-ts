@@ -10,7 +10,7 @@ export interface APIError {
   /**
    * Canonical Strait error code
    */
-  readonly code: "bad_request" | "authentication_required" | "forbidden" | "not_found" | "conflict" | "invalid_run_status" | "not_supported_for_kind" | "gone" | "length_required" | "payload_too_large" | "validation_failed" | "rate_limited" | "limit_exceeded" | "enqueue_throttled" | "internal_error" | "not_implemented" | "service_unavailable" | "service_degraded" | "method_not_allowed" | "gateway_timeout" | "analytics_not_configured" | "analytics_unavailable" | "analytics_timeout" | "code_version_conflict" | "url_not_allowed" | "too_large" | "upgrade_required" | "server_older" | "claim_lost" | "code_changed" | "too_many_steps" | "run_ended" | "value_missing" | "unsupported_step_type" | "run_cost_cap_exceeded" | "result_schema_validation_failed";
+  readonly code: "bad_request" | "authentication_required" | "forbidden" | "not_found" | "conflict" | "invalid_run_status" | "not_supported_for_kind" | "gone" | "length_required" | "payload_too_large" | "validation_failed" | "rate_limited" | "limit_exceeded" | "enqueue_throttled" | "internal_error" | "not_implemented" | "service_unavailable" | "service_degraded" | "method_not_allowed" | "gateway_timeout" | "analytics_not_configured" | "analytics_unavailable" | "analytics_timeout" | "code_version_conflict" | "url_not_allowed" | "too_large" | "upgrade_required" | "server_older" | "claim_lost" | "code_changed" | "too_many_steps" | "run_ended" | "value_missing" | "unsupported_step_type" | "run_cost_cap_exceeded" | "result_schema_validation_failed" | "environment_not_found" | "ssrf_blocked" | "endpoint_unreachable" | "describe_signature_invalid" | "describe_invalid" | "signing_secret_required";
   /**
    * The amount used when the call was refused
    */
@@ -19,6 +19,10 @@ export interface APIError {
    * Optional supplemental error details (e.g. per-field validation messages)
    */
   readonly details?: (ReadonlyArray<string>) | null | undefined;
+  /**
+   * The field of the request the error is about, when it is about one
+   */
+  readonly field?: string | undefined;
   /**
    * The limit that was reached, such as runs_per_month or jobs
    */
@@ -979,6 +983,14 @@ export interface CheckedPipeline {
 }
 
 /**
+ * The ChildRun object of the Strait API.
+ */
+export interface ChildRun {
+  readonly run_id: RunId;
+  readonly state?: string | undefined;
+}
+
+/**
  * The CloneJobRequest object of the Strait API.
  */
 export interface CloneJobRequest {
@@ -1122,6 +1134,9 @@ export interface CostTrendPoint {
  */
 export interface CreateAPIKeyRequest {
   readonly environment_id?: EnvironmentId | undefined;
+  /**
+   * Days until the key ends, 1 to 36500. Required unless the project sets max_key_lifetime_days, which then gives a key that names none that lifetime.
+   */
   readonly expires_in_days?: number | undefined;
   readonly name: string;
   readonly organization_id?: string | undefined;
@@ -1131,7 +1146,10 @@ export interface CreateAPIKeyRequest {
   readonly project_id?: ProjectId | undefined;
   readonly rotation_interval_days?: number | undefined;
   readonly rotation_webhook_url?: string | undefined;
-  readonly scopes?: (ReadonlyArray<string>) | null | undefined;
+  /**
+   * The permissions of the key, at least one
+   */
+  readonly scopes: (ReadonlyArray<string>) | null;
 }
 
 /**
@@ -2495,6 +2513,32 @@ export interface HealthCheckOutputBody {
 }
 
 /**
+ * The HealthOutputBody object of the Strait API.
+ */
+export interface HealthOutputBody {
+  /**
+   * The version of the HTTP API, major.minor.patch. A client that knows another major version does not know this API.
+   */
+  readonly api_version: string;
+  /**
+   * The oldest Strait CLI that works with this server, major.minor.patch
+   */
+  readonly min_cli_version: string;
+  /**
+   * Service health status
+   */
+  readonly status: string;
+  /**
+   * The time of the answer, RFC 3339 in UTC
+   */
+  readonly timestamp: string;
+  /**
+   * The build of the server
+   */
+  readonly version: string;
+}
+
+/**
  * The HealthSummary object of the Strait API.
  */
 export interface HealthSummary {
@@ -2655,6 +2699,72 @@ export interface JobVersion {
   readonly version: number;
   readonly version_id?: string | undefined;
   readonly webhook_url?: string | undefined;
+}
+
+/**
+ * The StepError object of the Strait API.
+ */
+export interface StepError {
+  readonly cut?: boolean | undefined;
+  readonly data?: unknown | undefined;
+  readonly message: string;
+  readonly reason?: string | undefined;
+  readonly retry?: boolean | undefined;
+  readonly retry_after_ms?: number | undefined;
+  readonly type?: string | undefined;
+}
+
+/**
+ * The JournalStep object of the Strait API.
+ */
+export interface JournalStep {
+  /**
+   * The tries that were saved
+   */
+  readonly attempt?: number | undefined;
+  /**
+   * The parallel branch the step is in
+   */
+  readonly branch?: string | undefined;
+  /**
+   * The run that an invoke started
+   */
+  readonly child?: ChildRun | undefined;
+  /**
+   * Tells the steps of one name apart. Absent for the first
+   */
+  readonly counter?: number | undefined;
+  /**
+   * The branch or wait that decided a race or a select
+   */
+  readonly decided_by?: string | undefined;
+  readonly error?: StepError | undefined;
+  readonly name: string;
+  /**
+   * The place of a defer among the defers of the run
+   */
+  readonly order?: number | undefined;
+  /**
+   * What the step returned. Absent together with result_ref when it returned nothing, which is not null
+   */
+  readonly result?: unknown | undefined;
+  /**
+   * In place of result for a value that is kept in object storage
+   */
+  readonly result_ref?: ValueRef | undefined;
+  /**
+   * For a running step: how long until its next try, counted from this answer
+   */
+  readonly retry_in_ms?: number | undefined;
+  /**
+   * running is a failed step with tries left. waiting is an open wait
+   */
+  readonly state: "running" | "waiting" | "completed" | "failed";
+  readonly timed_out?: boolean | undefined;
+  /**
+   * What the step is
+   */
+  readonly type: "run" | "sleep" | "sleep_until" | "wait_for_event" | "invoke" | "select" | "race" | "all" | "patched" | "defer" | "cleanup";
 }
 
 /**
@@ -3469,7 +3579,15 @@ export interface RunWorkflowStep {
    * What the step is, such as run, sleep or wait.
    */
   readonly kind: string;
+  /**
+   * When a failed step with tries left runs again.
+   */
+  readonly next_try_at?: string | undefined;
   readonly timed_out: boolean;
+  /**
+   * When an open sleep ends, or an open wait times out.
+   */
+  readonly wait_until?: string | undefined;
 }
 
 /**
@@ -3478,10 +3596,13 @@ export interface RunWorkflowStep {
 export interface RunStep {
   readonly attempt: number;
   /**
-   * The steps of a workflow run have no times yet.
+   * Absent for a step of a workflow run, which is saved once it has started.
    */
   readonly created_at?: string | undefined;
   readonly error?: string | undefined;
+  /**
+   * When the step completed or failed for good. Absent for a step that has not ended, and for one that waited for parallel branches.
+   */
   readonly finished_at?: string | undefined;
   /**
    * The id of the step of a pipeline run, or the key of the step of a workflow run.
@@ -3497,6 +3618,9 @@ export interface RunStep {
    */
   readonly pipeline?: RunPipelineStep | undefined;
   readonly run_id: RunId;
+  /**
+   * When the first try of the step began, or when its wait opened.
+   */
   readonly started_at?: string | undefined;
   readonly status: string;
   /**
@@ -5209,6 +5333,20 @@ export interface RunGraph {
 }
 
 /**
+ * The RunJournal object of the Strait API.
+ */
+export interface RunJournal {
+  /**
+   * The key after which the next page starts. Absent on the last page
+   */
+  readonly next?: string | undefined;
+  /**
+   * The saved steps, in the order of their keys, which is not the order they ran in
+   */
+  readonly steps: (ReadonlyArray<JournalStep>) | null;
+}
+
+/**
  * The RunSummary object of the Strait API.
  */
 export interface RunSummary {
@@ -5216,6 +5354,7 @@ export interface RunSummary {
   readonly completed: number;
   readonly failed: number;
   readonly p95_duration_ms: number;
+  readonly p99_duration_ms: number;
   readonly success_rate: number;
   readonly timed_out: number;
   readonly total: number;
@@ -5701,6 +5840,69 @@ export interface SuiteResult {
   readonly passed: boolean;
   readonly results: (ReadonlyArray<TestResult>) | null;
   readonly tests: number;
+}
+
+/**
+ * The SyncEndpointRequest object of the Strait API.
+ */
+export interface SyncEndpointRequest {
+  /**
+   * The slug of the environment of the project that receives the code.
+   */
+  readonly environment: string;
+  /**
+   * The signing secret of the endpoint, 32 to 4096 bytes. Needed when the endpoint is new to Strait or its secret changed. Setting it needs secrets:write.
+   */
+  readonly signing_secret?: string | undefined;
+  /**
+   * Where serve() answers, such as https://app.example.com/api/strait. It must pass the SSRF guard.
+   */
+  readonly url: string;
+}
+
+/**
+ * The SyncedItem object of the Strait API.
+ */
+export interface SyncedItem {
+  readonly slug: string;
+  /**
+   * created: a new code version or job. updated: a known code version made current again or moved, or a job whose address, schemas or secret changed. unchanged: nothing.
+   */
+  readonly status: "created" | "updated" | "unchanged";
+}
+
+/**
+ * The SyncEndpointResponse object of the Strait API.
+ */
+export interface SyncEndpointResponse {
+  /**
+   * The code version the endpoint reported.
+   */
+  readonly code_version: string;
+  /**
+   * One entry for each job the endpoint answered with.
+   */
+  readonly jobs: (ReadonlyArray<SyncedItem>) | null;
+  /**
+   * The workflows of the environment the endpoint no longer answers with. They stay.
+   */
+  readonly missing_workflows: (ReadonlyArray<string>) | null;
+  /**
+   * The address of this one build, which the code version and the jobs are registered at. Absent when the host of the endpoint gives none.
+   */
+  readonly per_build_url?: string | undefined;
+  /**
+   * created when a code version is new for the environment, updated when the sync changed something else, unchanged when it changed nothing.
+   */
+  readonly status: "created" | "updated" | "unchanged";
+  /**
+   * The address the sync called.
+   */
+  readonly url: string;
+  /**
+   * One entry for each workflow the endpoint answered with.
+   */
+  readonly workflows: (ReadonlyArray<SyncedItem>) | null;
 }
 
 /**
@@ -8100,7 +8302,7 @@ export interface Operations {
   readonly "health-check": {
     readonly input: {};
     readonly inputOptional: true;
-    readonly output: HealthCheckOutputBody;
+    readonly output: HealthOutputBody;
   };
   /**
    * `GET /health/ready`
@@ -10000,6 +10202,28 @@ export interface Operations {
     readonly output: Uint8Array;
   };
   /**
+   * `GET /v2/runs/{run_id}/values/{value_id}`
+   */
+  readonly "download-run-value": {
+    readonly input: {
+      /**
+       * The path parameters.
+       */
+      readonly path: {
+        /**
+         * Run ID
+         */
+        readonly run_id: RunId;
+        /**
+         * The last part of the key of the reference
+         */
+        readonly value_id: string;
+      };
+    };
+    readonly inputOptional: false;
+    readonly output: Uint8Array;
+  };
+  /**
    * `POST /v2/runs/{run_id}/steps/{step_ref}/force-complete`
    */
   readonly "force-complete-run-step": {
@@ -10093,6 +10317,30 @@ export interface Operations {
     };
     readonly inputOptional: false;
     readonly output: RunGraph;
+  };
+  /**
+   * `GET /v2/runs/{run_id}/journal`
+   */
+  readonly "get-run-journal": {
+    readonly input: {
+      /**
+       * The path parameters.
+       */
+      readonly path: {
+        readonly run_id: RunId;
+      };
+      /**
+       * The query parameters.
+       */
+      readonly query?: {
+        /**
+         * The next key of the page before
+         */
+        readonly after?: string | undefined;
+      } | undefined;
+    };
+    readonly inputOptional: false;
+    readonly output: RunJournal;
   };
   /**
    * `GET /v2/runs/{run_id}/timeline`
@@ -10998,6 +11246,10 @@ export interface Operations {
          * The next key of the page before
          */
         readonly after?: string | undefined;
+        /**
+         * Read the journal of the run whose cleanups this run carries out. Only for the token of a cleanup call
+         */
+        readonly of?: "parent" | undefined;
         /**
          * Read the waits that resolved after this number instead of a page
          */
@@ -11975,6 +12227,19 @@ export interface Operations {
     };
     readonly inputOptional: false;
     readonly output: RegisterWorkflowsResponse;
+  };
+  /**
+   * `POST /v2/endpoints/sync`
+   */
+  readonly "sync-endpoint": {
+    readonly input: {
+      /**
+       * The request body.
+       */
+      readonly body: SyncEndpointRequest;
+    };
+    readonly inputOptional: false;
+    readonly output: SyncEndpointResponse;
   };
   /**
    * `POST /v2/workflows/{workflow_id}/trigger`

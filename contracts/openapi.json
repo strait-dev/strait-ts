@@ -42,7 +42,13 @@
               "value_missing",
               "unsupported_step_type",
               "run_cost_cap_exceeded",
-              "result_schema_validation_failed"
+              "result_schema_validation_failed",
+              "environment_not_found",
+              "ssrf_blocked",
+              "endpoint_unreachable",
+              "describe_signature_invalid",
+              "describe_invalid",
+              "signing_secret_required"
             ],
             "type": "string"
           },
@@ -60,6 +66,10 @@
               "array",
               "null"
             ]
+          },
+          "field": {
+            "description": "The field of the request the error is about, when it is about one",
+            "type": "string"
           },
           "kind": {
             "description": "The limit that was reached, such as runs_per_month or jobs",
@@ -2173,6 +2183,21 @@
         ],
         "type": "object"
       },
+      "ChildRun": {
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "type": "object"
+      },
       "CloneJobRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2602,6 +2627,7 @@
             "type": "string"
           },
           "expires_in_days": {
+            "description": "Days until the key ends, 1 to 36500. Required unless the project sets max_key_lifetime_days, which then gives a key that names none that lifetime.",
             "format": "int64",
             "type": "integer"
           },
@@ -2623,6 +2649,7 @@
             "type": "string"
           },
           "scopes": {
+            "description": "The permissions of the key, at least one",
             "items": {
               "type": "string"
             },
@@ -2633,7 +2660,8 @@
           }
         },
         "required": [
-          "name"
+          "name",
+          "scopes"
         ],
         "type": "object"
       },
@@ -5584,6 +5612,57 @@
         ],
         "type": "object"
       },
+      "HealthOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "http://localhost:8080/schemas/HealthOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "api_version": {
+            "description": "The version of the HTTP API, major.minor.patch. A client that knows another major version does not know this API.",
+            "examples": [
+              "2.0.0"
+            ],
+            "type": "string"
+          },
+          "min_cli_version": {
+            "description": "The oldest Strait CLI that works with this server, major.minor.patch",
+            "examples": [
+              "0.2.0"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "Service health status",
+            "examples": [
+              "ok"
+            ],
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "The time of the answer, RFC 3339 in UTC",
+            "type": "string"
+          },
+          "version": {
+            "description": "The build of the server",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "version",
+          "timestamp",
+          "api_version",
+          "min_cli_version"
+        ],
+        "type": "object"
+      },
       "HealthSummary": {
         "additionalProperties": false,
         "properties": {
@@ -6569,6 +6648,92 @@
           "max_attempts",
           "timeout_secs",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "JournalStep": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt": {
+            "description": "The tries that were saved",
+            "format": "int64",
+            "type": "integer"
+          },
+          "branch": {
+            "description": "The parallel branch the step is in",
+            "type": "string"
+          },
+          "child": {
+            "$ref": "#/components/schemas/ChildRun",
+            "description": "The run that an invoke started"
+          },
+          "counter": {
+            "description": "Tells the steps of one name apart. Absent for the first",
+            "format": "int64",
+            "type": "integer"
+          },
+          "decided_by": {
+            "description": "The branch or wait that decided a race or a select",
+            "type": "string"
+          },
+          "error": {
+            "$ref": "#/components/schemas/StepError"
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "description": "The place of a defer among the defers of the run",
+            "format": "int64",
+            "type": "integer"
+          },
+          "result": {
+            "description": "What the step returned. Absent together with result_ref when it returned nothing, which is not null"
+          },
+          "result_ref": {
+            "$ref": "#/components/schemas/ValueRef",
+            "description": "In place of result for a value that is kept in object storage"
+          },
+          "retry_in_ms": {
+            "description": "For a running step: how long until its next try, counted from this answer",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "running is a failed step with tries left. waiting is an open wait",
+            "enum": [
+              "running",
+              "waiting",
+              "completed",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "timed_out": {
+            "type": "boolean"
+          },
+          "type": {
+            "description": "What the step is",
+            "enum": [
+              "run",
+              "sleep",
+              "sleep_until",
+              "wait_for_event",
+              "invoke",
+              "select",
+              "race",
+              "all",
+              "patched",
+              "defer",
+              "cleanup"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "state"
         ],
         "type": "object"
       },
@@ -13327,6 +13492,38 @@
         ],
         "type": "object"
       },
+      "RunJournal": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "http://localhost:8080/schemas/RunJournal.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "next": {
+            "description": "The key after which the next page starts. Absent on the last page",
+            "type": "string"
+          },
+          "steps": {
+            "description": "The saved steps, in the order of their keys, which is not the order they ran in",
+            "items": {
+              "$ref": "#/components/schemas/JournalStep"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "type": "object"
+      },
       "RunOutput": {
         "additionalProperties": false,
         "properties": {
@@ -13545,7 +13742,7 @@
             "type": "integer"
           },
           "created_at": {
-            "description": "The steps of a workflow run have no times yet.",
+            "description": "Absent for a step of a workflow run, which is saved once it has started.",
             "format": "date-time",
             "type": "string"
           },
@@ -13553,6 +13750,7 @@
             "type": "string"
           },
           "finished_at": {
+            "description": "When the step completed or failed for good. Absent for a step that has not ended, and for one that waited for parallel branches.",
             "format": "date-time",
             "type": "string"
           },
@@ -13573,6 +13771,7 @@
             "type": "string"
           },
           "started_at": {
+            "description": "When the first try of the step began, or when its wait opened.",
             "format": "date-time",
             "type": "string"
           },
@@ -13625,6 +13824,10 @@
             "format": "double",
             "type": "number"
           },
+          "p99_duration_ms": {
+            "format": "double",
+            "type": "number"
+          },
           "success_rate": {
             "format": "double",
             "type": "number"
@@ -13645,7 +13848,8 @@
           "timed_out",
           "success_rate",
           "avg_duration_ms",
-          "p95_duration_ms"
+          "p95_duration_ms",
+          "p99_duration_ms"
         ],
         "type": "object"
       },
@@ -13807,8 +14011,18 @@
             "description": "What the step is, such as run, sleep or wait.",
             "type": "string"
           },
+          "next_try_at": {
+            "description": "When a failed step with tries left runs again.",
+            "format": "date-time",
+            "type": "string"
+          },
           "timed_out": {
             "type": "boolean"
+          },
+          "wait_until": {
+            "description": "When an open sleep ends, or an open wait times out.",
+            "format": "date-time",
+            "type": "string"
           }
         },
         "required": [
@@ -15222,6 +15436,35 @@
         ],
         "type": "object"
       },
+      "StepError": {
+        "additionalProperties": false,
+        "properties": {
+          "cut": {
+            "type": "boolean"
+          },
+          "data": {},
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "retry": {
+            "type": "boolean"
+          },
+          "retry_after_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
       "StepOverride": {
         "additionalProperties": false,
         "properties": {
@@ -15346,6 +15589,139 @@
           "created_by",
           "created_at",
           "expires_at"
+        ],
+        "type": "object"
+      },
+      "SyncEndpointRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "http://localhost:8080/schemas/SyncEndpointRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "environment": {
+            "description": "The slug of the environment of the project that receives the code.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "signing_secret": {
+            "description": "The signing secret of the endpoint, 32 to 4096 bytes. Needed when the endpoint is new to Strait or its secret changed. Setting it needs secrets:write.",
+            "maxLength": 4096,
+            "minLength": 32,
+            "type": "string"
+          },
+          "url": {
+            "description": "Where serve() answers, such as https://app.example.com/api/strait. It must pass the SSRF guard.",
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "environment"
+        ],
+        "type": "object"
+      },
+      "SyncEndpointResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "http://localhost:8080/schemas/SyncEndpointResponse.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code_version": {
+            "description": "The code version the endpoint reported.",
+            "type": "string"
+          },
+          "jobs": {
+            "description": "One entry for each job the endpoint answered with.",
+            "items": {
+              "$ref": "#/components/schemas/SyncedItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "missing_workflows": {
+            "description": "The workflows of the environment the endpoint no longer answers with. They stay.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "per_build_url": {
+            "description": "The address of this one build, which the code version and the jobs are registered at. Absent when the host of the endpoint gives none.",
+            "type": "string"
+          },
+          "status": {
+            "description": "created when a code version is new for the environment, updated when the sync changed something else, unchanged when it changed nothing.",
+            "enum": [
+              "created",
+              "updated",
+              "unchanged"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "The address the sync called.",
+            "type": "string"
+          },
+          "workflows": {
+            "description": "One entry for each workflow the endpoint answered with.",
+            "items": {
+              "$ref": "#/components/schemas/SyncedItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "code_version",
+          "url",
+          "status",
+          "workflows",
+          "jobs",
+          "missing_workflows"
+        ],
+        "type": "object"
+      },
+      "SyncedItem": {
+        "additionalProperties": false,
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "description": "created: a new code version or job. updated: a known code version made current again or moved, or a job whose address, schemas or secret changed. unchanged: nothing.",
+            "enum": [
+              "created",
+              "updated",
+              "unchanged"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "status"
         ],
         "type": "object"
       },
@@ -18547,14 +18923,14 @@
   "paths": {
     "/health": {
       "get": {
-        "description": "Returns the service health status.\n\nPermission: none. Anyone may ask.",
+        "description": "Returns the service health status, the version of the API and the oldest Strait CLI that works with this server.\n\nPermission: none. Anyone may ask.",
         "operationId": "health-check",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HealthCheckOutputBody"
+                  "$ref": "#/components/schemas/HealthOutputBody"
                 }
               }
             },
@@ -27162,6 +27538,148 @@
         ],
         "x-strait-permission": {
           "none": "The device has no key yet: a person approves its code."
+        }
+      }
+    },
+    "/v2/endpoints/sync": {
+      "post": {
+        "description": "Makes the signed describe call to the address where serve() answers and registers what it answers with: its code version, its per-build URL, its workflows and its jobs, all or none. The code version becomes current, also a known one, so a sync of an older build rolls back; running runs keep their version. The same code version with the same definitions changes nothing. Workflows the endpoint no longer has are listed in missing_workflows and stay. A new endpoint needs signing_secret, and setting it needs secrets:write, as does moving a workflow or a job with secrets to another address. Errors: 404 environment_not_found, 422 ssrf_blocked, signing_secret_required or describe_invalid, 502 endpoint_unreachable or describe_signature_invalid.\n\nPermission: `deployments:write`.",
+        "operationId": "sync-endpoint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncEndpointRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncEndpointResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Sync an endpoint",
+        "tags": [
+          "Workflows"
+        ],
+        "x-strait-permission": {
+          "all": [
+            "deployments:write"
+          ]
         }
       }
     },
@@ -43929,6 +44447,118 @@
         }
       }
     },
+    "/v2/runs/{run_id}/journal": {
+      "get": {
+        "description": "Returns a page of the steps that the code of a workflow run saved, in the form a call of the run carries them, so that a tool can replay the run on other code. A page ends at about 1 MiB of results; read the next one with after. A run of another kind gets 422. To show steps to a person, list the steps of the run.\n\nPermission: `runs:read`.",
+        "operationId": "get-run-journal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The next key of the page before",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "The next key of the page before",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunJournal"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read the journal of a workflow run",
+        "tags": [
+          "Runs"
+        ],
+        "x-strait-permission": {
+          "all": [
+            "runs:read"
+          ]
+        }
+      }
+    },
     "/v2/runs/{run_id}/lineage": {
       "get": {
         "description": "Lists the runs of the lineage of a run: those that each went on from the one before. A pipeline run answers 422 not_supported_for_kind.\n\nPermission: `runs:read`.",
@@ -45864,6 +46494,16 @@
             },
             "description": "Not Found"
           },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -46217,6 +46857,165 @@
           }
         ],
         "summary": "Get the undo plan of a pipeline run",
+        "tags": [
+          "Runs"
+        ],
+        "x-strait-permission": {
+          "all": [
+            "runs:read"
+          ]
+        }
+      }
+    },
+    "/v2/runs/{run_id}/values/{value_id}": {
+      "get": {
+        "description": "Streams a value that the journal of a workflow run names in result_ref. The id is the last part of the key of the reference. It needs runs:read, as the run does. A response shorter than its Content-Length failed the check of its hash.\n\nPermission: `runs:read`.",
+        "operationId": "download-run-value",
+        "parameters": [
+          {
+            "description": "Run ID",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "Run ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The last part of the key of the reference",
+            "in": "path",
+            "name": "value_id",
+            "required": true,
+            "schema": {
+              "description": "The last part of the key of the reference",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "contentEncoding": "base64",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "description": "attachment, with a file name",
+                  "type": "string"
+                }
+              },
+              "Strait-Value-Sha256": {
+                "schema": {
+                  "description": "Lowercase hex SHA-256 of a value kept in object storage",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Implemented"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Download a large value of a workflow run",
         "tags": [
           "Runs"
         ],
@@ -49199,6 +49998,19 @@
             "name": "after",
             "schema": {
               "description": "The next key of the page before",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Read the journal of the run whose cleanups this run carries out. Only for the token of a cleanup call",
+            "explode": false,
+            "in": "query",
+            "name": "of",
+            "schema": {
+              "description": "Read the journal of the run whose cleanups this run carries out. Only for the token of a cleanup call",
+              "enum": [
+                "parent"
+              ],
               "type": "string"
             }
           },

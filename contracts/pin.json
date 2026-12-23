@@ -1,12 +1,12 @@
 {
   "$comment": "Written by bun run sync:contracts --update <sha>. Never edit by hand; bun run check:contracts verifies it.",
   "repository": "strait-dev/strait",
-  "commit": "59240787e6abcb1cbe8c46654045403445d905ee",
+  "commit": "281091360905bb78dfb227323f513f7eba9c48b1",
   "files": [
     {
       "path": "openapi.json",
       "upstream": "apps/docs/api-reference/openapi.json",
-      "sha256": "899ea42b3e27ba0729a729dc500b799b089cc06d5b205823902b5049ff8f8843"
+      "sha256": "79103e24bf093f81c9976fd4e3b4be3a319c50cdf6ca813098f56bb9b0702f55"
     },
     {
       "path": "proto/worker/v1/worker.proto",
@@ -81,7 +81,7 @@
     {
       "path": "protocol/workflow/v1/README.md",
       "upstream": "apps/strait/protocol/workflow/v1/README.md",
-      "sha256": "efafca0f689b1d121cd454a1b22a4e08e8a8332f1e0febccc91dfac353ce8d3a"
+      "sha256": "8faae0046d74fd90bee9da6a1c5d2f390a2e67c292d6c13ce2610f938dc5a113"
     },
     {
       "path": "protocol/workflow/v1/errors.json",
@@ -186,7 +186,7 @@
     {
       "path": "protocol/workflow/v1/testdata/vectors/signatures.json",
       "upstream": "apps/strait/protocol/workflow/v1/testdata/vectors/signatures.json",
-      "sha256": "3fa44ef18aebfe7c556e5303b6a353db66fee2fad5d21a81f3ba560e3407fc39"
+      "sha256": "ad34c8ad7c78386492f93b40a83343c08a8757359109ae123a5ca89eb5197f6f"
     },
     {
       "path": "protocol/workflow/v1/testdata/vectors/step-keys.json",

@@ -264,6 +264,9 @@ const readBytes = Effect.fn("readBytes")(function* (
       );
 }, withDigest);
 
+/** The types of an export that is not JSON: its text is the answer, as it is. */
+const EXPORT_TEXT = /^(?:text\/csv|application\/x-ndjson)(?:;|$)/iu;
+
 const decodeResponse = Effect.fn("decodeResponse")(function* (
   settings: ClientSettings,
   operation: Operation,
@@ -284,8 +287,13 @@ const decodeResponse = Effect.fn("decodeResponse")(function* (
   if (operation.response === undefined) {
     return;
   }
+  const schema = operation.response as Schema.Codec<unknown, unknown>;
+  const type = Option.getOrElse(
+    Headers.get(response.headers, "content-type"),
+    () => ""
+  );
   return yield* Schema.decodeUnknownEffect(
-    Schema.fromJsonString(operation.response as Schema.Codec<unknown, unknown>)
+    EXPORT_TEXT.test(type) ? schema : Schema.fromJsonString(schema)
   )(text).pipe(
     Effect.mapError((error) =>
       straitError(

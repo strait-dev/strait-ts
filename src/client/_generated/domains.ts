@@ -870,7 +870,7 @@ export interface PromiseDomains {
     /**
      * Health check
      *
-     * Returns the service health status.
+     * Returns the service health status, the version of the API and the oldest Strait CLI that works with this server.
      *
      * `GET /health` (`health-check`)
      */
@@ -1851,6 +1851,14 @@ export interface PromiseDomains {
      */
     readonly downloadResult: (input: Operations["download-run-result"]["input"]) => Promise<Operations["download-run-result"]["output"]>;
     /**
+     * Download a large value of a workflow run
+     *
+     * Streams a value that the journal of a workflow run names in result_ref. The id is the last part of the key of the reference. It needs runs:read, as the run does. A response shorter than its Content-Length failed the check of its hash.
+     *
+     * `GET /v2/runs/{run_id}/values/{value_id}` (`download-run-value`)
+     */
+    readonly downloadValue: (input: Operations["download-run-value"]["input"]) => Promise<Operations["download-run-value"]["output"]>;
+    /**
      * Complete a step of a pipeline run
      *
      * Completes a step with the result in the body, whatever its status. A run of another kind answers 422 not_supported_for_kind.
@@ -1898,6 +1906,14 @@ export interface PromiseDomains {
      * `GET /v2/runs/{run_id}/graph` (`get-run-graph`)
      */
     readonly getGraph: (input: Operations["get-run-graph"]["input"]) => Promise<Operations["get-run-graph"]["output"]>;
+    /**
+     * Read the journal of a workflow run
+     *
+     * Returns a page of the steps that the code of a workflow run saved, in the form a call of the run carries them, so that a tool can replay the run on other code. A page ends at about 1 MiB of results; read the next one with after. A run of another kind gets 422. To show steps to a person, list the steps of the run.
+     *
+     * `GET /v2/runs/{run_id}/journal` (`get-run-journal`)
+     */
+    readonly getJournal: (input: Operations["get-run-journal"]["input"]) => Promise<Operations["get-run-journal"]["output"]>;
     /**
      * Get the timeline of a run
      *
@@ -2753,6 +2769,14 @@ export interface PromiseDomains {
      * `POST /v2/workflows/register` (`register-workflows`)
      */
     readonly register: (input: Operations["register-workflows"]["input"]) => Promise<Operations["register-workflows"]["output"]>;
+    /**
+     * Sync an endpoint
+     *
+     * Makes the signed describe call to the address where serve() answers and registers what it answers with: its code version, its per-build URL, its workflows and its jobs, all or none. The code version becomes current, also a known one, so a sync of an older build rolls back; running runs keep their version. The same code version with the same definitions changes nothing. Workflows the endpoint no longer has are listed in missing_workflows and stay. A new endpoint needs signing_secret, and setting it needs secrets:write, as does moving a workflow or a job with secrets to another address. Errors: 404 environment_not_found, 422 ssrf_blocked, signing_secret_required or describe_invalid, 502 endpoint_unreachable or describe_signature_invalid.
+     *
+     * `POST /v2/endpoints/sync` (`sync-endpoint`)
+     */
+    readonly syncEndpoint: (input: Operations["sync-endpoint"]["input"]) => Promise<Operations["sync-endpoint"]["output"]>;
     /**
      * Trigger a workflow
      *
