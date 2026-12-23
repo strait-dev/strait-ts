@@ -285,6 +285,9 @@ requests and answers to a file, and `createReplayFetch` plays them back in order
 recording fails with `strait.replay_exhausted`, and with `strict: true` one of another method or URL fails with
 `strait.replay_mismatch`.
 
+The API key, cookies, run tokens and signing secrets are written as `[secret]`. All other data of an answer is written as it
+came, such as the inputs of your runs and the key in the answer that makes an API key: read the file before you commit it.
+
 ## See also
 
 - [`workflows.md`](./workflows.md): the steps and their rules.

@@ -41,10 +41,12 @@ import { workflowsBySlug } from "../workflow/authoring/engine";
 import type { AnyWorkflow } from "../workflow/authoring/types";
 import type { WorkflowCode } from "../workflow/core/call";
 import { httpIntake } from "../workflow/intake/http";
+import { readAtMost } from "./body";
 import { hostBuildOrigin } from "./describe";
 import { ServeConfigError as ServeConfigErrorClass } from "./errors";
 import type { AnyServeJob, ServeConfig } from "./job-call";
 import { handle } from "./job-call";
+import { Limit } from "./protocol";
 import { refuseWorkflowCallFor } from "./workflow-call";
 
 export { ServeConfigError, SignatureRefusal } from "../errors";
@@ -183,7 +185,7 @@ const resolveSecrets = Effect.fn("strait.serve.resolveSecrets")(
       given = [...secret];
     }
     if (given !== undefined) {
-      if (given.length === 0 || given.some((each) => each.length === 0)) {
+      if (given.length === 0 || given.some((each) => each.trim() === "")) {
         return yield* new ServeConfigErrorClass({
           code: "strait.missing_secret",
           message:
@@ -194,7 +196,7 @@ const resolveSecrets = Effect.fn("strait.serve.resolveSecrets")(
     }
     const fromEnv = Option.filter(
       yield* secretConfig,
-      (value) => value.length > 0
+      (value) => value.trim() !== ""
     );
     if (Option.isSome(fromEnv)) {
       return [fromEnv.value];
@@ -211,7 +213,7 @@ const resolveSecrets = Effect.fn("strait.serve.resolveSecrets")(
     return yield* new ServeConfigErrorClass({
       code: "strait.missing_secret",
       message:
-        "serve() has no endpoint signing secret. Pass serve({ signingSecret }) or set STRAIT_SIGNING_SECRET to the secret shown for the endpoint in Strait. Only with NODE_ENV=development does serve() start without one.",
+        "serve() has no endpoint signing secret. Pass serve({ signingSecret }) or set STRAIT_SIGNING_SECRET to the signing secret of the endpoint, the one that register gives to Strait. Only with NODE_ENV=development does serve() start without one.",
     });
   },
   // An environment that cannot be read never turns the signature check off.
@@ -424,12 +426,9 @@ export const verifyRequest = (
 ): Promise<Verified> =>
   verifierRuntime.runPromise(
     Effect.gen(function* () {
-      const body = new Uint8Array(
-        // A body that cannot be read cannot be checked against its signature.
-        yield* Effect.tryPromise({
-          try: () => request.arrayBuffer(),
-          catch: () => SignatureRefusalClass.of("bad_signature"),
-        })
+      // A body that cannot be read, or is larger than a call of Strait, cannot be checked against its signature.
+      const body = yield* readAtMost(request, Limit.callBytes).pipe(
+        Effect.mapError(() => SignatureRefusalClass.of("bad_signature"))
       );
       return yield* verifyRequestEffect(
         { headers: request.headers, body },

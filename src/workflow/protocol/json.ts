@@ -117,14 +117,15 @@ const walk = (
         (item, index) => walk(item, String(index), depth + 1, ancestors) ?? null
       );
     }
-    const out: Record<string, Json> = {};
+    const fields: [string, Json][] = [];
     for (const [name, field] of Object.entries(object)) {
       const json = walk(field, name, depth + 1, ancestors);
       if (json !== undefined) {
-        out[name] = json;
+        fields.push([name, json]);
       }
     }
-    return out;
+    // Not `out[name] = json`: a field with the name `__proto__` would become the prototype.
+    return Object.fromEntries(fields);
   } finally {
     ancestors.delete(object);
   }

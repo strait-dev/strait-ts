@@ -4,8 +4,10 @@ import { serve } from "../../src/serve";
 import type { CallContext } from "../../src/serve/job-call";
 import { DeclaredErrorTypeId } from "../../src/serve/protocol";
 import {
+  endlessRequest,
   IDEMPOTENCY_KEY,
   JOB_ID,
+  RUN_TOKEN,
   recordingJob,
   SECRET,
   signedRequest,
@@ -183,6 +185,19 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
     });
   });
 
+  test("an error whose message holds the signing secret or the run token is answered without them", async () => {
+    const { job } = recordingJob("j", () => {
+      throw new Error(`bad key ${SECRET} for ${RUN_TOKEN}`);
+    });
+    const { text } = await send(
+      serve({ jobs: [job], signingSecret: SECRET }),
+      signedRequest({ job: "j" })
+    );
+    expect(JSON.parse(text).error.message).toBe(
+      "Error: bad key [secret] for [secret]"
+    );
+  });
+
   test("a payload that fails the input schema is a declared error with the field paths and no values", async () => {
     const calls: unknown[] = [];
     const job: ServeJob<{ readonly to: string }, string> = {
@@ -271,6 +286,13 @@ describe("the job call (apps/strait/internal/dispatch/http_target.go)", () => {
     );
     expect(response.status).toBe(413);
     expect(calls.length).toBe(0);
+  });
+
+  test("a body without a length is not read past the call limit", async () => {
+    const { request, sent } = endlessRequest();
+    const response = await serve({ jobs: [], signingSecret: SECRET })(request);
+    expect(response.status).toBe(413);
+    expect(sent()).toBeLessThan(6 * 1024 * 1024);
   });
 });
 

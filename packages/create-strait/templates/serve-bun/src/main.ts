@@ -6,7 +6,11 @@ import { app } from "./app.ts";
 const strait = serve({ jobs: app.jobs, workflows: app.workflows });
 
 const port = Number(process.env.PORT ?? 3000);
+// In development nothing is signed, so only this machine may call it.
+const hostname =
+  process.env.NODE_ENV === "development" ? "127.0.0.1" : "0.0.0.0";
 Bun.serve({
+  hostname,
   port,
   routes: { "/api/strait": { POST: strait } },
   fetch: () => new Response("Not Found", { status: 404 }),

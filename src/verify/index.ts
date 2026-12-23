@@ -64,7 +64,7 @@ const fixes: Record<
   missing_secret: {
     code: "strait.missing_secret",
     message:
-      "No endpoint signing secret is set. Pass `signingSecret` to serve(), or set STRAIT_SIGNING_SECRET to the secret shown for the endpoint in Strait.",
+      "No endpoint signing secret is set. Pass `signingSecret` to serve(), or set STRAIT_SIGNING_SECRET to the signing secret of the endpoint, the one that register gives to Strait.",
   },
   missing_header: {
     code: "strait.missing_signature",
@@ -83,7 +83,7 @@ const fixes: Record<
   bad_signature: {
     code: "strait.bad_signature",
     message:
-      "The signature does not match. Check that the signing secret is the one shown for the endpoint in Strait (during a rotation pass both secrets), and that the body reaches the handler as raw bytes, not parsed and serialized again.",
+      "The signature does not match. Check that the signing secret is the one that register gave to Strait for this endpoint (during a rotation pass both secrets), and that the body reaches the handler as raw bytes, not parsed and serialized again.",
   },
 };
 
@@ -205,7 +205,7 @@ export const VerifierLive = Mac.layerWebCrypto.pipe(
  */
 export const verifySignature = Effect.fn("strait.verifySignature")(
   function* (input: SignatureInput) {
-    const secrets = input.secrets.filter((secret) => secret.length > 0);
+    const secrets = input.secrets.filter((secret) => secret.trim() !== "");
     if (secrets.length === 0) {
       return yield* SignatureRefusal.of("missing_secret");
     }

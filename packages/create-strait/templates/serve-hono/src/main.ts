@@ -13,6 +13,9 @@ server.get("/", (c) => c.text("Strait calls POST /api/strait"));
 server.post("/api/strait", (c) => strait(c.req.raw));
 
 const port = Number(process.env.PORT ?? 3000);
-listen({ fetch: server.fetch, port }, () => {
+// In development nothing is signed, so only this machine may call it.
+const hostname =
+  process.env.NODE_ENV === "development" ? "127.0.0.1" : undefined;
+listen({ fetch: server.fetch, hostname, port }, () => {
   console.log(`Listening on http://localhost:${port}/api/strait`);
 });

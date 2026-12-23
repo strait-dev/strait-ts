@@ -236,6 +236,14 @@ describe("a failed attempt is one entry", () => {
     ]);
   });
 
+  test("of an Error whose message holds a secret: Strait gets it without", async () => {
+    const { result } = await called(
+      { jobs: throwing(new Error(`bad key ${KEY} for ${TOKEN}`)) },
+      "print"
+    );
+    expect(result.errorMessage).toBe("bad key [secret] for [secret]");
+  });
+
   test("of a thrown object: readable in the log and in Strait, without the secrets", async () => {
     const { result, failures } = await called(
       { jobs: throwing({ why: "no paper", key: KEY, token: TOKEN }) },

@@ -7,6 +7,8 @@ import type { FetchLike } from "../src/client/promise";
 import type { Recording } from "../src/node/recording";
 import { createRecordingFetch, createReplayFetch } from "../src/node/recording";
 
+const PLANTED = /planted|whsec_answer/u;
+
 describe("createRecordingFetch", () => {
   test("records request method and URL", async () => {
     const baseFetch: FetchLike = () =>
@@ -159,6 +161,47 @@ describe("saveToFile", () => {
     );
     expect(await replayed.json()).toEqual({ jobs: [] });
     await rm(dir, { recursive: true, force: true });
+  });
+
+  test("records no key, cookie, run token or signing secret", async () => {
+    const { fetch, getRecording } = createRecordingFetch(() =>
+      Promise.resolve(
+        Response.json(
+          { data: [{ slug: "a", signing_secret: "whsec_answer" }] },
+          { headers: { "set-cookie": "session=planted" } }
+        )
+      )
+    );
+    const init = {
+      method: "POST",
+      headers: {
+        authorization: "Bearer strait_live_planted",
+        "x-run-token": "token_planted",
+        accept: "application/json",
+      },
+    };
+    const text = JSON.stringify({
+      slug: "a",
+      endpoint_signing_secret: "whsec_planted",
+    });
+    await fetch("https://api.test/jobs", { ...init, body: text });
+    await fetch("https://api.test/jobs", {
+      ...init,
+      body: new TextEncoder().encode(text),
+    });
+
+    const { interactions } = getRecording();
+    expect(JSON.stringify(interactions)).not.toMatch(PLANTED);
+    for (const { request, response } of interactions) {
+      expect(request.headers.accept).toBe("application/json");
+      expect(request.body).toEqual({
+        slug: "a",
+        endpoint_signing_secret: "[secret]",
+      });
+      expect(response.body).toEqual({
+        data: [{ slug: "a", signing_secret: "[secret]" }],
+      });
+    }
   });
 
   test("a path that cannot be written rejects with strait.invalid_input", async () => {

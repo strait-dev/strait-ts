@@ -422,6 +422,11 @@ describe("SDK-036: serve() with no signing secret", () => {
     expect(() => serve({ jobs: [], signingSecret: [] })).toThrow(
       ServeConfigError
     );
+    expect(() => serve({ jobs: [], signingSecret: [" ", "a"] })).toThrow(
+      ServeConfigError
+    );
+    process.env.STRAIT_SIGNING_SECRET = "\n";
+    expect(() => serve({ jobs: [] })).toThrow(ServeConfigError);
   });
 
   test("SDK-036: in development serve() logs a loud warning and skips verification", async () => {

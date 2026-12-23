@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { SignatureRefusal, serve, verifyRequest } from "../../src/serve";
 import { defineWorkflow } from "../../src/workflow/index";
 import { rejection } from "../client/flavors";
-import { SECRET, signedRequest } from "./harness";
+import { endlessRequest, SECRET, signedRequest } from "./harness";
 
 const thrown = (run: () => unknown): { code?: string; message?: string } => {
   try {
@@ -70,6 +70,29 @@ describe("serve() does not start", () => {
 });
 
 describe("verifyRequest", () => {
+  test.each([" ", "\n"])(
+    "takes the blank secret %j for none, also when the call is signed with it",
+    async (blank) => {
+      const forged = await signedRequest({
+        job: "j",
+        runId: "run_1",
+        body: "{}",
+        secret: blank,
+      });
+      expect(await rejection(verifyRequest(forged, [blank]))).toMatchObject({
+        code: "strait.missing_secret",
+      });
+    }
+  );
+
+  test("does not read a body past the size of a call", async () => {
+    const { request: endless, sent } = endlessRequest();
+    expect(await rejection(verifyRequest(endless, SECRET))).toMatchObject({
+      code: "strait.bad_signature",
+    });
+    expect(sent()).toBeLessThan(6 * 1024 * 1024);
+  });
+
   const request = () => signedRequest({ job: "j", runId: "run_1", body: "{}" });
 
   test("accepts a signed request, with the old and the new secret while one rotates", async () => {
