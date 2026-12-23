@@ -9,6 +9,7 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import { create, toBinary } from "@bufbuild/protobuf";
 import { Effect, Option, Schema } from "effect";
 
+import { readDuration } from "../duration";
 import type { ToolDefinition } from "../worker/_generated/worker/v1/worker_pb";
 import {
   ToolCatalogSchema,
@@ -218,35 +219,36 @@ const checkLimits = (tool: AnyTool): Effect.Effect<void, WorkerError> => {
       )
     );
   }
-  const describeBytes = ENCODER.encode(tool.describe ?? "").length;
-  if (describeBytes > Limits.toolDescriptionBytes) {
+  const descriptionBytes = ENCODER.encode(tool.description ?? "").length;
+  if (descriptionBytes > Limits.toolDescriptionBytes) {
     return Effect.fail(
       refuse(
-        `The description of the tool "${tool.name}" is ${describeBytes} bytes, over the limit of ${Limits.toolDescriptionBytes}`,
-        "Shorten describe to a plain sentence or two"
-      )
-    );
-  }
-  const { timeoutMs } = tool;
-  if (
-    timeoutMs !== undefined &&
-    (!Number.isInteger(timeoutMs) ||
-      timeoutMs < 1 ||
-      timeoutMs > Limits.toolTimeoutMs)
-  ) {
-    return Effect.fail(
-      refuse(
-        `The timeout of the tool "${tool.name}" is ${timeoutMs} ms`,
-        `Pass timeoutMs as whole milliseconds from 1 to ${Limits.toolTimeoutMs} (24 hours), or leave it unset`
+        `The description of the tool "${tool.name}" is ${descriptionBytes} bytes, over the limit of ${Limits.toolDescriptionBytes}`,
+        "Shorten description to a plain sentence or two"
       )
     );
   }
   return Effect.void;
 };
 
+/** The timeout of a tool in milliseconds; 0, as the wire says it, for the default of the server. */
+const timeoutOf = (tool: AnyTool): Effect.Effect<number, WorkerError> => {
+  if (tool.timeout === undefined) {
+    return Effect.succeed(0);
+  }
+  const read = readDuration("timeout", tool.timeout, {
+    least: 1,
+    most: Limits.toolTimeoutMs,
+  });
+  return typeof read === "number"
+    ? Effect.succeed(read)
+    : Effect.fail(refuse(`In the tool "${tool.name}", ${read.what}`, read.fix));
+};
+
 /** Checks one tool and gives its `ToolDefinition`. */
 const definitionOf = Effect.fn("definitionOf")(function* (tool: AnyTool) {
   yield* checkLimits(tool);
+  const timeoutMs = yield* timeoutOf(tool);
   const schema = yield* inputJsonSchema(tool.input).pipe(
     Effect.mapError((reason) =>
       refuse(
@@ -299,10 +301,10 @@ const definitionOf = Effect.fn("definitionOf")(function* (tool: AnyTool) {
   yield* checkHiddenFields(tool, json);
   return create(ToolDefinitionSchema, {
     name: tool.name,
-    description: tool.describe ?? "",
+    description: tool.description ?? "",
     inputSchemaJson: bytes,
     hiddenFields: [...(tool.hiddenFields ?? [])],
-    timeoutMs: BigInt(tool.timeoutMs ?? 0),
+    timeoutMs: BigInt(timeoutMs),
   });
 });
 

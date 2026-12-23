@@ -40,7 +40,7 @@ export interface StraitEnv {
   readonly codeVersion: string | undefined;
   /** `STRAIT_SIGNING_SECRET`: the secret Strait signs the calls of the handler with. */
   readonly signingSecret: string | undefined;
-  /** `STRAIT_TIMEOUT_MS`: the timeout of one API request. */
+  /** `STRAIT_TIMEOUT_MS`: the timeout of one API request. {@link registerFromEnv} uses it; pass it to `createClient` yourself. */
   readonly timeoutMs: number | undefined;
   /** `STRAIT_WORKER_ADDR`: the worker gateway, such as `localhost:50051`. */
   readonly workerAddress: string | undefined;
@@ -123,25 +123,11 @@ export const readStraitEnv = (
   throw Cause.squash(exit.cause);
 };
 
-/**
- * Makes a client from the environment: `STRAIT_API_URL` (or `STRAIT_BASE_URL`, default `https://api.strait.dev`),
- * `STRAIT_API_KEY` and `STRAIT_TIMEOUT_MS`. With no key it throws a `StraitError` of code `strait.invalid_config`.
- *
- * @example
- * ```ts
- * import { createClientFromEnv } from "@strait/ts/node";
- *
- * const client = createClientFromEnv();
- * const runs = await client.runs.list();
- * ```
- */
-export const createClientFromEnv = (
-  options: {
-    readonly env?: Readonly<Record<string, string | undefined>> | undefined;
-    readonly fetch?: FetchLike | undefined;
-  } = {}
+/** The client of {@link registerFromEnv}, which may read an environment of its own. */
+const clientOf = (
+  env: StraitEnv,
+  fetch: FetchLike | undefined
 ): StraitClient => {
-  const env = readStraitEnv(options.env);
   if (env.apiKey === undefined) {
     throw straitError(
       "strait.invalid_config",
@@ -150,10 +136,10 @@ export const createClientFromEnv = (
     );
   }
   return createClient({
-    baseUrl: env.apiUrl,
+    apiUrl: env.apiUrl,
     apiKey: env.apiKey,
-    fetch: options.fetch,
-    ...(env.timeoutMs === undefined ? {} : { timeoutMs: env.timeoutMs }),
+    fetch,
+    timeout: env.timeoutMs,
   });
 };
 
@@ -185,8 +171,8 @@ export interface RegisterFromEnvOptions {
 }
 
 /**
- * Registers a `serve()` handler with the settings of the environment, for dev: the client of
- * {@link createClientFromEnv}, `STRAIT_SIGNING_SECRET` as the signing secret, and the code version `serve()` reports
+ * Registers a `serve()` handler with the settings of the environment, for dev: a client from `STRAIT_API_KEY`,
+ * `STRAIT_API_URL` and `STRAIT_TIMEOUT_MS`, `STRAIT_SIGNING_SECRET` as the signing secret, and the code version `serve()` reports
  * (`STRAIT_CODE_VERSION`, the host's git commit or the hash of the definitions). Call it when the dev server starts: a reload runs the module again, which
  * registers again, and the same definitions answer `unchanged`.
  *
@@ -205,7 +191,7 @@ export const registerFromEnv = (
 ): Promise<RegisterResult> =>
   Promise.resolve(options).then((given) => {
     const env = readStraitEnv(given.env);
-    const client = createClientFromEnv({ env: given.env, fetch: given.fetch });
+    const client = clientOf(env, given.fetch);
     const workflows = given.workflows ?? [];
     const codeVersion =
       workflows.length === 0

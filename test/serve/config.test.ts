@@ -19,7 +19,7 @@ describe("serve() does not start", () => {
 
   test("with two workflows of one name", () => {
     expect(
-      thrown(() => serve({ workflows: [flow, flow], secret: SECRET }))
+      thrown(() => serve({ workflows: [flow, flow], signingSecret: SECRET }))
     ).toMatchObject({
       code: "strait.duplicate_workflow",
       message: expect.stringContaining('"flow"'),
@@ -29,7 +29,7 @@ describe("serve() does not start", () => {
   test("with a workflow Strait cannot register", () => {
     expect(
       thrown(() =>
-        serve({ workflows: [{ slug: "no spaces" }], secret: SECRET })
+        serve({ workflows: [{ slug: "no spaces" }], signingSecret: SECRET })
       )
     ).toMatchObject({
       code: "strait.invalid_workflow",
@@ -41,7 +41,7 @@ describe("serve() does not start", () => {
     const before = process.env.NODE_ENV;
     process.env.NODE_ENV = "production";
     try {
-      expect(thrown(() => serve({ jobs: [], secret: "" })).code).toBe(
+      expect(thrown(() => serve({ jobs: [], signingSecret: "" })).code).toBe(
         "strait.missing_secret"
       );
     } finally {

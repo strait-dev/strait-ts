@@ -30,6 +30,7 @@ export const GUIDES: readonly string[] = [
   "docs/schema-adapters.md",
   "docs/effect.md",
   "docs/compatibility.md",
+  "docs/migrate-0.8.md",
   "docs/migrate-0.7.md",
 ];
 

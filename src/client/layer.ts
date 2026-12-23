@@ -25,7 +25,7 @@ import type { ClientOptions } from "./types";
  *   const client = yield* StraitClient;
  *   return yield* client.runs.list();
  * }).pipe(
- *   Effect.provide(clientLayer({ baseUrl: "https://api.strait.dev", apiKey: "strait_..." })),
+ *   Effect.provide(clientLayer({ apiUrl: "https://api.strait.dev", apiKey: "strait_..." })),
  *   Effect.provide(FetchHttpClient.layer),
  * );
  * ```

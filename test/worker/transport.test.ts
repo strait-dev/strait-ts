@@ -43,9 +43,9 @@ const start = (
     hostname: "ip-10-0-0-1",
     metadata: { region: "us-east-1" },
     slots: 8,
-    heartbeatIntervalMs: 20,
+    heartbeatInterval: 20,
     apiUrl: "http://127.0.0.1:1",
-    reconnect: { initialDelayMs: 5, maxDelayMs: 20, jitter: 0 },
+    reconnect: { initialDelay: 5, maxDelay: 20, jitter: 0 },
     ...options,
   });
   workers.push(worker);
@@ -746,8 +746,8 @@ describe("SDK-080: reconnect", () => {
     const gateway = makeFakeGateway();
     const worker = start(gateway, {
       reconnect: {
-        initialDelayMs: 1,
-        maxDelayMs: 1,
+        initialDelay: 1,
+        maxDelay: 1,
         jitter: 0,
         maxAttempts: 2,
       },

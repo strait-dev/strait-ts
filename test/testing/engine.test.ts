@@ -593,7 +593,7 @@ describe("SDK-158: the test engine", () => {
     // The handle still works after a failed check.
     expect(await run.advance("1h")).toMatchObject({ status: "completed" });
 
-    expect(codeOf(await rejection(run.advance("soon")))).toBe(
+    expect(codeOf(await rejection(run.advance("soon" as never)))).toBe(
       "strait.test_invalid_option"
     );
     expect(

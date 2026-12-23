@@ -51,7 +51,7 @@ const describeCall = (
 const handlerWith = (
   env: Readonly<Record<string, string>>,
   extra: { readonly url?: string; readonly codeVersion?: string } = {}
-) => serve({ ...definitions, ...extra, secret: SECRET, env });
+) => serve({ ...definitions, ...extra, signingSecret: SECRET, env });
 
 describe("the describe call (CLI-041)", () => {
   test("CLI-041: a signed describe call answers the protocol, the SDK, the code version, the URL, the workflows and the jobs", async () => {
@@ -95,7 +95,7 @@ describe("the describe call (CLI-041)", () => {
     const handler = serve({
       jobs: [sendEmail],
       workflows: [checkout, refund],
-      secret: [SECRET, WORKFLOW_SECRET],
+      signingSecret: [SECRET, WORKFLOW_SECRET],
       env: {},
     });
     const answer = await (await handler(await describeCall())).json();
@@ -138,7 +138,7 @@ describe("the describe call (CLI-041)", () => {
     );
     const handler = serve({
       workflows: [charge],
-      secret: [SECRET, WORKFLOW_SECRET],
+      signingSecret: [SECRET, WORKFLOW_SECRET],
       env: {},
     });
     const answer = await (await handler(await describeCall())).json();
@@ -289,7 +289,7 @@ describe("the describe call (CLI-041)", () => {
           return Promise.resolve(null);
         }),
       ],
-      secret: SECRET,
+      signingSecret: SECRET,
       env: {},
     });
     const stripped = await signedRequest({

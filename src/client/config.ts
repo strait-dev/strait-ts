@@ -4,6 +4,8 @@
  * @module
  */
 import { Effect, Option, Redacted, Schema } from "effect";
+import { readDuration } from "../duration";
+import { renamedOption } from "../renamed";
 import { apiUrlFromEnv, envString } from "../strait-env";
 import { isBrowser } from "./browser";
 import type { StraitError } from "./errors";
@@ -25,10 +27,9 @@ const isAllowedUrl = (value: string): boolean => {
 };
 
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
-const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0));
 
 const Options = Schema.Struct({
-  baseUrl: Schema.String.check(
+  apiUrl: Schema.String.check(
     Schema.makeFilter(isAllowedUrl, {
       message:
         "must be an https:// URL (http:// only for localhost), such as https://api.strait.dev",
@@ -42,11 +43,9 @@ const Options = Schema.Struct({
     )
   ),
   headers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-  timeoutMs: Schema.optional(PositiveInt),
   retry: Schema.optional(
     Schema.Struct({
-      attempts: Schema.optional(NonNegativeInt),
-      maxDelayMs: Schema.optional(NonNegativeInt),
+      maxRetries: Schema.optional(NonNegativeInt),
     })
   ),
 });
@@ -67,16 +66,16 @@ const pageAccess = Effect.fnUntraced(function* (options: ClientOptions) {
   if (options.apiKey !== undefined) {
     return yield* invalidConfig(
       "apiKey",
-      "The client got the apiKey option in a browser, where everybody can read it. Leave apiKey out, set baseUrl to a route of your server that adds the API key, and send what that route checks, such as a session token, with the headers option"
+      "The client got the apiKey option in a browser, where everybody can read it. Leave apiKey out, set apiUrl to a route of your server that adds the API key, and send what that route checks, such as a session token, with the headers option"
     );
   }
-  if (options.baseUrl === undefined) {
+  if (options.apiUrl === undefined) {
     return yield* invalidConfig(
-      "baseUrl",
-      "The client has no baseUrl. A browser has no environment variables: set baseUrl to a route of your server that adds the API key"
+      "apiUrl",
+      "The client has no apiUrl. A browser has no environment variables: set apiUrl to a route of your server that adds the API key"
     );
   }
-  return { apiKey: undefined, baseUrl: options.baseUrl };
+  return { apiKey: undefined, apiUrl: options.apiUrl };
 });
 
 /** The key and the URL of the options, else those of `STRAIT_API_KEY` and `STRAIT_API_URL`. */
@@ -97,17 +96,32 @@ const serverAccess = Effect.fnUntraced(
         "The apiKey option of the client is empty. Pass an API key, or leave apiKey out and set STRAIT_API_KEY"
       );
     }
-    return { apiKey, baseUrl: options.baseUrl ?? (yield* apiUrlFromEnv) };
+    return { apiKey, apiUrl: options.apiUrl ?? (yield* apiUrlFromEnv) };
   },
   Effect.catchTag("ConfigError", (error) =>
     Effect.fail(
       invalidConfig(
         "apiKey",
-        `The environment could not be read (${error.message}). Pass the options apiKey and baseUrl, or set STRAIT_API_KEY and STRAIT_API_URL`
+        `The environment could not be read (${error.message}). Pass the options apiKey and apiUrl, or set STRAIT_API_KEY and STRAIT_API_URL`
       )
     )
   )
 );
+
+/** The milliseconds of a duration option, whose field is the first name of its path. */
+const durationOption = Effect.fnUntraced(function* (
+  name: string,
+  value: unknown,
+  least: number
+) {
+  const read = readDuration(name, value, { least });
+  return typeof read === "number"
+    ? read
+    : yield* invalidConfig(
+        name.split(".")[0] ?? name,
+        `The client options are not valid: ${read.what}. ${read.fix}`
+      );
+});
 
 /**
  * Checks the options of a client, and reads what they leave out from the environment. The API key is kept as a
@@ -116,6 +130,10 @@ const serverAccess = Effect.fnUntraced(
 export const resolveSettings = Effect.fn("resolveSettings")(function* (
   options: ClientOptions
 ) {
+  const renamed = renamedOption("client", options, "The client");
+  if (renamed !== undefined) {
+    return yield* invalidConfig(renamed.old, `${renamed.what}. ${renamed.fix}`);
+  }
   const access = yield* isBrowser()
     ? pageAccess(options)
     : serverAccess(options);
@@ -127,7 +145,7 @@ export const resolveSettings = Effect.fn("resolveSettings")(function* (
           : error.message.replaceAll(access.apiKey, "<redacted>");
       const field = firstPath(error);
       const variable =
-        field === "baseUrl" && options.baseUrl === undefined
+        field === "apiUrl" && options.apiUrl === undefined
           ? " The value comes from STRAIT_API_URL or STRAIT_BASE_URL"
           : "";
       return straitError(
@@ -138,13 +156,17 @@ export const resolveSettings = Effect.fn("resolveSettings")(function* (
     })
   );
   const settings: ClientSettings = {
-    baseUrl: decoded.baseUrl.replace(TRAILING_SLASHES, ""),
+    apiUrl: decoded.apiUrl.replace(TRAILING_SLASHES, ""),
     token:
       decoded.apiKey === undefined ? undefined : Redacted.make(decoded.apiKey),
     headers: decoded.headers ?? {},
-    timeoutMs: decoded.timeoutMs ?? 30_000,
-    attempts: decoded.retry?.attempts ?? 3,
-    maxDelayMs: decoded.retry?.maxDelayMs ?? 30_000,
+    timeoutMs: yield* durationOption("timeout", options.timeout ?? "30s", 1),
+    maxRetries: decoded.retry?.maxRetries ?? 3,
+    maxDelayMs: yield* durationOption(
+      "retry.maxDelay",
+      options.retry?.maxDelay ?? "30s",
+      0
+    ),
   };
   return settings;
 });

@@ -15,7 +15,7 @@ export const runContextFor =
   (assignment: TaskAssignment, signal: AbortSignal): RunContext =>
     createRunContextFromClient(
       createClient({
-        baseUrl: apiUrl,
+        apiUrl,
         apiKey: assignment.runTokenJwt,
       }),
       assignment.runId,

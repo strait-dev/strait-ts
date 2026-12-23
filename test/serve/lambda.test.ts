@@ -38,6 +38,6 @@ const mount = (options: ServeOptions): HostSend => {
 hostSuite(
   "AWS Lambda",
   { call: "SDK-005", refused: "SDK-023" },
-  (jobs, secret) => mount({ jobs, secret })
+  (jobs, secret) => mount({ jobs, signingSecret: secret })
 );
 workflowHostSuite("AWS Lambda", "SDK-014", mount);

@@ -29,6 +29,7 @@ import {
 } from "../register/code-version";
 import type { DefinitionsDocument } from "../register/definitions";
 import type { WorkflowRegistration } from "../register/request";
+import { renamedOption } from "../renamed";
 import { apiUrlFromEnv } from "../strait-env";
 import type { Verified } from "../verify";
 import {
@@ -63,7 +64,7 @@ export { type DeclaredError, DeclaredErrorTypeId } from "./protocol";
  * ```ts
  * import { serve, type ServeOptions } from "@strait/ts/serve";
  *
- * const options: ServeOptions = { jobs: [], secret: [process.env.NEW_SECRET ?? "", process.env.OLD_SECRET ?? ""] };
+ * const options: ServeOptions = { jobs: [], signingSecret: [process.env.NEW_SECRET ?? "", process.env.OLD_SECRET ?? ""] };
  * export const POST = serve(options);
  * ```
  */
@@ -84,7 +85,7 @@ export type ServeOptions = {
    * Left out, `STRAIT_SIGNING_SECRET` is read. With neither, `serve()` throws, except when `NODE_ENV` is
    * `development`: then it logs a warning and accepts unsigned calls.
    */
-  readonly secret?: string | readonly string[] | undefined;
+  readonly signingSecret?: string | readonly string[] | undefined;
   /**
    * The Strait API, for large values and for the run API of a job (`ctx.data`, checkpoints, memory). Left out,
    * `STRAIT_API_URL` is read, then `STRAIT_BASE_URL`, then `https://api.strait.dev`.
@@ -191,7 +192,7 @@ const resolveDefinitions = (options: ServeOptions) =>
   );
 
 const resolveSecrets = Effect.fn("strait.serve.resolveSecrets")(
-  function* (secret: ServeOptions["secret"], log: Log) {
+  function* (secret: ServeOptions["signingSecret"], log: Log) {
     let given: string[] | undefined;
     if (typeof secret === "string") {
       given = [secret];
@@ -203,7 +204,7 @@ const resolveSecrets = Effect.fn("strait.serve.resolveSecrets")(
         return yield* new ServeConfigErrorClass({
           code: "strait.missing_secret",
           message:
-            "serve({ secret }) was given an empty secret. Pass the endpoint signing secret shown in Strait, or a list of non-empty secrets during a rotation.",
+            "serve({ signingSecret }) was given an empty secret. Pass the endpoint signing secret shown in Strait, or a list of non-empty secrets during a rotation.",
         });
       }
       return given;
@@ -227,7 +228,7 @@ const resolveSecrets = Effect.fn("strait.serve.resolveSecrets")(
     return yield* new ServeConfigErrorClass({
       code: "strait.missing_secret",
       message:
-        "serve() has no endpoint signing secret. Pass serve({ secret }) or set STRAIT_SIGNING_SECRET to the secret shown for the endpoint in Strait. Only with NODE_ENV=development does serve() start without one.",
+        "serve() has no endpoint signing secret. Pass serve({ signingSecret }) or set STRAIT_SIGNING_SECRET to the secret shown for the endpoint in Strait. Only with NODE_ENV=development does serve() start without one.",
     });
   },
   // An environment that cannot be read never turns the signature check off.
@@ -236,7 +237,7 @@ const resolveSecrets = Effect.fn("strait.serve.resolveSecrets")(
       new ServeConfigErrorClass({
         code: "strait.missing_secret",
         message:
-          "serve() could not read STRAIT_SIGNING_SECRET or NODE_ENV from the environment. Pass serve({ secret }) with the endpoint signing secret shown in Strait.",
+          "serve() could not read STRAIT_SIGNING_SECRET or NODE_ENV from the environment. Pass serve({ signingSecret }) with the endpoint signing secret shown in Strait.",
       })
     )
   )
@@ -302,11 +303,18 @@ const workflowCallOf = Effect.fn("strait.serve.workflowCallOf")(
 const configOf = (options: ServeOptions): ServeConfig => {
   const exit = Effect.runSyncExit(
     Effect.gen(function* () {
+      const renamed = renamedOption("serve", options, "serve()");
+      if (renamed !== undefined) {
+        return yield* new ServeConfigErrorClass({
+          code: "strait.invalid_config",
+          message: `${renamed.what}. ${renamed.fix}.`,
+        });
+      }
       const jobs = options.jobs ?? [];
       yield* checkJobs(jobs);
       const knownSecrets = yield* envSecrets;
       const log = makeLog(options.logger, () => knownSecrets);
-      const secrets = yield* resolveSecrets(options.secret, log);
+      const secrets = yield* resolveSecrets(options.signingSecret, log);
       knownSecrets.push(...(secrets ?? []));
       const runnable = yield* workflowsOf(runnableOf(options.workflows));
       const definitions = yield* resolveDefinitions(options);

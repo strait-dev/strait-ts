@@ -218,9 +218,9 @@ export const makeHttpRunApi = Effect.fn("makeHttpRunApi")(function* (
   options: HttpRunApiOptions
 ) {
   const settings = yield* resolveSettings({
-    baseUrl: options.baseUrl,
+    apiUrl: options.baseUrl,
     apiKey: options.runToken,
-    timeoutMs: options.timeoutMs,
+    timeout: options.timeoutMs,
   });
   const http = yield* HttpClient.HttpClient;
   const random = yield* SecureRandom.SecureRandom;

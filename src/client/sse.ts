@@ -17,15 +17,16 @@ import type { RunStreamMessage } from "./types";
 
 const Message: Schema.Codec<RunStreamMessage, unknown> = Schema.Struct({
   type: Schema.String,
-  run_id: Schema.optional(Ids.RunId),
+  runId: Schema.optional(Ids.RunId),
   status: Schema.optional(Schema.String),
   seq: Schema.optional(Schema.Int),
-  event_id: Schema.optional(Schema.String),
+  eventId: Schema.optional(Schema.String),
   attempt: Schema.optional(Schema.Int),
   error: Schema.optional(Schema.String),
   result: Schema.optional(Schema.Unknown),
   timestamp: Schema.optional(Schema.String),
-});
+  // The names on the wire.
+}).pipe(Schema.encodeKeys({ runId: "run_id", eventId: "event_id" }));
 const decodeMessage = Schema.decodeUnknownOption(
   Schema.fromJsonString(Message)
 );
@@ -57,9 +58,9 @@ export const openRunStream = Effect.fn("strait.openRunStream")(function* (
     );
   }
   const http = HttpClient.withScope(yield* HttpClient.HttpClient);
-  const host = hostOf(settings.baseUrl);
+  const host = hostOf(settings.apiUrl);
   const request = HttpClientRequest.get(
-    `${settings.baseUrl}/v2/runs/${encodeURIComponent(runId)}/stream`
+    `${settings.apiUrl}/v2/runs/${encodeURIComponent(runId)}/stream`
   ).pipe(
     withAccess(settings),
     HttpClientRequest.setHeader("Accept", "text/event-stream")

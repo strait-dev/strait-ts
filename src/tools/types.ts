@@ -26,7 +26,7 @@ export type ToolSchema = StandardSchemaV1 | EffectSchemaLike<unknown>;
  * @example
  * ```ts
  * import { Schema } from "effect";
- * import type { SchemaOutput } from "@strait/ts/worker";
+ * import type { SchemaOutput } from "../tools/types";
  *
  * const Order = Schema.Struct({ placedAt: Schema.DateFromString });
  * type Order = SchemaOutput<typeof Order>; // { readonly placedAt: Date }
@@ -45,7 +45,7 @@ export type SchemaOutput<S> =
  * @example
  * ```ts
  * import { Schema } from "effect";
- * import type { SchemaInput } from "@strait/ts/worker";
+ * import type { SchemaInput } from "../tools/types";
  *
  * const Order = Schema.Struct({ placedAt: Schema.DateFromString });
  * type OrderJson = SchemaInput<typeof Order>; // { readonly placedAt: string }

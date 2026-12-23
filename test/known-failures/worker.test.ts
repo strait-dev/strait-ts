@@ -17,7 +17,7 @@ const make = (gateway: FakeGateway, jobs: readonly WorkerJob[] = []) =>
     apiKey: "sk_test_worker",
     transport: gateway.transport,
     apiUrl: "http://127.0.0.1:1",
-    reconnect: { initialDelayMs: 5, maxDelayMs: 5, jitter: 0 },
+    reconnect: { initialDelay: 5, maxDelay: 5, jitter: 0 },
     jobs,
   });
 

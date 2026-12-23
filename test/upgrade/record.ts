@@ -29,7 +29,12 @@ import { comparable, outcomeOf, sendCall } from "./strait";
 import { makeWorkflows } from "./workflows-0.7.2";
 
 export const FIXTURES = join(import.meta.dir, "fixtures", "0.7.2");
-export const oldSdk: Sdk = { serve, createWorker, makeWorkflows };
+export const oldSdk: Sdk = {
+  serve,
+  secretOption: "secret",
+  createWorker,
+  makeWorkflows,
+};
 
 const GOLDEN = join(import.meta.dir, "fixtures", "golden-0.7.2.json");
 
@@ -171,7 +176,14 @@ export const recordFixture = async (name: string): Promise<Fixture> => {
 
 /** The golden values of the published 0.7.2. */
 export const recordGolden = () =>
-  goldenOf({ definitions, stepKeys, resolveCodeVersion, serve, testWorkflow });
+  goldenOf({
+    definitions,
+    stepKeys,
+    resolveCodeVersion,
+    secretOption: "secret",
+    serve,
+    testWorkflow,
+  });
 
 const main = async (): Promise<void> => {
   if (installed() !== VERSION) {

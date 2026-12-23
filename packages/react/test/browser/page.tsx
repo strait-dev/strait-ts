@@ -15,13 +15,13 @@ import {
 const session = document.documentElement.dataset.session ?? "";
 const baseUrl = `${location.origin}/api/strait`;
 const headers = { authorization: `Bearer ${session}` };
-const client = createClient({ baseUrl, headers });
+const client = createClient({ apiUrl: baseUrl, headers });
 const streams = { baseUrl, headers };
 
 /** A client with a key does not start in a page. */
 const refusal = (): string => {
   try {
-    createClient({ baseUrl, apiKey: session });
+    createClient({ apiUrl: baseUrl, apiKey: session });
     return "accepted";
   } catch (error) {
     return error instanceof StraitError ? `${error.code} ${error.field}` : "";

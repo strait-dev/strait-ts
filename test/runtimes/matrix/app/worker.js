@@ -39,8 +39,8 @@ const double = defineWorkflow(
 const worker = createWorker({
   transport,
   slots: 8,
-  heartbeatIntervalMs: Number(process.env.MATRIX_HEARTBEAT_MS ?? "10000"),
-  reconnect: { initialDelayMs: 50, maxDelayMs: 300, jitter: 0 },
+  heartbeatInterval: Number(process.env.MATRIX_HEARTBEAT_MS ?? "10000"),
+  reconnect: { initialDelay: 50, maxDelay: 300, jitter: 0 },
   workflows: [double],
   jobs: [
     { slug: "echo", run: (input) => ({ echoed: input }) },

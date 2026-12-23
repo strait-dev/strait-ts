@@ -14,6 +14,6 @@ const mount = (options: ServeOptions): HostSend => {
 hostSuite(
   "Vercel Edge",
   { call: "SDK-002", refused: "SDK-020" },
-  (jobs, secret) => mount({ jobs, secret })
+  (jobs, secret) => mount({ jobs, signingSecret: secret })
 );
 workflowHostSuite("Vercel Edge", "SDK-011", mount);

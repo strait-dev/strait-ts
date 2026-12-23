@@ -10,5 +10,5 @@ type Env = {
 // Workers get their secrets as bindings, not process.env, so pass the secret in.
 export default toCloudflareHandler((env: Env) => ({
   jobs: [syncInventory],
-  secret: env.STRAIT_SIGNING_SECRET,
+  signingSecret: env.STRAIT_SIGNING_SECRET,
 }));

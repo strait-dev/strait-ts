@@ -69,7 +69,12 @@ const EXPECTED_CHANGES: Readonly<
   },
 };
 
-const newSdk: Sdk = { serve, createWorker, makeWorkflows };
+const newSdk: Sdk = {
+  serve,
+  secretOption: "signingSecret",
+  createWorker,
+  makeWorkflows,
+};
 
 const fixtureOf = (name: string): Fixture =>
   JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8")) as Fixture;

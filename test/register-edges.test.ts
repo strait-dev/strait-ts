@@ -29,7 +29,7 @@ const VERSION = "v1";
 describe("a workflow registration", () => {
   const register = (api: { url: string }, options: object) =>
     registerWorkflows(
-      createClient({ baseUrl: api.url, apiKey: "strait_test" }),
+      createClient({ apiUrl: api.url, apiKey: "strait_test" }),
       {
         url: URL_OF,
         codeVersion: VERSION,
@@ -109,9 +109,9 @@ describe("a workflow registration", () => {
                 retryOn: ["job_error"],
                 giveUpAfterSecs: 600,
               },
-              budgetMs: 1000,
-              timeoutMs: 2000,
-              runTimeoutMs: 3000,
+              budget: 1000,
+              callTimeout: "2s",
+              runTimeout: "3s",
               versionGonePolicy: "hold",
             },
             { slug: "plain" },
@@ -153,7 +153,7 @@ describe("a workflow registration", () => {
       async (api) => {
         const program = Effect.gen(function* () {
           const client = yield* makeClient({
-            baseUrl: api.url,
+            apiUrl: api.url,
             apiKey: "strait_test",
           });
           yield* registerWorkflowsEffect(client, {

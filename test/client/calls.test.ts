@@ -88,13 +88,13 @@ describe("the test API", () => {
 
 for (const [flavor, make] of FLAVORS) {
   const client = (api: ContractApi, options: Partial<Options> = {}) =>
-    make({ baseUrl: api.url, ...options });
+    make({ apiUrl: api.url, ...options });
 
   describe(`one call of the ${flavor} client`, () => {
     test("sends the key, the headers of the client and the body, and gives the decoded answer", async () => {
       const api = await start({ "trigger-job": () => triggered });
       const given = await client(api, {
-        baseUrl: `${api.url}//`,
+        apiUrl: `${api.url}//`,
         headers: { "x-team": "billing" },
       }).jobs.trigger({
         path: { job_id: JobId("job 1/é") },
@@ -247,11 +247,11 @@ for (const [flavor, make] of FLAVORS) {
       }
     });
 
-    test("retry.attempts counts the retries after the first request, and 0 turns them off", async () => {
+    test("retry.maxRetries counts the retries after the first request, and 0 turns them off", async () => {
       const api = await start({
         "get-run": () => failure(503, "service_unavailable"),
       });
-      for (const [attempts, requests] of [
+      for (const [maxRetries, requests] of [
         [undefined, 4],
         [2, 3],
         [0, 1],
@@ -261,8 +261,8 @@ for (const [flavor, make] of FLAVORS) {
         const error = await rejection(
           client(api, {
             retry: {
-              maxDelayMs: 1,
-              ...(attempts === undefined ? {} : { attempts }),
+              maxDelay: 1,
+              ...(maxRetries === undefined ? {} : { maxRetries }),
             },
           }).runs.get(RUN)
         );
@@ -274,19 +274,19 @@ for (const [flavor, make] of FLAVORS) {
       }
     });
 
-    test("waits the Retry-After of the server, and does not wait one over maxDelayMs", async () => {
+    test("waits the Retry-After of the server, and does not wait one over maxDelay", async () => {
       const api = await start({
         "get-run": (_, count) =>
           count === 1
             ? run("queued")
             : failure(429, "rate_limited", { headers: { "retry-after": "1" } }),
       });
-      await client(api, { retry: { maxDelayMs: 1000 } }).runs.get(RUN);
+      await client(api, { retry: { maxDelay: 1000 } }).runs.get(RUN);
       const [first, second] = api.seen;
       expect((second?.at ?? 0) - (first?.at ?? 0)).toBeGreaterThanOrEqual(990);
 
       const error = await rejection(
-        client(api, { retry: { maxDelayMs: 999 } }).runs.get(RUN)
+        client(api, { retry: { maxDelay: 999 } }).runs.get(RUN)
       );
       expect(error).toMatchObject({ code: "rate_limited", retryAfterMs: 1000 });
       expect(api.seen).toHaveLength(3);
@@ -299,8 +299,8 @@ for (const [flavor, make] of FLAVORS) {
       const started = performance.now();
       const error = await rejection(
         client(api, {
-          timeoutMs: 60,
-          retry: { attempts: 1, maxDelayMs: 1 },
+          timeout: 60,
+          retry: { maxRetries: 1, maxDelay: 1 },
         }).runs.get(RUN)
       );
       expect(error.code).toBe("strait.timeout");
@@ -312,7 +312,7 @@ for (const [flavor, make] of FLAVORS) {
     test("a PATCH that timed out is not sent again: the server may have acted on it", async () => {
       const api = await start({ "update-run": () => hang() });
       const error = await rejection(
-        client(api, { timeoutMs: 40 }).runs.update({ ...RUN, body: {} })
+        client(api, { timeout: 40 }).runs.update({ ...RUN, body: {} })
       );
       expect(error.code).toBe("strait.timeout");
       expect(api.seen).toHaveLength(1);
@@ -368,7 +368,7 @@ for (const [flavor, make] of FLAVORS) {
             count
           ] ?? hang(),
       });
-      const strait = client(api, { timeoutMs: 40, retry: { attempts: 0 } });
+      const strait = client(api, { timeout: 40, retry: { maxRetries: 0 } });
       for (const _ of [1, 2, 3, 4]) {
         // biome-ignore lint/performance/noAwaitInLoops: one failure after the other
         const error = await rejection(strait.runs.get(RUN));
@@ -380,11 +380,11 @@ for (const [flavor, make] of FLAVORS) {
 
     test("options that are not valid are refused at once, with the field and without the key", () => {
       for (const [options, field] of [
-        [{ baseUrl: "http://api.example.com" }, "baseUrl"],
-        [{ baseUrl: "api.example.com" }, "baseUrl"],
-        [{ baseUrl: "https://a.dev", apiKey: "  " }, "apiKey"],
-        [{ baseUrl: "https://a.dev", timeoutMs: 0 }, "timeoutMs"],
-        [{ baseUrl: "https://a.dev", retry: { attempts: -1 } }, "retry"],
+        [{ apiUrl: "http://api.example.com" }, "apiUrl"],
+        [{ apiUrl: "api.example.com" }, "apiUrl"],
+        [{ apiUrl: "https://a.dev", apiKey: "  " }, "apiKey"],
+        [{ apiUrl: "https://a.dev", timeout: 0 }, "timeout"],
+        [{ apiUrl: "https://a.dev", retry: { maxRetries: -1 } }, "retry"],
       ] as const) {
         let thrown: unknown;
         try {
@@ -406,7 +406,7 @@ for (const [flavor, make] of FLAVORS) {
       const api = await start({
         "download-run-payload": () => raw(200, body, headers),
       });
-      return client(api, { retry: { attempts: 0 } }).any(
+      return client(api, { retry: { maxRetries: 0 } }).any(
         "runs",
         "downloadPayload"
       )(RUN);
@@ -464,7 +464,7 @@ for (const [flavor, make] of FLAVORS) {
         })
       )
     );
-    const strait = client(api, { retry: { attempts: 0 } });
+    const strait = client(api, { retry: { maxRetries: 0 } });
     const wrong: string[] = [];
     const check = async (each: (typeof table)[number]) => {
       const { route, body } = success(each.id);
@@ -515,7 +515,7 @@ describe("the Effect client only", () => {
     const { makeClient } = await import("../../src/client/client");
     const { SecureRandom } = await import("effect/crypto");
     const program = Effect.gen(function* () {
-      const strait = yield* makeClient({ baseUrl: api.url, apiKey: "k" });
+      const strait = yield* makeClient({ apiUrl: api.url, apiKey: "k" });
       const fiber = yield* Effect.forkChild(strait.runs.get(RUN));
       yield* Effect.promise(() => sleep(50));
       yield* Fiber.interrupt(fiber);

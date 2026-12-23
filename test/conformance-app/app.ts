@@ -55,7 +55,7 @@ export const makeFetch = (
       ? serve({
           jobs,
           workflows: workflowsFor(config.codeVersion, onSaved),
-          secret: config.signingSecret,
+          signingSecret: config.signingSecret,
           apiUrl: config.apiUrl,
           codeVersion: config.codeVersion,
           url: config.publicUrl,
