@@ -207,6 +207,33 @@ for (const [flavor, make] of [
       });
     });
 
+    test("halves a request that has more items than this server takes, and not for another 400", async () => {
+      const limited = (message: string) => ({
+        ...JOB,
+        "bulk-trigger-job": (call: SeenCall) =>
+          itemsOf(call).length > 2
+            ? answer(400, { error: { code: "bad_request", message } })
+            : bulkRuns(call),
+      });
+      await withApi(
+        limited("maximum 2 items per bulk trigger request"),
+        async (api) => {
+          const given = await make(api.url)(copy, texts(5), {
+            idempotencyKeys: keys(5),
+          });
+          expect(given.map(({ id }) => id)).toEqual(runs(5));
+          expect(
+            api.of("bulk-trigger-job").map((call) => itemsOf(call).length)
+          ).toEqual([5, 3, 2, 1, 2]);
+        }
+      );
+      await withApi(limited("bad tags"), async (api) => {
+        const error = await rejection(make(api.url)(copy, texts(5), {}));
+        expect(error).toMatchObject({ code: "bad_request", status: 400 });
+        expect(api.of("bulk-trigger-job")).toHaveLength(1);
+      });
+    });
+
     test("halves a request that is too large for this server, down to one input", async () => {
       await withApi(
         {

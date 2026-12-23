@@ -1,12 +1,12 @@
 {
   "$comment": "Written by bun run sync:contracts --update <sha>. Never edit by hand; bun run check:contracts verifies it.",
   "repository": "strait-dev/strait",
-  "commit": "c142ee8e6561a5e043751d348e26791bee5264cd",
+  "commit": "e9ebfa21b087ce3c8802b393d236492094653ed0",
   "files": [
     {
       "path": "openapi.json",
       "upstream": "apps/docs/api-reference/openapi.json",
-      "sha256": "b1206e552f7145817d73a17dd934c87f710cf12ab7fe1f110fb1d85ba90b25df"
+      "sha256": "b3dc09c40ffa308b3df109d144dda313aaeb75044669c2b7ad6bdf2a2c165245"
     },
     {
       "path": "proto/worker/v1/worker.proto",

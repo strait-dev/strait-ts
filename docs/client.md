@@ -35,8 +35,9 @@ The output is checked with the output schema and decoded. With an id that you ke
 same run again.
 
 `cancel` rejects with `invalid_run_status` when the run ended in another way, and `replay` when it has not ended.
-`replay` sends no idempotency key, because the API takes none there: each call starts a run. After an error of the
-network, look for the new run before you call it again.
+Each call of `replay` starts a run. When the network fails, the client sends the request again with the same
+idempotency key, so one call never starts two. If the error still reaches you, the run may exist: look for it before you
+call `replay` again.
 
 The client finds the definition in Strait by its slug and keeps the id, so only the first trigger of a definition makes
 another request. When Strait has no such slug, the error is `not_found`: register your code first.
