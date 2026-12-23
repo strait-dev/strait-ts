@@ -59,7 +59,7 @@ const messageOf = (run: Run, runId: RunId): RunStreamMessage => ({
  * Gives the messages of a run's stream until the run has ended.
  *
  * - The server replays no message, so after each reopen the run is read once, and its status is given when it is not
- *   the last one given.
+ *   the last one given. A run that had ended before the first connection has no stream: it is read as well.
  * - Before each reopen there is a pause that doubles, with jitter, and starts again after a message. A `Retry-After`
  *   that is longer is waited for.
  * - A stream that cannot be opened, or a run that cannot be read, is tried again when that can help, and ends the
@@ -167,7 +167,9 @@ export const subscribeEffect = (
       if (!memory.opened) {
         memory.opened = true;
         const stream = yield* open;
-        return stream === undefined ? Stream.succeed(END) : messagesOf(stream);
+        return stream === undefined
+          ? Stream.fromIterable(yield* readRun)
+          : messagesOf(stream);
       }
       yield* pause;
       const stream = yield* open;

@@ -3,8 +3,8 @@
  * `HttpClient` of the context, retry what is safe to retry, and decode the answer or turn it into a
  * {@link StraitError}.
  *
- * Retries: a `429` is always retried, since the server did not act on it. A `503` and a failure of the network are
- * retried when the call is safe to send again: a `GET`, `HEAD`, `PUT` or `DELETE`, or a call with an idempotency key.
+ * Retries: a `429` is always retried, since the server did not act on it. A `500`, `502`, `503` or `504` and a failure
+ * of the network are retried when the call is safe to send again: a read, or a write with an idempotency key.
  * A bulk trigger is safe when each of its items has a key. An operation that takes an idempotency key gets one when the caller gives none, and every retry sends the same key.
  * The wait is the server's `Retry-After` when it sends one, else an exponential backoff with full jitter. Retries stop
  * after `retry.maxRetries`, and a `Retry-After` longer than `retry.maxDelay` is not waited for.
@@ -29,6 +29,7 @@ import type { operations } from "./_generated/operations";
 import type { Operations } from "./_generated/types";
 import type { StraitError } from "./errors";
 import { straitError } from "./errors";
+import { blankKey } from "./idempotency-key";
 import { causeWithout, networkReason } from "./network-error";
 import { pathProblem } from "./path-value";
 
@@ -77,7 +78,11 @@ const isKeyedBulkTrigger = (operation: Operation, body: unknown): boolean => {
   return items?.every((item) => Boolean(item.idempotency_key)) === true;
 };
 
-const SAFE_METHODS = new Set(["GET", "HEAD", "PUT", "DELETE"]);
+const READS = new Set(["GET", "HEAD"]);
+/** The statuses of a server that failed or is away for now. Whether it did the work, nobody knows. */
+const FAILED_FOR_NOW: ReadonlySet<number | undefined> = new Set([
+  500, 502, 503, 504,
+]);
 const BASE_DELAY_MS = 250;
 
 const invalidInput = (
@@ -219,9 +224,16 @@ export const retryAfterMs = Effect.fn("retryAfterMs")(function* (
   return Option.some(Math.max(0, DateTime.toEpochMillis(date.value) - now));
 });
 
+/** What went wrong, and how often the request was sent when that was more than once. */
+const afterRetries = (what: string, retries: number): string =>
+  retries === 0
+    ? what
+    : `${what}${what.endsWith(".") ? "" : "."} The SDK sent the request ${retries + 1} times`;
+
 const errorFromResponse = Effect.fn("errorFromResponse")(function* (
   operation: Operation,
-  response: HttpClientResponse.HttpClientResponse
+  response: HttpClientResponse.HttpClientResponse,
+  retries: number
 ) {
   const text = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
   const retryAfter = yield* retryAfterMs(
@@ -231,7 +243,7 @@ const errorFromResponse = Effect.fn("errorFromResponse")(function* (
   const body = decodeErrorBody(text);
   if (Option.isSome(body)) {
     const { error, request_id } = body.value;
-    return straitError(error.code, error.message, {
+    return straitError(error.code, afterRetries(error.message, retries), {
       status: response.status,
       field: error.field,
       requestId: request_id,
@@ -241,7 +253,10 @@ const errorFromResponse = Effect.fn("errorFromResponse")(function* (
   }
   return straitError(
     "strait.http_status",
-    `${operation.id} answered ${response.status} without an error body`,
+    afterRetries(
+      `${operation.id} answered ${response.status} without an error body`,
+      retries
+    ),
     { status: response.status, retryAfterMs: retry }
   );
 });
@@ -273,12 +288,16 @@ const EXPORT_TEXT = /^(?:text\/csv|application\/x-ndjson)(?:;|$)/iu;
 const decodeResponse = Effect.fn("decodeResponse")(function* (
   settings: ClientSettings,
   operation: Operation,
-  response: HttpClientResponse.HttpClientResponse
+  response: HttpClientResponse.HttpClientResponse,
+  retries: number
 ) {
   const unread = (error: HttpClientError.HttpClientError) =>
     straitError(
       "strait.transport",
-      `The answer of ${operation.id} from ${hostOf(response.request.url)} could not be read: ${networkReason(error.reason.cause)}`,
+      afterRetries(
+        `The answer of ${operation.id} from ${hostOf(response.request.url)} could not be read: ${networkReason(error.reason.cause)}`,
+        retries
+      ),
       { status: response.status, cause: causeOf(settings, error) }
     );
   if (operation.responseKind === "bytes") {
@@ -316,7 +335,7 @@ const isRetryable = (error: StraitError, safe: boolean): boolean => {
     return false;
   }
   return (
-    error.status === 503 ||
+    FAILED_FOR_NOW.has(error.status) ||
     error.code === "strait.transport" ||
     error.code === "strait.timeout"
   );
@@ -364,6 +383,10 @@ export const call = Effect.fn("strait.call")(function* (
     operation.headers,
     input?.headers
   );
+  const blank = blankKey(headers, input?.body);
+  if (blank !== undefined) {
+    return yield* blank;
+  }
   const url = yield* buildUrl(settings, operation, path, query);
   const body = yield* encodeBody(operation, input?.body);
 
@@ -399,38 +422,48 @@ export const call = Effect.fn("strait.call")(function* (
   }
 
   const safe =
-    SAFE_METHODS.has(operation.method) ||
+    READS.has(operation.method) ||
     key !== undefined ||
     isKeyedBulkTrigger(operation, input?.body);
-  const once = http.execute(request).pipe(
-    Effect.mapError((error) =>
-      straitError(
-        "strait.transport",
-        `${operation.method} ${url.origin}${url.pathname} failed: ${networkReason(error.reason.cause)}`,
-        { cause: causeOf(settings, error) }
-      )
-    ),
-    Effect.flatMap((response) =>
-      response.status >= 200 && response.status < 300
-        ? decodeResponse(settings, operation, response)
-        : Effect.flatMap(errorFromResponse(operation, response), Effect.fail)
-    ),
-    Effect.scoped,
-    // The headers and the body: a body that stalls is no answer.
-    Effect.timeoutOrElse({
-      duration: Duration.millis(settings.timeoutMs),
-      orElse: () =>
-        Effect.fail(
-          straitError(
-            "strait.timeout",
-            `${operation.id} got no answer within ${settings.timeoutMs} ms from ${url.host}`
-          )
-        ),
-    })
-  );
+  const once = (retries: number) =>
+    http.execute(request).pipe(
+      Effect.mapError((error) =>
+        straitError(
+          "strait.transport",
+          afterRetries(
+            `${operation.method} ${url.origin}${url.pathname} failed: ${networkReason(error.reason.cause)}`,
+            retries
+          ),
+          { cause: causeOf(settings, error) }
+        )
+      ),
+      Effect.flatMap((response) =>
+        response.status >= 200 && response.status < 300
+          ? decodeResponse(settings, operation, response, retries)
+          : Effect.flatMap(
+              errorFromResponse(operation, response, retries),
+              Effect.fail
+            )
+      ),
+      Effect.scoped,
+      // The headers and the body: a body that stalls is no answer.
+      Effect.timeoutOrElse({
+        duration: Duration.millis(settings.timeoutMs),
+        orElse: () =>
+          Effect.fail(
+            straitError(
+              "strait.timeout",
+              afterRetries(
+                `${operation.id} got no answer within ${settings.timeoutMs} ms from ${url.host}`,
+                retries
+              )
+            )
+          ),
+      })
+    );
 
   const attempt = (retry: number): Effect.Effect<unknown, StraitError> =>
-    once.pipe(
+    once(retry).pipe(
       Effect.catchTag("StraitError", (error) => {
         if (retry >= settings.maxRetries || !isRetryable(error, safe)) {
           return Effect.fail(error);

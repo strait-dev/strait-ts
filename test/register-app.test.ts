@@ -18,7 +18,8 @@ import type { RegisterOptions, RegisterResult } from "../src/register/index";
 import { register } from "../src/register/index";
 import { defineWorkflow } from "../src/workflow/index";
 import { rejection } from "./client/flavors";
-import { failure } from "./support/contract-api";
+import { answer, failure } from "./support/contract-api";
+import { sample } from "./support/contract-schema";
 import type { StraitState } from "./support/strait-state";
 import { startStrait, withStrait } from "./support/strait-state";
 
@@ -158,6 +159,7 @@ for (const [flavor, run] of Object.entries(flavors)) {
           description: "Takes the money",
           endpoint_url: `${URL_OF}?strait_job=charge`,
           endpoint_signing_secret: SECRET,
+          environment_id: "env_1",
           payload_schema: expect.objectContaining({ type: "object" }),
           max_attempts: 5,
           retry_policy: {
@@ -556,10 +558,10 @@ describe("register: schedules", () => {
       await go(strait, jobsOnly(sync), SERVE);
       const mine = [...strait.schedules.entries()];
       strait.schedules.clear();
-      const [, sample] = mine[0] ?? [];
+      const [, one] = mine[0] ?? [];
       for (let index = 0; index < 150; index += 1) {
         const id = `sch_hand_${index}`;
-        strait.schedules.set(id, { ...sample, id, name: `by hand ${index}` });
+        strait.schedules.set(id, { ...one, id, name: `by hand ${index}` });
       }
       for (const [id, schedule] of mine) {
         strait.schedules.set(id, schedule);
@@ -844,6 +846,9 @@ describe("register: the lookup of a job", () => {
     );
   });
 
+  /** A key of the whole project, which reaches every environment. */
+  const WHOLE = { me: { environment_id: undefined } };
+
   test("environmentId names the environment of the jobs", async () => {
     await withStrait(async (strait) => {
       const options = { ...SERVE, environmentId: EnvironmentId("env_2") };
@@ -854,7 +859,94 @@ describe("register: the lookup of a job", () => {
       });
       const again = await go(strait, jobsOnly(charge), options);
       expect(again.jobs[0]?.status).toBe("unchanged");
-    });
+    }, WHOLE);
+  });
+
+  test("a key of the whole project finds a job by its slug, and creates it in no environment", async () => {
+    await withStrait(async (strait) => {
+      await go(strait, jobsOnly(charge), SERVE);
+      expect(written(strait, "create-job")[0]).not.toHaveProperty(
+        "environment_id"
+      );
+      const again = await go(strait, jobsOnly(charge), SERVE);
+      expect(again.jobs[0]?.status).toBe("unchanged");
+    }, WHOLE);
+  });
+
+  for (const [name, stored, me, options] of [
+    [
+      "of another environment than environmentId",
+      { environment_id: "env_1" },
+      WHOLE.me,
+      { environmentId: EnvironmentId("env_2") },
+    ],
+    [
+      "of another environment than the one of the key",
+      { environment_id: "env_1" },
+      { environment_id: "env_2" },
+      {},
+    ],
+    [
+      "of no environment",
+      {},
+      WHOLE.me,
+      { environmentId: EnvironmentId("env_2") },
+    ],
+  ] as const) {
+    for (const dryRun of [false, true]) {
+      test(`a job ${name} is not touched, and nothing is written (dryRun ${dryRun})`, async () => {
+        const job = sample("Job", {
+          id: "job_1",
+          slug: "charge",
+          environment_id: undefined,
+          ...stored,
+        });
+        await withStrait(
+          async (strait) => {
+            // `sync` comes first, so a check at the write would come too late.
+            const error = await rejection(
+              go(strait, jobsOnly(sync, charge), {
+                ...SERVE,
+                ...options,
+                dryRun,
+              })
+            );
+            expect(error).toMatchObject({ code: "conflict", field: "slug" });
+            expect(error.message).toContain('The job "charge" belongs to');
+            expect(error.message).toContain("in the environment env_2");
+            expect(strait.writes()).toEqual([]);
+          },
+          {
+            me,
+            // A server that shows a key more than its own environment.
+            over: {
+              "list-jobs": ({ query }) =>
+                answer(200, {
+                  data: query.slug === "charge" ? [job] : [],
+                  has_more: false,
+                }),
+            },
+          }
+        );
+      });
+    }
+  }
+
+  test("a slug of an environment that the key does not reach is a conflict at the write", async () => {
+    await withStrait(
+      async (strait) => {
+        strait.jobs.set("charge", {
+          id: "job_1",
+          slug: "charge",
+          environment_id: "env_1",
+        });
+        const error = await rejection(go(strait, jobsOnly(charge), SERVE));
+        expect(error).toMatchObject({ code: "conflict", status: 409 });
+        expect(error.message).toContain("does not reach a job with that slug");
+        expect(strait.api.of("update-job")).toEqual([]);
+      },
+      { me: { environment_id: "env_2" } }
+    );
   });
 });
 

@@ -297,6 +297,49 @@ describe("calls that end badly", () => {
   });
 });
 
+describe("the tries of a cleanup", () => {
+  const cleanups = (fails: number, seen: string[]) => async (step: Step) => {
+    await step.defer("release", () => {
+      seen.push("release");
+    });
+    await step.defer("undo", ({ attempt }) => {
+      seen.push(`undo ${attempt}`);
+      if (attempt <= fails) {
+        throw new Error("not yet");
+      }
+    });
+    return "done";
+  };
+
+  test("a cleanup that fails is tried again until it works, before the next one", async () => {
+    const seen: string[] = [];
+    const run = await start(cleanups(2, seen));
+    const done = await run.drive();
+    expect(seen).toEqual(["undo 1", "undo 2", "undo 3", "release"]);
+    expect(done).toMatchObject({
+      status: "completed",
+      cleanup: {
+        status: "completed",
+        journal: [
+          { name: "undo", type: "cleanup", state: "completed", attempt: 3 },
+          { name: "release", type: "cleanup", state: "completed" },
+        ],
+      },
+    });
+  });
+
+  test("one that used up the tries of the workflow fails, and the next one runs", async () => {
+    const seen: string[] = [];
+    const run = await start(cleanups(9, seen), { retry: { maxAttempts: 2 } });
+    const { cleanup } = await run.drive();
+    expect(seen).toEqual(["undo 1", "undo 2", "release"]);
+    expect(cleanup).toMatchObject({
+      status: "failed",
+      error: { type: "strait.cleanup_failed" },
+    });
+  });
+});
+
 describe("a run that starts from a journal", () => {
   test("a try that waits is tried when the time it still had comes", async () => {
     const row: JournalRow = {
@@ -443,7 +486,10 @@ describe("the retry policy, as Strait counts it", () => {
     expect(nextTry(error({ retry_after_ms: 10 }), 1, {})).toBe(1000);
     expect(nextTry(error({ retry: false }), 1, {})).toBeUndefined();
     expect(nextTry(error({ type: "strait.not_json" }), 1, {})).toBeUndefined();
-    expect(nextTry(failed({ type: "cleanup" }), 1, {})).toBeUndefined();
+    expect(nextTry(failed({ type: "sleep" }), 1, {})).toBeUndefined();
+    // A cleanup has tries as a step has, by the policy of the workflow.
+    expect(nextTry(failed({ type: "cleanup" }), 1, {})).toBe(1000);
+    expect(nextTry(failed({ type: "cleanup" }), 3, {})).toBeUndefined();
   });
 });
 

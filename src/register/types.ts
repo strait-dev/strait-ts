@@ -34,7 +34,10 @@ export interface OnlyWithUrlTheWorkerSendsItItself {
 interface RegisterShared {
   /** With `true`, `register` reads and compares and writes nothing. The answer says what it would do. */
   readonly dryRun?: boolean | undefined;
-  /** The environment of the jobs, for a key that reaches more than one. Default: the one of the API key. */
+  /**
+   * The environment of the jobs, for a key that reaches more than one. Default: the one of the API key. A slug is unique
+   * in a project: when a job of another environment has it, `register` fails with `conflict` and does not touch that job.
+   */
   readonly environmentId?: EnvironmentId | undefined;
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Effect, Logger, References } from "effect";
+import { Digest } from "effect/crypto";
 import { z } from "zod";
 import errorsFile from "../../contracts/protocol/workflow/v1/errors.json";
 import { defineJob } from "../../src/job/define";
@@ -9,6 +10,7 @@ import type { Step } from "../../src/workflow/index";
 import { defineWorkflow, WorkflowError } from "../../src/workflow/index";
 import { LinkError } from "../../src/workflow/ports/link-error";
 import { Telemetry, TelemetryLog } from "../../src/workflow/ports/telemetry";
+import { stepKey } from "../../src/workflow/protocol/key";
 import type * as Wire from "../../src/workflow/protocol/wire";
 import { Counter } from "./counter";
 import { Drive } from "./drive";
@@ -475,6 +477,108 @@ describe("groups", () => {
     );
     expect(outcome.output).toBe("fast");
     expect(ran).toEqual([]);
+  });
+
+  test("a race goes on with the winner that Strait has, not with its own", async () => {
+    const { outcome } = await callWith(
+      new Drive(),
+      defineWorkflow({ slug: "flow" }, async (_input: unknown, step) => {
+        const { label, value } = await step.race("first", {
+          fast: (branch) => branch.run("fast", () => "fast value"),
+          slow: async (branch) => {
+            await sleep(50);
+            return branch.run("slow", () => "slow value");
+          },
+        });
+        return { label, value };
+      }),
+      {
+        link: (link) => ({
+          save: (body) =>
+            body.includes('"race"')
+              ? // Another call of the run decided the race first.
+                link
+                  .save(
+                    JSON.stringify({
+                      steps: [
+                        {
+                          name: "first",
+                          type: "race",
+                          state: "completed",
+                          decided_by: "slow",
+                          result: "slow value",
+                        },
+                      ],
+                    })
+                  )
+                  .pipe(Effect.andThen(link.save(body)))
+              : link.save(body),
+        }),
+      }
+    );
+    expect(outcome.output).toEqual({ label: "slow", value: "slow value" });
+  });
+
+  test("steps that end together go in saves of at most 100", async () => {
+    const drive = new Drive();
+    let saves = 0;
+    const { outcome } = await callWith(
+      drive,
+      defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
+        step.all(
+          "many",
+          Array.from(
+            { length: 150 },
+            (_, index) => (branch: Step) =>
+              branch.run(`work-${index}`, () => index)
+          )
+        )
+      ),
+      {
+        link: (link) => ({
+          save: (body) => {
+            saves += 1;
+            // The first save goes alone, and every other step ends while it is on its way.
+            return saves === 1
+              ? Effect.delay(link.save(body), 200)
+              : link.save(body);
+          },
+        }),
+      }
+    );
+    expect(outcome.outcome).toBe("completed");
+    const sizes = drive.requests().map(({ steps }) => steps.length);
+    expect(sizes).toEqual([1, 100, 49]);
+  });
+
+  test("a stopped branch that waited for its next try does not block the run", async () => {
+    const drive = new Drive({
+      script: { tries: { flaky: 2 }, retry_in_ms: { flaky: 3_600_000 } },
+    });
+    const outcome = await drive.call(
+      defineWorkflow({ slug: "flow" }, async (_input: unknown, step) => {
+        await step.race("first", {
+          fast: async (branch) => {
+            await sleep(30);
+            return branch.run("fast", () => 1);
+          },
+          slow: (branch) =>
+            branch.run("flaky", () => {
+              throw new Error("not yet");
+            }),
+        });
+        await step.sleep("nap", "1h");
+      })
+    );
+    const nap = await Effect.runPromise(
+      stepKey({ branch: "", name: "nap", counter: 0 }).pipe(
+        Effect.provide(Digest.layerWebCrypto)
+      )
+    );
+    expect(drive.strait.journal()).toContainEqual(
+      expect.objectContaining({ name: "flaky", state: "running" })
+    );
+    expect(outcome).toMatchObject({ outcome: "waiting", blocked: [nap] });
   });
 
   test("a group never runs more branches at once than its concurrency", async () => {

@@ -146,7 +146,7 @@ brings the schedules in line. The same code a second time writes nothing. `regis
 | `signingSecret` | The secret of `serve()`. Needed when a job, or the URL of the workflows, is new in Strait. |
 | `codeVersion` | The code version of the workflows, by default the one `serve()` reports ([rule](./compatibility.md#code-versions)). |
 | `activate: true` | Makes a code version that was registered before current again, for a rollback. Sends the workflows and the URL of each job also when nothing changed. |
-| `environmentId` | The environment of the jobs, for a key that reaches more than one. |
+| `environmentId` | The environment of the jobs, for a key that reaches more than one. By default the one of the key. |
 
 The result has a `status` for each job, workflow and schedule, and the `changes` with the value before and after. It never
 holds a secret, and a URL is shown without its password and its query values.
@@ -160,6 +160,11 @@ workflows is sent with a new code version, or with `activate: true`.
 **A new URL.** Strait shows only the scheme and the host of a job's URL, since the rest may hold a token. So `register` sees
 a new host by itself, and a new path when a workflow of the app was registered at the old one. When only the path changed
 and the app has no workflows, run it once with `activate: true`, which sends the URL of each job.
+
+**A slug of another environment.** The slug of a job is unique in the project, so two environments cannot each have a job
+`charge`. When a job of another environment has the slug, `register` fails with `conflict`, names both environments and
+writes nothing. A key that is bound to an environment may not see that job: then Strait refuses the new job, and the
+`conflict` comes at that write, after the jobs before it. Give each environment its own slugs, or its own project.
 
 **A job that left the app** is not deleted, and neither are its schedules, since `register` cannot know of it. Delete it in
 the dashboard or with `client.jobs.delete`.

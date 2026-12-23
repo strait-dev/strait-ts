@@ -795,6 +795,27 @@ for (const [flavor, make] of [
       );
     });
 
+    test("the messages of a run that has ended give its end, with the decoded output", async () => {
+      await withApi(
+        {
+          "get-run": () =>
+            run("completed", { ...target(), result: { total: "7" } }),
+          "stream-run": () => failure(410, "gone"),
+        },
+        async (api) => {
+          expect(
+            await collect(make(api.url).run(charge, RUN).messages())
+          ).toMatchObject([
+            {
+              type: "status_change",
+              status: "completed",
+              output: { total: 7 },
+            },
+          ]);
+        }
+      );
+    });
+
     test("its messages carry the decoded output", async () => {
       await withApi(
         {
@@ -853,6 +874,50 @@ for (const [flavor, make] of [
           payload: { by: "ada" },
           dedupe_key: "once",
         });
+      });
+    });
+
+    test("refuses a blank dedupe key, and sends nothing", async () => {
+      await withApi({}, async (api) => {
+        for (const dedupeKey of ["", "  "]) {
+          expect(
+            // biome-ignore lint/performance/noAwaitInLoops: one call after the other
+            await rejection(
+              make(api.url).sendEvent(
+                approved({ orderId: "o_1" }),
+                { by: "ada" },
+                { dedupeKey }
+              )
+            )
+          ).toMatchObject({ code: "strait.invalid_input", field: "dedupeKey" });
+        }
+        expect(api.seen).toEqual([]);
+      });
+    });
+
+    test("refuses a blank idempotency key of a trigger, and sends nothing", async () => {
+      await withApi({}, async (api) => {
+        const calls = make(api.url);
+        for (const idempotencyKey of ["", "  "]) {
+          for (const trigger of [
+            () => calls.trigger(charge, { cents: "1" }, { idempotencyKey }),
+            () => calls.trigger(order, { id: "o_1" }, { idempotencyKey }),
+            () =>
+              calls.app.jobs.charge?.trigger(
+                { cents: "1" },
+                { idempotencyKey }
+              ),
+          ]) {
+            expect(
+              // biome-ignore lint/performance/noAwaitInLoops: one call after the other
+              await rejection(Promise.resolve(trigger()))
+            ).toMatchObject({
+              code: "strait.invalid_input",
+              field: "idempotencyKey",
+            });
+          }
+        }
+        expect(api.seen).toEqual([]);
       });
     });
 

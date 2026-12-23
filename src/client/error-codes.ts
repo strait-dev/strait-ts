@@ -110,8 +110,7 @@ const FIXES: Readonly<Record<string, string>> = {
   payload_too_large:
     "Send a smaller body, or store the value as a large value and send its reference.",
   validation_failed: "Fix the field named in `field` and `details`.",
-  rate_limited:
-    "The SDK retried with backoff and stopped at its bound. Send fewer requests, or raise retry.maxRetries.",
+  rate_limited: "Send fewer requests, or raise retry.maxRetries.",
   limit_exceeded:
     "A plan limit was reached. Wait for the reset or raise the limit.",
   enqueue_throttled:
@@ -120,8 +119,7 @@ const FIXES: Readonly<Record<string, string>> = {
     "The run reported more cost than the project allows per run (its max_reported_cost_per_run_microusd setting). Raise the setting or report less.",
   internal_error:
     "The server failed. Retry; if it keeps failing, contact support with the request id.",
-  service_unavailable:
-    "The server is not available. The SDK retried; try again later.",
+  service_unavailable: "The server is not available. Try again later.",
   gateway_timeout: "The server took too long. Retry.",
   code_version_conflict:
     "This code version was registered with other content. Build a new code version.",
@@ -138,8 +136,7 @@ const FIXES: Readonly<Record<string, string>> = {
     "The code no longer matches the run's code version. Keep the old code reachable or add a patch marker.",
   result_schema_validation_failed:
     "The output does not match the job's output schema. Return a value of the declared shape.",
-  "strait.transport":
-    "Check apiUrl and the network. Idempotent calls were retried.",
+  "strait.transport": "Check apiUrl and the network.",
   "strait.timeout": "Raise the timeout option, or check the network.",
   "strait.decode":
     "The answer did not match the API contract. Upgrade @strait/ts to match the server.",
