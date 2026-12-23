@@ -421,7 +421,7 @@ describe("the order of saves", () => {
 
   test("an error that must not be tried again is saved without a retry policy", async () => {
     const drive = new Drive();
-    const retry = { max_attempts: 5 };
+    const retry = { maxAttempts: 5 };
     const failing = (final: boolean) =>
       defineWorkflow({ slug: "flow" }, (_input: unknown, step) =>
         step.run(
@@ -443,7 +443,9 @@ describe("the order of saves", () => {
     expect(drive.requests()[0]?.steps[0]).not.toHaveProperty("retry");
     const again = new Drive();
     await again.call(failing(false));
-    expect(again.requests()[0]?.steps[0]).toMatchObject({ retry });
+    expect(again.requests()[0]?.steps[0]).toMatchObject({
+      retry: { max_attempts: 5 },
+    });
   });
 });
 

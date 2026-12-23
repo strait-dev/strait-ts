@@ -6,8 +6,18 @@
  *
  * @module
  */
-import { Clock, DateTime, Duration, Effect, Option, Schema } from "effect";
+import {
+  Clock,
+  DateTime,
+  Duration,
+  Effect,
+  Option,
+  Redacted,
+  Schema,
+} from "effect";
 import type { Digest } from "effect/crypto";
+import { RunId } from "../client/ids";
+import type { RunContext } from "../job/promise";
 import { jsonOutput, notJsonText } from "../json-output";
 import type { AttemptOf } from "../log/failures";
 import { FailureReports, logFailure, workflowReports } from "../log/failures";
@@ -42,62 +52,45 @@ import { readValue, uploadValue } from "./values";
 import type { WorkflowCallHandler } from "./workflow-call";
 
 /**
- * What a job is given about the call it runs in. Everything comes from the call's headers; nothing is
- * fetched.
+ * What `serve()` and `createWorker()` give `job.run` about the call: the fields of the run context that say something.
+ * `defineJob` makes the whole `RunContext` of it.
  *
- * @example
- * ```ts
- * import type { JobContext } from "@strait/ts/serve";
- *
- * const run = async (input: unknown, ctx: JobContext) => {
- *   const response = await fetch("https://example.com", { signal: ctx.signal });
- *   return { status: response.status, attempt: ctx.attempt };
- * };
- * ```
+ * @internal
  */
-export type JobContext = {
-  /** The public run id (`X-Run-Id`), such as `run_...`. */
-  readonly runId: string;
-  /** The public job id (`X-Job-Id`), such as `job_...`. */
-  readonly jobId: string | undefined;
-  /** The attempt this call belongs to, from 1. */
-  readonly attempt: number;
-  /**
-   * The idempotency key of the run (`Strait-Idempotency-Key`). Every call of one run carries the same
-   * key: retries, a redelivery, and a replay of the same signed request. Deduplicate side effects on it.
-   */
-  readonly idempotencyKey: string;
-  /** When the call must have answered (`Strait-Deadline`), or `undefined` when it has no deadline. */
-  readonly deadline: Date | undefined;
-  /** Aborted when the deadline passes. Pass it to `fetch` and other work that can stop early. */
-  readonly signal: AbortSignal;
-  /** The token the run's code calls the run API with (`X-Run-Token`); it lives as long as the attempt. */
-  readonly runToken: string | undefined;
+export type CallContext = Pick<
+  RunContext,
+  | "attempt"
+  | "deadline"
+  | "idempotencyKey"
+  | "lastCheckpoint"
+  | "lastCheckpointAt"
+  | "previousError"
+  | "runId"
+  | "secrets"
+  | "signal"
+  | "trace"
+>;
+
+/** How a job of `defineJob` reaches the run API of its call. Its token opens the run, so code never gets it by name. */
+export interface CallAccess {
+  /** `serve({ apiUrl })`, then `STRAIT_API_URL`, then `STRAIT_BASE_URL`, then `https://api.strait.dev`. */
+  readonly apiUrl: string;
+  /** The token of the attempt (`X-Run-Token`). Redacted, so a context that is printed does not show it. */
+  readonly runToken: Redacted.Redacted<string> | undefined;
   /**
    * Whether `serve()` checked the signature of the call. A signed call always carries its run token; one without
    * it lost the header on the way.
    */
   readonly signed: boolean;
-  /**
-   * The Strait API the run context calls: `serve({ apiUrl })`, then `STRAIT_API_URL`, then `STRAIT_BASE_URL`,
-   * then `https://api.strait.dev`.
-   */
-  readonly apiUrl: string;
-  /** The job's secrets (`X-Secret-<name>`), by lower-case name. */
-  readonly secrets: Readonly<Record<string, string>>;
-  /** On a retry, the error of the attempt before (`X-Previous-Error`). */
-  readonly previousError: string | undefined;
-  /** On a retry, the last checkpoint the run saved (`X-Last-Checkpoint`), parsed. */
-  readonly lastCheckpoint: unknown;
-  /** When {@link lastCheckpoint} was saved (`X-Checkpoint-At`). */
-  readonly lastCheckpointAt: string | undefined;
-  /** The trace headers of the call, to continue the trace Strait started. */
-  readonly trace: {
-    readonly traceparent: string | undefined;
-    readonly tracestate: string | undefined;
-    readonly sentryTrace: string | undefined;
-    readonly baggage: string | undefined;
-  };
+}
+
+/** `Symbol.for`, so two copies of the SDK agree. A context copied with spread keeps it. */
+const CallAccessKey = Symbol.for("@strait/ts/serve/CallAccess");
+
+/** The access of a context that `serve()` made. A worker makes the run API itself, so its context has none. */
+export const callAccessOf = (ctx: object): CallAccess | undefined => {
+  // Only `serve()` sets the key.
+  return Reflect.get(ctx, CallAccessKey) as CallAccess | undefined;
 };
 
 /**
@@ -122,8 +115,12 @@ export type ServeJob<I = unknown, O = unknown> = {
   readonly id?: string | undefined;
   /** Checks and decodes the payload before `run` sees it. */
   readonly input?: StandardSchemaV1<unknown, I> | undefined;
-  /** Runs the job. Its return value is the run's output; a thrown declared error is answered as one. */
-  readonly run: (input: I, ctx: JobContext) => O | Promise<O>;
+  /**
+   * Runs the job on the input and on what the call says: the fields of `RunContext` that are values. For the calls,
+   * such as `ctx.log` and `ctx.checkpoint`, use `defineJob`. Its return value is the run's
+   * output; a thrown declared error is answered as one.
+   */
+  readonly run: (input: I, ctx: CallContext) => O | Promise<O>;
 };
 
 /**
@@ -143,7 +140,7 @@ export type AnyServeJob = {
   readonly slug: string;
   readonly id?: string | undefined;
   readonly input?: StandardSchemaV1<unknown, unknown> | undefined;
-  readonly run: (input: never, ctx: JobContext) => unknown;
+  readonly run: (input: never, ctx: CallContext) => unknown;
 };
 
 /** What the core needs, resolved once when `serve()` is built. */
@@ -539,16 +536,21 @@ const runJob = Effect.fn("strait.serve.runJob")(function* (
     headers.get(Header.lastCheckpoint) ?? ""
   ).pipe(Effect.orElseSucceed(() => undefined));
   const apiUrl = config.apiUrl ?? (yield* Effect.orDie(apiUrlFromEnv));
-  const context = (signal: AbortSignal): JobContext => ({
-    runId,
-    jobId: optional(headers.get(Header.jobId)),
+  const runToken = optional(headers.get(Header.runToken));
+  const access: CallAccess = {
+    apiUrl,
+    signed: config.secrets !== undefined,
+    runToken: runToken === undefined ? undefined : Redacted.make(runToken),
+  };
+  const context = (
+    signal: AbortSignal
+  ): CallContext & { readonly [CallAccessKey]: CallAccess } => ({
+    [CallAccessKey]: access,
+    runId: RunId(runId),
     attempt: integer(headers.get(Header.attempt), 1),
     idempotencyKey,
     deadline: deadline === undefined ? undefined : DateTime.toDateUtc(deadline),
     signal,
-    runToken: optional(headers.get(Header.runToken)),
-    signed: config.secrets !== undefined,
-    apiUrl,
     secrets: secretsOf(headers),
     previousError: optional(headers.get(Header.previousError)),
     lastCheckpoint,
@@ -561,7 +563,7 @@ const runJob = Effect.fn("strait.serve.runJob")(function* (
     },
   });
 
-  const run = job.run as (input: unknown, ctx: JobContext) => unknown;
+  const run = job.run as (input: unknown, ctx: CallContext) => unknown;
   const ran = Effect.tryPromise({
     try: (signal) => Promise.resolve(run(input, context(signal))),
     catch: (cause) => JobThrew.make({ cause }),

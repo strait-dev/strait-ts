@@ -14,10 +14,12 @@ import type {
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import type { RunId } from "../client/ids";
-import type { InputOf } from "../definition/carried";
+import type { AnySchema, InputOf } from "../definition/carried";
+import type { Duration } from "../duration";
+import { readDuration } from "../duration";
+import { renamedOption } from "../renamed";
 import { decodeWith } from "./codec";
 import type { RunApiShape } from "./run-api";
-import type { SchemaInput } from "./schema";
 import type {
   AnyJob,
   ChunkOptions,
@@ -147,7 +149,7 @@ export interface EffectStore<SetOptions> {
     (key: string): Effect.Effect<Option.Option<unknown>, StraitError>;
     <A>(
       key: string,
-      schema: SchemaInput<A>
+      schema: AnySchema<A>
     ): Effect.Effect<Option.Option<A>, StraitError>;
   };
   /** Every key and its value. */
@@ -190,8 +192,12 @@ export interface EffectRunContext<Input = never> {
   readonly continueAsNew: (input: Input) => Effect.Effect<JobRun, StraitError>;
   /** The run data: keys that live as long as the run. */
   readonly data: EffectStore<never>;
+  /** When this attempt must have ended, or `undefined` when it has no deadline. The handler is interrupted at that time. */
+  readonly deadline: Date | undefined;
   /** Renews the lease of the attempt. It never fails: an error of the server does not stop the job. */
   readonly heartbeat: Effect.Effect<void>;
+  /** The same on every attempt of the run. Give it to a service you call, so that a retry does the work once. */
+  readonly idempotencyKey: string;
   /** The last checkpoint the run saved. */
   readonly lastCheckpoint: unknown;
   /** When the last checkpoint was saved. */
@@ -299,6 +305,30 @@ const refuseWait = (options: unknown): Effect.Effect<void, StraitError> => {
       );
 };
 
+/** Seconds from a duration option of `ctx.progress` or `ctx.memory.set`, rounded up. Refuses its name of 0.7. */
+const wholeSeconds = (
+  place: "memory" | "progress",
+  name: string,
+  value: Duration | undefined,
+  options: unknown
+): Effect.Effect<number | undefined, StraitError> => {
+  const renamed = renamedOption(
+    place,
+    options,
+    place === "memory" ? "ctx.memory.set" : "ctx.progress"
+  );
+  if (renamed !== undefined) {
+    return invalid(`${renamed.what}. ${renamed.fix}`, renamed.old);
+  }
+  if (value === undefined) {
+    return Effect.undefined;
+  }
+  const ms = readDuration(name, value);
+  return typeof ms === "number"
+    ? Effect.succeed(Math.ceil(ms / 1000))
+    : invalid(`${ms.what}. ${ms.fix}`, name);
+};
+
 const checkKey = (
   key: string,
   field: string
@@ -352,7 +382,7 @@ const checkPercent = (percent: number): Effect.Effect<void, StraitError> =>
 
 const decodeOption = <A>(
   value: Option.Option<unknown>,
-  schema: SchemaInput<A> | undefined,
+  schema: AnySchema<A> | undefined,
   label: string
 ): Effect.Effect<Option.Option<unknown>, StraitError> =>
   Option.isNone(value) || schema === undefined
@@ -388,13 +418,13 @@ export const makeRunContext = (
         )
       );
 
-  const dataGet = (key: string, schema?: SchemaInput<unknown>) =>
+  const dataGet = (key: string, schema?: AnySchema) =>
     checkKey(key, "key").pipe(
       Effect.andThen(guard(api.getData(key))),
       Effect.map(Option.map((state) => state.value)),
       Effect.flatMap((value) => decodeOption(value, schema, `run data ${key}`))
     );
-  const memoryGet = (key: string, schema?: SchemaInput<unknown>) =>
+  const memoryGet = (key: string, schema?: AnySchema) =>
     checkKey(key, "key").pipe(
       Effect.andThen(guard(api.getMemory(key))),
       Effect.map(Option.map((entry) => entry.value)),
@@ -406,6 +436,8 @@ export const makeRunContext = (
   return {
     runId: meta.runId,
     attempt: meta.attempt,
+    idempotencyKey: meta.idempotencyKey ?? meta.runId,
+    deadline: meta.deadline,
     secrets: meta.secrets ?? {},
     previousError: meta.previousError,
     lastCheckpoint: meta.lastCheckpoint,
@@ -423,15 +455,14 @@ export const makeRunContext = (
       ),
     progress: (percent, message, options) =>
       checkPercent(percent).pipe(
-        Effect.andThen(
+        Effect.andThen(wholeSeconds("progress", "eta", options?.eta, options)),
+        Effect.flatMap((eta_secs) =>
           guard(
             api.progress({
               percent,
               message,
               ...(options?.step === undefined ? {} : { step: options.step }),
-              ...(options?.etaSecs === undefined
-                ? {}
-                : { eta_secs: options.etaSecs }),
+              ...(eta_secs === undefined ? {} : { eta_secs }),
             })
           )
         )
@@ -466,7 +497,8 @@ export const makeRunContext = (
       get: memoryGet as EffectStore<MemorySetOptions>["get"],
       set: (key, value, options) =>
         checkKey(key, "key").pipe(
-          Effect.andThen(guard(api.setMemory(key, value, options?.ttlSecs)))
+          Effect.andThen(wholeSeconds("memory", "ttl", options?.ttl, options)),
+          Effect.flatMap((ttl) => guard(api.setMemory(key, value, ttl)))
         ),
       delete: (key) =>
         checkKey(key, "key").pipe(Effect.andThen(guard(api.deleteMemory(key)))),

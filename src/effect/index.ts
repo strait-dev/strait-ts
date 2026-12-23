@@ -9,8 +9,8 @@
  */
 export type * as Api from "../client/_generated/types";
 export {
-  type EffectClient,
-  type EffectHelpers,
+  type EffectClient as Client,
+  type EffectHelpers as Helpers,
   makeClient,
 } from "../client/client";
 export {
@@ -79,7 +79,6 @@ export type {
   EffectSchemaLike,
   JsonSchemaLike,
   SchemaAdapter,
-  SchemaInput,
   SchemaType,
 } from "../job/schema";
 export type {
@@ -111,7 +110,6 @@ export {
   jobEndpointUrl,
   type RegisteredJobLike,
   type WorkflowRegistration,
-  type WorkflowRetry,
 } from "../register/request";
 export type {
   RegisterOptions,
@@ -121,6 +119,7 @@ export type {
   SyncedJob,
   SyncJobsOptions,
 } from "../register/types";
+export type { RetryPolicy } from "../retry";
 export { effectSchema } from "../schema-adapters/effect";
 export type {
   StandardIssue,
@@ -158,15 +157,15 @@ export {
 export { defineWorkflow } from "../workflow/authoring/effect";
 export type {
   DeclaredOf,
-  EffectAllResult,
-  EffectBranchErrors,
-  EffectBranches,
-  EffectBranchFunction,
-  EffectBranchServices,
-  EffectRaceResult,
-  EffectStep,
-  EffectStepCode,
-  EffectStepInfo,
+  EffectAllResult as AllResult,
+  EffectBranchErrors as BranchErrors,
+  EffectBranches as Branches,
+  EffectBranchFunction as BranchFunction,
+  EffectBranchServices as BranchServices,
+  EffectRaceResult as RaceResult,
+  EffectStep as Step,
+  EffectStepCode as StepCode,
+  EffectStepInfo as StepInfo,
   UndeclaredError,
 } from "../workflow/authoring/effect-types";
 export type {
@@ -183,7 +182,6 @@ export type {
   SelectResult,
   SelectWait,
   StandardSchema,
-  StepRetryPolicy,
   WorkflowContext,
   WorkflowDefinition,
   WorkflowOptions,

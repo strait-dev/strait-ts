@@ -3,26 +3,25 @@
  *
  * @module
  */
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Redacted } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import { RunId } from "../client/ids";
-import type { JobContext } from "../serve/job-call";
+import type { CallContext } from "../serve/job-call";
+import { callAccessOf } from "../serve/job-call";
 import { DeclaredErrorTypeId } from "../serve/protocol";
 import { attemptSourceOf } from "./bridge";
 import { executeAttempt } from "./job";
-import type { RunContext } from "./promise";
 import { makeHttpRunApi, makeMemoryRunApi } from "./run-api";
 import type { AnyJob, RunMeta } from "./types";
-
-/** What `serve()` or `createWorker()` gives `job.run`. */
-type CallContext = JobContext | RunContext;
 
 const metaOf = (ctx: CallContext): RunMeta => ({
   runId: RunId(ctx.runId),
   attempt: ctx.attempt,
+  idempotencyKey: ctx.idempotencyKey,
+  deadline: ctx.deadline,
   secrets: ctx.secrets,
   previousError: ctx.previousError,
   lastCheckpoint: ctx.lastCheckpoint,
@@ -50,25 +49,30 @@ const missingRunToken = (): StraitError => {
 };
 
 /**
- * The run API of a call of `serve()`: over HTTP at `ctx.apiUrl` with the call's run token. A local call that nobody
+ * The run API of a call of `serve()`: over HTTP at its API URL with the call's run token. A local call that nobody
  * signed and that has no token gets the in-memory run API; a signed call without a token gets one that fails every
  * call with `strait.missing_run_token`.
  */
 const runApiOf = (ctx: CallContext) => {
   const runId = RunId(ctx.runId);
-  if (!("runToken" in ctx)) {
+  const access = callAccessOf(ctx);
+  if (access === undefined) {
     return Effect.map(makeMemoryRunApi({ runId }), (memory) => memory.api);
   }
-  const token = ctx.runToken;
+  const { runToken: token } = access;
   if (token === undefined) {
     return Effect.map(
       makeMemoryRunApi(
-        ctx.signed ? { runId, failWith: missingRunToken } : { runId }
+        access.signed ? { runId, failWith: missingRunToken } : { runId }
       ),
       (memory) => memory.api
     );
   }
-  return makeHttpRunApi({ apiUrl: ctx.apiUrl, runToken: token, runId }).pipe(
+  return makeHttpRunApi({
+    apiUrl: access.apiUrl,
+    runToken: Redacted.value(token),
+    runId,
+  }).pipe(
     Effect.provide(
       Layer.mergeAll(FetchHttpClient.layer, SecureRandom.layerWebCrypto)
     )

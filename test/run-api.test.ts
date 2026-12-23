@@ -595,7 +595,7 @@ describe("run API", () => {
 
   test("SDK-089: progress is sent from 0 to 100 and refused outside it before any request", async () => {
     const { ctx, seen } = wireContext(routes());
-    await ctx.progress(50, "half way", { step: "resize", etaSecs: 30 });
+    await ctx.progress(50, "half way", { step: "resize", eta: "30s" });
 
     expect(seen[0]?.path).toBe(sdkPath("progress"));
     expect(seen[0]?.json).toEqual({
@@ -704,7 +704,7 @@ describe("run API", () => {
     expect(await ctx.data.get("missing")).toBeUndefined();
     expect(await ctx.data.list()).toEqual([{ key: "cursor", value: 42 }]);
     await ctx.data.delete("cursor");
-    await ctx.memory.set("seen", ["a"], { ttlSecs: 3600 });
+    await ctx.memory.set("seen", ["a"], { ttl: "1h" });
     expect(await ctx.memory.get("seen")).toEqual(["a"]);
     expect(await ctx.memory.list()).toEqual([{ key: "seen", value: ["a"] }]);
     await ctx.memory.delete("seen");

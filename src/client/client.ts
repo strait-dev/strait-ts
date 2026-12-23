@@ -78,9 +78,9 @@ export interface EffectHelpers {
  * @example
  * ```ts
  * import { Effect } from "effect";
- * import { StraitClient, type EffectClient } from "@strait/ts/effect";
+ * import { StraitClient, type Client } from "@strait/ts/effect";
  *
- * const runsOf = (client: EffectClient) => client.runs.list();
+ * const runsOf = (client: Client) => client.runs.list();
  * const program = Effect.gen(function* () {
  *   const client = yield* StraitClient;
  *   return yield* runsOf(client);

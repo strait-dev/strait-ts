@@ -14,7 +14,7 @@ How to work on this project. It is a `serve()` handler of `@strait/ts` 0.7: Stra
 2. Add it to the `jobs` list. `serve()` routes by `?strait_job=<slug>`.
 3. Run `bun run typecheck`, then deploy and `bun run register`.
 
-In `run`, `ctx` has `runId`, `attempt`, a `signal` that aborts at the deadline, and the run API: `ctx.log`, `ctx.checkpoint`, `ctx.progress`, `ctx.chunk` (text a UI reads live), `ctx.spawn` and more. For a failure that must not be retried, throw an error that carries `[DeclaredErrorTypeId]: { type: "card_declined", retry: false }` (`DeclaredErrorTypeId` from `@strait/ts/serve`).
+In `run`, `ctx` has `runId`, `attempt`, a `signal` that aborts at the deadline, and the run API: `ctx.log`, `ctx.checkpoint`, `ctx.progress`, `ctx.chunk` (text a UI reads live), `ctx.spawn` and more. For a failure that must not be retried, throw an error of a class of `defineError("card_declined", { retry: false })` (`defineError` from `@strait/ts`).
 
 ## Environment
 

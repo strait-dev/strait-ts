@@ -3,8 +3,9 @@ import { create, toJson } from "@bufbuild/protobuf";
 import { timestampFromMs, timestampMs } from "@bufbuild/protobuf/wkt";
 import { Code } from "@connectrpc/connect";
 import { CryptoHasher, serve } from "bun";
+import { DeclaredErrorTypeId } from "../../src/serve/protocol";
 import type { WorkerHandle, WorkerJob, WorkerOptions } from "../../src/worker";
-import { createWorker, DeclaredErrorTypeId } from "../../src/worker";
+import { createWorker } from "../../src/worker";
 import type { TaskAssignment } from "../../src/worker/_generated/worker/v1/worker_pb";
 import {
   CancelTaskSchema,
@@ -171,7 +172,10 @@ describe("SDK-068: a job gets the same call on the worker as over HTTP", () => {
         }),
       ],
     });
-    stream.send(goldenServer("task_assignment_deadline"));
+    // Without the timeout of the fixture, which ends the call first: then `ctx.deadline` is the time of the timeout.
+    const golden = goldenServer("task_assignment_deadline").payload
+      .value as TaskAssignment;
+    stream.send(assignment({ ...golden, timeoutMs: 0n, timeoutSecs: 0 }));
     const result = await stream.next("taskResult");
     expect(result.status).toBe("success");
     expect(text(result.outputJson)).toBeNull();

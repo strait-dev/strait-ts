@@ -5,13 +5,10 @@ import { Code } from "@connectrpc/connect";
 import { sleep } from "bun";
 import { Schema } from "effect";
 import { straitError } from "../../src/client/errors";
+import { DeclaredErrorTypeId } from "../../src/serve/protocol";
 import { defineTool } from "../../src/tools/define";
 import type { LogEntry, WorkerHandle, WorkerOptions } from "../../src/worker";
-import {
-  createWorker,
-  DeclaredErrorTypeId,
-  WorkerError,
-} from "../../src/worker";
+import { createWorker, WorkerError } from "../../src/worker";
 import type { TaskAssignment } from "../../src/worker/_generated/worker/v1/worker_pb";
 import {
   CancelTaskSchema,

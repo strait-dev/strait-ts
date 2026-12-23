@@ -355,7 +355,7 @@ describe("SDK-158: the test engine", () => {
     );
     const run = testWorkflow(flow, {
       now: T0,
-      retry: { maxAttempts: 2, backoff: "fixed", initialDelaySecs: 10 },
+      retry: { maxAttempts: 2, backoff: "fixed", initialDelay: "10s" },
     });
     expect(await run.drive()).toMatchObject({
       status: "queued",

@@ -13,7 +13,6 @@ import type {
   OutputOf,
 } from "../../definition/carried";
 import type { EventRef } from "../../definition/event";
-import type { SchemaInput } from "../../job/schema";
 import type {
   AllOptions,
   Duration,
@@ -36,9 +35,9 @@ import type { WorkflowError } from "./workflow-error";
  *
  * @example
  * ```ts
- * import type { EffectStepInfo } from "@strait/ts/effect";
+ * import type { StepInfo } from "@strait/ts/effect";
  *
- * const describe = (info: EffectStepInfo) => `${info.key} try ${info.attempt}`;
+ * const describe = (info: StepInfo) => `${info.key} try ${info.attempt}`;
  * ```
  */
 export type EffectStepInfo = Omit<StepInfo, "signal">;
@@ -50,9 +49,9 @@ export type EffectStepInfo = Omit<StepInfo, "signal">;
  * @example
  * ```ts
  * import { Effect } from "effect";
- * import type { EffectStepCode } from "@strait/ts/effect";
+ * import type { StepCode } from "@strait/ts/effect";
  *
- * const charge: EffectStepCode<string, never, never> = (info) => Effect.succeed(`charged with ${info.idempotencyKey}`);
+ * const charge: StepCode<string, never, never> = (info) => Effect.succeed(`charged with ${info.idempotencyKey}`);
  * ```
  */
 export type EffectStepCode<A, E, R> =
@@ -64,9 +63,9 @@ export type EffectStepCode<A, E, R> =
  * @example
  * ```ts
  * import { Effect } from "effect";
- * import type { EffectBranchFunction } from "@strait/ts/effect";
+ * import type { BranchFunction } from "@strait/ts/effect";
  *
- * const eu: EffectBranchFunction = (step) => step.run("call", (info) => Effect.succeed(info.attempt));
+ * const eu: BranchFunction = (step) => step.run("call", (info) => Effect.succeed(info.attempt));
  * ```
  */
 export type EffectBranchFunction = (
@@ -80,9 +79,9 @@ export type EffectBranchFunction = (
  * @example
  * ```ts
  * import { Effect } from "effect";
- * import type { EffectBranches } from "@strait/ts/effect";
+ * import type { Branches } from "@strait/ts/effect";
  *
- * const regions: EffectBranches = { eu: (step) => step.run("call", Effect.succeed(1)) };
+ * const regions: Branches = { eu: (step) => step.run("call", Effect.succeed(1)) };
  * ```
  */
 export type EffectBranches =
@@ -111,10 +110,10 @@ type EachBranch<B extends EffectBranches> =
  *
  * @example
  * ```ts
- * import type { EffectAllResult, EffectStep } from "@strait/ts/effect";
+ * import type { AllResult, Step } from "@strait/ts/effect";
  * import type { Effect } from "effect";
  *
- * type Both = EffectAllResult<{ a: (step: EffectStep) => Effect.Effect<number> }>; // { a: number }
+ * type Both = AllResult<{ a: (step: Step) => Effect.Effect<number> }>; // { a: number }
  * ```
  */
 export type EffectAllResult<B extends EffectBranches> = {
@@ -126,10 +125,10 @@ export type EffectAllResult<B extends EffectBranches> = {
  *
  * @example
  * ```ts
- * import type { EffectRaceResult, EffectStep } from "@strait/ts/effect";
+ * import type { RaceResult, Step } from "@strait/ts/effect";
  * import type { Effect } from "effect";
  *
- * type Fastest = EffectRaceResult<{ eu: (step: EffectStep) => Effect.Effect<number> }>; // { label: "eu"; value: number }
+ * type Fastest = RaceResult<{ eu: (step: Step) => Effect.Effect<number> }>; // { label: "eu"; value: number }
  * ```
  */
 export type EffectRaceResult<B extends EffectBranches> =
@@ -147,10 +146,10 @@ export type EffectRaceResult<B extends EffectBranches> =
  *
  * @example
  * ```ts
- * import type { EffectBranchErrors, EffectStep } from "@strait/ts/effect";
+ * import type { BranchErrors, Step } from "@strait/ts/effect";
  * import type { Effect } from "effect";
  *
- * type Failures = EffectBranchErrors<[(step: EffectStep) => Effect.Effect<number, "late">]>; // "late"
+ * type Failures = BranchErrors<[(step: Step) => Effect.Effect<number, "late">]>; // "late"
  * ```
  */
 export type EffectBranchErrors<B extends EffectBranches> = BranchFailure<
@@ -162,10 +161,10 @@ export type EffectBranchErrors<B extends EffectBranches> = BranchFailure<
  *
  * @example
  * ```ts
- * import type { EffectBranchServices, EffectStep } from "@strait/ts/effect";
+ * import type { BranchServices, Step } from "@strait/ts/effect";
  * import type { Effect } from "effect";
  *
- * type Needs = EffectBranchServices<[(step: EffectStep) => Effect.Effect<number>]>; // never
+ * type Needs = BranchServices<[(step: Step) => Effect.Effect<number>]>; // never
  * ```
  */
 export type EffectBranchServices<B extends EffectBranches> = BranchServices<
@@ -181,9 +180,9 @@ export type EffectBranchServices<B extends EffectBranches> = BranchServices<
  * @example
  * ```ts
  * import { Effect } from "effect";
- * import type { EffectStep, UndeclaredError } from "@strait/ts/effect";
+ * import type { Step, UndeclaredError } from "@strait/ts/effect";
  *
- * const score = (step: EffectStep): Effect.Effect<number> =>
+ * const score = (step: Step): Effect.Effect<number> =>
  *   step.run("score", Effect.succeed(1)).pipe(
  *     Effect.catchTag("WorkflowError", (error: UndeclaredError) => Effect.succeed(error.retry === false ? 0 : -1))
  *   );
@@ -278,7 +277,7 @@ export interface EffectStep {
     <A, E, R, Output>(
       name: string,
       code: EffectStepCode<A, E, R>,
-      options: RunOptions & { readonly schema: SchemaInput<Output> }
+      options: RunOptions & { readonly schema: AnySchema<Output> }
     ): Effect.Effect<Output, UndeclaredError | DeclaredOf<E>, R>;
     <A, E, R>(
       name: string,

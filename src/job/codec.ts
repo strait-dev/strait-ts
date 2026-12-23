@@ -7,8 +7,9 @@
 import { Effect, Predicate, Result, Schema } from "effect";
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
+import type { AnySchema } from "../definition/carried";
 import type { StandardIssue, StandardSchemaV1 } from "../standard-schema";
-import type { SchemaAdapter, SchemaInput } from "./schema";
+import type { SchemaAdapter } from "./schema";
 import { outputToSend } from "./two-way";
 
 /** Whether a value is a Standard Schema. */
@@ -55,7 +56,7 @@ const refused = (message: string): Checked<never> => Result.fail([{ message }]);
 
 /** Checks a value against a schema: what the schema gives, or its issues. */
 const checkWith = <A>(
-  schema: SchemaInput<A>,
+  schema: AnySchema<A>,
   value: unknown
 ): Effect.Effect<Checked<A>> => {
   if (Schema.isSchema(schema)) {
@@ -112,7 +113,7 @@ const orInvalid =
  * ```
  */
 export const decodeWith = <A>(
-  schema: SchemaInput<A>,
+  schema: AnySchema<A>,
   value: unknown,
   label: string
 ): Effect.Effect<A, StraitError> =>
@@ -127,7 +128,7 @@ export const decodeWith = <A>(
  * ```
  */
 export const outputWith = (
-  schema: SchemaInput<unknown>,
+  schema: AnySchema,
   value: unknown
 ): Effect.Effect<unknown, StraitError> =>
   outputToSend(

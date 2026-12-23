@@ -77,7 +77,6 @@ const ONLY_TYPESCRIPT: Readonly<Record<string, string>> = {
   "declared_error.cause": OF_ERROR,
   "declared_error.name": OF_ERROR,
   "declared_error.stack": OF_ERROR,
-  "package.DeclaredErrorTypeId": "marks a declared error in its type",
   "package.DeploymentId": BRAND,
   "package.ENDED_RUN_STATUSES": VALUE,
   "package.EnvironmentId": BRAND,

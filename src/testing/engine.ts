@@ -23,7 +23,8 @@ import type { Digest } from "effect/crypto";
 import type { AnySchema } from "../definition/carried";
 import type { Duration } from "../duration";
 import { durationToMs } from "../duration";
-import type { WorkflowRetry } from "../register/request";
+import type { RetryPolicy } from "../retry";
+import { retryBody } from "../retry";
 import { InMemoryStrait } from "../workflow/adapters/in-memory-strait";
 import type { AnyDeclaredError } from "../workflow/authoring/declared";
 import { isErrorList } from "../workflow/authoring/declared";
@@ -195,25 +196,17 @@ const durationMs = (
 };
 
 /** The retry policy of the protocol, from the options of the engine. */
-const policyOf = (retry: WorkflowRetry | undefined): Wire.RetryPolicy => ({
-  ...(retry?.maxAttempts === undefined
-    ? {}
-    : { max_attempts: retry.maxAttempts }),
-  ...(retry?.backoff === undefined ? {} : { backoff: retry.backoff }),
-  ...(retry?.initialDelaySecs === undefined
-    ? {}
-    : { initial_delay_secs: retry.initialDelaySecs }),
-  ...(retry?.maxDelaySecs === undefined
-    ? {}
-    : { max_delay_secs: retry.maxDelaySecs }),
-  ...(retry?.delaysSecs === undefined
-    ? {}
-    : { delays_secs: [...retry.delaysSecs] }),
-  ...(retry?.giveUpAfterSecs === undefined
-    ? {}
-    : { give_up_after_secs: retry.giveUpAfterSecs }),
-  ...(retry?.retryOn === undefined ? {} : { retry_on: [...retry.retryOn] }),
-});
+const policyOf = (
+  retry: RetryPolicy | undefined
+): Effect.Effect<Wire.RetryPolicy, TestEngineErrorClass> => {
+  const read =
+    retry === undefined ? { body: {} } : retryBody(retry, "testWorkflow");
+  return "body" in read
+    ? Effect.succeed(read.body)
+    : Effect.fail(
+        fail("strait.test_invalid_option", `${read.what}. ${read.fix}.`)
+      );
+};
 
 /** One wait of an open row, as the outcome says it. */
 const waitOf = (
@@ -402,7 +395,7 @@ export class TestEngine {
         slug: (workflow as { readonly slug: string }).slug,
         input: input.success,
         codeVersion,
-        policy: policyOf(options.retry),
+        policy: yield* policyOf(options.retry),
         now,
         journal,
       });

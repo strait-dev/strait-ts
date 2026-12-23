@@ -15,6 +15,21 @@ export const RENAMED = {
     "retry.maxDelayMs": "retry.maxDelay",
   },
   connection: { intervalMs: "pollInterval" },
+  memory: { ttlSecs: "ttl" },
+  progress: { etaSecs: "eta" },
+  retry: {
+    "retry.delaysSecs": "retry.delays",
+    "retry.delays_secs": "retry.delays",
+    "retry.giveUpAfterSecs": "retry.giveUpAfter",
+    "retry.give_up_after_secs": "retry.giveUpAfter",
+    "retry.initialDelaySecs": "retry.initialDelay",
+    "retry.initial_delay_secs": "retry.initialDelay",
+    "retry.jitter_pct": "retry.jitterPct",
+    "retry.maxDelaySecs": "retry.maxDelay",
+    "retry.max_attempts": "retry.maxAttempts",
+    "retry.max_delay_secs": "retry.maxDelay",
+    "retry.retry_on": "retry.retryOn",
+  },
   runApi: { baseUrl: "apiUrl", timeoutMs: "timeout" },
   serve: { secret: "signingSecret" },
   streams: { baseUrl: "url" },
@@ -33,6 +48,9 @@ export const RENAMED = {
     timeoutMs: "callTimeout",
   },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, string>>>>;
+
+/** An old name whose value was in seconds. The new one takes a duration, where a number is in milliseconds. */
+const IN_SECONDS = /secs$/iu;
 
 /** An old name that was found, and what to say about it. */
 export interface RenamedOption {
@@ -66,7 +84,7 @@ export const renamedOption = (
       return {
         old,
         what: `${who} has no option ${old} since 0.8: it is ${now} now`,
-        fix: `Rename ${old} to ${now} and keep its value`,
+        fix: `Rename ${old} to ${now} and ${IN_SECONDS.test(old) ? 'write its seconds as a duration, such as "30s"' : "keep its value"}`,
       };
     }
   }

@@ -57,7 +57,6 @@ export type {
   EffectSchemaLike,
   JsonSchemaLike,
   SchemaAdapter,
-  SchemaInput,
   SchemaType,
 } from "./job/schema";
 export type {
@@ -91,14 +90,11 @@ export {
   type SyncJobsOptions,
   syncJobs,
   type WorkflowRegistration,
-  type WorkflowRetry,
 } from "./register/index";
+export type { RetryPolicy } from "./retry";
 export { customSchema } from "./schema-adapters/custom";
 export {
   type AnyServeJob,
-  type DeclaredError,
-  DeclaredErrorTypeId,
-  type JobContext,
   type LogEntry,
   type LoggerOption,
   ServeConfigError,

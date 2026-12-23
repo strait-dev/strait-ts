@@ -67,6 +67,23 @@ the key of the step, `info.idempotencyKey`: it is another one for each step.
 as a map with no order and takes the label that sorts first. Do not rely on either: when the winner matters, check the
 values after the select, or wait for one thing at a time.
 
+### Retries of a step
+
+`step.run` takes the retry policy of the step as `retry`. A field you leave out comes from the policy of the workflow,
+which `register` sends, else from Strait.
+
+```ts
+import { defineWorkflow } from "@strait/ts";
+
+export const charge = defineWorkflow({ slug: "charge" }, async (input: { orderId: string }, step) =>
+  step.run("charge", () => ({ charged: input.orderId }), {
+    retry: { maxAttempts: 5, backoff: "exponential", initialDelay: "2s", maxDelay: "5m", giveUpAfter: "1h" },
+  })
+);
+```
+
+`backoff: "custom"` takes its delays from `delays: ["1s", "10s", "1m"]`. The delays are whole seconds.
+
 ### Events
 
 `defineEvent(key, schema)` defines an event once, for the code that sends it and the code that waits for it. The parts

@@ -75,6 +75,8 @@ export const testJob = <J extends AnyJob | AnyWorkflow>(
 const metaOf = (options: TestJobOptions): RunMeta => ({
   runId: RunId("run_test"),
   attempt: options.attempt ?? 1,
+  deadline: options.deadline,
+  idempotencyKey: options.idempotencyKey ?? "ik_test",
   ...(options.lastCheckpoint === undefined
     ? {}
     : { lastCheckpoint: options.lastCheckpoint }),

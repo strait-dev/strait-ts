@@ -7,7 +7,8 @@
  * @module
  */
 import type { RegisterWorkflowsWorkflow } from "../client/_generated/types";
-import type { JsonSchemaLike, SchemaInput } from "../job/schema";
+import type { AnySchema } from "../definition/carried";
+import type { JsonSchemaLike } from "../job/schema";
 import { jsonSchemaOf } from "../job/schema";
 import type { AnyWorkflow } from "../workflow/authoring/types";
 import type {
@@ -82,11 +83,9 @@ const bySlug = <A extends { readonly slug: string }>(items: readonly A[]) =>
 const schemaOf = (
   job: object,
   key: "input" | "output"
-): SchemaInput<unknown> | undefined =>
+): AnySchema | undefined =>
   key in job
-    ? ((job as Record<string, unknown>)[key] as
-        | SchemaInput<unknown>
-        | undefined)
+    ? ((job as Record<string, unknown>)[key] as AnySchema | undefined)
     : undefined;
 
 /** A workflow in the definitions: its register body, with `result_schema` when its output has a JSON Schema form. */

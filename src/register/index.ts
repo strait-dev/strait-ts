@@ -36,7 +36,6 @@ export {
   jobEndpointUrl,
   type RegisteredJobLike,
   type WorkflowRegistration,
-  type WorkflowRetry,
 } from "./request";
 export type {
   RegisterOptions,

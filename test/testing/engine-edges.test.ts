@@ -235,7 +235,7 @@ describe("calls that end badly", () => {
         calls += 1;
         throw new Error("no luck");
       },
-      { retry: { maxAttempts: 3, backoff: "linear", initialDelaySecs: 2 } }
+      { retry: { maxAttempts: 3, backoff: "linear", initialDelay: "2s" } }
     );
     expect((await run.drive()).waits).toEqual([
       { kind: "call", at: at(2 * SECOND) },

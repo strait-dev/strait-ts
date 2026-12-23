@@ -73,10 +73,10 @@ const registration = {
   retry: {
     maxAttempts: 5,
     backoff: "exponential",
-    initialDelaySecs: 2,
-    maxDelaySecs: 60,
+    initialDelay: "2s",
+    maxDelay: "1m",
     jitterPct: 10,
-    giveUpAfterSecs: 600,
+    giveUpAfter: "10m",
     retryOn: ["crash", "job_error"],
   },
 } as const;

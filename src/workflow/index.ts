@@ -33,7 +33,6 @@ export type {
   StandardSchema,
   Step,
   StepInfo,
-  StepRetryPolicy,
   WorkflowContext,
   WorkflowDefinition,
   WorkflowOptions,

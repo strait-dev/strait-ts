@@ -15,8 +15,8 @@ import type {
 } from "../../definition/carried";
 import type { EventRef } from "../../definition/event";
 import type { Duration } from "../../duration";
-import type { SchemaInput } from "../../job/schema";
 import type { AnyJob } from "../../job/types";
+import type { RetryPolicy } from "../../retry";
 import type { AnyDeclaredError } from "./declared";
 
 export type { Duration } from "../../duration";
@@ -156,41 +156,18 @@ type JsonObject<T> = Flat<
 type Flat<T> = { [K in keyof T]: T[K] };
 
 /**
- * The retry policy of a step, sent to Strait with each failed try. Absent fields take the policy of the workflow.
- *
- * @example
- * ```ts
- * import type { StepRetryPolicy } from "@strait/ts";
- *
- * const policy: StepRetryPolicy = { max_attempts: 5, backoff: "exponential", initial_delay_secs: 2 };
- * ```
- */
-export interface StepRetryPolicy {
-  readonly backoff?: "exponential" | "fixed" | "linear" | "custom";
-  readonly delays_secs?: readonly number[];
-  readonly give_up_after_secs?: number;
-  readonly initial_delay_secs?: number;
-  readonly jitter_pct?: number;
-  readonly max_attempts?: number;
-  readonly max_delay_secs?: number;
-  readonly retry_on?: ReadonlyArray<
-    "job_error" | "unreachable" | "crash" | "system_error"
-  >;
-}
-
-/**
  * The options of `step.run`.
  *
  * @example
  * ```ts
  * import type { RunOptions } from "@strait/ts";
  *
- * const options: RunOptions = { retry: { max_attempts: 3 } };
+ * const options: RunOptions = { retry: { maxAttempts: 3 } };
  * ```
  */
 export interface RunOptions {
   /** The retry policy of the step. */
-  readonly retry?: StepRetryPolicy;
+  readonly retry?: RetryPolicy;
 }
 
 /**
@@ -320,7 +297,7 @@ export interface EventWait<Payload = unknown> {
   /** The conditions the payload must meet. */
   readonly filter?: EventFilter;
   /** The schema of the payload: an Effect Schema or any Standard Schema. */
-  readonly schema?: SchemaInput<Payload>;
+  readonly schema?: AnySchema<Payload>;
   /** How long to wait at most, 1 ms to 30 days. Then the step gives `null`. Left out, the run waits as long as it lives. */
   readonly timeout?: Duration;
 }
@@ -522,7 +499,7 @@ export interface Step {
       name: string,
       fn: (info: StepInfo) => T | PromiseLike<T>,
       options: RunOptions & {
-        readonly schema: SchemaInput<Output>;
+        readonly schema: AnySchema<Output>;
       }
     ): Promise<Output>;
   };

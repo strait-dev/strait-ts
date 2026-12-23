@@ -225,6 +225,36 @@ export const cases = async () => {
 
   const test = testWorkflow(checkout, { input: { orderId: "1", email: "a@example.com", last4: "4242", total: 5, items: [] } });
 
+  //! [promise.step.retry.old-name] TS2769
+  await step.run("a", () => 1, { retry: { /*!*/max_attempts: 5 } });
+  //= twin
+  await step.run("a", () => 1, { retry: { maxAttempts: 5 } });
+
+  //! [promise.step.retry.old-seconds] TS2769
+  await step.run("a", () => 1, { retry: { /*!*/initialDelaySecs: 5 } });
+  //= twin
+  await step.run("a", () => 1, { retry: { initialDelay: "5s" } });
+
+  //! [promise.step.retry.wrong-duration] TS2769
+  await step.run("a", () => 1, { retry: { /*!*/maxDelay: "5 minutes" } });
+  //= twin
+  await step.run("a", () => 1, { retry: { maxDelay: "5m" } });
+
+  //! [promise.ctx.memory.ttl-secs] TS2353
+  await ctx.memory.set("seen", 1, { /*!*/ttlSecs: 60 });
+  //= twin
+  await ctx.memory.set("seen", 1, { ttl: "1m" });
+
+  //! [promise.ctx.progress.eta-secs] TS2353
+  await ctx.progress(50, "half", { /*!*/etaSecs: 60 });
+  //= twin
+  await ctx.progress(50, "half", { eta: "1m" });
+
+  //! [promise.ctx.run-token] TS2339
+  String(ctx./*!*/runToken);
+  //= twin
+  String(ctx.idempotencyKey);
+
   //! [promise.test-workflow.wrong-event-payload] TS2322
   await test.sendEvent(orderApproved({ orderId: "1" }), { /*!*/by: 1 });
   //= twin

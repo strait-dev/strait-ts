@@ -1,11 +1,11 @@
 /** T2 for the Effect API: wrong code that must not compile, each with a correct twin. See `type-tests/README.md`. */
 import { effect as shop, orderApproved } from "@shop/jobs";
-import { defineError, defineJob, defineWorkflow, type EffectClient, type EffectStep, makeClient, type RunContext } from "@strait/ts/effect";
+import { defineError, defineJob, defineWorkflow, type Client, type Step, makeClient, type RunContext } from "@strait/ts/effect";
 import { Effect, Schema } from "effect";
 
-declare const step: EffectStep;
+declare const step: Step;
 declare const ctx: RunContext;
-declare const client: EffectClient;
+declare const client: Client;
 
 const Order = Schema.Struct({ orderId: Schema.String });
 const Receipt = Schema.Struct({ receiptId: Schema.String });

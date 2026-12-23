@@ -69,14 +69,7 @@ export type ValueRef = typeof ValueRef.Type;
  * retry choice. The error classes of `defineError` carry it; it is `Symbol.for`, so two copies of the SDK
  * agree.
  *
- * @example
- * ```ts
- * import { DeclaredErrorTypeId, type DeclaredError } from "@strait/ts/serve";
- *
- * class CardDeclined extends Error {
- *   readonly [DeclaredErrorTypeId]: DeclaredError = { type: "card_declined", retry: false };
- * }
- * ```
+ * @internal
  */
 export const DeclaredErrorTypeId: unique symbol = Symbol.for(
   "@strait/ts/DeclaredError"
@@ -85,13 +78,7 @@ export const DeclaredErrorTypeId: unique symbol = Symbol.for(
 /**
  * The body of a declared error, as Strait reads it (`domain.DeclaredError`).
  *
- * @example
- * ```ts
- * import { DeclaredErrorTypeId, type DeclaredError } from "@strait/ts/serve";
- *
- * const declined: DeclaredError = { type: "card_declined", message: "The card was declined", retry: false };
- * throw Object.assign(new Error(declined.message), { [DeclaredErrorTypeId]: declined });
- * ```
+ * @internal
  */
 export type DeclaredError = {
   /** The name of this class of error, such as `card_declined`: a letter, then letters, digits or `_ . : -`. */

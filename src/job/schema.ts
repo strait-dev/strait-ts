@@ -4,7 +4,9 @@
  *
  * @module
  */
+
 import { Predicate, Schema } from "effect";
+import type { AnySchema } from "../definition/carried";
 import type { StandardResult, StandardSchemaV1 } from "../standard-schema";
 import { isStandard, issuesError } from "./codec";
 import { hasCodec } from "./two-way";
@@ -65,19 +67,8 @@ export interface EffectSchemaLike<A> {
   readonly Type: A;
 }
 
-/**
- * Every schema a job takes: an Effect Schema, a Standard Schema or a {@link SchemaAdapter}.
- *
- * @example
- * ```ts
- * import { Schema } from "effect";
- * import type { SchemaInput } from "@strait/ts";
- *
- * const input: SchemaInput<{ readonly orderId: string }> = Schema.Struct({ orderId: Schema.String });
- * ```
- */
-export type SchemaInput<A> =
-  EffectSchemaLike<A> | StandardSchemaV1<unknown, A> | SchemaAdapter<A>;
+/** The name of `AnySchema` in `src/trigger`, until its next change. @internal */
+export type SchemaInput<A> = AnySchema<A>;
 
 /**
  * The type a schema gives.
@@ -128,7 +119,7 @@ const adapterAsStandard = <A>(
  * ```
  */
 export const toStandardSchema = <A>(
-  schema: SchemaInput<A>
+  schema: AnySchema<A>
 ): StandardSchemaV1<unknown, A> => {
   if (Schema.isSchema(schema)) {
     return Schema.toStandardSchemaV1(
@@ -173,7 +164,7 @@ const converterOf = (value: unknown, side: JsonSide): Converter | undefined => {
  * Standard JSON Schema or a type JSON Schema cannot describe.
  */
 export const jsonSchemaOf = (
-  schema: SchemaInput<unknown> | undefined,
+  schema: AnySchema | undefined,
   side: JsonSide
 ): JsonSchemaLike | undefined => {
   if (schema === undefined) {
@@ -215,16 +206,14 @@ export const jsonSchemaOf = (
  * const order = await adapter.parse({ orderId: "o_1" });
  * ```
  */
-export const toSchemaAdapter = <A>(
-  schema: SchemaInput<A>
-): SchemaAdapter<A> => {
+export const toSchemaAdapter = <A>(schema: AnySchema<A>): SchemaAdapter<A> => {
   if (!(Schema.isSchema(schema) || isStandard(schema))) {
     return schema as SchemaAdapter<A>;
   }
   const standard = toStandardSchema<A>(schema);
   return {
     kind: Schema.isSchema(schema) ? "effect" : "standard",
-    toJsonSchema: () => jsonSchemaOf(schema as SchemaInput<unknown>, "input"),
+    toJsonSchema: () => jsonSchemaOf(schema as AnySchema, "input"),
     parse: (input) =>
       Promise.resolve(standard["~standard"].validate(input)).then(
         (result: StandardResult<A>): A => {

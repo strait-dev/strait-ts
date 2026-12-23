@@ -127,15 +127,15 @@ The engine decides as the server does:
 - An event wait that times out gives `null`, and its row says `timed_out`. A child run that fails with no declared
   error fails the invoke with `strait.child_failed`.
 
-It does not model run deadlines, pause, cancel, or `giveUpAfterSecs`. A `waiting` row given in `options.journal` has
+It does not model run deadlines, pause, cancel, or `giveUpAfter`. A `waiting` row given in `options.journal` has
 no wait of its own, so neither time nor an event resolves it. An event sent after the run ended is dropped.
 
 ## Jobs
 
 `testJob(job, input, options?)` runs one attempt of a job as `serve()` or a worker would, on a run API in memory: the
 input is checked by the job's schema, the handler gets a run context, and the result lists every call the job made to
-Strait (log lines, progress, checkpoints, run data, memory, spawns). `options` sets `attempt`, `lastCheckpoint` and
-`secrets`.
+Strait (log lines, progress, checkpoints, run data, memory, spawns). `options` sets `attempt`, `deadline`,
+`idempotencyKey`, `lastCheckpoint` and `secrets`.
 
 ```ts
 import { expect, test } from "bun:test";

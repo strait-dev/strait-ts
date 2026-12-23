@@ -6,10 +6,10 @@ import { describe, expect, expectTypeOf, test } from "bun:test";
 import { Context, Effect, Option, Schema } from "effect";
 import type {
   AnyWorkflow,
-  EffectStep,
   InputOf,
   OutputOf,
   StandardSchema,
+  Step,
   UndeclaredError,
 } from "../../src/effect/index";
 import {
@@ -75,7 +75,7 @@ describe("Effect API types", () => {
   });
 
   test("SDK-115: a step fails with UndeclaredError and the declared errors of its code, which catchTag takes", () => {
-    defineWorkflow({ slug: "errors" }, (_input: unknown, step: EffectStep) => {
+    defineWorkflow({ slug: "errors" }, (_input: unknown, step: Step) => {
       const declined = step.run(
         "charge",
         Effect.fail(new CardDeclined()).pipe(Effect.as(1))
@@ -316,7 +316,7 @@ describe("Effect API types", () => {
         Effect.provideService(Mailer, { send: () => Effect.succeed(true) })
       )
     );
-    const misuse = (step: EffectStep) => {
+    const misuse = (step: Step) => {
       const nap = step.sleep(
         "nap",
         // @ts-expect-error a duration is a number of milliseconds or a number with ms, s, m, h or d

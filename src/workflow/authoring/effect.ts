@@ -20,7 +20,6 @@ import type {
   OutputType,
   Returned,
 } from "../../definition/output";
-import type { SchemaInput } from "../../job/schema";
 import type {
   Branch,
   CodeFailure,
@@ -322,7 +321,7 @@ export const defineWorkflow = <
   const Errors extends readonly AnyDeclaredError[] = readonly [],
 >(
   options: WorkflowOptions<Slug, In, Out, Errors> & {
-    readonly input?: SchemaInput<Input>;
+    readonly input?: AnySchema<Input>;
     readonly output?: Out & Readable<Out>;
   },
   handler: (

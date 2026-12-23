@@ -11,7 +11,7 @@ import type {
   Sent,
 } from "../definition/carried";
 import type { Duration } from "../duration";
-import type { WorkflowRetry } from "../register/request";
+import type { RetryPolicy } from "../retry";
 import type {
   AnyWorkflow,
   InvokeTarget,
@@ -410,7 +410,7 @@ export interface TestWorkflowOptions<Input> {
    * The retry policy of the workflow, as `register()` sends it: how often a failed try of a step without a policy of
    * its own is tried, and how many calls in a row may fail and save nothing. Default: 3 tries, 1 second doubling.
    */
-  readonly retry?: WorkflowRetry;
+  readonly retry?: RetryPolicy;
 }
 
 /**
@@ -495,6 +495,10 @@ export interface TestRun<Output, Failure extends WorkflowError = never> {
 export interface TestJobOptions {
   /** The attempt, from 1. Default 1. */
   readonly attempt?: number;
+  /** What `ctx.deadline` says. Default: none. The attempt is not stopped at it. */
+  readonly deadline?: Date;
+  /** What `ctx.idempotencyKey` says. Default: `ik_test`, as in `testWorkflow`. */
+  readonly idempotencyKey?: string;
   /** The last checkpoint of the run, as a retry sees it. */
   readonly lastCheckpoint?: unknown;
   /** The secrets of the job, by name. */
