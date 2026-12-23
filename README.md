@@ -12,7 +12,8 @@
 > platform, version 2. Define jobs, durable workflows and pipelines in
 > TypeScript; run them behind HTTPS with `serve()` or on a long-lived worker.
 >
-> Using it from a coding agent? Point the agent at [`AGENTS.md`](./AGENTS.md).
+> Using it from a coding agent? Point the agent at [`AGENTS.md`](./AGENTS.md), or install the skill:
+> `npx skills add strait-dev/strait-ts`.
 > 0.7.0 and later need a Strait v2 server. Moving from 0.7? Read
 > [`docs/migrate-0.8.md`](./docs/migrate-0.8.md). From an earlier version? Read
 > [`docs/migrate-0.7.md`](./docs/migrate-0.7.md) first.
@@ -111,8 +112,8 @@ export const onboard = defineWorkflow({ slug: "onboard" }, async (input: { userI
 ```
 
 Serve it with `serve({ workflows: [onboard] })` or a worker, and test it offline with `testWorkflow` from
-`@strait/ts/testing`. Code outside a step runs again on every call, so side effects go inside `step.run`. See
-[`docs/workflows.md`](./docs/workflows.md) and [`docs/testing.md`](./docs/testing.md). Before a deploy, `checkDeploy` says
+`@strait/ts/testing`. Code outside a step runs again on every call, so side effects go inside `step.run`. The [lint rules](./docs/lint.md) for
+ESLint and Biome find what breaks this. See [`docs/workflows.md`](./docs/workflows.md) and [`docs/testing.md`](./docs/testing.md). Before a deploy, `checkDeploy` says
 which open runs the new code would break: [`docs/check-deploy.md`](./docs/check-deploy.md).
 
 ### 3. Trigger a run
@@ -271,44 +272,10 @@ says the fix. The request and response types are in the `Api` namespace.
 | `@strait/ts/serve` | `serve()`, a Web handler for job calls, and `verifyRequest`. |
 | `@strait/ts/serve/{cloudflare,lambda,express,next-pages,fastify,sveltekit}` | Adapters for hosts without Web `Request`. |
 | `@strait/ts/worker` | `createWorker`: the long-lived gRPC worker on protocol 1.0. |
-
----
-
-## Architecture
-
-```
-+-------------------------------------------------------+
-|  createClient() / createPromiseClient()               |
-|  Returns: StraitClient (BaseClient + HighLevelAPI)    |
-+-------------------------------------------------------+
-        |                              |
-        v                              v
-+---------------------+      +-------------------------+
-| .operations         |      | .createJob()            |
-| .operationsPromise  |      | .jobs.create()          |
-| .domains            |      | .createJobResult()      |
-+---------------------+      +-------------------------+
-        |                              |
-        v                              v
-+-------------------------------------------------------+
-|  HTTP client (Effect.gen + Effect.withSpan)           |
-|  Schema encode -> auth -> fetch -> error map -> decode|
-+-------------------------------------------------------+
-        |
-        v
-  Runtime + Config (StraitRuntimeTag, FetchLike)
-        |
-        v
-  fetch()  (global, custom, or mock)
-```
-
-Tech stack: TypeScript 7 (strict) · Effect 4 · `@bufbuild/protobuf` +
-`@connectrpc/connect-node` (worker) · ai-sdk (AI
-integration). Runtime peer deps are optional: the SDK's generated
-client has zero runtime dependencies on protobuf, OpenTelemetry, or
-fastify/hono adapters.
-
-For a fuller breakdown see [`docs/architecture.md`](./docs/architecture.md).
+| `@strait/ts/testing` | `testJob`, `testWorkflow`, `testTool`, `testWorker`: no server, no key. |
+| `@strait/ts/browser-route` | `createBrowserRoute`: the route of your server that `@strait/react` calls. |
+| `@strait/ts/eslint` | The [lint rules](./docs/lint.md) for workflows. |
+| `@strait/ts/effect` | The same names, returning Effects. |
 
 ---
 

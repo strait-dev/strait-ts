@@ -1,6 +1,12 @@
-import { defineError, defineWorkflow } from "@strait/ts";
+import { defineError, defineEvent, defineWorkflow } from "@strait/ts";
+import { Schema } from "effect";
 
 export const PaymentFailed = defineError("payment_failed", { retry: true });
+
+export const subscriptionCancelled = defineEvent(
+  "subscription.{subscriptionId}.cancelled",
+  Schema.Struct({ reason: Schema.String })
+);
 
 /** Charges a subscription, retrying a failed payment; the customer can cancel while a retry waits. */
 export const renewSubscription = defineWorkflow(
@@ -17,11 +23,11 @@ export const renewSubscription = defineWorkflow(
         return { status: "renewed" };
       }
       if (attempt < 3) {
-        const cancelled = await step.waitForEvent(`wait-${attempt}`, {
-          event: "subscription.cancelled",
-          filter: { eq: [["subscriptionId", input.subscriptionId]] },
-          timeout: "1d",
-        });
+        const cancelled = await step.waitForEvent(
+          `wait-${attempt}`,
+          subscriptionCancelled({ subscriptionId: input.subscriptionId }),
+          { timeout: "1d" }
+        );
         if (cancelled !== null) {
           return { status: "cancelled" };
         }

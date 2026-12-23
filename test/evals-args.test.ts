@@ -20,6 +20,11 @@ describe("the arguments of the agent gate", () => {
   test.each([
     ["no confirmation", [], "starts 6 paid agents. Add --yes"],
     ["no confirmation for one task", ["add-job"], "starts 3 paid agents"],
+    [
+      "the reference answers, which are in prove.ts",
+      ["--reference"],
+      "no flag",
+    ],
     ["an unknown flag", ["--yes", "--dry-run"], "no flag --dry-run"],
     ["a flag with =", ["--yes", "--rounds=1"], "no flag --rounds=1"],
     ["an unknown task", ["--yes", "add-jobs"], 'no task "add-jobs"'],
@@ -43,7 +48,6 @@ describe("the arguments of the agent gate", () => {
       kind: "run",
       keep: false,
       model: "opus",
-      reference: false,
       rounds: 3,
       tarball: undefined,
       tasks: TASKS,
@@ -64,14 +68,9 @@ describe("the arguments of the agent gate", () => {
       kind: "run",
       keep: true,
       model: "m",
-      reference: false,
       rounds: 1,
       tarball: "a.tgz",
       tasks: ["worker"],
     });
-  });
-
-  test("the reference answers cost nothing, so they need no --yes", () => {
-    expect(read("--reference")).toMatchObject({ kind: "run", reference: true });
   });
 });

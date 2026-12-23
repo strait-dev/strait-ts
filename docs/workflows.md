@@ -211,7 +211,7 @@ export const checkout = defineWorkflow({ slug: "checkout" }, async (input: { ord
 **Runs of 0.7 in flight.** 0.7 completed such a run. On 0.8 the call that reaches the end of the code fails the run,
 whether the step was saved before or not, and the run stays `dead_letter`; runs that completed are not touched. Add the
 missing `await` before or together with the upgrade: it changes no step key and no order, so a run in flight goes on
-with its saved steps and completes. To find these places, turn on the `no-floating-promises` rule of your linter.
+with its saved steps and completes. To find these places, turn on the [lint rules](./lint.md).
 
 ### Code that changed
 

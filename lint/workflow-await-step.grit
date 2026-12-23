@@ -1,0 +1,25 @@
+language js(typescript, jsx)
+
+// A step nobody awaits, as a statement of its own, in the code of defineWorkflow. It goes by the names that the guides
+// give a step: step, s and branch.
+JsExpressionStatement(expression=`$step.$method($...)` as $call) where {
+  $step <: or {
+    `step`,
+    `s`,
+    `branch`
+  },
+  $method <: or {
+    `run`,
+    `sleep`,
+    `sleepUntil`,
+    `waitForEvent`,
+    `invoke`,
+    `all`,
+    `race`,
+    `select`,
+    `patched`
+  },
+  $call <: within `defineWorkflow($_, $_)`,
+  $call <: not within `$_.run($_, $code)` where { $code <: contains $call },
+  register_diagnostic(span=$call, message="Await this step, or use yield* in Effect code. A run that ends with a step nobody awaited fails with strait.step_not_awaited.")
+}

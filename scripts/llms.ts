@@ -3,7 +3,7 @@
  *
  *   bun scripts/llms.ts
  *
- * `llms.txt` is written by hand: the API in short, in the format of llmstxt.org, with a link to each guide.
+ * `llms.txt` is written by hand: a link to each guide, in the format of llmstxt.org. The API is in `AGENTS.md` alone.
  * `llms-full.txt` is `llms.txt`, then `AGENTS.md`, then every guide of {@link GUIDES} in that order. The script fails
  * when `llms.txt` does not link a guide. `bun run build` runs it; `llms-full.txt` is generated, not committed.
  *
@@ -30,7 +30,9 @@ export const GUIDES: readonly string[] = [
   "docs/workflows.md",
   "docs/agents.md",
   "docs/testing.md",
+  "docs/lint.md",
   "docs/check-deploy.md",
+  "docs/react.md",
   "docs/schema-adapters.md",
   "docs/effect.md",
   "docs/compatibility.md",

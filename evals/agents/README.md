@@ -17,20 +17,34 @@ the types, not into the task.
 | `serve-cloudflare` | A job served from a Cloudflare Worker, with the secret from a binding |
 | `worker` | A long-lived worker with a queue, slots and a drain on SIGTERM |
 | `test-engine` | Tests for a given workflow on the engine; they must fail on three broken copies of it |
-| `migrate-v1` | A 0.6 project moved to 0.7, with the same slugs, inputs and outputs |
+| `migrate-v1` | A 0.6 project moved to 0.8, with the same slugs, inputs and outputs |
 
 ## Run it
 
 ```sh
+bun evals/agents/prove.ts                          # proves the checks; free, starts no agent
 bun evals/agents/run.ts --help                     # every flag; starts nothing
-bun evals/agents/run.ts --reference                # the reference answers instead of the agent: proves the checks
 bun evals/agents/run.ts --yes                      # the gate: 3 rounds of every task
 bun evals/agents/run.ts --yes --rounds 1 add-job   # one task once
 bun evals/agents/run.ts --yes --tarball path.tgz   # a tarball already packed
 ```
 
-The agents cost money, up to 5 dollars each, so none starts without `--yes`. An unknown flag or task is refused before
-anything starts.
+The agents cost money, so none starts without `--yes`. An unknown flag or task is refused before anything starts.
+
+| Run | Agents | Expected | At most |
+|---|---|---|---|
+| The gate: 8 tasks, 3 rounds | 24 | about $11, say $10 to $20 | $120 |
+| One round | 8 | about $4 | $40 |
+
+The expected cost comes from one earlier run of 6 tasks, which cost $2.72 or about $0.45 a task. That was on the tasks of
+0.7, so take the first round of 0.8 as the real measure: run `--rounds 1` first and read the cost in `results.json`. The
+upper limit is the cap of $5 on each agent.
+
+Before a paid run:
+
+1. `bun evals/agents/prove.ts` ends with 0.
+2. `claude --version` works, and the account or `ANTHROPIC_API_KEY` is the one that should pay.
+3. Run one round, read the logs of the tasks that failed, then run the gate.
 
 Without `--tarball`, the runner builds and packs the repo. Logs and `results.json` go to `evals/agents/.out/`; a
 failed task keeps its project directory, named in its log. With `ANTHROPIC_API_KEY` set, Claude Code runs with
@@ -41,7 +55,9 @@ $5.
 
 - `task.md`: the prompt, written as a customer would ask, with the file and export names the checks need.
 - `start/`: files the project starts with, over the shared `start/` at this level (optional).
-- `check/`: the hidden tests. `shared/` is copied in next to them: signed job calls, a fake run API and a helper
-  that runs child workflows on the engine.
-- `reference/`: a right answer. `--reference` must pass on every task before a change to a check is merged.
-  A `.deps` file lists packages the answer adds, as an agent would.
+- `check/`: the hidden tests. `shared/` is copied in next to them: signed job calls and a fake run API.
+- `reference/`: a right answer. A `.deps` file lists packages the answer adds, as an agent would.
+
+`prove.ts` must pass before a change to a task is merged. For each task it checks that the project as it starts fails the
+hidden tests, that the reference answer passes them and the typecheck, and that the hidden tests compile without a cast.
+It takes about 10 seconds after the build.

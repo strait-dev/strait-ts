@@ -1,0 +1,22 @@
+language js(typescript, jsx)
+
+// The clock and random values in the code of defineWorkflow, outside of step.run and step.defer. A function that the
+// workflow only defines is left alone: it may be called inside a step.
+or {
+  `Date.now()`,
+  `new Date()`,
+  `performance.now()`,
+  `Math.random()`,
+  `crypto.randomUUID()`,
+  `crypto.getRandomValues($_)`
+} as $call where {
+  $call <: within `defineWorkflow($_, $_)`,
+  $call <: not within `$_.run($...)`,
+  $call <: not within `$_.defer($...)`,
+  $call <: not within JsFunctionDeclaration(),
+  $call <: not within JsVariableDeclarator(initializer=JsInitializerClause(expression=or {
+    JsArrowFunctionExpression(),
+    JsFunctionExpression()
+  })),
+  register_diagnostic(span=$call, message="Strait runs this code again on each call, so this value changes. Read it inside step.run, which saves it.")
+}

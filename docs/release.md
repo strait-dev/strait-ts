@@ -75,7 +75,9 @@ dist/           compiled ESM + .d.ts
 schemas/        reference JSON Schemas for documentation tooling
 docs/*.md       the guides
 AGENTS.md       the guide for coding agents
-llms.txt        the API in short, with links to the guides
+llms.txt        a link to each guide
+skills/         the skill for coding agents: it points at AGENTS.md
+lint/           the rules of Biome, named by biome-manifest.json
 llms-full.txt   llms.txt, AGENTS.md and the guides in one file (made by `bun run build`)
 LICENSE
 README.md

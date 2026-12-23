@@ -292,3 +292,12 @@ _Avoid_: Async flavor, default API
 **Effect API**:
 The same SDK as Effect values, from `@strait/ts/effect`.
 _Avoid_: Effect flavor, advanced API
+
+**Lint rules**:
+The rules for ESLint and Biome that find workflow code that would break on a later call: a clock or a random value outside
+a step, and a step nobody awaits.
+_Avoid_: Linter, plugin (alone)
+
+**Skill**:
+The file that tells a coding agent where the guide of the installed SDK is.
+_Avoid_: Prompt, rules file

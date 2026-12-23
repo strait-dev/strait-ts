@@ -518,19 +518,24 @@ const cases: readonly {
     run: () =>
       Effect.runPromise(
         Effect.gen(function* () {
-          const started = yield* Clock.currentTimeMillis;
+          // Counted, not timed, so a slow machine cannot fail it: when the first sleep ends, all three must have begun.
+          let begun = 0;
+          const begunAtEnd: number[] = [];
+          const sleeper = (result: number) =>
+            Effect.gen(function* () {
+              begun += 1;
+              yield* Effect.sleep(Duration.millis(40));
+              begunAtEnd.push(begun);
+              return result;
+            });
           const results = yield* Effect.all(
-            [
-              Effect.as(Effect.sleep(Duration.millis(40)), 1),
-              Effect.as(Effect.sleep(Duration.millis(40)), 2),
-              Effect.as(Effect.sleep(Duration.millis(40)), 3),
-            ],
+            [sleeper(1), sleeper(2), sleeper(3)],
             { concurrency: "unbounded" }
           );
           check(results.join() === "1,2,3", `results ${results.join()}`);
           check(
-            (yield* Clock.currentTimeMillis) - started < 115,
-            "three 40 ms sleeps did not overlap"
+            begunAtEnd.join() === "3,3,3",
+            `three sleeps did not overlap: ${begunAtEnd.join()} had begun when each ended`
           );
           const fiber = yield* Effect.forkChild(
             Effect.as(Effect.sleep(Duration.millis(5)), "joined")
