@@ -29,7 +29,7 @@ const ADDRESS = process.env.STRAIT_WORKER_ADDR ?? "http://localhost:50051";
 const live = process.env.STRAIT_TEST_INTEGRATION === "1" && API_KEY !== "";
 const SECRET = "whsec_the_secret_of_the_live_register_test";
 
-/** What `register` sent that is not a read, as `POST /v1/jobs`. */
+/** What `register` sent that is not a read, as `POST /v2/jobs`. */
 const writes: string[] = [];
 const registering = createClient({
   apiUrl: API_URL,
@@ -198,7 +198,8 @@ describe.skipIf(!live)("register against a real server", () => {
     expect(await jobOf("live-everything")).toMatchObject({
       name: "Everything",
       description: "Has every setting",
-      endpoint_url: `${options.url}?strait_job=live-everything`,
+      // Strait shows no path and no query of it.
+      endpoint_url: new URL(options.url).origin,
       max_attempts: 5,
       retry_policy: {
         backoff: "linear",
@@ -236,10 +237,12 @@ describe.skipIf(!live)("register against a real server", () => {
     expect(version).toMatchObject({
       code_version: "live-1",
       description: "Takes an order",
-      retry: { max_attempts: 4, initial_delay_secs: 1 },
-      budget_ms: 20_000,
-      timeout_ms: 60_000,
-      run_timeout_ms: 604_800_000,
+      max_attempts: 4,
+      retry_policy: { initial_delay_secs: 1 },
+      budget_secs: 20,
+      timeout_secs: 60,
+      run_timeout_secs: 604_800,
+      url: options.url,
     });
   });
 
@@ -303,7 +306,7 @@ describe.skipIf(!live)("register against a real server", () => {
     expect(await jobOf("live-plain")).toMatchObject({ max_concurrency: 7 });
 
     const { result, wrote } = await counted(next, options);
-    expect(wrote).toEqual([`PATCH /v1/jobs/${job.id}`]);
+    expect(wrote).toEqual([`PATCH /v2/jobs/${job.id}`]);
     expect(result.jobs[1]?.changes).toEqual([
       { field: "concurrency.total", from: 7, to: 9 },
     ]);
@@ -394,6 +397,14 @@ describe.skipIf(!live)("register against a real server", () => {
     const workflow = await workflowOf("live-checkout");
     expect(workflow.current_version?.code_version).toBe("live-1");
     expect((await counted(older, options)).wrote).toEqual([]);
+  });
+
+  test("activate sends the URL of a job, of which the server shows only the host", async () => {
+    const job = await jobOf("live-plain");
+    const only = defineApp({ jobs: [plain] });
+    const { wrote } = await counted(only, { ...options, activate: true });
+    expect(wrote).toEqual([`PATCH /v2/jobs/${job.id}`]);
+    expect((await counted(only, options)).wrote).toEqual([]);
   });
 
   test("two triggers of a batched job run once, and the handler gets both inputs", async () => {
@@ -489,7 +500,7 @@ describe.skipIf(!live)("register against a real server", () => {
       // The settings of the code went with the worker's own registration.
       expect(version).toMatchObject({
         description: "Of a worker",
-        budget_ms: 15_000,
+        budget_secs: 15,
       });
       const again = await counted(own, worker);
       expect(again.wrote).toEqual([]);

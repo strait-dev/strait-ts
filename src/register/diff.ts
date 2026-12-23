@@ -92,6 +92,22 @@ const shownUrl = (value: unknown): unknown => {
   return url.toString();
 };
 
+/**
+ * Whether the URL that Strait shows of a job can be `wanted`. Strait shows only the scheme and the host of it, since a
+ * path or a query may hold a token, so then only those are compared. A URL with a path is compared whole.
+ */
+const isUrlShownAs = (shown: unknown, wanted: string | undefined): boolean => {
+  if (
+    typeof shown !== "string" ||
+    wanted === undefined ||
+    !URL.canParse(shown)
+  ) {
+    return false;
+  }
+  const { origin, pathname, search } = new URL(shown);
+  return pathname === "/" && search === "" && origin === new URL(wanted).origin;
+};
+
 interface Shown {
   readonly name: string;
   readonly show?: (value: unknown) => unknown;
@@ -162,16 +178,24 @@ export interface Difference<Body> {
 /**
  * What the code says of a job and Strait does not have. Strait replaces a retry policy whole, so what the code leaves
  * out of it is sent as it is. It takes a debounce window or a batch, so the other one is ended in the same request.
+ * `moved` says that the path of the URL may be another one, which Strait does not show: the URL is sent then.
  */
 export const jobDifference = (
   job: Job,
-  fields: JobFields
+  fields: JobFields,
+  moved: boolean
 ): Difference<UpdateJobRequest> => {
   const { retry_policy: wantedRetry, ...wanted } = fields;
   // The queue has another name when it is read, and a job of an HTTP endpoint may be read without its mode.
   const current: Values = {
     ...fieldsOf(job),
     dispatch_mode: job.dispatch_mode ?? "http",
+    endpoint_url:
+      !moved &&
+      job.dispatch_mode !== "worker" &&
+      isUrlShownAs(job.endpoint_url, fields.endpoint_url)
+        ? fields.endpoint_url
+        : job.endpoint_url,
     queue_name: job.queue,
   };
   const plain = changesOf(JOB, current, fieldsOf(wanted));

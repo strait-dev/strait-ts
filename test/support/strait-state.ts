@@ -2,7 +2,7 @@
  * The part of a Strait server that registration talks to, with state, over real HTTP and checked against the contract.
  * It keeps jobs, workflows with their code versions, and schedules, and reads them back as the server does: a zero, an
  * empty text and an empty list are left out, the queue is read as `queue`, a job has 3 attempts and 300 seconds unless
- * told, a new `retry_policy` replaces the old one, and a job has a debounce window or a batch, never both.
+ * told, the URL of a job is read as its scheme and host, a new `retry_policy` replaces the old one, and a job has a debounce window or a batch, never both.
  */
 import type { Answer, ContractApi, Handler, SeenCall } from "./contract-api";
 import { answer, failure, startContractApi } from "./contract-api";
@@ -28,9 +28,19 @@ const read = (stored: Stored): Stored =>
     )
   );
 
-const jobOf = (stored: Stored): Stored => {
-  const { queue_name, endpoint_signing_secret: _secret, ...rest } = stored;
-  return read({ ...rest, queue: queue_name });
+const jobOf = (stored: Stored, wholeUrls = false): Stored => {
+  const {
+    endpoint_signing_secret: _secret,
+    endpoint_url: url,
+    queue_name,
+    ...rest
+  } = stored;
+  // A path or a query may hold a token, so Strait shows the scheme and the host.
+  const shown =
+    typeof url === "string" && url !== "" && !wholeUrls
+      ? new URL(url).origin
+      : url;
+  return read({ ...rest, endpoint_url: shown, queue: queue_name });
 };
 
 const seconds = (ms: unknown): number | undefined =>
@@ -67,6 +77,8 @@ export interface StateOptions {
   readonly me?: Stored;
   /** Handlers of the test, over those of the state. */
   readonly over?: Readonly<Record<string, Handler>>;
+  /** Shows the whole URL of a job, as a server may do one day. */
+  readonly wholeUrls?: boolean;
 }
 
 const PROJECT = "proj_1";
@@ -134,7 +146,7 @@ export const startStrait = async (
             (job) =>
               call.query.slug === undefined || job.slug === call.query.slug
           )
-          .map(jobOf),
+          .map((job) => jobOf(job, options.wholeUrls)),
         call
       ),
     "create-job": (call) => {

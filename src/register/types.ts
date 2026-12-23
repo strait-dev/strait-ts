@@ -54,8 +54,9 @@ interface RegisterShared {
  */
 export interface RegisterServeOptions extends RegisterShared {
   /**
-   * Makes a code version that was registered before current again, for a rollback, and sends the workflows also when
-   * nothing changed.
+   * Makes a code version that was registered before current again, for a rollback, and sends the workflows and the URL of
+   * each job also when nothing changed. Pass it once when the path of `url` changed and the app has only jobs: Strait
+   * does not show the path of a job's URL, so `register` cannot see that change.
    */
   readonly activate?: boolean | undefined;
   /**

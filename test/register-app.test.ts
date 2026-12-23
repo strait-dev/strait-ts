@@ -385,8 +385,74 @@ describe("register: what changed", () => {
       await go(strait, app1, SERVE);
       expect(written(strait, "update-job").at(-1)).toEqual({
         dispatch_mode: "http",
+        endpoint_url: `${URL_OF}?strait_job=charge`,
         endpoint_signing_secret: SECRET,
       });
+    });
+  });
+
+  describe("the URL, of which Strait shows only the host for a job", () => {
+    const only = jobsOnly(charge);
+    const path = {
+      ...SERVE,
+      url: "https://shop.example.com/api/other",
+    };
+    const sent = { endpoint_url: `${path.url}?strait_job=charge` };
+
+    test("a new host is seen and sent", async () => {
+      await withStrait(async (strait) => {
+        await go(strait, only, SERVE);
+        const url = "https://new.example.com/api/strait";
+        const result = await go(strait, only, { ...SERVE, url });
+        expect(result.jobs[0]?.changes).toEqual([
+          {
+            field: "url",
+            from: "https://shop.example.com/",
+            to: `${url}?strait_job=charge`,
+          },
+        ]);
+        expect(written(strait, "update-job")).toEqual([
+          { endpoint_url: `${url}?strait_job=charge` },
+        ]);
+      });
+    });
+
+    test("a new path is seen by the workflows of the app, once", async () => {
+      await withStrait(async (strait) => {
+        const both = defineApp({ jobs: [charge], workflows: [checkout] });
+        await go(strait, both, SERVE);
+        const next = { ...path, codeVersion: "v2" };
+        await go(strait, both, next);
+        expect(written(strait, "update-job")).toEqual([sent]);
+        const writes = strait.writes().length;
+        await go(strait, both, next);
+        expect(strait.writes().length).toBe(writes);
+      });
+    });
+
+    test("a new path of an app with only jobs is sent with activate", async () => {
+      await withStrait(async (strait) => {
+        await go(strait, only, SERVE);
+        // Known limit: Strait does not say that the path is another one.
+        const unseen = await go(strait, only, path);
+        expect(unseen.jobs[0]?.status).toBe("unchanged");
+        const result = await go(strait, only, { ...path, activate: true });
+        expect(result.jobs[0]?.status).toBe("updated");
+        expect(written(strait, "update-job")).toEqual([sent]);
+      });
+    });
+
+    test("a Strait that shows the whole URL is compared whole", async () => {
+      await withStrait(
+        async (strait) => {
+          await go(strait, only, SERVE);
+          await go(strait, only, path);
+          expect(written(strait, "update-job")).toEqual([sent]);
+          await go(strait, only, { ...path, activate: true });
+          expect(written(strait, "update-job")).toHaveLength(1);
+        },
+        { wholeUrls: true }
+      );
     });
   });
 
@@ -395,9 +461,13 @@ describe("register: what changed", () => {
       const only = jobsOnly(charge);
       await go(strait, only, {
         ...SERVE,
-        url: "https://ada:pa55word@a.example.com/api?token=t0ken",
+        url: "https://shop.example.com/api",
       });
-      const result = await go(strait, only, { ...SERVE, dryRun: true });
+      const result = await go(strait, only, {
+        ...SERVE,
+        url: "https://ada:pa55word@a.example.com/api?token=t0ken",
+        dryRun: true,
+      });
       const said = JSON.stringify(result);
       expect(said).toContain("a.example.com");
       expect(said).toContain("strait_job=charge");

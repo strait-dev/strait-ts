@@ -142,7 +142,7 @@ brings the schedules in line. The same code a second time writes nothing. `regis
 | `dryRun: true` | Reads and compares and writes nothing. The result says what would change. |
 | `signingSecret` | The secret of `serve()`. Needed when a job, or the URL of the workflows, is new in Strait. |
 | `codeVersion` | The code version of the workflows, by default the one `serve()` reports ([rule](./compatibility.md#code-versions)). |
-| `activate: true` | Makes a code version that was registered before current again, for a rollback. |
+| `activate: true` | Makes a code version that was registered before current again, for a rollback. Sends the workflows and the URL of each job also when nothing changed. |
 | `environmentId` | The environment of the jobs, for a key that reaches more than one. |
 
 The result has a `status` for each job, workflow and schedule, and the `changes` with the value before and after. It never
@@ -153,6 +153,10 @@ workflows is sent with a new code version, or with `activate: true`.
 
 **A rollback.** Registering an older code version leaves the newest one current, and the result says `current: false`. Pass
 `activate: true` to go back to it.
+
+**A new URL.** Strait shows only the scheme and the host of a job's URL, since the rest may hold a token. So `register` sees
+a new host by itself, and a new path when a workflow of the app was registered at the old one. When only the path changed
+and the app has no workflows, run it once with `activate: true`, which sends the URL of each job.
 
 **A job that left the app** is not deleted, and neither are its schedules, since `register` cannot know of it. Delete it in
 the dashboard or with `client.jobs.delete`.

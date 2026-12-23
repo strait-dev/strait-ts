@@ -202,11 +202,17 @@ interface JobPlan {
   readonly update: UpdateJobRequest;
 }
 
+interface JobContext {
+  /** Whether the path of the handler may have changed, which a job of Strait does not show. */
+  readonly moved: boolean;
+  readonly signingSecret: string | undefined;
+}
+
 const jobPlan = (
   slug: string,
   fields: JobFields,
   existing: Job | undefined,
-  signingSecret: string | undefined
+  { moved, signingSecret }: JobContext
 ): JobPlan => {
   if (existing === undefined) {
     return {
@@ -217,7 +223,7 @@ const jobPlan = (
       result: { slug, status: "created", changes: [] },
     };
   }
-  const { body, changes } = jobDifference(existing, fields);
+  const { body, changes } = jobDifference(existing, fields, moved);
   // A job that leaves its worker is called over HTTP from now on, with the secret of the handler.
   const update =
     body.dispatch_mode === "http" && signingSecret !== undefined
@@ -264,8 +270,10 @@ const updateJob = (
 const applyJob = Effect.fn("strait.register.job")(function* (
   api: RegistrationApi,
   plan: JobPlan,
-  { environmentId, signingSecret }: RegisterOptions
+  environmentId: EnvironmentId | undefined,
+  context: JobContext
 ) {
+  const { signingSecret } = context;
   const { fields, slug } = plan;
   if (plan.existing !== undefined) {
     return yield* updateJob(api, plan);
@@ -296,7 +304,7 @@ const applyJob = Effect.fn("strait.register.job")(function* (
                     { status: 409, field: "slug", cause: error }
                   )
                 )
-              : updateJob(api, jobPlan(slug, fields, found, signingSecret))
+              : updateJob(api, jobPlan(slug, fields, found, context))
           )
       )
     );
@@ -530,6 +538,21 @@ const checkSecret = (
     : Effect.void;
 };
 
+/**
+ * Whether the path of the handler may be a new one. Strait shows the whole URL of a workflow and only the host of a
+ * job's, so a workflow of the app tells it, and `activate` says so.
+ */
+const hasMoved = (
+  serve: RegisterServeOptions | undefined,
+  registered: readonly (WorkflowResponse | undefined)[]
+): boolean =>
+  serve !== undefined &&
+  (serve.activate === true ||
+    registered.some((workflow) => {
+      const url = workflow?.current_version?.url;
+      return url !== undefined && url !== serve.url;
+    }));
+
 /** Brings Strait in line with an app, or says what that would change. */
 export const registerWith = Effect.fn("strait.register")(function* (
   api: RegistrationApi,
@@ -578,14 +601,6 @@ export const registerWith = Effect.fn("strait.register")(function* (
     : undefined;
 
   const me = yield* api.me;
-  const jobPlans = yield* Effect.forEach(
-    checked.jobs,
-    ([slug, fields]) =>
-      Effect.map(findJob(api, slug, environmentId), (existing) =>
-        jobPlan(slug, fields, existing, signingSecret)
-      ),
-    READS
-  );
   // A workflow is known in the environment of the key and in no other one.
   const inStrait =
     workflows.length === 0
@@ -595,6 +610,21 @@ export const registerWith = Effect.fn("strait.register")(function* (
         );
   const existingOf = (slug: string) =>
     inStrait.find((workflow) => workflow.slug === slug);
+  const context: JobContext = {
+    signingSecret,
+    moved: hasMoved(
+      serve,
+      workflows.map(({ slug }) => existingOf(slug))
+    ),
+  };
+  const jobPlans = yield* Effect.forEach(
+    checked.jobs,
+    ([slug, fields]) =>
+      Effect.map(findJob(api, slug, environmentId), (existing) =>
+        jobPlan(slug, fields, existing, context)
+      ),
+    READS
+  );
   const plan: WorkflowsPlan =
     url === undefined || codeVersion === undefined
       ? {
@@ -671,7 +701,7 @@ export const registerWith = Effect.fn("strait.register")(function* (
   }
 
   const written = yield* Effect.forEach(jobPlans, (one) =>
-    applyJob(api, one, options)
+    applyJob(api, one, environmentId, context)
   );
   keep("job", written);
   let registered = plan.workflows;
