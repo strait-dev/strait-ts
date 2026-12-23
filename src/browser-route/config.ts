@@ -148,7 +148,7 @@ export const configOf = Effect.fn("strait.browserRoute.config")(function* (
   return {
     allowed,
     authorize: (call) => Reflect.apply(authorize, undefined, [call]),
-    calls: makeCalls(client),
+    calls: makeCalls(client, random),
     client,
     http,
     log: makeLog(given.logger, () => secrets),

@@ -46,6 +46,10 @@ export const checkout = defineWorkflow(
 `slug` names the workflow in Strait, as it does for a job, and `name` is an optional text for people. The code outside of steps runs again on every
 call, so it must do the same thing each time: read the clock, random numbers and the network inside `step.run`.
 
+The function gets a third argument, `ctx`, with `ctx.runId` and `ctx.idempotencyKey`. Both are the same in every call of
+the run and in its cleanup, so they are safe outside of a step. For a call to another service inside a step, use
+the key of the step, `info.idempotencyKey`: it is another one for each step.
+
 | Step                                                             | What it does                                                                                                                                         |
 | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `step.run(name, fn, options?)`                                   | Runs `fn` once and saves its value, which is what JSON makes of it, or what `options.schema` gives. A failed try is tried again by the retry policy. |
@@ -96,6 +100,66 @@ export const review = defineWorkflow(
   API gives `null` for it and for the timeout; the Effect API gives `Option.some(null)` and `Option.none()`.
 - An event with no definition is `{ event: "some.key", schema }` in the place of one. Without `schema` its payload is
   `unknown`.
+
+### Send an event from a step
+
+There is no step that sends an event. Use the client inside `step.run`, with the key of the step as `dedupeKey`. A
+step that is tried again then sends the event once:
+
+```ts
+import { createClient, defineEvent, defineWorkflow } from "@strait/ts";
+import { z } from "zod";
+
+const strait = createClient();
+const packed = defineEvent("order.{orderId}.packed", z.object({ boxes: z.number() }));
+
+export const pack = defineWorkflow(
+  { slug: "pack", input: z.object({ orderId: z.string() }) },
+  async ({ orderId }, step) => {
+    await step.run("tell-packed", async (info) => {
+      await strait.sendEvent(packed({ orderId }), { boxes: 2 }, { dedupeKey: info.idempotencyKey });
+    });
+  }
+);
+```
+
+To start a run that this one does not wait for, do the same with `strait.trigger` and `idempotencyKey`. To wait for its
+output, use `step.invoke`.
+
+### A loop that is long or never ends
+
+A run has a limit of steps: 1,000 by default, and up to 10,000 for a project. A loop that may pass it goes on in a new
+run. The last `step.run` triggers that run with what it needs to know, and with the key of the step:
+
+```ts
+import { createClient, defineWorkflow } from "@strait/ts";
+import { z } from "zod";
+
+const strait = createClient();
+const Cursor = z.object({ page: z.number() });
+const PAGES_IN_A_RUN = 200;
+
+const importPage = async (page: number) => ({ more: page < 5000 });
+
+export const importAll = defineWorkflow({ slug: "import-all", input: Cursor }, async ({ page: first }, step) => {
+  for (let page = first; page < first + PAGES_IN_A_RUN; page++) {
+    const { more } = await step.run("import", () => importPage(page));
+    if (!more) {
+      return;
+    }
+  }
+  await step.run("go-on", async (info) => {
+    await strait.trigger(importAll, { page: first + PAGES_IN_A_RUN }, { idempotencyKey: info.idempotencyKey });
+  });
+});
+```
+
+- With the key of the step, a step that is tried again finds the run it started and starts no second one.
+- Strait does not link the two runs. The first one completes, and to cancel it does not cancel the next. Whoever waits
+  for the output of the first gets it before the loop is done. Keep `ctx.runId` in the input of the next run when you
+  want to find the way back.
+- Do not return what that step gives: the output type of a workflow cannot depend on itself, and it does not compile.
+- Make it the last step. What runs after it runs next to the new run.
 
 ### Await every step
 

@@ -66,9 +66,12 @@ const WAIT = { pollInterval: 1 };
 
 /** What a test uses of a run, whatever the flavor. */
 interface Handle {
+  readonly cancel: (reason?: string) => Promise<unknown>;
   readonly id: string;
   readonly messages: () => AsyncIterable<unknown>;
   readonly output: () => Promise<unknown>;
+  readonly replay: () => Promise<Handle>;
+  readonly status: () => Promise<unknown>;
 }
 type Given = Partial<Handle> & {
   readonly started?: boolean;
@@ -93,6 +96,11 @@ interface Calls {
     input: unknown,
     options?: object
   ) => Promise<Given>;
+  readonly triggerMany: (
+    definition: unknown,
+    inputs: unknown,
+    options?: object
+  ) => Promise<readonly Given[]>;
 }
 
 const promiseCalls = (apiUrl: string): Calls => {
@@ -137,6 +145,7 @@ const promiseCalls = (apiUrl: string): Calls => {
           options
         )) as never
       ),
+    triggerMany: client.triggerMany as never,
   };
 };
 
@@ -153,8 +162,11 @@ const effectCalls = (apiUrl: string): Calls => {
   type Fx = (...args: readonly unknown[]) => Effect.Effect<unknown>;
   const plain = (value: unknown): never => {
     const handle = value as {
+      cancel: Fx;
       messages?: Stream.Stream<unknown>;
       output: Fx;
+      replay: Effect.Effect<unknown>;
+      status: Effect.Effect<unknown>;
     };
     return (
       handle.messages === undefined
@@ -164,6 +176,10 @@ const effectCalls = (apiUrl: string): Calls => {
             messages: () =>
               Stream.toAsyncIterable(handle.messages ?? Stream.empty),
             output: () => Effect.runPromise(handle.output(WAIT)),
+            cancel: (...args: readonly unknown[]) =>
+              Effect.runPromise(handle.cancel(...args)),
+            replay: async () => plain(await Effect.runPromise(handle.replay)),
+            status: () => Effect.runPromise(handle.status),
           }
     ) as never;
   };
@@ -194,6 +210,16 @@ const effectCalls = (apiUrl: string): Calls => {
     run: (definition, id) => plain(client.run(definition as never, id)),
     sendEvent: promised(client.sendEvent),
     trigger: promised(client.trigger),
+    triggerMany: async (definition, inputs, options) => {
+      const all: readonly unknown[] = await Effect.runPromise(
+        (client.triggerMany as unknown as Fx)(
+          definition,
+          inputs,
+          options
+        ) as Effect.Effect<readonly unknown[]>
+      );
+      return all.map(plain);
+    },
   };
 };
 
@@ -473,6 +499,57 @@ for (const [flavor, make] of [
     });
   });
 
+  describe(`options of a job for a workflow (${flavor})`, () => {
+    test.each([
+      ["startAt", new Date(0)],
+      ["tags", { a: "b" }],
+      ["maxAttempts", 2],
+      ["batchKey", "b"],
+      ["debounceKey", "d"],
+    ])(
+      "%s is refused by its name, and nothing is sent",
+      async (name, value) => {
+        await withApi({}, async (api) => {
+          const calls = make(api.url);
+          const options = { [name]: value };
+          for (const call of [
+            () => calls.trigger(order, { id: "o" }, options),
+            () => calls.triggerMany(order, [{ id: "o" }], options),
+            () =>
+              calls.app.workflows.order?.trigger({ id: "o" }, options) ??
+              Promise.resolve(),
+          ]) {
+            // biome-ignore lint/performance/noAwaitInLoops: one call at a time
+            const error = await rejection(call());
+            expect(error).toMatchObject({
+              code: "strait.invalid_input",
+              field: name,
+            });
+            expect(error.message).toContain(`the option ${name}`);
+          }
+          expect(api.seen).toHaveLength(0);
+        });
+      }
+    );
+
+    test("one that is undefined is no option", async () => {
+      await withApi(
+        {
+          "list-workflows": () => workflowPage([["order", "wf_order"]]),
+          "trigger-workflow": () => workflowRun,
+        },
+        async (api) => {
+          const given = await make(api.url).trigger(
+            order,
+            { id: "o" },
+            { tags: undefined }
+          );
+          expect(given.started).toBe(true);
+        }
+      );
+    });
+  });
+
   describe(`a run (${flavor})`, () => {
     test("its output is decoded for a reader with the definition, and JSON for one with the type", async () => {
       const ended = run("completed", { result: { total: "7" }, ...target() });
@@ -592,6 +669,87 @@ for (const [flavor, make] of [
         );
       }
     );
+
+    test.each([
+      ["job", charge],
+      ["workflow", order],
+    ] as const)(
+      "status, cancel and replay of a run of a %s",
+      async (kind, definition) => {
+        await withApi(
+          {
+            "get-run": ({ path }) =>
+              run(path.run_id === "run_2" ? "completed" : "running", {
+                ...target(kind),
+                result: kind === "job" ? { total: "7" } : { ok: true },
+              }),
+            "cancel-run": () =>
+              answer(200, sample("RunControlAnswer", { status: "canceled" })),
+            "replay-run": () =>
+              answer(201, sample("Run", { id: "run_2", ...target(kind) })),
+          },
+          async (api) => {
+            const handle = make(api.url).run(definition, RUN);
+            expect(await handle.status()).toBe("running");
+            expect(await handle.cancel("no stock")).toBeUndefined();
+            await handle.cancel();
+            expect(api.of("cancel-run").map(({ body }) => body)).toEqual([
+              { reason: "no stock" },
+              undefined,
+            ]);
+            const next = await handle.replay();
+            expect(next.id).toBe("run_2");
+            expect(api.of("replay-run")[0]).toMatchObject({
+              path: { run_id: "run_1" },
+              body: { from: "start" },
+            });
+            expect(await next.status()).toBe("completed");
+            // The new handle keeps the types of the first: its output is decoded.
+            expect(await next.output()).toEqual(
+              kind === "job" ? { total: 7 } : { ok: true }
+            );
+          }
+        );
+      }
+    );
+
+    test("trigger and app give a handle with status, cancel and replay", async () => {
+      await withApi(JOB, async (api) => {
+        const calls = make(api.url);
+        const all = [
+          await calls.trigger(charge, { cents: "5" }),
+          await calls.app.jobs.charge?.trigger({ cents: "5" }),
+          calls.app.jobs.charge?.run(RUN),
+        ];
+        for (const handle of all) {
+          expect([
+            typeof handle?.status,
+            typeof handle?.cancel,
+            typeof handle?.replay,
+          ]).toEqual(["function", "function", "function"]);
+        }
+      });
+    });
+
+    test("cancel and replay give the refusal of the server, and status refuses a run of another kind", async () => {
+      await withApi(
+        {
+          "cancel-run": () => failure(409, "invalid_run_status"),
+          "replay-run": () => failure(409, "invalid_run_status"),
+          "get-run": () => run("completed", target("workflow")),
+        },
+        async (api) => {
+          const handle = make(api.url).run(charge, RUN);
+          for (const call of [handle.cancel, handle.replay]) {
+            // biome-ignore lint/performance/noAwaitInLoops: one call at a time
+            expect((await rejection(call())).code).toBe("invalid_run_status");
+          }
+          expect((await rejection(handle.status())).message).toContain(
+            "is a run of a workflow, not of the job"
+          );
+        }
+      );
+    });
 
     test("a run of a workflow is not one of a job", async () => {
       await withApi(

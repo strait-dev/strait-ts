@@ -268,6 +268,46 @@ export const cases = async () => {
   //= twin
   (await client.trigger(sendReceipt, { orderId: "1", email: "a@example.com" }, { debounceKey: "1" })).started;
 
+  //! [promise.client.trigger-many.wrong-input] TS2322
+  await client.triggerMany(sendReceipt, [{ orderId: "1", email: "a@example.com" }, { /*!*/orderId: 1, email: "a@example.com" }]);
+  //= twin
+  await client.triggerMany(sendReceipt, [{ orderId: "1", email: "a@example.com" }, { orderId: "2", email: "a@example.com" }]);
+
+  //! [promise.client.trigger-many.one-input] TS2353
+  await client.triggerMany(sendReceipt, { /*!*/orderId: "1", email: "a@example.com" });
+  //= twin
+  await client.triggerMany(sendReceipt, [{ orderId: "1", email: "a@example.com" }]);
+
+  //! [promise.client.trigger-many.one-key-for-all] TS2322
+  await client.triggerMany(sendReceipt, [{ orderId: "1", email: "a@example.com" }], { /*!*/idempotencyKey: "1" });
+  //= twin
+  await client.triggerMany(sendReceipt, [{ orderId: "1", email: "a@example.com" }], { idempotencyKeys: ["1"] });
+
+  //! [promise.client.trigger-many.job-option-of-a-workflow] TS2741
+  await client.triggerMany(reserveStock, [{ orderId: "1", items: [] }], { /*!*/startAt: new Date() });
+  //= twin
+  await client.triggerMany(reserveStock, [{ orderId: "1", items: [] }], { priority: 1 });
+
+  //! [promise.client.trigger-many.no-run-yet] TS2339
+  (await client.triggerMany(sendReceipt, [{ orderId: "1", email: "a@example.com" }], { batchKey: "1" }))[0]?./*!*/output;
+  //= twin
+  (await client.triggerMany(sendReceipt, [{ orderId: "1", email: "a@example.com" }], { batchKey: "1" }))[0]?.started;
+
+  //! [promise.client.run.status-is-not-one] TS2367
+  /*!*/(await client.run(sendReceipt, RunId("run_1")).status()) === "done";
+  //= twin
+  (await client.run(sendReceipt, RunId("run_1")).status()) === "completed";
+
+  //! [promise.client.run.replay-keeps-the-types] TS2551
+  (await (await client.run(sendReceipt, RunId("run_1")).replay()).output())./*!*/receiptID;
+  //= twin
+  (await (await client.run(sendReceipt, RunId("run_1")).replay()).output()).receiptId;
+
+  //! [promise.workflow.ctx.changes-in-a-run] TS2339
+  defineWorkflow({ slug: "a", input: Order }, async (_input, _step, run) => String(run./*!*/attempt));
+  //= twin
+  defineWorkflow({ slug: "a", input: Order }, async (_input, _step, run) => run.runId);
+
   //! [promise.client.trigger-and-wait.misspelled-output-field] TS2551
   (await (await client.trigger(sendReceipt, { orderId: "1", email: "a@example.com" })).output())./*!*/receiptID;
   //= twin

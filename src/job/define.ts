@@ -52,7 +52,7 @@ export const defineJob = <
   Out extends AnySchema | undefined = undefined,
   const Errors extends readonly AnyDeclaredError[] = readonly [],
 >(
-  definition: JobDefinition<Slug, In, Out, Errors> & {
+  options: JobDefinition<Slug, In, Out, Errors> & {
     readonly output?: Out & Readable<Out>;
   },
   handler: (
@@ -68,7 +68,7 @@ export const defineJob = <
   "always"
 > =>
   makeJob(
-    definition,
+    options,
     (input, ctx) =>
       Effect.tryPromise({
         try: (signal) =>

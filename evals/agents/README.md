@@ -22,11 +22,15 @@ the types, not into the task.
 ## Run it
 
 ```sh
-bun evals/agents/run.ts                        # the gate: 3 rounds of every task
-bun evals/agents/run.ts --rounds 1 add-job     # one task once
-bun evals/agents/run.ts --reference            # the reference answers instead of the agent: proves the checks
-bun evals/agents/run.ts --tarball path.tgz     # a tarball already packed
+bun evals/agents/run.ts --help                     # every flag; starts nothing
+bun evals/agents/run.ts --reference                # the reference answers instead of the agent: proves the checks
+bun evals/agents/run.ts --yes                      # the gate: 3 rounds of every task
+bun evals/agents/run.ts --yes --rounds 1 add-job   # one task once
+bun evals/agents/run.ts --yes --tarball path.tgz   # a tarball already packed
 ```
+
+The agents cost money, up to 5 dollars each, so none starts without `--yes`. An unknown flag or task is refused before
+anything starts.
 
 Without `--tarball`, the runner builds and packs the repo. Logs and `results.json` go to `evals/agents/.out/`; a
 failed task keeps its project directory, named in its log. With `ANTHROPIC_API_KEY` set, Claude Code runs with

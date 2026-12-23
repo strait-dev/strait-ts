@@ -5,8 +5,10 @@
  * @module
  */
 import { Effect, Predicate, Result, Schema, Stream } from "effect";
+import type { SecureRandom } from "effect/crypto";
 import type { EffectDomains } from "../client/_generated/effect-domains";
 import type {
+  BulkTriggerItem,
   Operations,
   Run,
   TriggeredJob,
@@ -33,12 +35,15 @@ import {
 import { WorkflowError } from "../workflow/authoring/workflow-error";
 import { WorkflowFailure } from "../workflow/errors";
 import { toJson } from "../workflow/protocol/json";
+import { startMany } from "./many";
 import type {
   BufferedTrigger,
   JobTriggerOptions,
   RunMessage,
   SendEventOptions,
   SentEvent,
+  TriggerManyOptions,
+  TriggerOptions,
 } from "./types";
 
 /** What the calls read of a definition. One that only a type names has its kind and slug. */
@@ -53,11 +58,14 @@ export interface Target {
 
 /** A run, with nothing said of its types. */
 export interface AnyHandle {
+  readonly cancel: (reason?: string) => Effect.Effect<void, StraitError>;
   readonly id: RunId;
   readonly messages: Stream.Stream<RunMessage<unknown>, StraitError>;
   readonly output: (
     options?: WaitOptions
   ) => Effect.Effect<unknown, WorkflowError | StraitError>;
+  readonly replay: Effect.Effect<AnyHandle, StraitError>;
+  readonly status: Effect.Effect<RunStatus, StraitError>;
 }
 
 /** What a trigger gives, with nothing said of its types. */
@@ -77,7 +85,23 @@ export interface Calls {
     input: unknown,
     options?: JobTriggerOptions
   ) => Effect.Effect<AnyTriggered, StraitError>;
+  readonly triggerMany: (
+    target: Target,
+    inputs: readonly unknown[],
+    options?: TriggerManyOptions
+  ) => Effect.Effect<readonly AnyTriggered[], StraitError>;
 }
+
+/** The options that only a job takes. A new one of `JobTriggerOptions` that is not here does not compile. */
+const ONLY_JOBS: Readonly<
+  Record<Exclude<keyof JobTriggerOptions, keyof TriggerOptions>, true>
+> = {
+  batchKey: true,
+  debounceKey: true,
+  maxAttempts: true,
+  startAt: true,
+  tags: true,
+};
 
 const readJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Unknown)
@@ -168,6 +192,41 @@ const setOnly = <T extends object>(fields: T): T =>
     Object.entries(fields).filter(([, value]) => value !== undefined)
   ) as T;
 
+/** Refuses an option of a job in the trigger of a workflow. The types do too; in JavaScript it would be ignored. */
+const checkOptions = (
+  target: Target,
+  options: object
+): Effect.Effect<void, StraitError> => {
+  const [wrong] =
+    target.kind === "workflow"
+      ? (Object.entries(options).find(
+          ([name, value]) => name in ONLY_JOBS && value !== undefined
+        ) ?? [])
+      : [];
+  return wrong === undefined
+    ? Effect.void
+    : Effect.fail(
+        invalid(
+          `Only a job takes the option ${wrong}, and "${target.slug}" is a workflow. Leave it out`,
+          wrong
+        )
+      );
+};
+
+/** The options of the trigger of a job, as its body has them. */
+const jobFields = Effect.fnUntraced(function* (
+  options: Omit<JobTriggerOptions, "idempotencyKey">
+) {
+  return setOnly({
+    concurrency_key: options.concurrencyKey,
+    max_attempts: options.maxAttempts,
+    priority: options.priority,
+    scheduled_at: yield* timeText(options.startAt),
+    tags: options.tags,
+    ttl_secs: yield* wholeSeconds(options.ttl, "ttl"),
+  });
+});
+
 const statusOf = (status: string | undefined): RunStatus | undefined =>
   RUN_STATUSES.find((known) => known === status);
 
@@ -205,7 +264,10 @@ const isGone = (error: StraitError): boolean =>
   error.status === 404 || error.status === 410;
 
 /** The typed calls of one client. */
-export const makeCalls = (client: EffectDomains & EffectHelpers): Calls => {
+export const makeCalls = (
+  client: EffectDomains & EffectHelpers,
+  random: SecureRandom.SecureRandom["Service"]
+): Calls => {
   const ids = {
     job: new Map<string, JobId>(),
     workflow: new Map<string, WorkflowId>(),
@@ -355,6 +417,24 @@ export const makeCalls = (client: EffectDomains & EffectHelpers): Calls => {
 
   const handleOf: Calls["run"] = (target, id) => ({
     id,
+    cancel: Effect.fn("strait.cancel")(function* (reason?: string) {
+      yield* client.runs.cancel({
+        path: { run_id: id },
+        ...(reason === undefined ? {} : { body: { reason } }),
+      });
+    }),
+    replay: Effect.gen(function* () {
+      const next = yield* client.runs.replay({
+        path: { run_id: id },
+        body: { from: "start" },
+      });
+      return handleOf(target, next.id);
+    }).pipe(Effect.withSpan("strait.replay")),
+    status: Effect.gen(function* () {
+      const now = yield* client.runs.get({ path: { run_id: id } });
+      yield* checkTarget(target, now);
+      return now.status;
+    }).pipe(Effect.withSpan("strait.status")),
     output: Effect.fn("strait.output")(function* (options?: WaitOptions) {
       const ended = yield* client.waitForRun(id, options);
       yield* checkTarget(target, ended);
@@ -376,13 +456,8 @@ export const makeCalls = (client: EffectDomains & EffectHelpers): Calls => {
     const body: TriggerRequest = setOnly({
       payload,
       batch_key: options.batchKey,
-      concurrency_key: options.concurrencyKey,
       debounce_key: options.debounceKey,
-      max_attempts: options.maxAttempts,
-      priority: options.priority,
-      scheduled_at: yield* timeText(options.startAt),
-      tags: options.tags,
-      ttl_secs: yield* wholeSeconds(options.ttl, "ttl"),
+      ...(yield* jobFields(options)),
     });
     return yield* withId(ids.job.get(target.slug), findJob(target), (job_id) =>
       client.jobs.trigger({ path: { job_id }, headers, body })
@@ -409,17 +484,12 @@ export const makeCalls = (client: EffectDomains & EffectHelpers): Calls => {
     );
   });
 
-  const trigger: Calls["trigger"] = Effect.fn("strait.trigger")(function* (
+  /** Triggers one run, from a payload that was checked. */
+  const start = Effect.fn("strait.start")(function* (
     target: Target,
-    input: unknown,
-    options: JobTriggerOptions = {}
+    payload: unknown,
+    options: JobTriggerOptions
   ) {
-    const payload = yield* jsonToSend(
-      input,
-      target.input,
-      `The input of the ${target.kind} "${target.slug}"`,
-      "input"
-    );
     const headers: Readonly<Record<string, string>> =
       options.idempotencyKey === undefined
         ? {}
@@ -444,6 +514,71 @@ export const makeCalls = (client: EffectDomains & EffectHelpers): Calls => {
     }
     return { started: false, bufferedBy } as const;
   });
+
+  const trigger: Calls["trigger"] = Effect.fn("strait.trigger")(function* (
+    target: Target,
+    input: unknown,
+    options: JobTriggerOptions = {}
+  ) {
+    yield* checkOptions(target, options);
+    const payload = yield* jsonToSend(
+      input,
+      target.input,
+      `The input of the ${target.kind} "${target.slug}"`,
+      "input"
+    );
+    return yield* start(target, payload, options);
+  });
+
+  const bulk = (target: Target, items: readonly BulkTriggerItem[]) =>
+    withId(ids.job.get(target.slug), findJob(target), (job_id) =>
+      client.jobs.bulkTrigger({ path: { job_id }, body: { items } })
+    );
+
+  /** Finds a target that is not known yet, so that a slug Strait does not have fails before a run starts. */
+  const findFirst = Effect.fnUntraced(function* (target: Target) {
+    if (!ids[target.kind].has(target.slug)) {
+      yield* target.kind === "job" ? findJob(target) : findWorkflow(target);
+    }
+  });
+
+  const triggerMany: Calls["triggerMany"] = Effect.fn("strait.triggerMany")(
+    function* (
+      target: Target,
+      inputs: readonly unknown[],
+      options: TriggerManyOptions = {}
+    ) {
+      yield* checkOptions(target, options);
+      if (!Array.isArray(inputs)) {
+        return yield* invalid(
+          "strait.triggerMany takes a list of inputs",
+          "inputs"
+        );
+      }
+      if (options.idempotencyKey !== undefined) {
+        return yield* invalid(
+          "One idempotencyKey for every input would start one run. Give idempotencyKeys, a key for each",
+          "idempotencyKey"
+        );
+      }
+      const fields = yield* jobFields(options);
+      const payloads = yield* Effect.forEach(inputs, (input, index) =>
+        jsonToSend(
+          input,
+          target.input,
+          `The input ${index} of the ${target.kind} "${target.slug}"`,
+          `inputs.${index}`
+        )
+      );
+      return yield* startMany(
+        { bulk, find: findFirst, handleOf, random, start },
+        target,
+        payloads,
+        options,
+        fields
+      );
+    }
+  );
 
   const sendEvent: Calls["sendEvent"] = Effect.fn("strait.sendEvent")(
     function* (
@@ -481,7 +616,7 @@ export const makeCalls = (client: EffectDomains & EffectHelpers): Calls => {
     }
   );
 
-  return { run: handleOf, sendEvent, trigger };
+  return { run: handleOf, sendEvent, trigger, triggerMany };
 };
 
 /**

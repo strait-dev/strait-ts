@@ -132,7 +132,14 @@ interface Route {
   readonly pattern: RegExp;
   readonly query: ReadonlySet<string>;
   readonly responses: Readonly<
-    Record<string, { readonly schema: JsonSchema | undefined }>
+    Record<
+      string,
+      {
+        readonly schema: JsonSchema | undefined;
+        /** The type of an answer that is text, such as `text/csv`. */
+        readonly text: string | undefined;
+      }
+    >
   >;
 }
 
@@ -184,7 +191,12 @@ const routeOf = (
     responses: Object.fromEntries(
       Object.entries(operation.responses).map(([status, response]) => [
         status,
-        { schema: response.content?.["application/json"]?.schema },
+        {
+          schema: response.content?.["application/json"]?.schema,
+          text: Object.keys(response.content ?? {}).find((type) =>
+            type.startsWith("text/")
+          ),
+        },
       ])
     ),
   };

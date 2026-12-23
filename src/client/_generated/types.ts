@@ -7406,7 +7406,10 @@ export interface Operations {
       readonly query?: {
         readonly from?: string | undefined;
         readonly to?: string | undefined;
-        readonly format?: string | undefined;
+        /**
+         * json when it is not given
+         */
+        readonly format?: "json" | "ndjson" | "csv" | undefined;
         readonly actor_id?: string | undefined;
         readonly resource_type?: string | undefined;
         /**
@@ -8258,7 +8261,10 @@ export interface Operations {
        * The query parameters.
        */
       readonly query?: {
-        readonly format?: string | undefined;
+        /**
+         * json when it is not given
+         */
+        readonly format?: "json" | "ndjson" | undefined;
       } | undefined;
     };
     readonly inputOptional: true;
@@ -8273,7 +8279,10 @@ export interface Operations {
        * The query parameters.
        */
       readonly query?: {
-        readonly format?: string | undefined;
+        /**
+         * json when it is not given
+         */
+        readonly format?: "json" | "ndjson" | undefined;
       } | undefined;
     };
     readonly inputOptional: true;
@@ -8288,7 +8297,10 @@ export interface Operations {
        * The query parameters.
        */
       readonly query?: {
-        readonly format?: string | undefined;
+        /**
+         * json when it is not given
+         */
+        readonly format?: "json" | "ndjson" | "csv" | undefined;
         readonly from?: string | undefined;
         readonly to?: string | undefined;
       } | undefined;
@@ -11619,11 +11631,14 @@ export interface Operations {
       readonly query?: {
         readonly from?: string | undefined;
         readonly to?: string | undefined;
-        readonly format?: string | undefined;
+        /**
+         * csv when it is not given
+         */
+        readonly format?: "csv" | undefined;
       } | undefined;
     };
     readonly inputOptional: false;
-    readonly output: unknown;
+    readonly output: string;
   };
   /**
    * `GET /v2/organizations/{organization_id}/anomaly-settings`

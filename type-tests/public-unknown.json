@@ -128,18 +128,31 @@
   },
   {
     "reason": "The message of a server-sent event of any address, checked by the caller.",
-    "paths": ["UseSSEOptions.onMessage.data", "useSSE"]
+    "paths": [
+      "UseSSEOptions.onMessage.data",
+      "useSSE"
+    ]
   },
   {
     "reason": "The data of a declared error for a reader with only the type of the app. Its schema is not there to check it.",
-    "paths": ["AppRunError.data", "RemoteError.data"]
+    "paths": [
+      "AppRunError.data",
+      "RemoteError.data"
+    ]
   },
   {
     "reason": "A check the compiler adds to a type. `X & unknown` is `X`, so a correct use keeps its own type.",
-    "paths": ["Checked", "Declared", "Returned", "Readable"]
+    "paths": [
+      "Checked",
+      "Declared",
+      "Returned",
+      "Readable"
+    ]
   },
   {
     "reason": "The input of a child in `step.select` as the code wrote it. `CheckedWaits` then says what it must be.",
-    "paths": ["WrittenWait.input"]
+    "paths": [
+      "WrittenWait.input"
+    ]
   }
 ]

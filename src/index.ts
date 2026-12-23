@@ -133,6 +133,8 @@ export type {
   SentEvent,
   StartedRun,
   Triggered,
+  TriggerManyItem,
+  TriggerManyOptions,
   TriggerOptions,
 } from "./trigger/types";
 export * from "./workflow/index";

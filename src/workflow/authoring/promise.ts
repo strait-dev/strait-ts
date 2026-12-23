@@ -29,6 +29,7 @@ import type { BranchCode, Engine, EngineError } from "./engine";
 import {
   asCodeFailure,
   checkDefinition,
+  contextOf,
   labeled,
   makeEngine,
   registerCode,
@@ -38,6 +39,7 @@ import type {
   EventWaitOptions,
   Step,
   StepInfo,
+  WorkflowContext,
   WorkflowDefinition,
   WorkflowInput,
   WorkflowOptions,
@@ -253,20 +255,27 @@ const makeStep = (
 /** The code of a workflow written with Promises, as the core runs it. */
 const promiseCode =
   <Input, Output>(
-    handler: (input: Input, step: Step) => Output | PromiseLike<Output>,
+    handler: (
+      input: Input,
+      step: Step,
+      ctx: WorkflowContext
+    ) => Output | PromiseLike<Output>,
     errors: readonly AnyDeclaredError[]
   ): WorkflowCode =>
   (input, root) =>
     Effect.gen(function* () {
       const context = yield* Effect.context<CoreServices>();
       const step = makeStep(root, context, errors);
-      return yield* codeOf(() => handler(input as Input, step));
+      return yield* codeOf(() =>
+        handler(input as Input, step, contextOf(root))
+      );
     });
 
 /**
  * Defines a workflow: a function that calls steps. Its `slug` names it in Strait. Strait runs
  * it as many times as the run needs; each time, the steps that are saved return their saved result at once, so the
- * function must call the same steps in the same order for the same journal.
+ * function must call the same steps in the same order for the same journal. `ctx` has the id and the idempotency key of
+ * the run, which never change.
  *
  * `input` and `output` are optional schemas, an Effect Schema or any Standard Schema, and give the types of the input
  * and the output. The input is checked at the start of each call, before any step: one that does not fit ends the
@@ -301,7 +310,11 @@ export const defineWorkflow = <
     readonly input?: SchemaInput<Input>;
     readonly output?: Out & Readable<Out>;
   },
-  handler: (input: Input, step: Step) => OrPromise<R, Returned<Out>>
+  handler: (
+    input: Input,
+    step: Step,
+    ctx: WorkflowContext
+  ) => OrPromise<R, Returned<Out>>
 ): WorkflowDefinition<
   Slug,
   WorkflowInput<In, Input>,

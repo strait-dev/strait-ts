@@ -74,6 +74,7 @@ export const SDK_ERROR_CODES = [
   "strait.missing_run_token",
   "strait.run_failed",
   "strait.trigger_buffered",
+  "strait.trigger_many_failed",
   "strait.invalid_output",
   "strait.replay_exhausted",
   "strait.replay_mismatch",
@@ -152,6 +153,8 @@ const FIXES: Readonly<Record<string, string>> = {
     "Read the run with client.runs.get or in the dashboard. To get the error of the code typed, declare it with defineError and list it in errors.",
   "strait.trigger_buffered":
     "Do not trigger again: the run starts when the job lets the buffered trigger go. Pass debounceKey or batchKey, so the types say that there may be no run yet.",
+  "strait.trigger_many_failed":
+    "Read `items` of the error: it says for each input whether a run started. Send those that are not_started or unknown again, each with its idempotencyKey from there.",
   "strait.invalid_output":
     "The code that ran has another output schema than the one that reads it. Deploy both with the same definition.",
   "strait.replay_exhausted":

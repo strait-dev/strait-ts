@@ -180,6 +180,11 @@ The rules that matter:
    payload. Never write an event key by hand in two places.
 8. `waitForEvent` gives `null` on timeout. Its `filter` is `{ eq: [["path", "value"]], ne: [...], has: ["path"] }`.
 9. Step names: 1 to 255 characters.
+10. The third argument, `ctx`, has `runId` and `idempotencyKey`, the same in every call. Inside a step use
+    `info.idempotencyKey` for calls to other services.
+11. To send an event or start a run that nobody waits for, use the client inside `step.run`, with `info.idempotencyKey`
+    as `dedupeKey` or `idempotencyKey`. A loop of more than about 1,000 steps goes on in a new run the same way: see "A loop that
+    is long" in `docs/workflows.md`.
 
 Every step: `docs/workflows.md`.
 
@@ -248,6 +253,14 @@ const started = await client.trigger(onboardUser, { userId: "u_2" }, { idempoten
 const ended = await started.result(); // { ok: true, output } | { ok: false, error }
 for await (const message of started.messages()) console.log(message.status);
 
+// The status now, without a wait. `started.cancel("reason")` and `started.replay()` are there too.
+const status = await started.status();
+
+// A run for each input, in the order of the inputs.
+const runs = await client.triggerMany(onboardUser, [{ userId: "u_3" }, { userId: "u_4" }], {
+  idempotencyKeys: ["onboard-u_3", "onboard-u_4"],
+});
+
 // Send an event to the runs that wait for it.
 await client.sendEvent(verified({ userId: "u_2" }), { at: "2030-01-01" });
 ```
@@ -255,6 +268,9 @@ await client.sendEvent(verified({ userId: "u_2" }), { at: "2030-01-01" });
 - Pass the definition, never its slug. Code with only the type of the app uses
   `createClient<App>().app.jobs["send-welcome-email"].trigger(input)`.
 - With `debounceKey` or `batchKey` there may be no run yet: check `trigger.started` before `trigger.id`.
+- `triggerMany` rejects with `strait.trigger_many_failed` when only some inputs got through: `error.items` has the `state`,
+  the `runId` and the `idempotencyKey` of each. Do not send all of them again without those keys.
+- Only jobs take `startAt`, `tags`, `maxAttempts`, `debounceKey` and `batchKey`; a workflow refuses them.
 - `client.run(sendWelcomeEmail, runId)` gives a run again from its id.
 - More: `docs/client.md`.
 
@@ -342,6 +358,7 @@ Never print or commit `STRAIT_API_KEY` or `STRAIT_SIGNING_SECRET`.
 | `strait.invalid_step` | Two steps at once on one branch, the outer `step` in a branch, or a bad name or duration. |
 | `strait.run_failed` | The run ended without an output: the message says why. Declare the error to get it typed. |
 | `strait.trigger_buffered` | The job buffers its triggers, with a debounce window or a batch. Pass `debounceKey` or `batchKey`, and do not trigger again. |
+| `strait.trigger_many_failed` | Some inputs of `triggerMany` have a run and some do not. Read `error.items` and send the others again, each with its `idempotencyKey` from there. |
 | `strait.step_not_awaited` | `await` the step the message names, or give parallel steps to `step.all`. |
 | `strait.invalid_result` | A saved result, an event payload or the output of a child does not fit its schema. The message names the step and the field. |
 | `code_changed` | The message names the steps that differ. Move clocks and random values into `step.run`, use `step.patched()` for a change, or deploy it as a new code version. |

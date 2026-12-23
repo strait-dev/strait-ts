@@ -6,6 +6,7 @@
 import type { Effect, Stream } from "effect";
 import type { StraitError } from "../client/errors";
 import type { RunId } from "../client/ids";
+import type { RunStatus } from "../client/status";
 import type { WaitOptions } from "../client/types";
 import type { AnyApp } from "../definition/app";
 import type {
@@ -26,6 +27,7 @@ import type { AnyWorkflow } from "../workflow/authoring/types";
 import type {
   BufferedTrigger,
   GiveCreateClientTheTypeOfYourApp,
+  ManyOptionsOf,
   OptionsOf,
   RemoteErrorOf,
   RunMessage,
@@ -45,6 +47,11 @@ import type {
  * ```
  */
 export interface EffectRunHandle<Output, Failure> {
+  /**
+   * Cancels the run and the runs below it. The reason is stored as the error of the run. A run that was canceled already
+   * is no error; one that ended in another way fails with `invalid_run_status`.
+   */
+  readonly cancel: (reason?: string) => Effect.Effect<void, StraitError>;
   /** The id of the run. */
   readonly id: RunId;
   /** Follows the run: a message for each change, until it has ended. It connects again after a drop. */
@@ -56,6 +63,13 @@ export interface EffectRunHandle<Output, Failure> {
   readonly output: (
     options?: WaitOptions
   ) => Effect.Effect<Output, Failure | StraitError>;
+  /**
+   * Starts a new run with the input of this one, and gives it. This run must have ended, or it fails with
+   * `invalid_run_status`. The request has no idempotency key: each time it runs, it starts a run.
+   */
+  readonly replay: Effect.Effect<EffectRunHandle<Output, Failure>, StraitError>;
+  /** The status of the run now, without a wait. */
+  readonly status: Effect.Effect<RunStatus, StraitError>;
 }
 
 /**
@@ -180,6 +194,28 @@ export interface EffectTypedCalls<A extends AnyApp | undefined> {
     options?: OptionsOf<D, Batch, Debounce>
   ) => Effect.Effect<
     EffectTriggered<OutputOf<D>, ErrorOf<D>, StartsOf<D>, Batch | Debounce>,
+    StraitError
+  >;
+  /**
+   * Starts a run for each input and gives them in the order of the inputs. Every input is checked before the first is
+   * sent. When not every input got through, it fails with `strait.trigger_many_failed`, whose `items` say what became
+   * of each.
+   */
+  readonly triggerMany: <
+    D extends AnyJob | AnyWorkflow,
+    const Batch extends string | undefined = undefined,
+    const Debounce extends string | undefined = undefined,
+  >(
+    definition: D,
+    inputs: readonly InputOf<D>[],
+    options?: ManyOptionsOf<D, Batch, Debounce>
+  ) => Effect.Effect<
+    readonly EffectTriggered<
+      OutputOf<D>,
+      ErrorOf<D>,
+      StartsOf<D>,
+      Batch | Debounce
+    >[],
     StraitError
   >;
 }

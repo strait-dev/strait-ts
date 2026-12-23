@@ -5,9 +5,11 @@
  *
  * The gate before a publish is 3 rounds of every task, with at least 7 of 8 tasks passing in every round.
  *
- *   bun evals/agents/run.ts                      # 3 rounds of every task
- *   bun evals/agents/run.ts --rounds 1 add-job   # one round of one task
- *   bun evals/agents/run.ts --tarball strait-ts-0.7.0.tgz
+ *   bun evals/agents/run.ts --help                     # every flag; starts nothing
+ *   bun evals/agents/run.ts --yes                      # 3 rounds of every task
+ *   bun evals/agents/run.ts --yes --rounds 1 add-job   # one round of one task
+ *
+ * The agents cost money, so none starts without `--yes`.
  *
  * With ANTHROPIC_API_KEY set, Claude Code runs with `--bare`, so no setting, hook, plugin or CLAUDE.md of this
  * machine reaches the agent. Without it, it runs with project settings only and no MCP server.
@@ -15,6 +17,7 @@
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { readArgs } from "./args";
 
 const ROOT = resolve(import.meta.dir, "../..");
 const HERE = import.meta.dir;
@@ -33,24 +36,17 @@ interface TaskResult {
   readonly log: string;
 }
 
-const args = process.argv.slice(2);
-const flag = (name: string): string | undefined => {
-  const at = args.indexOf(name);
-  if (at === -1) {
-    return undefined;
-  }
-  const value = args[at + 1];
-  args.splice(at, 2);
-  return value;
-};
-const rounds = Number(flag("--rounds") ?? "3");
-const model = flag("--model") ?? "opus";
-const givenTarball = flag("--tarball");
-const keep = args.includes("--keep");
-// `--reference` copies each task's `reference/` answer in place of running the agent: it proves the hidden tests
-// pass on a right answer, at no cost.
-const reference = args.includes("--reference");
-const only = args.filter((arg) => !arg.startsWith("--"));
+const all = (await readdir(join(HERE, "tasks"))).sort();
+const asked = readArgs(process.argv.slice(2), all);
+if (asked.kind === "help") {
+  console.log(asked.text);
+  process.exit(0);
+}
+if (asked.kind === "refused") {
+  console.error(asked.text);
+  process.exit(2);
+}
+const { keep, model, reference, rounds, tarball: givenTarball, tasks } = asked;
 
 const run = async (
   cmd: readonly string[],
@@ -181,11 +177,6 @@ const runTask = async (task: string, round: number, tarball: string): Promise<Ta
 };
 
 const main = async () => {
-  const all = (await readdir(join(HERE, "tasks"))).sort();
-  const tasks = only.length === 0 ? all : all.filter((task) => only.includes(task));
-  if (tasks.length === 0) {
-    throw new Error(`No task matches ${only.join(", ")}. Tasks: ${all.join(", ")}`);
-  }
   const tarball = await pack();
   console.log(`Tarball: ${tarball}\nTasks: ${tasks.join(", ")}\nRounds: ${rounds}, model: ${model}`);
 
