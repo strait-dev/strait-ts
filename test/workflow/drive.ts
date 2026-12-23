@@ -40,6 +40,7 @@ export class Drive {
   readonly strait: InMemoryStrait;
   readonly outcomes: Wire.Outcome[] = [];
   readonly intake: Intake;
+  private readonly digest: Layer.Layer<Digest.Digest>;
   /** The requests the fake Strait API saw, for the HTTP intake. */
   seen: readonly SeenRequest[] = [];
   private readonly over: Partial<Wire.Call>;
@@ -51,6 +52,8 @@ export class Drive {
       journal?: readonly Wire.Row[];
       call?: Partial<Wire.Call>;
       intake?: Intake;
+      /** Hashes of the direct intake. WebCrypto by default, as in production. */
+      digest?: Layer.Layer<Digest.Digest>;
     } = {}
   ) {
     this.strait = new InMemoryStrait(
@@ -59,6 +62,7 @@ export class Drive {
     );
     this.over = options.call ?? {};
     this.intake = options.intake ?? "direct";
+    this.digest = options.digest ?? Digest.layerWebCrypto;
   }
 
   /** The next call of the run: the journal Strait has now, with the fields of `over`. */
@@ -81,9 +85,7 @@ export class Drive {
     }).pipe(
       // A test call is an entry point: it provides the in-memory Strait once.
       // @effect-diagnostics-next-line strictEffectProvide:off
-      Effect.provide(
-        this.strait.layer.pipe(Layer.provideMerge(Digest.layerWebCrypto))
-      )
+      Effect.provide(this.strait.layer.pipe(Layer.provideMerge(this.digest)))
     );
   }
 
