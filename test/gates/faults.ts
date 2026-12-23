@@ -131,7 +131,7 @@ export const AREAS: readonly Area[] = [
       {
         file: BRANCH,
         what: "an error that must not be retried is sent with a retry policy",
-        find: "      fields.error.retry !== false &&\n",
+        find: "  fields.error.retry !== false &&\n",
         replace: "",
       },
       {
