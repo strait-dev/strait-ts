@@ -74,7 +74,7 @@ ctx.memory.get/set/delete/list(key)      // job memory, set takes { ttlSecs }
 ctx.spawn(jobSlug, payload, { awaitCompletion })
 ctx.continue(payload)
 ctx.waitForEvent(eventKey, { timeoutSecs, filter })
-ctx.reportCost(costMicrousd)
+ctx.reportCost(costMicrousd) // adds to the cost of this execution; the SDK sends the sum
 ctx.chunk(text, { streamId, done })
 ```
 

@@ -65,6 +65,45 @@ call, so it must do the same thing each time: read the clock, random numbers and
 as a map with no order and takes the label that sorts first. Do not rely on either: when the winner matters, check the
 values after the select, or wait for one thing at a time.
 
+### Await every step
+
+A run whose code returns while a step nobody awaited still runs, or without ever asking for its result, ends
+`dead_letter` with `strait.step_not_awaited`, also when the step worked. The error names the step and is not tried
+again. The fix is to `await` the step, or to give steps that run at the same time to `step.all`:
+
+```ts
+import { defineWorkflow } from "@strait/ts";
+
+export const checkout = defineWorkflow({ name: "checkout" }, async (input: { orderId: string }, step) => {
+  // Without this `await` the run fails: step.run("audit") was not awaited.
+  await step.run("audit", () => ({ audited: input.orderId }));
+  return { done: true };
+});
+```
+
+- A promise may be stored and awaited later. An ignored error, `step.run(...).catch(() => {})`, is not an await: when
+  the step still runs as the code returns, the run fails. The same holds for a step that lost a `Promise.race`; use
+  `step.race`.
+- These are not mistakes: the branches that lost a `step.race` or that `failFast` canceled, the waits a `step.select`
+  did not take, and `step.defer`, which gives no result (only one that Strait could not register counts). When the code throws, its own error ends the run.
+- A step that did not begin before the code returned is not started. One that runs then ends first, and is saved.
+- In the Effect API the rule is for a forked step: join its fiber. A forked step that is still running when the code
+  ends fails the run; one that ended before is not seen, because an Effect fiber does not say who read it.
+
+**Runs of 0.7 in flight.** 0.7 completed such a run. On 0.8 the call that reaches the end of the code fails the run,
+whether the step was saved before or not, and the run stays `dead_letter`; runs that completed are not touched. Add the
+missing `await` before or together with the upgrade: it changes no step key and no order, so a run in flight goes on
+with its saved steps and completes. To find these places, turn on the `no-floating-promises` rule of your linter.
+
+### Code that changed
+
+When the code no longer meets the saved steps of a run, the run ends `dead_letter` with `code_changed`. The message names
+up to three saved steps the code did not meet and up to three new steps it met in their place. Two causes are common: a
+clock, a random value or a network read outside of a step chose another way (move it into `step.run`), or a deploy
+changed the steps (put the change behind `step.patched`).
+
+### Names
+
 A name has 1 to 255 characters and no control characters. Two steps with one name in one branch get the counters 0, 1,
 and so on. A patch id is a name too: `step.patched("ship")` and `step.run("ship")` in one branch would get one step key,
 so the second of them is refused with `strait.invalid_step`. Give a patch an id that no step of its branch uses, such as
@@ -85,6 +124,14 @@ so the second of them is refused with `strait.invalid_step`. Give a patch an id 
   JSON Schema of `output` is its `result_schema` in the describe answer; registration has no field for it. Both count
   in the hash of the code version. `register`, `registerWorkflows` and `resolveCodeVersion` take the workflows of
   `defineWorkflow` as `serve()` does, so they send and hash what `serve()` reports.
+
+The output of a child is checked too: `step.invoke`, and an `invoke` of `step.select`, check it with the output schema
+of the definition they get. A job with an Effect Schema gives the JSON of the decoded value, so a
+`Schema.NumberFromString` field is a number; a workflow and any other schema give the JSON as it came. The schema is
+checked on the JSON of the output, so it must also take what it gives: a Zod schema that turns a string into a `Date`
+does not. An output that does not fit, and the payload of an event that does not fit the `schema` of its wait, give a
+`WorkflowError` with the type `strait.invalid_result`, which names the step and the field and is never tried again.
+Catch it, or it ends the run `dead_letter`.
 
 Every schema of the workflow API takes the same thing: an Effect Schema as it is, or any Standard Schema (Zod,
 Valibot, ArkType), as `defineJob` does. That holds for `input`, `output`, the `data` of `defineError`, and the `schema`

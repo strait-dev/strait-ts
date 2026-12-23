@@ -10,8 +10,9 @@
  *
  * @module
  */
-import type { SchemaInput } from "../../job/schema";
+
 import { DateTime, Deferred, Effect, Option, Result } from "effect";
+import type { SchemaInput } from "../../job/schema";
 import type { Branch, CoreServices, StepCode } from "../core/branch";
 import { keyOf, resultOf, runStep } from "../core/branch";
 import type { WorkflowCode } from "../core/call";
@@ -40,6 +41,8 @@ import {
 } from "../core/steps";
 import type { WorkflowFailure } from "../errors";
 import { invalidStep, isWorkflowFailure } from "../errors";
+import type { OutputCheck } from "../ports/child-outputs";
+import { ChildOutputs } from "../ports/child-outputs";
 import type { Json } from "../protocol/json";
 import { toJson } from "../protocol/json";
 import type { StepId } from "../protocol/key";
@@ -50,10 +53,13 @@ import type { AnyDeclaredError } from "./declared";
 import { errorForCode, failureOf } from "./declared";
 import { durationMs } from "./duration";
 import {
+  checkChildOutput,
   checkInput,
   checkOutput,
+  checkPayload,
   checkResult,
   isSchemaInput,
+  outputCheck,
   resultToSave,
 } from "./schema";
 import type {
@@ -392,13 +398,20 @@ const eventSpec = (
   return eventWait(wait.event, filter.success, timeout.success);
 };
 
-/** What an invoke starts, and the errors its child declares. */
+/** A child that an invoke waits for: its slug, and the check of its output when it has an output schema. */
+interface Child {
+  readonly check: OutputCheck | undefined;
+  readonly slug: string;
+}
+
+/** What an invoke starts, the errors its child declares, and the check of its output. */
 const targetOf = (
   target: unknown
 ): Result.Result<
   {
     readonly ref: InvokeTargetRef;
     readonly errors: readonly AnyDeclaredError[];
+    readonly child: Child;
   },
   WorkflowFailure
 > => {
@@ -408,7 +421,13 @@ const targetOf = (
     readonly name: unknown;
     readonly slug: unknown;
     readonly errors: unknown;
+    readonly output: unknown;
   }>;
+  const { output } = value;
+  const childOf = (kind: "job" | "workflow", slug: string): Child => ({
+    slug,
+    check: isSchemaInput(output) ? outputCheck(kind, output) : undefined,
+  });
   const errors = Array.isArray(value.errors)
     ? (value.errors as readonly AnyDeclaredError[])
     : [];
@@ -416,10 +435,15 @@ const targetOf = (
     return Result.succeed({
       ref: { kind: "workflow", slug: value.name },
       errors,
+      child: childOf("workflow", value.name),
     });
   }
   if (typeof value.slug === "string") {
-    return Result.succeed({ ref: { kind: "job", slug: value.slug }, errors });
+    return Result.succeed({
+      ref: { kind: "job", slug: value.slug },
+      errors,
+      child: childOf("job", value.slug),
+    });
   }
   return Result.fail(
     invalidStep(
@@ -428,21 +452,25 @@ const targetOf = (
   );
 };
 
+/** A wait that was checked, with the errors its child declares and the child, when it waits for one. */
+interface CheckedWait {
+  readonly child?: Child;
+  readonly errors: readonly AnyDeclaredError[];
+  readonly spec: WaitSpec;
+}
+
 /** The wait of a child run, checked. */
 const invokeSpec = (
   branch: Branch,
   target: unknown,
   input: unknown,
   options: InvokeOptions | undefined
-): Result.Result<
-  { readonly spec: WaitSpec; readonly errors: readonly AnyDeclaredError[] },
-  WorkflowFailure
-> => {
+): Result.Result<CheckedWait, WorkflowFailure> => {
   const resolved = targetOf(target);
   if (Result.isFailure(resolved)) {
     return Result.fail(resolved.failure);
   }
-  const { ref, errors } = resolved.success;
+  const { child, ref, errors } = resolved.success;
   const timeout = timeoutOf(options?.timeout, `the invoke of "${ref.slug}"`);
   if (Result.isFailure(timeout)) {
     return Result.fail(timeout.failure);
@@ -453,7 +481,7 @@ const invokeSpec = (
     input,
     timeout.success
   );
-  return Result.map(spec, (wait) => ({ spec: wait, errors }));
+  return Result.map(spec, (wait) => ({ spec: wait, errors, child }));
 };
 
 /** The wait of a select, checked. */
@@ -461,10 +489,7 @@ const selectSpec = (
   branch: Branch,
   label: string,
   wait: AnySelectWait
-): Result.Result<
-  { readonly spec: WaitSpec; readonly errors: readonly AnyDeclaredError[] },
-  WorkflowFailure
-> => {
+): Result.Result<CheckedWait, WorkflowFailure> => {
   const what = `The wait "${label}"`;
   const none: readonly AnyDeclaredError[] = [];
   if (typeof wait !== "object" || wait === null) {
@@ -527,6 +552,56 @@ const valuesOf = (list: boolean, results: readonly Settled[]): unknown =>
   list
     ? results.map((result) => result.json)
     : Object.fromEntries(results.map((result) => [result.label, result.json]));
+
+/** Says how the output of a child is checked, to who wants to know. */
+const sayChild = (
+  id: StepId,
+  label: string | undefined,
+  child: Child | undefined
+): Effect.Effect<void> =>
+  child?.check === undefined
+    ? Effect.void
+    : Effect.map(ChildOutputs, (outputs) =>
+        outputs.awaited(id, label, child.check as OutputCheck)
+      );
+
+/** The output of a child as its parent gets it, checked when the child has an output schema. */
+const childOutput = (
+  child: Child | undefined,
+  output: unknown,
+  wait: string,
+  id: StepId
+): Effect.Effect<unknown, WorkflowFailure, CoreServices> =>
+  child?.check === undefined
+    ? Effect.succeed(output)
+    : Effect.gen(function* () {
+        return yield* checkChildOutput(
+          child.check as OutputCheck,
+          output,
+          wait,
+          child.slug,
+          yield* keyOf(id)
+        );
+      });
+
+/** The value of the wait that decided a select, checked with the schema of its event or of its child. */
+const checkPicked = (
+  picked: Picked,
+  wait: Partial<EventWait<unknown>>,
+  child: Child | undefined,
+  where: string,
+  id: StepId
+): Effect.Effect<unknown, WorkflowFailure, CoreServices> => {
+  if (child !== undefined) {
+    return childOutput(child, picked.value, where, id);
+  }
+  const { schema } = wait;
+  return schema === undefined || picked.value === null
+    ? Effect.succeed(picked.value)
+    : Effect.flatMap(keyOf(id), (key) =>
+        checkPayload(schema, picked.value, where, key)
+      );
+};
 
 const stepShape = { group: false, counted: true } as const;
 const groupShape = { group: true, counted: true } as const;
@@ -607,6 +682,10 @@ export const makeEngine = (
               } else {
                 branch.busy = undefined;
               }
+              // A step nobody awaited may outlive the code of its branch: the branch does not work after it.
+              if (branch.ended) {
+                branch.state.setIdle(branch);
+              }
             })
           )
         ),
@@ -640,7 +719,7 @@ export const makeEngine = (
             return value;
           }
           const key = yield* keyOf(id);
-          return yield* checkResult(schema, value, key);
+          return yield* checkResult(schema, value, name, key);
         })
     );
 
@@ -693,7 +772,12 @@ export const makeEngine = (
             return value;
           }
           const key = yield* keyOf(id);
-          return yield* checkResult(wait.schema, value, key);
+          return yield* checkPayload(
+            wait.schema,
+            value,
+            `step.waitForEvent("${name}")`,
+            key
+          );
         })
     );
   };
@@ -709,9 +793,20 @@ export const makeEngine = (
       stepShape,
       () => (Result.isFailure(spec) ? spec.failure : undefined),
       (id) =>
-        Result.isFailure(spec)
-          ? Effect.fail(spec.failure)
-          : waitStep(branch, id, spec.success.spec),
+        Effect.gen(function* () {
+          if (Result.isFailure(spec)) {
+            return yield* spec.failure;
+          }
+          const { child } = spec.success;
+          yield* sayChild(id, undefined, child);
+          const output = yield* waitStep(branch, id, spec.success.spec);
+          return yield* childOutput(
+            child,
+            output,
+            `step.invoke("${name}")`,
+            id
+          );
+        }),
       known
     );
   };
@@ -813,15 +908,22 @@ export const makeEngine = (
               return yield* spec.failure;
             }
             opened.push([label, spec.success.spec]);
+            yield* sayChild(id, label, spec.success.child);
           }
           const picked = yield* selectStep(branch, id, opened);
-          const { schema } = waits[picked.label] as Partial<EventWait<unknown>>;
-          if (schema === undefined || picked.value === null) {
-            return picked;
-          }
-          const key = yield* keyOf(id);
-          const value = yield* checkResult(schema, picked.value, key);
-          return { label: picked.label, value };
+          const chosen = specs.find(([label]) => label === picked.label)?.[1];
+          return {
+            label: picked.label,
+            value: yield* checkPicked(
+              picked,
+              waits[picked.label] as Partial<EventWait<unknown>>,
+              chosen !== undefined && Result.isSuccess(chosen)
+                ? chosen.success.child
+                : undefined,
+              `the wait "${picked.label}" of step.select("${name}")`,
+              id
+            ),
+          };
         }),
       known
     );

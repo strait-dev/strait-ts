@@ -56,6 +56,8 @@ export const SdkErrorType = {
   invalidInput: "strait.invalid_input",
   /** The output of a run that does not fit the output schema of its workflow: the run ends, never tried again. */
   invalidOutput: "strait.invalid_output",
+  /** The code of a workflow returned while a step still ran, or without asking for its result: never tried again. */
+  stepNotAwaited: "strait.step_not_awaited",
 } as const;
 
 /** `strait.invalid_step`: a name, an argument or a use of the step API against the rules. @internal */

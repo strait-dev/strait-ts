@@ -6,11 +6,12 @@
  * @module
  */
 import { Effect, Predicate, Result, Schema, SchemaIssue } from "effect";
-import type { SchemaInput } from "../../job/schema";
 import { isStandard } from "../../job/codec";
+import type { SchemaInput } from "../../job/schema";
 import { toStandardSchema } from "../../job/schema";
 import type { StandardIssue, StandardSchemaV1 } from "../../standard-schema";
 import { SdkErrorType, WorkflowFailure } from "../errors";
+import type { OutputCheck } from "../ports/child-outputs";
 import { docsLink } from "../protocol/errors";
 import { toJson } from "../protocol/json";
 
@@ -105,14 +106,25 @@ const encode = (
       )
     : decode(schema, value);
 
-/** The `strait.invalid_result` of a step result that does not fit the schema of its step. */
-const invalidResult = (issues: Issues, step: string | undefined) =>
+/**
+ * The `strait.invalid_result` of a value that does not fit the schema it is checked with. `what` names the value and
+ * its step.
+ */
+const invalidResult = (
+  issues: string,
+  what: string,
+  fix: string,
+  step: string | undefined
+) =>
   new WorkflowFailure({
     type: SdkErrorType.invalidResult,
-    message: `The result of the step does not fit the schema of the step: ${issuesText(issues)}. Change the schema or the step so they agree; a saved result is not run again. See ${docsLink(SdkErrorType.invalidResult)}`,
+    message: `${what}: ${issues}. ${fix} See ${docsLink(SdkErrorType.invalidResult)}`,
     retry: false,
     ...(step === undefined ? {} : { step }),
   });
+
+const RESULT_FIX =
+  "Change the schema or the step so they agree; a saved result is not run again.";
 
 /**
  * A value of the code as it is saved or sent, with the schema that reads it back: an Effect Schema encodes it, so the
@@ -147,7 +159,14 @@ export const resultToSave = (
     Effect.flatMap((result) =>
       Result.isSuccess(result)
         ? Effect.succeed(result.success)
-        : Effect.fail(invalidResult(result.failure, undefined))
+        : Effect.fail(
+            invalidResult(
+              issuesText(result.failure),
+              "The result of the step does not fit the schema of the step",
+              RESULT_FIX,
+              undefined
+            )
+          )
     )
   );
 
@@ -164,23 +183,106 @@ export const dataToSend = (
   toSaved(schema, data).pipe(Effect.map(Result.mapError(issuesText)));
 
 /**
- * Checks the result of a step against its schema and returns what the schema gives. A value that does not fit is the
- * error `strait.invalid_result`, never tried again: the code changed the schema, or the step returned another shape.
+ * Checks the saved result of a `step.run` against its schema and returns what the schema gives. A value that does not
+ * fit is the error `strait.invalid_result`, never tried again: the code changed the schema, or the step returned
+ * another shape.
  *
  * @internal
  */
 export const checkResult = (
   schema: SchemaInput<unknown>,
   value: unknown,
-  step: string | undefined
+  name: string,
+  step: string
 ): Effect.Effect<unknown, WorkflowFailure> =>
-  Effect.gen(function* () {
-    const result = yield* decode(schema, value);
-    if (Result.isFailure(result)) {
-      return yield* invalidResult(result.failure, step);
-    }
-    return result.success;
-  });
+  decode(schema, value).pipe(
+    Effect.flatMap(Effect.fromResult),
+    Effect.mapError((issues) =>
+      invalidResult(
+        issuesText(issues),
+        `The saved result of step.run("${name}") does not fit the schema of the step`,
+        RESULT_FIX,
+        step
+      )
+    )
+  );
+
+/**
+ * Checks the payload of an event against the schema of its wait and returns what the schema gives. `wait` says which
+ * wait it is. A payload that does not fit is the error `strait.invalid_result`, never tried again: the event is saved.
+ *
+ * @internal
+ */
+export const checkPayload = (
+  schema: SchemaInput<unknown>,
+  payload: unknown,
+  wait: string,
+  step: string
+): Effect.Effect<unknown, WorkflowFailure> =>
+  decode(schema, payload).pipe(
+    Effect.flatMap(Effect.fromResult),
+    Effect.mapError((issues) =>
+      invalidResult(
+        issuesText(issues),
+        `The payload of the event of ${wait} does not fit the schema of the wait`,
+        "Send events that fit the schema, or change the schema; the event of this run stays as it was sent.",
+        step
+      )
+    )
+  );
+
+/**
+ * The check of the output of a child with the output schema of the child, on the JSON its run ended with. It gives what
+ * the types of `step.invoke` say: for a job with an Effect Schema, the JSON of the decoded value (a
+ * `Schema.NumberFromString` field is a number); for a workflow, or any other schema, the JSON as it came. A child that
+ * gave nothing may come back as `null`, so a schema that takes `undefined` takes that too.
+ *
+ * @internal
+ */
+export const outputCheck =
+  (kind: "job" | "workflow", schema: SchemaInput<unknown>): OutputCheck =>
+  (output) =>
+    Effect.gen(function* () {
+      const result = yield* decode(schema, output);
+      if (Result.isFailure(result)) {
+        const empty =
+          output === null ? yield* decode(schema, undefined) : result;
+        return Result.isSuccess(empty)
+          ? Result.succeed(output)
+          : Result.fail(issuesText(result.failure));
+      }
+      if (kind === "workflow" || !Schema.isSchema(schema)) {
+        return Result.succeed(output);
+      }
+      return Result.succeed(
+        Result.getOrElse(toJson(result.success), () => output)
+      );
+    });
+
+/**
+ * Checks the output of a child and gives what its parent gets. An output that does not fit is the error
+ * `strait.invalid_result`, never tried again: the child has ended. `wait` says which step waited for it.
+ *
+ * @internal
+ */
+export const checkChildOutput = (
+  check: OutputCheck,
+  output: unknown,
+  wait: string,
+  child: string,
+  step: string
+): Effect.Effect<unknown, WorkflowFailure> =>
+  check(output).pipe(
+    Effect.flatMap(Effect.fromResult),
+    Effect.mapError((issues) =>
+      invalidResult(
+        issues,
+        `The output of the child run of ${wait} does not fit the output schema of "${child}"`,
+        "The schema is checked on the JSON of the output, so it must also take what it gives. Change the schema or the child so they agree, and start a new run.",
+        step
+      )
+    )
+  );
 
 /**
  * Checks a value against a schema: the output of the schema, or the messages of its issues.

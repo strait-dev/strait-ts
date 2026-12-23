@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { Deferred, Effect, Option, Predicate } from "effect";
+import { Deferred, Effect, Option, Predicate, Semaphore } from "effect";
 import type {
   JobRun,
   OpenedWait,
@@ -220,7 +220,10 @@ export interface EffectRunContext {
     message: string,
     options?: ProgressOptions
   ) => Effect.Effect<void, StraitError>;
-  /** Adds to the cost of the run, in millionths of a US dollar. */
+  /**
+   * Adds to the cost of this execution, in millionths of a US dollar. The context keeps the sum and sends the total. A
+   * cost whose report failed stays in the sum and goes with the next report, so do not report it again.
+   */
   readonly reportCost: (
     costMicrousd: number
   ) => Effect.Effect<void, StraitError>;
@@ -242,6 +245,35 @@ export interface EffectRunContext {
     options?: WaitForEventOptions
   ) => Effect.Effect<OpenedWait, StraitError>;
 }
+
+/**
+ * Adds a cost to the sum of an execution and reports the total, as Strait asks: each report replaces the one before.
+ * One report goes at a time, with the total of that moment, so a slow one never puts an older total over a newer one.
+ * A report whose cost went with another one sends nothing.
+ */
+const makeCostReporter = (
+  report: (totalMicrousd: number) => Effect.Effect<void, StraitError>
+): ((costMicrousd: number) => Effect.Effect<void, StraitError>) => {
+  const oneAtATime = Semaphore.makeUnsafe(1);
+  let total = 0;
+  let sent: number | undefined;
+  return (costMicrousd) =>
+    Effect.suspend(() => {
+      total += costMicrousd;
+      const own = total;
+      return Effect.suspend(() => {
+        if (sent !== undefined && sent >= own) {
+          return Effect.void;
+        }
+        const now = total;
+        return Effect.tap(report(Math.round(now)), () =>
+          Effect.sync(() => {
+            sent = now;
+          })
+        );
+      }).pipe(oneAtATime.withPermits(1));
+    });
+};
 
 const MAX_ANNOTATIONS = 50;
 const MAX_ANNOTATION_KEY = 128;
@@ -327,6 +359,7 @@ export const makeRunContext = (
   logs: LogBuffer
 ): EffectRunContext => {
   const { guard } = attempt;
+  const addCost = makeCostReporter((total) => guard(api.reportCost(total)));
   const logAt =
     (level: LogLevel) =>
     (message: string, data?: unknown): Effect.Effect<void> =>
@@ -455,7 +488,7 @@ export const makeRunContext = (
       ),
     reportCost: (costMicrousd) =>
       Number.isFinite(costMicrousd) && costMicrousd >= 0
-        ? guard(api.reportCost(Math.round(costMicrousd)))
+        ? addCost(costMicrousd)
         : invalid(
             `costMicrousd must be a number of 0 or more, not ${costMicrousd}`,
             "costMicrousd"

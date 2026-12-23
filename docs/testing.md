@@ -37,7 +37,7 @@ gives the outcome.
 | `drive()`                      | Sends the calls that are due.                                                                                    |
 | `advance(by?)`                 | Moves the clock by milliseconds or `"30s"`, `"5m"`, `"1h"`, `"1d"`; without `by`, to the next time the run waits for. Sleeps, event timeouts, retries and calls whose time came go on at their time, in order. |
 | `sendEvent(event, payload?)`   | Sends an event as `POST /v2/events` would: the oldest open wait for its key whose filter fits takes it, or it is kept for a wait that opens later. |
-| `resolveInvoke(step, result)`  | Ends the child run of an open `step.invoke` with `{ output }` or `{ error }`. In a select, `result.label` names the branch. |
+| `resolveInvoke(step, result)`  | Ends the child run of an open `step.invoke` with `{ output }` or `{ error }`. The output is the JSON the child ends with, and it must fit the output schema of the child. In a select, `result.label` names the branch. |
 | `crash(at?)`                   | Arms a crash of the next call, as a process that dies after a save (the default) or before it (`when: "before_save"`). |
 | `replaceCode(workflow)`        | Deploys new code of the same workflow on the same code version: the next calls run it over the saved journal.   |
 | `journal()`                    | The rows Strait holds, with the field names of the protocol.                                                     |
@@ -76,6 +76,7 @@ The engine decides as the server does:
 - A journal that the code no longer fits (a step renamed, removed, added before saved ones, or of another type) ends
   the run `dead_letter` with `code_changed`, and no cleanup runs. These are the cases of `replay.json` in the pinned
   workflow protocol, and the test engine runs each of them.
+- Code that returns with a step nobody awaited ends the run `dead_letter` with `strait.step_not_awaited`.
 - An event filter fits as the server's does: values are compared as text, and `null` stands for a field that is null
   or absent.
 - An event wait that times out gives `null`, and its row says `timed_out`. A child run that fails with no declared
@@ -113,6 +114,7 @@ where the run stands and the fix.
 | ------------------------------ | ------------------------------------------------------------------------------------ |
 | `strait.test_no_wait`          | `resolveInvoke` named a step with no open invoke. The message lists the open waits.  |
 | `strait.test_not_json`         | An input or a payload that JSON cannot carry.                                        |
+| `strait.test_invalid_output`   | `resolveInvoke` got an output that the output schema of the child refuses.           |
 | `strait.test_invalid_journal`  | A row of `options.journal` that is not a row of the protocol.                        |
 | `strait.test_invalid_option`   | An option or a duration of `advance` that cannot be read.                            |
 | `strait.test_not_a_workflow`   | A value that `defineWorkflow` did not make, or new code of another workflow.         |

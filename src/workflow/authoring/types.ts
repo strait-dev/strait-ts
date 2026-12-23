@@ -481,7 +481,8 @@ export interface Step {
   ) => Promise<void>;
   /**
    * Starts a child run of a workflow or a job with the input, and waits for its end: it returns the output of the
-   * child, or throws its error. A declared error of a child workflow arrives as its class, with `childRunId`.
+   * child, or throws its error. A declared error of a child workflow arrives as its class, with `childRunId`. An
+   * output that does not fit the output schema of the target throws `strait.invalid_result`.
    */
   readonly invoke: <const T extends InvokeTarget>(
     name: string,
