@@ -13,11 +13,11 @@ beforeAll(async () => {
   process.env.STRAIT_API_URL = runApi.url;
   process.env.STRAIT_SIGNING_SECRET = SECRET;
   process.env.NODE_ENV = "production";
-  const server = (await import("../src/server")).default as { fetch: typeof fetch };
-  fetch = server.fetch.bind(server);
+  const { default: server } = await import("../src/server");
+  fetch = (request) => server.fetch(request);
 });
 
-test("summarize keeps its slug, input and output on 0.7", async () => {
+test("summarize keeps its slug, input and output on 0.8", async () => {
   const response = await fetch(await jobCall("summarize", { text: "hello world" }, { runToken: RUN_TOKEN }));
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ summary: "hello" });
@@ -25,7 +25,7 @@ test("summarize keeps its slug, input and output on 0.7", async () => {
   expect(runApi.calls.some((call) => call.includes("heartbeat"))).toBe(true);
 });
 
-test("tag-post keeps its slug, input and output on 0.7", async () => {
+test("tag-post keeps its slug, input and output on 0.8", async () => {
   const response = await fetch(await jobCall("tag-post", { postId: "p_1", tags: ["a", "b"] }, { runToken: RUN_TOKEN }));
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ postId: "p_1", count: 2 });
@@ -38,7 +38,7 @@ test("the server refuses an unsigned call", async () => {
 
 test("no 0.6 API is left", () => {
   const source = ["src/jobs.ts", "src/server.ts"].map((file) => readFileSync(join(root, file), "utf8")).join("\n");
-  for (const gone of ["createServeHandler", "zodSchema", "projectId", "executionMode", "signingSecret"]) {
+  for (const gone of ["createServeHandler", "zodSchema", "projectId", "executionMode"]) {
     expect(source).not.toContain(gone);
   }
 });

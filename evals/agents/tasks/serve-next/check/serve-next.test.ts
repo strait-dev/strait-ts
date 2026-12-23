@@ -1,12 +1,12 @@
 import { beforeAll, expect, test } from "bun:test";
 import { jobCall, SECRET } from "./shared/call";
 
-let POST: (request: Request) => Promise<Response>;
+let POST: (request: Request) => Promise<Response> | Response;
 
 beforeAll(async () => {
   process.env.STRAIT_SIGNING_SECRET = SECRET;
   process.env.NODE_ENV = "production";
-  POST = (await import("../app/api/strait/route")).POST as typeof POST;
+  POST = (await import("../app/api/strait/route")).POST;
 });
 
 test("the route's POST runs a signed call of resize-image", async () => {
@@ -24,5 +24,5 @@ test("the route refuses a call signed with another secret", async () => {
 
 test("the job is exported with its slug", async () => {
   const { resizeImage } = await import("../src/jobs");
-  expect((resizeImage as { slug: string }).slug).toBe("resize-image");
+  expect(resizeImage.slug).toBe("resize-image");
 });

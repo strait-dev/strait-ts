@@ -38,9 +38,8 @@ await step.sleep("a", "3d");
 
 ## Known failures
 
-`known-failures.json` lists what does not hold today, how it fails, why, and the phase of 0.8.0 that removes it. The
-list may only get shorter: a new failure fails the gate, and so does an entry that holds now or fails in another way.
-0.8.0 ships with an empty list. In `bun test` the same is `test.failing`.
+`known-failures.json` lists what does not hold today, how it fails and why. It is empty, and stays so: a new failure fails
+the gate, and so does an entry that holds or fails in another way. In `bun test` the same is `test.failing`.
 
 `bun run check:types --write` saves the error texts of `messages/mistakes.ts` in `messages/saved.md`. Read the diff.
 

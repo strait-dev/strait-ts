@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "plugins": {
+    "rules": [
+      { "workflow-clock-random": "./lint/workflow-clock-random.grit" },
+      { "workflow-await-step": "./lint/workflow-await-step.grit" }
+    ],
+    "presets": {
+      "workflows": ["workflow-clock-random", "workflow-await-step"]
+    }
+  }
+}

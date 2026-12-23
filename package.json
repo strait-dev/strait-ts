@@ -10,6 +10,9 @@
     "dist",
     "schemas",
     "docs/*.md",
+    "skills",
+    "lint",
+    "biome-manifest.json",
     "AGENTS.md",
     "llms.txt",
     "llms-full.txt",
@@ -55,6 +58,7 @@
   },
   "exports": {
     ".": {
+      "biome": "./biome-manifest.json",
       "types": "./dist/index.d.ts",
       "bun": "./src/index.ts",
       "import": "./dist/index.js"
@@ -88,6 +92,11 @@
       "types": "./dist/browser-route/index.d.ts",
       "bun": "./src/browser-route/index.ts",
       "import": "./dist/browser-route/index.js"
+    },
+    "./eslint": {
+      "types": "./dist/eslint.d.ts",
+      "bun": "./src/eslint.ts",
+      "import": "./dist/eslint.js"
     },
     "./serve": {
       "types": "./dist/serve/index.d.ts",
@@ -197,6 +206,7 @@
     "@valibot/to-json-schema": "^1.8.1",
     "ai": "^7.1.16",
     "arktype": "^3.0.11",
+    "eslint": "10.17.0",
     "express": "^5.3.0",
     "fastify": "^5.12.10",
     "hono": "^5.0.4",

@@ -76,6 +76,7 @@ For internals, see the topic deep-dives under [`docs/`](./docs/).
 | [`docs/worker.md`](./docs/worker.md) | gRPC worker, dispatch, reconnect, OTel hooks. |
 | [`docs/workflows.md`](./docs/workflows.md) | Code-first workflows: steps, declared errors, the Effect API, serve and worker. |
 | [`docs/testing.md`](./docs/testing.md) | `@strait/ts/testing`: the test engine for workflows and jobs, and the HTTP recorder. |
+| [`docs/lint.md`](./docs/lint.md) | The rules for workflows of ESLint (`src/eslint.ts`) and Biome (`lint/`), on the cases of `test/lint/cases.ts`. |
 | [`docs/contracts.md`](./docs/contracts.md) | Pinned server contracts in `contracts/`, OpenAPI codegen pipeline, regen workflow. |
 | [`docs/release.md`](./docs/release.md) | Release process, changesets, versioning policy. |
 
@@ -125,6 +126,8 @@ Frequent commands:
 | Test `@strait/react` in Chromium | `bun test test/browser` (skipped without a browser; `STRAIT_BROWSER_REQUIRED=1` makes that fail) |
 | Record runs of 0.7.2 for the upgrade test | `bun run record:upgrade` (`--check` compares; only for a new scenario in `test/upgrade`) |
 | Bench | `bun run bench` |
+| Import time on Node | `bun run build && bun run bench/import-time.ts` |
+| Prove the checks of the agent gate | `bun evals/agents/prove.ts`: every reference answer passes and every untouched project fails, with no agent and at no cost |
 | API docs | `bun run docs` (TypeDoc → `docs/api/`) |
 
 ---

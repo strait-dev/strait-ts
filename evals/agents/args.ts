@@ -11,14 +11,13 @@ export type Asked =
       readonly keep: boolean;
       readonly kind: "run";
       readonly model: string;
-      readonly reference: boolean;
       readonly rounds: number;
       readonly tarball: string | undefined;
       readonly tasks: readonly string[];
     };
 
 const WITH_VALUE = ["--rounds", "--model", "--tarball"] as const;
-const ALONE = ["--help", "-h", "--yes", "--keep", "--reference"] as const;
+const ALONE = ["--help", "-h", "--yes", "--keep"] as const;
 const WHOLE = /^[1-9]\d*$/u;
 const DEFAULT_ROUNDS = 3;
 const MAX_ROUNDS = 10;
@@ -37,12 +36,13 @@ export const helpText = (tasks: readonly string[]): string =>
 Without a task, all of them run: ${tasks.join(", ")}
 
   --yes            starts the paid agents; without it nothing starts
-  --reference      copies the reference answers in place of the agents, at no cost; needs no --yes
   --rounds <n>     how many rounds, 1 to ${MAX_ROUNDS} (default ${DEFAULT_ROUNDS})
   --model <name>   the model of the agents (default opus)
   --tarball <path> a package that is packed already; without it the repo is built and packed
   --keep           keeps the project of a task that passed
-  --help, -h       prints this text and exits`;
+  --help, -h       prints this text and exits
+
+To check the tasks themselves at no cost: bun evals/agents/prove.ts`;
 
 /** Reads the arguments. `known` is the list of tasks that exist. */
 export const readArgs = (
@@ -84,17 +84,15 @@ export const readArgs = (
   }
   const chosen =
     tasks.size === 0 ? known : known.filter((task) => tasks.has(task));
-  const reference = alone.has("--reference");
-  if (!(reference || alone.has("--yes"))) {
+  if (!alone.has("--yes")) {
     return refused(
-      `This starts ${chosen.length * Number(rounds)} paid agents. Add --yes to start them, or --reference to check the tasks at no cost`
+      `This starts ${chosen.length * Number(rounds)} paid agents. Add --yes to start them, or run evals/agents/prove.ts to check the tasks at no cost`
     );
   }
   return {
     kind: "run",
     keep: alone.has("--keep"),
     model: values.get("--model") ?? "opus",
-    reference,
     rounds: Number(rounds),
     tarball: values.get("--tarball"),
     tasks: chosen,

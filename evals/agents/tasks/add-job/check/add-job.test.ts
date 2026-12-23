@@ -6,13 +6,13 @@ let fetch: (request: Request) => Promise<Response> | Response;
 beforeAll(async () => {
   process.env.STRAIT_SIGNING_SECRET = SECRET;
   process.env.NODE_ENV = "production";
-  const server = (await import("../src/server")).default as { fetch: typeof fetch };
-  fetch = server.fetch.bind(server);
+  const { default: server } = await import("../src/server");
+  fetch = (request) => server.fetch(request);
 });
 
 test("the job is exported with its slug", async () => {
   const { sendWelcomeEmail } = await import("../src/jobs");
-  expect((sendWelcomeEmail as { slug: string }).slug).toBe("send-welcome-email");
+  expect(sendWelcomeEmail.slug).toBe("send-welcome-email");
 });
 
 test("a signed call runs the job and answers its output", async () => {
@@ -24,9 +24,7 @@ test("a signed call runs the job and answers its output", async () => {
 test("an email without @ is the declared error invalid_email, not retried", async () => {
   const response = await fetch(await jobCall("send-welcome-email", { userId: "u_1", email: "nope" }));
   expect(response.status).toBe(422);
-  const body = (await response.json()) as { type: string; retry?: boolean };
-  expect(body.type).toBe("invalid_email");
-  expect(body.retry).toBe(false);
+  expect(await response.json()).toMatchObject({ type: "invalid_email", retry: false });
 });
 
 test("an input that does not match the schema never reaches the job", async () => {

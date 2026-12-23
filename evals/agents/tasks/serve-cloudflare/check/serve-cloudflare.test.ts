@@ -1,15 +1,16 @@
 import { beforeAll, expect, test } from "bun:test";
 import { jobCall, SECRET } from "./shared/call";
 
-type Worker = { fetch: (request: Request, env: Record<string, unknown>, ctx: unknown) => Promise<Response> };
-let worker: Worker;
+type Env = { readonly STRAIT_SIGNING_SECRET: string };
+type Context = { readonly waitUntil: (work: Promise<unknown>) => void; readonly passThroughOnException: () => void };
+let worker: { readonly fetch: (request: Request, env: Env, ctx: Context) => Promise<Response> | Response };
 const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined };
 
 beforeAll(async () => {
   // The secret must come from the Worker's binding, never from process.env.
   delete process.env.STRAIT_SIGNING_SECRET;
   process.env.NODE_ENV = "production";
-  worker = (await import("../src/index")).default as Worker;
+  worker = (await import("../src/index")).default;
 });
 
 test("the Worker runs a signed call with the secret of its binding", async () => {
@@ -29,5 +30,5 @@ test("the Worker refuses an unsigned call", async () => {
 
 test("the job is exported with its slug", async () => {
   const { syncContact } = await import("../src/jobs");
-  expect((syncContact as { slug: string }).slug).toBe("sync-contact");
+  expect(syncContact.slug).toBe("sync-contact");
 });
