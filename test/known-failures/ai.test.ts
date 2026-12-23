@@ -11,6 +11,7 @@ import { createRunContextFromClient } from "../../src/job/promise";
 import type { ContractApi, Handler } from "../support/contract-api";
 import { answer, withApi } from "../support/contract-api";
 import { sample } from "../support/contract-schema";
+import { recordingContext } from "../support/recording-context";
 
 const RUN_ID = RunId("run_1");
 const ok = answer(200, sample("StatusAnswer"));
@@ -305,4 +306,48 @@ describe("a stream of the model", () => {
         { chunk: "", done: true },
       ]);
     }));
+});
+
+describe("the tool calls of a streamed answer", () => {
+  const parts = [
+    {
+      type: "tool-call",
+      toolCallId: "1",
+      toolName: "search",
+      input: '{"q":"secret"}',
+    },
+    { type: "finish", finishReason: "tool-calls", usage: USAGE },
+  ];
+  /** The log lines about tools after a stream, with nothing else on. */
+  const toolLogs = async (
+    options: Parameters<typeof createStraitProvider>[1]
+  ) => {
+    const { ctx, record } = recordingContext();
+    const middleware = createStraitProvider(ctx, {
+      reportUsage: false,
+      streamToStrait: false,
+      ...options,
+    });
+    expect(await Array.fromAsync(await streamOf(middleware, parts))).toEqual(
+      parts as never
+    );
+    const { events } = await record();
+    return events.map(({ data, message }) => ({ data, message }));
+  };
+
+  test("the name and the size of the input are logged, as without a stream", async () => {
+    expect(await toolLogs({})).toEqual([
+      {
+        message: "tool call search",
+        data: { toolName: "search", inputBytes: 14 },
+      },
+    ]);
+  });
+
+  test("the input is logged only with logToolInputs, and nothing with logToolCalls: false", async () => {
+    expect(await toolLogs({ logToolInputs: true })).toMatchObject([
+      { data: { input: { q: "secret" } } },
+    ]);
+    expect(await toolLogs({ logToolCalls: false })).toEqual([]);
+  });
 });

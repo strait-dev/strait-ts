@@ -6,14 +6,14 @@ import { createStraitProvider } from "./provider";
 import type { StraitProviderOptions } from "./types";
 
 /**
- * Wraps an AI SDK v6 language model with Strait middleware for automatic
+ * Wraps an AI SDK language model with Strait middleware for automatic
  * cost tracking, tool call recording, and streaming.
  *
  * This is the simplest way to integrate Strait observability into any
  * AI SDK call. The wrapped model automatically reports token usage,
  * logs tool calls, and relays streaming chunks to the Strait API.
  *
- * @param model - Any AI SDK v6 LanguageModel (OpenAI, Anthropic, Google, etc.)
+ * @param model - Any AI SDK `LanguageModel` (OpenAI, Anthropic, Google, etc.)
  * @param ctx - The Strait RunContext for the current job execution.
  * @param options - Optional middleware configuration.
  * @returns A wrapped LanguageModel that reports telemetry to Strait.

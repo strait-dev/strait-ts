@@ -4,7 +4,7 @@ import type { RunContext } from "../job/promise";
 import type { StraitProviderOptions } from "./types";
 
 /**
- * AI SDK v6 language model middleware, extended to avoid tsgo portability issues.
+ * AI SDK language model middleware, extended to avoid tsgo portability issues.
  *
  * @example
  * ```ts
@@ -250,7 +250,7 @@ export const createStraitProvider = (
 
     wrapStream: async ({ doStream }) => {
       const result = await doStream();
-      if (!(streamToStrait || reportUsage)) {
+      if (!(streamToStrait || reportUsage || logToolCalls)) {
         return result;
       }
       const chunks = streamToStrait ? makeChunkSender(ctx) : undefined;
@@ -262,6 +262,9 @@ export const createStraitProvider = (
             chunks?.push(part.delta);
           } else if (part.type === "finish") {
             ({ usage } = part);
+          } else if (logToolCalls) {
+            // As a call without a stream, once the model wrote the whole input.
+            handleToolCallLogging([part], logToolInputs, ctx);
           }
         },
         () =>
