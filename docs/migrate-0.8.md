@@ -383,6 +383,12 @@ The renames of this page change no code version, no step key and nothing that is
 - [`createClient<App>()`](./client.md#with-only-the-type-of-the-app) triggers by slug, with only the type of an app.
 - [`defineApp`](./authoring.md#one-value-for-the-whole-service) puts the jobs, workflows and events of a service in one
   value, and refuses two of one slug.
+- [`worker.run()`](./worker.md) starts a worker, drains it on SIGTERM and SIGINT, and sets the exit code. It takes the
+  place of your own signal handlers.
+- [`testWorker` and `testTool`](./testing.md#workers), and more in the result of `testJob`. `testJob` sends the input
+  and the output through JSON now: a test with an output that is not JSON fails with `strait.not_json`, as it does in
+  Strait.
+- [An agent](./agents.md) that streams its answer, calls a tool and waits for a person.
 - A workflow gets a third argument, `ctx`, with `runId` and `idempotencyKey`. It changes no step key and no code version.
 - `client.jobs.bulkTrigger` is sent again after a `503` or an error of the network when each of its items has an
   `idempotency_key`. Before, only a `429` was.

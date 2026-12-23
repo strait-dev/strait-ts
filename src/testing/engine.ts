@@ -22,7 +22,7 @@ import {
 import type { Digest } from "effect/crypto";
 import type { AnySchema } from "../definition/carried";
 import type { Duration } from "../duration";
-import { durationToMs } from "../duration";
+import { durationToMs, readDuration } from "../duration";
 import type { RetryPolicy } from "../retry";
 import { retryBody } from "../retry";
 import { InMemoryStrait } from "../workflow/adapters/in-memory-strait";
@@ -36,7 +36,7 @@ import { executeCall } from "../workflow/core/call";
 import { rowId } from "../workflow/core/state";
 import type { OutputCheck } from "../workflow/ports/child-outputs";
 import { ChildOutputs } from "../workflow/ports/child-outputs";
-import type { LinkError } from "../workflow/ports/link-error";
+import { LinkError } from "../workflow/ports/link-error";
 import type { SaveAnswer } from "../workflow/ports/run-link";
 import { RunLink } from "../workflow/ports/run-link";
 import { ValueStore } from "../workflow/ports/value-store";
@@ -73,6 +73,8 @@ const IDEMPOTENCY_KEY = "ik_test";
 /** The budget and the timeout of a call over HTTP, as the server's defaults. */
 const BUDGET_MS = 20_000;
 const TIMEOUT_MS = 60_000;
+/** The error of a run that its run timeout ended, as the server writes it. */
+const RUN_TIMED_OUT = "run timeout exceeded";
 /** A run that takes this many calls without waiting or ending is a loop. */
 const MAX_CALLS = 1000;
 
@@ -109,8 +111,8 @@ interface Timer {
   readonly fire: () => void;
 }
 
-/** What one call gave: its outcome, or a crash. */
-type CallEnd = Wire.Outcome | "crash";
+/** What one call gave: its outcome, a crash, or the end of the time of the run. */
+type CallEnd = Wire.Outcome | "crash" | "timed_out";
 
 /** What a test sends, read without its types: JavaScript may give anything. */
 interface GivenEvent {
@@ -208,6 +210,24 @@ const policyOf = (
       );
 };
 
+/** The milliseconds of the run timeout, in the range that `register()` takes. */
+const runTimeoutOf = (
+  runTimeout: Duration | undefined
+): Effect.Effect<number | undefined, TestEngineErrorClass> => {
+  if (runTimeout === undefined) {
+    return Effect.succeed(undefined);
+  }
+  const read = readDuration("runTimeout", runTimeout, {
+    least: 1000,
+    most: Limits.waitMs,
+  });
+  return typeof read === "number"
+    ? Effect.succeed(read)
+    : Effect.fail(
+        fail("strait.test_invalid_option", `${read.what}. ${read.fix}.`)
+      );
+};
+
 /** One wait of an open row, as the outcome says it. */
 const waitOf = (
   row: Wire.Row,
@@ -257,6 +277,12 @@ const namesOf = (body: string): Effect.Effect<readonly string[]> =>
     Effect.orElseSucceed((): readonly string[] => [])
   );
 
+/** Whether an armed point is the save of this request. */
+const isAt = ({ step }: CrashPoint, body: string): Effect.Effect<boolean> =>
+  step === undefined
+    ? Effect.succeed(true)
+    : Effect.map(namesOf(body), (names) => names.includes(step));
+
 /** Where a row is, for a wait of the outcome. */
 const placeOf = (row: Wire.Row, label?: string) => ({
   step: row.name,
@@ -304,6 +330,9 @@ export class TestEngine {
   private empty = 0;
   private children = 0;
   private crashPoint: CrashPoint | undefined;
+  private dropPoint: CrashPoint | undefined;
+  /** When the run must have ended, in the time of the engine. */
+  private readonly deadline: number | undefined;
   private readonly opened = new Map<string, Opened>();
   private readonly childOf = new Map<string, string>();
   /** How the code checks the output of each child it waits for, by the key of the child. */
@@ -319,6 +348,7 @@ export class TestEngine {
     readonly codeVersion: string;
     readonly policy: Wire.RetryPolicy;
     readonly now: number;
+    readonly runTimeoutMs: number | undefined;
     readonly journal: readonly Wire.Row[];
   }) {
     this.code = fields.code;
@@ -329,6 +359,10 @@ export class TestEngine {
     this.policy = fields.policy;
     this.now = fields.now;
     this.due = fields.now;
+    this.deadline =
+      fields.runTimeoutMs === undefined
+        ? undefined
+        : fields.now + fields.runTimeoutMs;
     this.strait = new InMemoryStrait({}, fields.journal, {
       open: (step, key) => this.opens(step, key),
       retry: (step, attempt) => this.retryOf(step, attempt),
@@ -396,6 +430,7 @@ export class TestEngine {
         input: input.success,
         codeVersion,
         policy: yield* policyOf(options.retry),
+        runTimeoutMs: yield* runTimeoutOf(options.runTimeout),
         now,
         journal,
       });
@@ -413,6 +448,9 @@ export class TestEngine {
     const engine = this;
     return Effect.gen(function* () {
       while (engine.status === "queued" && engine.due <= engine.now) {
+        if (engine.isPastDeadline()) {
+          return yield* engine.timeOut();
+        }
         if (engine.calls >= MAX_CALLS) {
           return yield* fail(
             "strait.test_runaway",
@@ -423,6 +461,10 @@ export class TestEngine {
         engine.claim += 1;
         const before = engine.strait.saves.length;
         const end = yield* engine.callOnce();
+        if (end === "timed_out") {
+          engine.now = Math.max(engine.now, engine.deadline ?? engine.now);
+          return yield* engine.timeOut();
+        }
         yield* engine.decide(end, engine.strait.saves.length > before);
       }
     });
@@ -444,6 +486,11 @@ export class TestEngine {
         next = engine.nextTimer()
       ) {
         engine.now = Math.max(engine.now, next.at);
+        if (engine.isPastDeadline()) {
+          // Whatever else is due now, the run has ended.
+          yield* engine.timeOut();
+          break;
+        }
         next.fire();
         yield* engine.drive;
       }
@@ -539,6 +586,20 @@ export class TestEngine {
     this.crashPoint = at;
   }
 
+  /** Arms a network fault at a save. */
+  dropConnection(at: CrashPoint): void {
+    this.dropPoint = at;
+  }
+
+  private isPastDeadline(): boolean {
+    return this.deadline !== undefined && this.now >= this.deadline;
+  }
+
+  /** Ends the run at its deadline, in whatever state it is, as the timer of the server does. */
+  private timeOut(): Effect.Effect<void, never, Digest.Digest> {
+    return this.endRun("timed_out", undefined, { message: RUN_TIMED_OUT });
+  }
+
   /** Runs other code of the same workflow from the next call on. */
   replaceCode(workflow: object): Effect.Effect<void, TestEngineErrorClass> {
     const engine = this;
@@ -579,6 +640,7 @@ export class TestEngine {
     return (
       this.status === "completed" ||
       this.status === "failed" ||
+      this.status === "timed_out" ||
       this.status === "dead_letter"
     );
   }
@@ -751,6 +813,9 @@ export class TestEngine {
       return [];
     }
     const timers: Timer[] = [];
+    if (this.deadline !== undefined) {
+      timers.push({ at: this.deadline, fire: () => undefined });
+    }
     if (this.status === "queued" && this.due > this.now) {
       timers.push({ at: this.due, fire: () => undefined });
     }
@@ -904,7 +969,16 @@ export class TestEngine {
   private callOnce(): Effect.Effect<CallEnd, never, Digest.Digest> {
     const engine = this;
     return Effect.gen(function* () {
-      const call = yield* engine.callOf();
+      const received = yield* Clock.currentTimeMillis;
+      const left =
+        engine.deadline === undefined
+          ? undefined
+          : engine.deadline - engine.now;
+      const call: Wire.Call = {
+        ...(yield* engine.callOf()),
+        // The core runs in real time: the run has as much of it left as on the clock of the engine.
+        ...(left === undefined ? {} : { deadline: iso(received + left) }),
+      };
       const services = yield* Layer.build(engine.strait.layer);
       const link = Context.get(services, RunLink);
       const crashed = yield* Deferred.make<void>();
@@ -913,7 +987,12 @@ export class TestEngine {
         RunLink,
         RunLink.of({
           ...link,
-          save: (body) => engine.crashingSave(link.save, body, crashed),
+          save: (body) =>
+            engine.crashingSave(
+              (sent) => engine.droppedSave(link.save, sent),
+              body,
+              crashed
+            ),
         })
       ).pipe(
         Context.add(
@@ -925,11 +1004,12 @@ export class TestEngine {
           })
         )
       );
-      const received = yield* Clock.currentTimeMillis;
-      return yield* Effect.raceFirst(
+      const end = yield* Effect.raceFirst(
         executeCall(call, engine.code, received).pipe(Effect.provide(context)),
         Deferred.await(crashed).pipe(Effect.as<CallEnd>("crash"))
       );
+      const ended = yield* Clock.currentTimeMillis;
+      return left !== undefined && ended >= received + left ? "timed_out" : end;
     }).pipe(Effect.scoped);
   }
 
@@ -942,11 +1022,7 @@ export class TestEngine {
     const engine = this;
     return Effect.gen(function* () {
       const point = engine.crashPoint;
-      const names = point?.step === undefined ? [] : yield* namesOf(body);
-      if (
-        point === undefined ||
-        (point.step !== undefined && !names.includes(point.step))
-      ) {
+      if (point === undefined || !(yield* isAt(point, body))) {
         return yield* save(body);
       }
       engine.crashPoint = undefined;
@@ -958,9 +1034,30 @@ export class TestEngine {
     });
   }
 
+  /** A save, or no answer to it when the armed network fault is at this save: the core sends it again. */
+  private droppedSave(
+    save: (body: string) => Effect.Effect<SaveAnswer, LinkError>,
+    body: string
+  ): Effect.Effect<SaveAnswer, LinkError> {
+    const engine = this;
+    return Effect.gen(function* () {
+      const point = engine.dropPoint;
+      if (point === undefined || !(yield* isAt(point, body))) {
+        return yield* save(body);
+      }
+      engine.dropPoint = undefined;
+      if (point.when !== "before_save") {
+        yield* Effect.ignore(save(body));
+      }
+      return yield* LinkError.make({
+        message: "the test dropped the connection",
+      });
+    });
+  }
+
   /** Decides what a call's end does to the run, as the server does. */
   private decide(
-    end: CallEnd,
+    end: Exclude<CallEnd, "timed_out">,
     saved: boolean
   ): Effect.Effect<void, never, Digest.Digest> {
     const engine = this;
@@ -1144,7 +1241,7 @@ export class TestEngine {
 
   /** Ends the run, then runs its cleanups as Strait's cleanup run does, unless the code changed. */
   private endRun(
-    status: "completed" | "failed" | "dead_letter",
+    status: "completed" | "failed" | "timed_out" | "dead_letter",
     reason: TestEndReason | undefined,
     error: TestError<WorkflowError> | undefined
   ): Effect.Effect<void, never, Digest.Digest> {

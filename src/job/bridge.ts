@@ -167,7 +167,8 @@ export const attemptSourceOf = (ctx: object): AttemptSource | undefined => {
     : undefined;
 };
 
-const contextOn = (
+/** A Promise run context on a run API, which keeps it for `job.run`. */
+export const contextOn = (
   api: Parameters<typeof makeRunContext>[0],
   meta: RunMeta,
   signal: AbortSignal

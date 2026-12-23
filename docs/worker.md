@@ -22,12 +22,28 @@ const worker = createWorker({
   slots: 4,
 });
 
-await worker.start();
-process.on("SIGTERM", () => void worker.drain());
-await worker.closed;
+await worker.run();
 ```
 
-`start()` resolves once the gateway sends `connected`. `closed` resolves when the
+`run()` makes the worker the whole process:
+
+- It starts the worker, and drains it on `SIGTERM` and `SIGINT`: no new calls,
+  and the running ones have up to `drainTimeout` to end.
+- A second signal ends the process at once, with exit code 143 (`SIGTERM`) or
+  130 (`SIGINT`). `npm run` and `bun run` pass a signal on that the process
+  already got: two within half a second count as one.
+- It resolves when the worker stopped, and never rejects. The exit code is 0
+  after a drain and 1 after an error, which is in the log and in `closed`.
+- Code after `run()`, such as closing a database, has 5 seconds. Then the
+  process ends, also when a call ignored `ctx.signal`.
+- When your own code calls `stop()` or `drain()`, the process goes on.
+
+Give the host more time than `drainTimeout` before it kills the process, and add
+those 5 seconds: `terminationGracePeriodSeconds: 60` for the default of 30 s on
+Kubernetes, whose own default is 30.
+
+To put a worker in a process that does other work, use its parts: `start()`,
+`drain()`, `stop()` and `closed`. `start()` resolves once the gateway sends `connected`. `closed` resolves when the
 worker stops cleanly and rejects with a `WorkerError` when it stops on an error.
 When `stop()` or `drain()` ends the worker before it was ever connected,
 `start()` rejects with the code `worker_stopped`: handle it when the process can
@@ -43,7 +59,7 @@ end early.
 | `queues` | `["default"]` | The queues this worker takes calls from. |
 | `slots` | `8` | Calls run at once, 1 to 1024. A canceled call counts until its code returns. |
 | `heartbeatInterval` | `"10s"` | How often the worker reports its free slots. |
-| `drainTimeout` | `"30s"` | How long `drain()` waits for running calls. |
+| `drainTimeout` | `"30s"` | How long a drain waits for running calls. |
 | `reconnect` | `{ initialDelay: "250ms", maxDelay: "30s", jitter: 0.25 }`, no limit | Reconnect backoff. |
 | `logger` | the console, from `"info"` | Where the worker logs: a level, a function that gets each entry, or `false`. See [the log](#the-log). |
 | `onNotice` | none | Told when the gateway asks for an upgrade or refuses a message. |

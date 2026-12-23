@@ -41,6 +41,7 @@ const PLACES: Readonly<Record<string, readonly [Entry, string]>> = {
   step_info: ["root", "StepInfo"],
   strait_error: ["root", "StraitError"],
   test_run: ["testing", "TestRun"],
+  test_worker: ["testing", "TestWorker"],
   worker: ["worker", "WorkerHandle"],
   workflow_context: ["root", "WorkflowContext"],
 };
@@ -50,7 +51,10 @@ const OPTION_TYPES = {
   browserRoute: { createBrowserRoute: "BrowserRouteOptions" },
   root: { defineApp: "App", defineJob: "JobDefinition", serve: "ServeOptions" },
   serve: { serve: "ServeOptions" },
-  testing: { testWorkflow: "TestWorkflowOptions" },
+  testing: {
+    testWorker: "TestWorkerOptions",
+    testWorkflow: "TestWorkflowOptions",
+  },
   worker: { createWorker: "WorkerOptions" },
 } as const;
 

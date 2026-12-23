@@ -12,13 +12,5 @@ const worker = createWorker({
   onNotice: (notice) => console.warn(notice.message),
 });
 
-process.on("SIGTERM", () => void worker.drain());
-process.on("SIGINT", () => void worker.drain());
-
-await worker.start();
-try {
-  await worker.closed;
-} catch (error) {
-  console.error(error);
-  process.exit(1);
-}
+// Drains on SIGTERM and SIGINT; the exit code is 0 after a drain and 1 after an error.
+await worker.run();

@@ -24,6 +24,7 @@
     "job_context.memory": "keys and values that a job keeps across its runs",
     "worker": "what create_worker gives",
     "test_run": "what test_workflow gives",
+    "test_worker": "what test_worker gives",
     "strait_error": "the one error type of the SDK",
     "declared_error": "an error of define_error"
   },
@@ -522,6 +523,12 @@
     {
       "part": "worker",
       "on": "worker",
+      "word": "run",
+      "arguments": []
+    },
+    {
+      "part": "worker",
+      "on": "worker",
       "word": "start",
       "arguments": []
     },
@@ -572,14 +579,52 @@
       "on": "package",
       "word": "test_job",
       "arguments": ["job", "input", "options"],
-      "options": ["attempt", "deadline", "idempotency_key", "last_checkpoint", "secrets"]
+      "options": [
+        "attempt",
+        "data",
+        "deadline",
+        "idempotency_key",
+        "last_checkpoint",
+        "memory",
+        "secrets",
+        "signal",
+        "timeout"
+      ]
+    },
+    {
+      "part": "testing",
+      "on": "package",
+      "word": "test_tool",
+      "arguments": ["tool", "input", "options"],
+      "options": ["attempt", "idempotency_key", "signal", "timeout"]
+    },
+    {
+      "part": "testing",
+      "on": "package",
+      "word": "test_worker",
+      "arguments": ["options"],
+      "options": [
+        "drain_timeout",
+        "jobs",
+        "logger",
+        "reconnect",
+        "slots",
+        "tools"
+      ]
     },
     {
       "part": "testing",
       "on": "package",
       "word": "test_workflow",
       "arguments": ["workflow", "options"],
-      "options": ["code_version", "input", "journal", "now", "retry"]
+      "options": [
+        "code_version",
+        "input",
+        "journal",
+        "now",
+        "retry",
+        "run_timeout"
+      ]
     },
     {
       "part": "testing",
@@ -598,6 +643,12 @@
       "on": "test_run",
       "word": "drive",
       "arguments": []
+    },
+    {
+      "part": "testing",
+      "on": "test_run",
+      "word": "drop_connection",
+      "arguments": ["at"]
     },
     {
       "part": "testing",
@@ -628,6 +679,45 @@
       "on": "test_run",
       "word": "send_event",
       "arguments": ["event", "payload"]
+    },
+    {
+      "part": "testing",
+      "on": "test_worker",
+      "word": "call",
+      "arguments": ["tool", "input", "options"],
+      "options": ["attempt", "idempotency_key", "signal", "timeout"]
+    },
+    {
+      "part": "testing",
+      "on": "test_worker",
+      "word": "drain",
+      "arguments": []
+    },
+    {
+      "part": "testing",
+      "on": "test_worker",
+      "word": "drop_connection",
+      "arguments": []
+    },
+    {
+      "part": "testing",
+      "on": "test_worker",
+      "word": "run",
+      "arguments": ["job", "input", "options"],
+      "options": [
+        "attempt",
+        "data",
+        "idempotency_key",
+        "memory",
+        "signal",
+        "timeout"
+      ]
+    },
+    {
+      "part": "testing",
+      "on": "test_worker",
+      "word": "stop",
+      "arguments": []
     },
     {
       "part": "errors",

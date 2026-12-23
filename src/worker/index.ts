@@ -14,5 +14,5 @@ export {
 } from "./create";
 export { WorkerError } from "./errors";
 export { PROTOCOL_VERSION } from "./protocol";
-export type { ReconnectConfig } from "./settings";
+export type { ReconnectConfig } from "./reconnect";
 export type { WorkerNotice } from "./worker";

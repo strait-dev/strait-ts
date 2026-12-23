@@ -1,6 +1,6 @@
-# Testing workflows and jobs
+# Testing workflows, jobs, tools and workers
 
-`@strait/ts/testing` runs a workflow or a job in the test process, with no server, no key and no network. A workflow
+`@strait/ts/testing` runs a workflow, a job, a tool or a worker in the test process, with no server, no key and no network. A workflow
 runs on the same core as in production, against Strait in memory that keeps the journal, answers saves and decides
 what a call's end does to the run the way the server does. Its clock moves only when the test says so, so a test of a
 `7d` timeout takes milliseconds. `strait test` runs the tests with `STRAIT_TEST=1`.
@@ -42,13 +42,15 @@ gives the outcome.
 | `sendEvent(event, payload)`    | Sends an event of `defineEvent`, or `{ event, schema }` for a wait with a plain key. The payload is typed and checked by the schema. Then it goes as `POST /v2/events` would send it: the oldest open wait for its key whose filter fits takes it, or it is kept for a wait that opens later. |
 | `resolveInvoke(step, child, result)` | Ends the child run of an open `step.invoke` with `{ output }` or `{ error }`, typed by the definition of the child. The output is the JSON the child ends with. The error is one the child declares, or `{ message }` for any other failure. In a select, `result.label` names the branch. |
 | `crash(at?)`                   | Arms a crash of the next call, as a process that dies after a save (the default) or before it (`when: "before_save"`). |
+| `dropConnection(at?)`          | Arms a network fault of the next call: Strait saved a step and its answer was lost (the default), or the save never arrived (`when: "before_save"`). The SDK sends it again after about 0.1 seconds of real time, as in production, and the function of the step runs once. |
 | `replaceCode(workflow)`        | Deploys new code of the same workflow on the same code version: the next calls run it over the saved journal.   |
 | `journal()`                    | The rows Strait holds, with the field names of the protocol.                                                     |
 | `outcome()`                    | Where the run stands, without sending a call.                                                                    |
 
 The options are `input` (required when the workflow takes one), `journal` (rows saved before the first call, as a run
 that ran before), `now` (the time the run starts, a `Date`, an ISO string or epoch milliseconds), `codeVersion`
-(default `test`) and `retry` (the retry policy of the workflow, as `register()` sends it).
+(default `test`), `retry` (the retry policy of the workflow, as `register()` sends it) and `runTimeout` (how long the
+whole run may take, waits included, from `"1s"` to `"30d"`, as `register()` sends it).
 
 The `ctx` of the workflow has the `runId` `run_test` and the `idempotencyKey` `ik_test` in every call.
 
@@ -98,7 +100,7 @@ The outcome is plain data, so a failing `expect` prints the whole decision.
 
 | Field     | Meaning                                                                                                    |
 | --------- | ---------------------------------------------------------------------------------------------------------- |
-| `status`  | `queued` (a call is due later), `waiting`, `completed`, `failed` or `dead_letter`.                          |
+| `status`  | `queued` (a call is due later), `waiting`, `completed`, `failed`, `timed_out` or `dead_letter`.             |
 | `waits`   | What the run waits for: `sleep` (`until`), `event` (`event`, `filter`, `timeoutAt`), `invoke` (`target`, `input`), `retry` (the next try of a step, `attempt`, `at`) or `call` (the next call after a call that saved nothing, `at`). |
 | `output`  | The output of a completed run, as JSON makes it.                                                            |
 | `error`   | The error of a failed or dead-lettered run, with `type`, `message`, `data`, `retry` and `step`. `data` has the type of the errors the definition declares. The data of any other error is in `undeclaredData`. |
@@ -127,15 +129,17 @@ The engine decides as the server does:
 - An event wait that times out gives `null`, and its row says `timed_out`. A child run that fails with no declared
   error fails the invoke with `strait.child_failed`.
 
-It does not model run deadlines, pause, cancel, or `giveUpAfter`. A `waiting` row given in `options.journal` has
+- A run that takes longer than its `runTimeout` ends `timed_out`, whatever it waits for, and its cleanup runs. A step
+  that still runs then, in real time, is stopped.
+
+It does not model pause, cancel, `giveUpAfter`, or a timeout of `step.invoke`. A `waiting` row given in `options.journal` has
 no wait of its own, so neither time nor an event resolves it. An event sent after the run ended is dropped.
 
 ## Jobs
 
 `testJob(job, input, options?)` runs one attempt of a job as `serve()` or a worker would, on a run API in memory: the
 input is checked by the job's schema, the handler gets a run context, and the result lists every call the job made to
-Strait (log lines, progress, checkpoints, run data, memory, spawns). `options` sets `attempt`, `deadline`,
-`idempotencyKey`, `lastCheckpoint` and `secrets`.
+Strait. The input and the output go through JSON, as in Strait.
 
 ```ts
 import { expect, test } from "bun:test";
@@ -148,7 +152,79 @@ test("sends the email", async () => {
 });
 ```
 
+| Option | What it does |
+| -- | -- |
+| `data`, `memory` | The run data of earlier attempts and the job memory of earlier runs, by key. |
+| `attempt`, `idempotencyKey`, `deadline`, `lastCheckpoint`, `secrets` | What `ctx` says. |
+| `timeout` | Stops the attempt after this time, in real time: `ctx.signal` aborts, and it fails with `retryable: true`. |
+| `signal` | Cancels the run when it aborts: `ctx.signal` aborts too, and the status is `canceled`. |
+
+| Result | Meaning |
+| -- | -- |
+| `status` | `completed` with `output`, `failed` with `error`, or `canceled`, whose `error` says so. |
+| `data`, `memory` | The run data and the job memory at the end, by key. |
+| `logs` | The lines of `ctx.log`: `level`, `message` and `data`. |
+| `streamed` | The text of `ctx.chunk`, joined. |
+| `spawned` | The child runs of `ctx.spawn`, `{ slug, input }`. None of them runs. |
+| `calls` | Every call to Strait in order: `name` and `input`. |
+
+Strait gets log lines once a second. When a run is canceled or timed out, the lines of its last second may not be in
+Strait, and the test shows them.
+
 A declared error keeps its `type`, `data` and `retry`, and `error.data` has the type of the errors of the job; `retryable` says whether Strait would try the run again.
+
+## Tools
+
+`testTool(tool, input, options?)` calls a tool of `defineTool` once, as a worker does: the input is checked by its schema,
+the function runs within its `timeout`, and the output is checked. `options` has `attempt`, `idempotencyKey`, `timeout`
+and `signal`. It needs `@bufbuild/protobuf`, `@connectrpc/connect` and `@connectrpc/connect-node`, as a worker does.
+
+```ts
+import { expect, test } from "bun:test";
+import { defineTool } from "@strait/ts";
+import { testTool } from "@strait/ts/testing";
+import { z } from "zod";
+
+const add = defineTool(
+  { name: "add", input: z.object({ a: z.number(), b: z.number() }), output: z.object({ sum: z.number() }) },
+  ({ a, b }) => ({ sum: a + b })
+);
+
+test("adds", async () => {
+  expect(await testTool(add, { a: 1, b: 2 })).toEqual({ status: "completed", output: { sum: 3 } });
+});
+```
+
+## Workers
+
+`testWorker({ jobs, tools, slots?, drainTimeout?, reconnect?, logger? })` starts the worker of `createWorker` against a
+gateway in memory, and resolves when it is connected. Use it for what one job alone cannot show: how many calls run at
+once, what a deploy does to a run in flight, and what a lost connection does. Its times are real ones.
+
+```ts
+import { expect, test } from "bun:test";
+import { testWorker } from "@strait/ts/testing";
+import { sendEmail } from "./jobs";
+
+test("a run in flight ends before the worker stops", async () => {
+  const worker = await testWorker({ jobs: [sendEmail], slots: 1 });
+  const run = worker.run(sendEmail, { to: "ada@example.com" });
+  await worker.drain();
+  expect(await run).toMatchObject({ status: "completed" });
+});
+```
+
+| Method | What it does |
+| -- | -- |
+| `run(job, input, options?)` | Runs one attempt of a job. The result is that of `testJob`; the options are `attempt`, `idempotencyKey`, `data`, `memory`, `timeout` and `signal`. |
+| `call(tool, input, options?)` | Calls a tool. The result is that of `testTool`. |
+| `dropConnection()` | Breaks the connection, and resolves when the worker is connected again. The calls that run go on. |
+| `drain()` | Drains the worker, as SIGTERM does. |
+| `stop()` | Stops the worker at once and aborts its calls. |
+
+A call that the worker did not finish before it stopped rejects with `strait.test_worker_stopped`: Strait would give it
+to another worker. A worker with a wrong option rejects with the `WorkerError` of `createWorker`. Test a workflow with
+`testWorkflow`.
 
 ## Errors
 
@@ -158,7 +234,7 @@ where the run stands and the fix.
 | Code                           | When                                                                                 |
 | ------------------------------ | ------------------------------------------------------------------------------------ |
 | `strait.test_no_wait`          | `resolveInvoke` named a step with no open invoke, or another child than the step invoked. The message lists the open waits. |
-| `strait.test_not_json`         | An input or a payload that JSON cannot carry.                                        |
+| `strait.test_not_json`         | An input or a payload that JSON cannot carry. The message says where.                |
 | `strait.test_invalid_output`   | `resolveInvoke` got an output that the output schema of the child refuses.           |
 | `strait.test_invalid_payload`  | `sendEvent` got a payload that the schema of the event refuses.                      |
 | `strait.test_invalid_error`    | `resolveInvoke` got an error that the child does not declare, or data that its schema refuses. |
@@ -166,6 +242,10 @@ where the run stands and the fix.
 | `strait.test_invalid_option`   | An option or a duration of `advance` that cannot be read.                            |
 | `strait.test_not_a_workflow`   | A value that `defineWorkflow` did not make, or new code of another workflow.         |
 | `strait.test_runaway`          | The run took 1,000 calls without waiting or ending.                                  |
+| `strait.test_invalid_tool`     | `testTool` got a tool that no worker takes. The message says why: change the tool.   |
+| `strait.test_not_on_worker`    | A job or a tool that `testWorker` was not given. Add it to `jobs` or `tools`.        |
+| `strait.test_worker_stopped`   | The test worker stopped before the call ended or began. Await the call before `stop()`, or raise `drainTimeout`. |
+| `strait.test_missing_package`  | `testWorker` or `testTool` without the packages of a worker. Install the ones that the message names. |
 
 ## Recorded HTTP
 
@@ -177,4 +257,5 @@ recording fails with `strait.replay_exhausted`, and with `strict: true` one of a
 ## See also
 
 - [`workflows.md`](./workflows.md): the steps and their rules.
+- [`agents.md`](./agents.md): an agent and its test, with a fake model.
 - [`authoring.md`](./authoring.md): jobs and the run context.

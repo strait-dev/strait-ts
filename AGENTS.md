@@ -28,7 +28,7 @@ you how to do the common tasks right the first time. Working on the SDK's own re
 | `@strait/ts` | `defineJob`, `defineWorkflow`, `defineEvent`, `defineError`, `defineTool`, `defineApp`, `serve`, `createClient`, `register`, schemas. Promises only. |
 | `@strait/ts/serve/cloudflare`, `/lambda`, `/express`, `/fastify`, `/sveltekit`, `/next-pages` | Host adapters. Next.js App Router, Bun, Deno, Hono, Netlify and Vercel Edge need none. |
 | `@strait/ts/worker` | `createWorker`. Also install `@bufbuild/protobuf @connectrpc/connect @connectrpc/connect-node`. |
-| `@strait/ts/testing` | `testWorkflow`, `testJob`: offline, no server, no key. |
+| `@strait/ts/testing` | `testWorkflow`, `testJob`, `testTool`, `testWorker`: offline, no server, no key. |
 | `@strait/ts/effect` | The same names returning Effects, for Effect code. |
 | `@strait/ts/ai` | Cost tracking for the Vercel AI SDK. |
 
@@ -61,7 +61,7 @@ export const sendWelcomeEmail = defineJob(
   job's policy in Strait.
 - `ctx` is the run: `ctx.log`, `ctx.progress`, `ctx.heartbeat()`, `ctx.checkpoint()`, `ctx.lastCheckpoint` (on a
   retry), `ctx.idempotencyKey` (the same on every attempt: pass it to a payment API), `ctx.deadline` (a `Date` or
-  `undefined`), `ctx.data` (run data), `ctx.memory` (job memory), `ctx.spawn(job, input)` (starts a child by its definition, never its slug, and does not wait), `ctx.continueAsNew(input)`, `ctx.saveOutput(key, value)`, `ctx.secrets`, `ctx.signal` (aborted at the
+  `undefined`), `ctx.data` (run data), `ctx.memory` (job memory), `ctx.spawn(job, input)` (starts a child by its definition, never its slug, and does not wait), `ctx.continueAsNew(input)` (starts the next run of this job; this one goes on, so return after it), `ctx.saveOutput(key, value)`, `ctx.secrets`, `ctx.signal` (aborted at the
   deadline, or when Strait ended the run: pass it to `fetch`).
 - A job has no waits. To wait for an event or for the output of a child, write a workflow.
 
@@ -109,15 +109,15 @@ import { transcodeVideo } from "./jobs";
 export const makeWorker = () => createWorker({ queues: ["media"], slots: 4, jobs: [transcodeVideo] });
 
 if (import.meta.main) {
-  const worker = makeWorker();
-  process.on("SIGTERM", () => void worker.drain().then(() => process.exit(0)));
-  await worker.start();
+  await makeWorker().run();
 }
 ```
 
 A canceled job keeps its worker slot until its code returns: pass `ctx.signal` to `fetch` and check it in long loops.
 
-`drain()` finishes the calls in hand and takes no new ones. A refusal that reconnecting cannot fix (a bad or ended key, a protocol version
+`run()` makes the worker the whole process: it drains on SIGTERM and SIGINT, a second signal ends it at once, and the exit
+code is 0 after a drain and 1 after an error, which is in the log. It never rejects. In a process that does other work, use
+`start()`, `drain()` and `closed`. `drain()` finishes the calls in hand and takes no new ones. A refusal that reconnecting cannot fix (a bad or ended key, a protocol version
 or worker id the gateway refuses, a quota, a broken option) stops the worker with a `WorkerError` whose `code` says
 which; everything else reconnects. `start()` rejects with `worker_stopped` when the worker ends before it connected.
 The worker and `serve()` log each failed attempt (message and stack, never secrets, inputs, outputs or headers) to the
@@ -238,6 +238,20 @@ The clock moves only with `advance()`, so a 3-day wait takes no real time. A chi
 the test calls `run.resolveInvoke(stepName, child, { output })` or `{ error: new CardDeclined({ last4 }) }`, where `child`
 is the job or workflow the step invokes. `error.data` of an outcome has the type of the declared errors. A failing
 expectation prints the whole outcome, including what the run waits for.
+
+- `testJob` gives what the job did next to its output: `logs`, `data`, `memory`, `spawned`, `streamed` and `calls`. Give
+  it `data` and `memory` that earlier runs kept, `signal` to cancel the run, or `timeout`.
+- `testTool(tool, input)` calls a tool with both of its schemas.
+- `testWorker({ jobs, tools })` runs them on a real worker without a server, to test slots, a drain or
+  `dropConnection()`.
+- `testWorkflow(workflow, { runTimeout })` ends the run `timed_out`; `run.dropConnection()` loses the answer of a save.
+- A test never calls a paid model: put a fake one in its place, as in `docs/agents.md`. More: `docs/testing.md`.
+
+## An agent, or any call of a model
+
+A step of a workflow has no `chunk`, `log` or `reportCost`: only a job has them. Make each turn of the model a job, with
+`withStrait(model, ctx)` from `@strait/ts/ai`, and call it with `step.invoke`. Wait for a person with
+`step.waitForEvent`. The whole agent, in less than 60 lines: `docs/agents.md`.
 
 ## Call the API
 

@@ -24,6 +24,7 @@ import { version as SDK_VERSION } from "../../package.json";
 import type { OptionsFor } from "../definition/app";
 import type { Duration } from "../duration";
 import type { LoggerOption } from "../log/logger";
+import { makeLog } from "../log/logger";
 import {
   definitionsCodeVersion,
   definitionsOf,
@@ -46,8 +47,9 @@ import type { WorkerError } from "./errors";
 import { configError } from "./errors";
 import { GatewayLink } from "./link";
 import { Limits } from "./protocol";
+import type { ReconnectConfig } from "./reconnect";
+import { runWorker } from "./run";
 import { runContextFor } from "./run-context";
-import type { ReconnectConfig } from "./settings";
 import {
   checkApiKey,
   checkApiUrl,
@@ -58,6 +60,7 @@ import {
   heartbeatOf,
   reconnectOf,
 } from "./settings";
+import type { WorkerValues } from "./values";
 import { httpWorkerValues } from "./values";
 import type { WorkerConfig, WorkerNotice, WorkerRuntime } from "./worker";
 import { makeWorker, stoppedEarly } from "./worker";
@@ -144,8 +147,7 @@ export interface WorkerOptions {
  * import { createWorker, type WorkerHandle } from "@strait/ts/worker";
  *
  * const worker: WorkerHandle = createWorker({ jobs: [] });
- * await worker.start();
- * process.on("SIGTERM", () => void worker.drain());
+ * await worker.run();
  * ```
  */
 export interface WorkerHandle {
@@ -156,6 +158,15 @@ export interface WorkerHandle {
    * when no call runs and no result waits, at the latest after `drainTimeout`.
    */
   readonly drain: () => Promise<void>;
+  /**
+   * Runs the worker as the whole process: starts it, drains it on SIGTERM and SIGINT, and resolves when it stopped. A
+   * second signal ends the process at once, with exit code 143 or 130.
+   *
+   * It never rejects. After a drain the exit code is 0. An error that stops the worker is in the log and makes the exit
+   * code 1; `closed` has it too. Code after `run()` has 5 seconds, for example to close a database: then the process
+   * ends, also when a call ignored its signal. When your own code called `drain` or `stop`, the process goes on.
+   */
+  readonly run: () => Promise<void>;
   /**
    * Connects and resolves once the gateway accepted the registration; rejects with a {@link WorkerError}, also when
    * `stop` or `drain` ended the worker before it was ever connected (`worker_stopped`).
@@ -229,6 +240,12 @@ const envSecrets = Effect.gen(function* () {
   return found.flatMap(Option.toArray);
 });
 
+/** The secrets in the options, for a log before the settings were read. */
+const givenSecrets = (options: WorkerOptions): readonly string[] => [
+  ...(options.apiKey === undefined ? [] : [options.apiKey]),
+  ...secretsOf(options.signingSecret),
+];
+
 /** The workflows of the worker, or {@link noWorkflows} when it has none. */
 const workflowsOf = (
   list: readonly AnyWorkflow[] | undefined,
@@ -267,7 +284,10 @@ const slotsOf = (slots: number): Effect.Effect<number, WorkerError> =>
       );
 
 /** The API key, and the gateway to connect to unless a transport is given. */
-const accessOf = Effect.fn("accessOf")(function* (options: WorkerOptions) {
+const accessOf = Effect.fn("accessOf")(function* (
+  options: WorkerOptions,
+  edges: WorkerEdges | undefined
+) {
   const apiKey = yield* orEnv(options.apiKey, "STRAIT_API_KEY");
   if (apiKey === undefined || apiKey === "") {
     return yield* configError(
@@ -277,29 +297,50 @@ const accessOf = Effect.fn("accessOf")(function* (options: WorkerOptions) {
   }
   yield* checkApiKey(apiKey);
   const address = yield* orEnv(options.address, "STRAIT_WORKER_ADDR");
-  if (address === undefined && options.transport === undefined) {
+  if (
+    address === undefined &&
+    options.transport === undefined &&
+    edges === undefined
+  ) {
     return yield* configError(
       "The worker has no gateway address",
       "Set STRAIT_WORKER_ADDR, or pass address, such as localhost:50051 for a local server"
     );
   }
   const gateway =
-    options.transport === undefined
+    options.transport === undefined && edges === undefined
       ? yield* Effect.fromResult(parseWorkerAddress(address ?? ""))
       : undefined;
   return { apiKey, gateway };
 });
 
+/**
+ * What a test puts in the place of Strait: the gateway, the run API of each call and the large values. The calls of a
+ * test are not signed, so no secret is read.
+ *
+ * @internal
+ */
+export interface WorkerEdges {
+  readonly link: Layer.Layer<GatewayLink>;
+  readonly runContext: WorkerConfig["runContext"];
+  readonly values: Layer.Layer<WorkerValues>;
+}
+
 const configFromEnv = Effect.fn("configFrom")(function* (
-  options: WorkerOptions
+  options: WorkerOptions,
+  edges: WorkerEdges | undefined
 ) {
   yield* checkRenamed(options);
-  const { apiKey, gateway } = yield* accessOf(options);
+  const { apiKey, gateway } = yield* accessOf(options, edges);
   const apiUrl = yield* checkApiUrl(options.apiUrl ?? (yield* apiUrlFromEnv));
   yield* checkSigningSecret(options.signingSecret);
-  const secrets = secretsOf(
-    options.signingSecret ?? (yield* orEnv(undefined, "STRAIT_SIGNING_SECRET"))
-  );
+  const secrets =
+    edges === undefined
+      ? secretsOf(
+          options.signingSecret ??
+            (yield* orEnv(undefined, "STRAIT_SIGNING_SECRET"))
+        )
+      : [];
   const slots = yield* slotsOf(options.slots ?? DEFAULT_SLOTS);
   const jobs = yield* jobsBySlug(options.jobs ?? []);
   const tools = yield* checkTools(options.tools ?? [], new Set(jobs.keys()));
@@ -349,7 +390,7 @@ const configFromEnv = Effect.fn("configFrom")(function* (
     codeVersion,
     definitionsVersion,
     secrets: secrets.map((secret) => Redacted.make(secret)),
-    runContext: runContextFor(apiUrl),
+    runContext: edges?.runContext ?? runContextFor(apiUrl),
     heartbeatIntervalMs: yield* heartbeatOf(
       options.heartbeatInterval ?? DEFAULT_HEARTBEAT
     ),
@@ -368,18 +409,19 @@ const configFromEnv = Effect.fn("configFrom")(function* (
           makeConnectLink({ transport: options.transport, apiKey: key })
         );
   const layer = Layer.mergeAll(
-    link,
-    httpWorkerValues(apiUrl).pipe(
-      Layer.provide([FetchHttpClient.layer, Digest.layerWebCrypto])
-    ),
+    edges?.link ?? link,
+    edges?.values ??
+      httpWorkerValues(apiUrl).pipe(
+        Layer.provide([FetchHttpClient.layer, Digest.layerWebCrypto])
+      ),
     Mac.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
     workflows
   );
   return { config, layer };
 });
 
-const configFrom = (options: WorkerOptions) =>
-  configFromEnv(options).pipe(
+const configFrom = (options: WorkerOptions, edges: WorkerEdges | undefined) =>
+  configFromEnv(options, edges).pipe(
     Effect.catchTag("ConfigError", (error) =>
       Effect.fail(
         configError(
@@ -397,7 +439,7 @@ const settle = <A>(exit: Exit.Exit<A, WorkerError>): Promise<A> =>
 
 /**
  * Creates a worker: a long-running process that holds a stream to Strait and runs the calls of its
- * jobs. Nothing connects until `start()`. A bad key or a protocol version the gateway refuses stops it
+ * jobs. Nothing connects until `run()` or `start()`. A bad key or a protocol version the gateway refuses stops it
  * with a {@link WorkerError}; it does not retry forever.
  *
  * @example
@@ -407,8 +449,7 @@ const settle = <A>(exit: Exit.Exit<A, WorkerError>): Promise<A> =>
  * const worker = createWorker({
  *   jobs: [{ slug: "send-receipt", run: async (input: { orderId: string }) => ({ sent: input.orderId }) }],
  * })
- * await worker.start()
- * process.on("SIGTERM", () => void worker.drain())
+ * await worker.run()
  * ```
  */
 export const createWorker = <
@@ -416,15 +457,23 @@ export const createWorker = <
   const Workflows extends readonly object[] = readonly AnyWorkflow[],
 >(
   options?: OptionsFor<Jobs, Workflows, WorkerOptions>
-): WorkerHandle => {
+): WorkerHandle =>
   // The mistakes of OnlyTheirKind are for the compiler: past it, only the options are left.
-  const settings = (options ?? {}) as WorkerOptions;
+  workerOn((options ?? {}) as WorkerOptions, undefined);
+
+/** A worker on the given edges, or on the real ones. @internal */
+export const workerOn = (
+  settings: WorkerOptions,
+  edges: WorkerEdges | undefined
+): WorkerHandle => {
   const ready = Deferred.makeUnsafe<WorkerRuntime, WorkerError>();
+  // Once the worker is built, it logs the error that stops it.
+  let built = false;
   const program = Effect.scoped(
     Effect.gen(function* () {
       // The code version may be the hash of the definitions: SHA-256 on WebCrypto.
       const digest = yield* Layer.build(Digest.layerWebCrypto);
-      const { config, layer } = yield* configFrom(settings).pipe(
+      const { config, layer } = yield* configFrom(settings, edges).pipe(
         Effect.provide(digest),
         // The environment as it is when the worker starts, not as it was when the process first read it.
         Effect.provideService(
@@ -434,6 +483,7 @@ export const createWorker = <
       );
       const services = yield* Layer.build(layer);
       const worker = yield* makeWorker(config).pipe(Effect.provide(services));
+      built = true;
       yield* Deferred.succeed(ready, worker);
       yield* worker.done;
     })
@@ -451,7 +501,7 @@ export const createWorker = <
   closed.catch(() => undefined);
 
   let fiber: Fiber.Fiber<void, WorkerError> | undefined;
-  const run = (): Fiber.Fiber<void, WorkerError> => {
+  const forked = (): Fiber.Fiber<void, WorkerError> => {
     if (fiber === undefined) {
       const started = Effect.runFork(program);
       fiber = started;
@@ -472,21 +522,33 @@ export const createWorker = <
     return fiber;
   };
 
+  const start = (): Promise<void> => {
+    forked();
+    return Effect.runPromiseExit(
+      Deferred.await(ready).pipe(Effect.flatMap((worker) => worker.registered))
+    ).then(settle);
+  };
+  const drain = (): Promise<void> =>
+    fiber === undefined
+      ? Promise.resolve()
+      : Effect.runPromiseExit(
+          Deferred.await(ready).pipe(Effect.flatMap((worker) => worker.drain))
+        ).then(settle);
+
+  let running: Promise<void> | undefined;
   return {
-    start: () => {
-      run();
-      return Effect.runPromiseExit(
-        Deferred.await(ready).pipe(
-          Effect.flatMap((worker) => worker.registered)
-        )
-      ).then(settle);
+    start,
+    drain,
+    run: () => {
+      running ??= runWorker({
+        start,
+        drain,
+        closed,
+        saysWhy: () => built,
+        log: makeLog(settings.logger, () => givenSecrets(settings)),
+      });
+      return running;
     },
-    drain: () =>
-      fiber === undefined
-        ? Promise.resolve()
-        : Effect.runPromiseExit(
-            Deferred.await(ready).pipe(Effect.flatMap((worker) => worker.drain))
-          ).then(settle),
     stop: () =>
       fiber === undefined
         ? Promise.resolve()

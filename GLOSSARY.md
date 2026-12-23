@@ -107,7 +107,7 @@ A trigger that Strait took and that has no run yet, because its job debounces or
 _Avoid_: Waiting trigger, pending run, delayed run
 
 **Continue as new**:
-To end a job's run and start a new run of the same job with another input.
+To start the next run of a job from inside its run, with another input. The first run ends when its code returns, not before.
 _Avoid_: Continue (that is a call outcome), restart, replay
 
 ## Where code runs
@@ -247,7 +247,7 @@ The route of a customer's server that the hooks of a page call. It holds the API
 _Avoid_: Proxy, token endpoint
 
 **Test engine**:
-An in-memory Strait that runs a workflow or a job by the same rules as the server.
+An in-memory Strait that runs a workflow, a job, a tool or a worker by the same rules as the server.
 _Avoid_: Mock, test client, simulator
 
 ## Only in TypeScript

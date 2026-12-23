@@ -32,7 +32,8 @@ kubectl apply -f deployment.yaml
 
 The worker registers itself, sends heartbeats, and reconnects with backoff when
 the stream drops. `SIGTERM` (sent by `kubectl delete` and rollouts) starts a
-drain: no new calls, running calls finish, then the process exits.
+drain by `worker.run()`: no new calls, running calls finish, then the process
+exits with 0.
 
 ## Trigger a run
 

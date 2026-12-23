@@ -27,6 +27,7 @@ import { logFailure } from "../log/failures";
 import type { Log } from "../log/logger";
 import { cutSecrets } from "../log/secrets";
 import { keepThrown, schemaPaths, thrownText } from "../log/thrown";
+import { pastDeadline } from "../past-deadline";
 import { RunningCode } from "../running-code";
 import { declaredErrorOf as serveDeclaredErrorOf } from "../serve/protocol";
 import type { AnyTool, ToolContext } from "../tools/define";
@@ -438,7 +439,7 @@ const within = <A>(
             Effect.fail(
               failed(
                 "strait.deadline_exceeded",
-                `The call passed its deadline or timeout after ${budget} ms, and its signal was aborted. Fix: make the ${kind} faster, or raise its timeout`,
+                pastDeadline(budget, kind),
                 true
               )
             ),

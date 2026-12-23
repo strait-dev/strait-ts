@@ -188,7 +188,7 @@ export interface EffectRunContext<Input = never> {
     chunk: string,
     options?: ChunkOptions
   ) => Effect.Effect<void, StraitError>;
-  /** Ends this run and starts a new one of the same job with this input, as a caller sends it. */
+  /** Starts the next run of the same job with this input, as a caller sends it. This run goes on: return after it. */
   readonly continueAsNew: (input: Input) => Effect.Effect<JobRun, StraitError>;
   /** The run data: keys that live as long as the run. */
   readonly data: EffectStore<never>;

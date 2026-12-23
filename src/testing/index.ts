@@ -8,16 +8,28 @@
  */
 import { Effect } from "effect";
 import { Digest } from "effect/crypto";
+import type { OptionsFor } from "../definition/app";
 import type {
   AnyDefinition,
   ErrorOf,
   InputOf,
   OutputJsonOf,
 } from "../definition/carried";
+import type { AnyJob } from "../job/types";
+import type { AnyTool } from "../tools/define";
+import type { SchemaInput } from "../tools/types";
 import type { AnyWorkflow } from "../workflow/authoring/types";
 import { runSyncOrThrow, TestEngine } from "./engine";
-import type { TestEngineErrorClass } from "./errors";
-import type { TestOutcome, TestRun, TestWorkflowOptions } from "./types";
+import { TestEngineErrorClass } from "./errors";
+import type {
+  TestOutcome,
+  TestRun,
+  TestToolOptions,
+  TestToolResultOf,
+  TestWorker,
+  TestWorkerOptions,
+  TestWorkflowOptions,
+} from "./types";
 
 export type { TestEngineErrorCode } from "./errors";
 export { TestEngineError } from "./errors";
@@ -34,11 +46,18 @@ export type {
   TestEvent,
   TestJobCall,
   TestJobOptions,
+  TestJobRecord,
   TestJobResult,
+  TestLogLine,
   TestOutcome,
   TestRun,
   TestStatus,
+  TestToolOptions,
+  TestToolResult,
   TestWait,
+  TestWorker,
+  TestWorkerOptions,
+  TestWorkerRunOptions,
   TestWorkflowOptions,
   ValueRef,
 } from "./types";
@@ -56,7 +75,8 @@ type OptionsArgs<W extends AnyDefinition> =
 /**
  * Starts a run of a workflow on the test engine. Nothing runs until `drive()`: then the engine sends the calls
  * Strait would send, saves the steps as Strait saves them, and stops when the run ends or waits. Move its clock with
- * `advance()`, send events with `sendEvent()`, end child runs with `resolveInvoke()`, crash a call with `crash()`,
+ * `advance()`, send events with `sendEvent()`, end child runs with `resolveInvoke()`, crash a call with `crash()`, lose a
+ * save with `dropConnection()`,
  * deploy changed code with `replaceCode()`, and read `journal()` and `outcome()`.
  *
  * With `options.journal`, the run starts with saved steps, as a run that ran before: their functions do not run
@@ -120,8 +140,82 @@ export const testWorkflow = <W extends AnyWorkflow>(
     resolveInvoke: (name, child, result) =>
       step(engine.resolveInvoke(name, child, result)),
     crash: (at = {}) => engine.crash(at),
+    dropConnection: (at = {}) => engine.dropConnection(at),
     replaceCode: (next) => runSyncOrThrow(engine.replaceCode(next)),
     journal: () => engine.journal(),
     outcome: () => engine.outcome() as TestOutcome<OutputJsonOf<W>, ErrorOf<W>>,
   };
 };
+
+/** The module of the worker, which needs packages that only a worker needs. */
+const workerModule = Effect.tryPromise({
+  try: () => import("./worker"),
+  catch: (error) =>
+    new TestEngineErrorClass({
+      code: "strait.test_missing_package",
+      message: `The worker could not be loaded: ${error instanceof Error ? error.message : String(error)}. Install the packages of a worker: @bufbuild/protobuf, @connectrpc/connect and @connectrpc/connect-node.`,
+    }),
+});
+
+/**
+ * Calls a tool once, as a worker calls it: the input is checked by the input schema, the function runs within the
+ * timeout of the tool, and the output is checked by the output schema. It needs no server and no key.
+ *
+ * @example
+ * ```ts
+ * import { expect, test } from "bun:test";
+ * import { defineTool } from "@strait/ts";
+ * import { testTool } from "@strait/ts/testing";
+ * import { z } from "zod";
+ *
+ * const add = defineTool(
+ *   { name: "add", input: z.object({ a: z.number(), b: z.number() }), output: z.object({ sum: z.number() }) },
+ *   ({ a, b }) => ({ sum: a + b })
+ * );
+ *
+ * test("adds", async () => {
+ *   expect(await testTool(add, { a: 1, b: 2 })).toEqual({ status: "completed", output: { sum: 3 } });
+ * });
+ * ```
+ */
+export const testTool = <T extends AnyTool>(
+  tool: T,
+  input: SchemaInput<T["input"]>,
+  options: TestToolOptions = {}
+): Promise<TestToolResultOf<T>> =>
+  Effect.runPromise(
+    Effect.flatMap(workerModule, ({ callTool }) =>
+      callTool(tool, input, options)
+    )
+  ) as Promise<TestToolResultOf<T>>;
+
+/**
+ * Starts a worker with these jobs and tools against a gateway in memory, and resolves when it is connected. It is the
+ * worker of `createWorker`: its slots, its drain and its reconnect are the real ones, in real time. It needs no server
+ * and no key. Test a workflow with {@link testWorkflow}.
+ *
+ * @example
+ * ```ts
+ * import { expect, test } from "bun:test";
+ * import { testWorker } from "@strait/ts/testing";
+ * import { sendEmail } from "./jobs";
+ *
+ * test("a run in flight ends before the worker stops", async () => {
+ *   const worker = await testWorker({ jobs: [sendEmail] });
+ *   const run = worker.run(sendEmail, { to: "ada@example.com" });
+ *   await worker.drain();
+ *   expect(await run).toMatchObject({ status: "completed" });
+ * });
+ * ```
+ */
+export const testWorker = <
+  const Jobs extends readonly object[] = readonly AnyJob[],
+>(
+  options: OptionsFor<Jobs, readonly AnyWorkflow[], TestWorkerOptions>
+): Promise<TestWorker> =>
+  // The mistakes of OnlyTheirKind are for the compiler: past it, only the options are left.
+  Effect.runPromise(
+    Effect.flatMap(workerModule, ({ startWorker }) =>
+      startWorker(options as TestWorkerOptions)
+    )
+  );

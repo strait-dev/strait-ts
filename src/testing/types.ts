@@ -7,11 +7,17 @@
 import type {
   AnySchema,
   ErrorOf,
+  InputOf,
   OutputJsonOf,
   Sent,
 } from "../definition/carried";
 import type { Duration } from "../duration";
+import type { AnyJob } from "../job/types";
+import type { LoggerOption } from "../log/logger";
 import type { RetryPolicy } from "../retry";
+import type { AnyTool } from "../tools/define";
+import type { SchemaInput } from "../tools/types";
+import type { ReconnectConfig } from "../worker/reconnect";
 import type {
   AnyWorkflow,
   InvokeTarget,
@@ -109,17 +115,18 @@ export interface JournalRow {
  * - `waiting`: every branch waits for something in `waits`: time, an event or a child run.
  * - `completed`: the function returned `output`.
  * - `failed`: the function threw a declared error with `retry: false`.
+ * - `timed_out`: the run took longer than its `runTimeout`, whatever it did at that moment.
  * - `dead_letter`: any other error ended it, the code changed, or calls failed until the limit.
  *
  * @example
  * ```ts
  * import type { TestStatus } from "@strait/ts/testing";
  *
- * const ended = (status: TestStatus) => status === "completed" || status === "failed" || status === "dead_letter";
+ * const ended = (status: TestStatus) => status !== "queued" && status !== "waiting";
  * ```
  */
 export type TestStatus =
-  "queued" | "waiting" | "completed" | "failed" | "dead_letter";
+  "queued" | "waiting" | "completed" | "failed" | "timed_out" | "dead_letter";
 
 /**
  * Why a run ended `failed` or `dead_letter`, as Strait records it: `non_retryable` (a declared error with
@@ -263,7 +270,7 @@ export interface TestOutcome<Output, Failure extends WorkflowError = never> {
   readonly calls: number;
   /** The cleanup run, once the run ended with `defer` steps. */
   readonly cleanup?: TestCleanup;
-  /** The error of a run that ended `failed` or `dead_letter`. */
+  /** The error of a run that ended `failed`, `timed_out` or `dead_letter`. */
   readonly error?: TestError<Failure>;
   /** The time of the engine, as an ISO string. */
   readonly now: string;
@@ -367,9 +374,9 @@ type EventPayload<Payload> = [Payload] extends [undefined]
   : Sent<Payload>;
 
 /**
- * Where the next call crashes, as a process that dies: after Strait saved the step (the default), or before its
- * save left the process (the step's function ran, and its result is lost). Without a step, the call crashes after
- * its first save.
+ * The save at which the next call crashes, or loses its connection. A crash is a process that dies: after Strait saved the step (the default), or before its
+ * save left the process (the step's function ran, and its result is lost). Without a step, it is the first save
+ * of the call.
  *
  * @example
  * ```ts
@@ -411,6 +418,12 @@ export interface TestWorkflowOptions<Input> {
    * its own is tried, and how many calls in a row may fail and save nothing. Default: 3 tries, 1 second doubling.
    */
   readonly retry?: RetryPolicy;
+  /**
+   * The run timeout of the workflow, as `register()` sends it: how long the whole run may take, waits included. When the
+   * clock of the engine passes it the run ends `timed_out`, and its cleanups run. A step that is still running then, in
+   * real time, is stopped. Default: no limit.
+   */
+  readonly runTimeout?: Duration;
 }
 
 /**
@@ -450,6 +463,12 @@ export interface TestRun<Output, Failure extends WorkflowError = never> {
   readonly crash: (at?: CrashPoint) => void;
   /** Sends the calls that are due, until the run ends or waits. */
   readonly drive: () => Promise<TestOutcome<Output, Failure>>;
+  /**
+   * Arms a network fault of the next call: a save gets no answer, and the SDK sends it again, as in production, after
+   * about 0.1 seconds of real time. By default Strait saved the step and its answer was lost; with
+   * `when: "before_save"` the save never reached Strait. The function of the step runs once either way.
+   */
+  readonly dropConnection: (at?: CrashPoint) => void;
   /** The rows of the journal, as Strait holds them now. */
   readonly journal: () => readonly JournalRow[];
   /** Where the run stands now. */
@@ -482,6 +501,36 @@ export interface TestRun<Output, Failure extends WorkflowError = never> {
   ) => Promise<TestOutcome<Output, Failure>>;
 }
 
+/** What every call under test may be given: a job, a tool, on a test worker or without one. */
+interface TestCallOptions {
+  /** The attempt, from 1. Default 1. */
+  readonly attempt?: number;
+  /** What `ctx.idempotencyKey` says. Default: `ik_test`, as in `testWorkflow`. */
+  readonly idempotencyKey?: string;
+  /**
+   * Cancels the run when it aborts, as `run.cancel()` does: `ctx.signal` aborts, the result is `canceled` at once, and
+   * what the code still returns goes nowhere.
+   */
+  readonly signal?: AbortSignal;
+  /**
+   * How long the call may take, in real time, as the timeout of the job in Strait. `ctx.deadline` is when it ends. Then
+   * `ctx.signal` aborts, and the call fails and may be tried again. Default: no limit.
+   */
+  readonly timeout?: Duration;
+}
+
+/**
+ * The options of a call on a test worker, and of {@link testTool}.
+ *
+ * @example
+ * ```ts
+ * import type { TestToolOptions } from "@strait/ts/testing";
+ *
+ * const options: TestToolOptions = { attempt: 2, timeout: "5s" };
+ * ```
+ */
+export interface TestToolOptions extends TestCallOptions {}
+
 /**
  * The options of {@link testJob}.
  *
@@ -489,18 +538,18 @@ export interface TestRun<Output, Failure extends WorkflowError = never> {
  * ```ts
  * import type { TestJobOptions } from "@strait/ts/testing";
  *
- * const options: TestJobOptions = { attempt: 2, secrets: { STRIPE_KEY: "sk_test" } };
+ * const options: TestJobOptions = { attempt: 2, secrets: { STRIPE_KEY: "sk_test" }, memory: { cursor: "page_3" } };
  * ```
  */
-export interface TestJobOptions {
-  /** The attempt, from 1. Default 1. */
-  readonly attempt?: number;
-  /** What `ctx.deadline` says. Default: none. The attempt is not stopped at it. */
+export interface TestJobOptions extends TestCallOptions {
+  /** The run data that earlier attempts of the run kept, by key. */
+  readonly data?: Readonly<Record<string, unknown>>;
+  /** What `ctx.deadline` says. Default: none. The attempt is not stopped at it: `timeout` stops it. */
   readonly deadline?: Date;
-  /** What `ctx.idempotencyKey` says. Default: `ik_test`, as in `testWorkflow`. */
-  readonly idempotencyKey?: string;
   /** The last checkpoint of the run, as a retry sees it. */
   readonly lastCheckpoint?: unknown;
+  /** The job memory that earlier runs of the job kept, by key. */
+  readonly memory?: Readonly<Record<string, unknown>>;
   /** The secrets of the job, by name. */
   readonly secrets?: Readonly<Record<string, string>>;
 }
@@ -522,6 +571,55 @@ export interface TestJobCall {
 }
 
 /**
+ * One line of `ctx.log`.
+ *
+ * @example
+ * ```ts
+ * import type { TestLogLine } from "@strait/ts/testing";
+ *
+ * const isWarning = (line: TestLogLine) => line.level === "warn";
+ * ```
+ */
+export interface TestLogLine {
+  readonly data?: unknown;
+  readonly level: "debug" | "info" | "warn" | "error";
+  readonly message: string;
+}
+
+/**
+ * What a job asked of Strait while it ran: every call in order, and the same read for a test.
+ *
+ * @example
+ * ```ts
+ * import type { TestJobRecord } from "@strait/ts/testing";
+ *
+ * const slugs = (record: TestJobRecord) => record.spawned.map((child) => child.slug);
+ * ```
+ */
+export interface TestJobRecord {
+  readonly calls: readonly TestJobCall[];
+  /** The run data at the end, by key. */
+  readonly data: Readonly<Record<string, unknown>>;
+  /** The lines of `ctx.log`, in order. Strait gets them in batches, one a second. */
+  readonly logs: readonly TestLogLine[];
+  /** The job memory at the end, by key. */
+  readonly memory: Readonly<Record<string, unknown>>;
+  /** The child runs that `ctx.spawn` started, in order. None of them runs. */
+  readonly spawned: readonly {
+    readonly input: unknown;
+    readonly slug: string;
+  }[];
+  /** The text of `ctx.chunk`, joined. */
+  readonly streamed: string;
+}
+
+/** The error of a call that failed, and whether Strait would try the run again. @internal */
+export type TestCallError<Failure extends WorkflowError> =
+  TestError<Failure> & {
+    readonly retryable: boolean;
+  };
+
+/**
  * How a job ended on the test engine, and what it asked of Strait on the way.
  *
  * @example
@@ -531,14 +629,115 @@ export interface TestJobCall {
  * const output = (result: TestJobResult<number>) => (result.status === "completed" ? result.output : undefined);
  * ```
  */
-export type TestJobResult<Output, Failure extends WorkflowError = never> =
-  | {
-      readonly status: "completed";
-      readonly output: Output;
-      readonly calls: readonly TestJobCall[];
-    }
-  | {
-      readonly status: "failed";
-      readonly error: TestError<Failure> & { readonly retryable: boolean };
-      readonly calls: readonly TestJobCall[];
-    };
+export type TestJobResult<
+  Output,
+  Failure extends WorkflowError = never,
+> = TestJobRecord &
+  (
+    | { readonly status: "completed"; readonly output: Output }
+    | { readonly status: "failed"; readonly error: TestCallError<Failure> }
+    | { readonly status: "canceled"; readonly error: TestCallError<never> }
+  );
+
+/**
+ * How a call of a tool ended: the JSON of its output, its error, or a cancel.
+ *
+ * @example
+ * ```ts
+ * import type { TestToolResult } from "@strait/ts/testing";
+ *
+ * const output = (result: TestToolResult<number>) => (result.status === "completed" ? result.output : undefined);
+ * ```
+ */
+export type TestToolResult<Output> =
+  | { readonly status: "completed"; readonly output: Output }
+  | { readonly status: "failed"; readonly error: TestCallError<never> }
+  | { readonly status: "canceled"; readonly error: TestCallError<never> };
+
+/** The input of a job as its caller sends it, or the mistake of a workflow in its place. @internal */
+export type TestInput<J extends AnyJob | AnyWorkflow> = J extends AnyWorkflow
+  ? "this is a workflow: test it with testWorkflow"
+  : InputOf<J>;
+
+/** The result of a call of the tool `T`. @internal */
+export type TestToolResultOf<T extends AnyTool> = TestToolResult<
+  Jsonified<SchemaInput<T["output"]>>
+>;
+
+/**
+ * The options of {@link testWorker}: those of `createWorker` that a test can see.
+ *
+ * @example
+ * ```ts
+ * import type { TestWorkerOptions } from "@strait/ts/testing";
+ * import { sendEmail } from "./jobs";
+ *
+ * const options: TestWorkerOptions = { jobs: [sendEmail], slots: 1, drainTimeout: "1s" };
+ * ```
+ */
+export interface TestWorkerOptions {
+  /** How long `drain()` waits for calls before it stops them. Default: `"30s"`. */
+  readonly drainTimeout?: Duration | undefined;
+  readonly jobs?: readonly AnyJob[] | undefined;
+  /** Where the worker logs. Default: `false`, no log. */
+  readonly logger?: LoggerOption | undefined;
+  /** The reconnect curve, in real time. Default: that of `createWorker`, from 250 ms. */
+  readonly reconnect?: ReconnectConfig | undefined;
+  /** How many calls the worker runs at once. More of them wait. Default: 8. */
+  readonly slots?: number | undefined;
+  readonly tools?: readonly AnyTool[] | undefined;
+}
+
+/**
+ * The options of a run on a {@link TestWorker}.
+ *
+ * @example
+ * ```ts
+ * import type { TestWorkerRunOptions } from "@strait/ts/testing";
+ *
+ * const options: TestWorkerRunOptions = { timeout: "2s", memory: { cursor: "page_3" } };
+ * ```
+ */
+export interface TestWorkerRunOptions extends TestCallOptions {
+  /** The run data that earlier attempts of the run kept, by key. */
+  readonly data?: Readonly<Record<string, unknown>>;
+  /** The job memory that earlier runs of the job kept, by key. */
+  readonly memory?: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * A worker on a gateway in memory, made by {@link testWorker}.
+ *
+ * @example
+ * ```ts
+ * import type { TestWorker } from "@strait/ts/testing";
+ *
+ * const restart = async (worker: TestWorker) => {
+ *   await worker.dropConnection();
+ *   await worker.drain();
+ * };
+ * ```
+ */
+export interface TestWorker {
+  /** Calls a tool of the worker, and gives how the call ended. */
+  readonly call: <T extends AnyTool>(
+    tool: T,
+    input: SchemaInput<T["input"]>,
+    options?: TestToolOptions
+  ) => Promise<TestToolResultOf<T>>;
+  /** Drains the worker as SIGTERM does: it takes no new call, the running ones end, and it stops. */
+  readonly drain: () => Promise<void>;
+  /**
+   * Breaks the connection, and resolves when the worker is connected again. The calls that run go on, and Strait gets
+   * the results that they had no connection for.
+   */
+  readonly dropConnection: () => Promise<void>;
+  /** Runs one attempt of a job of the worker, and gives how it ended and what it asked of Strait. */
+  readonly run: <J extends AnyJob | AnyWorkflow>(
+    job: J,
+    input: TestInput<J>,
+    options?: TestWorkerRunOptions
+  ) => Promise<TestJobResult<OutputJsonOf<J>, ErrorOf<J>>>;
+  /** Stops the worker at once. The calls that run are aborted. */
+  readonly stop: () => Promise<void>;
+}

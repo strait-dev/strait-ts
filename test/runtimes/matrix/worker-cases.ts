@@ -36,7 +36,7 @@ const IDLE_MS = 2000;
 const CODE_VERSION = "matrix";
 
 /** The gateway of one cell, and its worker once it started. */
-class WorkerCell {
+export class WorkerCell {
   readonly gateway: FakeGateway = makeFakeGateway();
   private readonly sessions = new Set<ServerHttp2Session>();
   private readonly http: Http2Server | Http2SecureServer;

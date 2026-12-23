@@ -80,7 +80,7 @@ export interface RunContext<Input = never> {
   readonly checkpoint: (state: unknown) => Promise<void>;
   /** Sends a chunk of streamed output. */
   readonly chunk: (chunk: string, options?: ChunkOptions) => Promise<void>;
-  /** Ends this run and starts a new one of the same job with this input, as a caller sends it. */
+  /** Starts the next run of the same job with this input, as a caller sends it. This run goes on: return after it. */
   readonly continueAsNew: (input: Input) => Promise<JobRun>;
   /** The run data: keys that live as long as the run. */
   readonly data: Store<never>;
