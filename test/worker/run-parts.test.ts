@@ -11,7 +11,6 @@ const SIGNALS = ["SIGTERM", "SIGINT"] as const;
 const before = SIGNALS.map((signal) => process.listeners(signal));
 const spies = () => ({
   exit: spyOn(process, "exit").mockImplementation((() => undefined) as never),
-  now: spyOn(performance, "now").mockReturnValue(1000),
   timer: spyOn(globalThis, "setTimeout").mockImplementation((() => ({
     unref: () => undefined,
   })) as never),
@@ -54,20 +53,25 @@ const started = (saysWhy = true) => {
   return { ran, reject, resolve, lines, drains: () => drains };
 };
 
-/** Runs the timer that ends a process which something keeps alive. */
-const passGrace = () => {
-  expect(on.timer).toHaveBeenCalledTimes(1);
-  expect(on.timer.mock.calls[0]?.[1]).toBe(5000);
-  const [end] = on.timer.mock.calls[0] ?? [];
-  expect(end).toBeFunction();
-  (end as () => void)();
+/** Runs the one timer of this many milliseconds. */
+const pass = (ms: number) => {
+  const timers = on.timer.mock.calls.filter(([, after]) => after === ms);
+  expect(timers).toHaveLength(1);
+  const [run] = timers[0] ?? [];
+  expect(run).toBeFunction();
+  (run as () => void)();
 };
 
+/** Runs the timer that ends a process which something keeps alive. */
+const passGrace = () => pass(5000);
+
 describe("worker.run()", () => {
-  test("a signal drains once, and one that npm sent on within 250 ms is the same one", async () => {
+  test("a signal drains once, and one that npm sent on within 500 ms is the same one, also when it is heard late", async () => {
     const worker = started();
     process.emit("SIGTERM");
-    on.now.mockReturnValue(1249);
+    process.emit("SIGTERM");
+    // The time has passed, and the process has not yet heard what came while it was busy.
+    pass(500);
     process.emit("SIGTERM");
     expect(worker.drains()).toBe(1);
     expect(on.exit).not.toHaveBeenCalled();
@@ -87,7 +91,8 @@ describe("worker.run()", () => {
     (signal, code) => {
       started();
       process.emit("SIGTERM");
-      on.now.mockReturnValue(1250);
+      pass(500);
+      pass(1);
       process.emit(signal);
       expect(on.exit).toHaveBeenCalledWith(code);
     }

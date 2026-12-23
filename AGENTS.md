@@ -61,7 +61,7 @@ export const sendWelcomeEmail = defineJob(
   job's policy in Strait.
 - `ctx` is the run: `ctx.log`, `ctx.progress`, `ctx.heartbeat()`, `ctx.checkpoint()`, `ctx.lastCheckpoint` (on a
   retry), `ctx.idempotencyKey` (the same on every attempt: pass it to a payment API), `ctx.deadline` (a `Date` or
-  `undefined`), `ctx.data` (run data), `ctx.memory` (job memory), `ctx.spawn(job, input)` (starts a child by its definition, never its slug, and does not wait), `ctx.continueAsNew(input)`, `ctx.saveOutput(key, value)`, `ctx.secrets`, `ctx.signal` (aborted at the
+  `undefined`), `ctx.data` (run data), `ctx.memory` (job memory), `ctx.spawn(job, input)` (starts a child by its definition, never its slug, and does not wait), `ctx.continueAsNew(input)` (starts the next run of this job; this one goes on, so return after it), `ctx.saveOutput(key, value)`, `ctx.secrets`, `ctx.signal` (aborted at the
   deadline, or when Strait ended the run: pass it to `fetch`).
 - A job has no waits. To wait for an event or for the output of a child, write a workflow.
 

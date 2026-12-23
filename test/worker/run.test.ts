@@ -36,8 +36,20 @@ const RUNTIMES = [
 ];
 
 /** Longer than the time in which two signals count as one. */
-const LATER_MS = 400;
+const LATER_MS = 900;
 const AFTER_WITH_0 = /^APP after \d+ 0$/mu;
+
+/** Waits until the process heard a first signal: a busy one hears it late. */
+const heard = async (worker: AppProcess) => {
+  const until = Date.now() + 5000;
+  while (!worker.output().includes("takes no new calls")) {
+    if (Date.now() > until) {
+      throw new Error(`no signal was heard: ${worker.output()}`);
+    }
+    // biome-ignore lint/performance/noAwaitInLoops: polling the output of the process
+    await sleep(5);
+  }
+};
 
 const endOf = (worker: AppProcess, withinMs: number) =>
   Promise.race([
@@ -102,6 +114,23 @@ describe.concurrent.each(RUNTIMES)("worker.run() on $name", ({ command }) => {
     );
   }
 
+  test(
+    "a busy process that hears the second signal of npm late still lets the running call end",
+    () =>
+      withWorker({ RUN_MODE: "busy" }, async (cell, worker) => {
+        await running(cell, "slow");
+        worker.child.kill("SIGTERM");
+        await sleep(20);
+        worker.child.kill("SIGTERM");
+        await confirmDrain(cell);
+        expect((await cell.result()).output).toBe("slow done");
+        await cell.stream.workerClosed(5000);
+        cell.stream.end();
+        expect(await endOf(worker, 4000)).toBe(0);
+      }),
+    20_000
+  );
+
   for (const [signal, code] of [
     ["SIGTERM", 143],
     ["SIGINT", 130],
@@ -112,10 +141,11 @@ describe.concurrent.each(RUNTIMES)("worker.run() on $name", ({ command }) => {
         withWorker({}, async (cell, worker) => {
           await running(cell, "deaf");
           worker.child.kill("SIGTERM");
+          await heard(worker);
           await sleep(LATER_MS);
           expect(worker.child.exitCode).toBeNull();
           worker.child.kill(signal);
-          expect(await endOf(worker, 1000)).toBe(code);
+          expect(await endOf(worker, 4000)).toBe(code);
           expect(worker.output()).not.toContain("APP after");
         }),
       20_000

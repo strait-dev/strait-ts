@@ -1,6 +1,7 @@
 /**
  * A worker that is a process of its own by `worker.run()`, for `run.test.ts`, which bundles this file and runs it on
- * Node and on Bun. `RUN_MODE=stops-itself` lets the code stop the worker. It prints one `APP <word>` line per event.
+ * Node and on Bun. `RUN_MODE=stops-itself` lets the code stop the worker, and `RUN_MODE=busy` keeps the process busy for
+ * longer than two signals count as one, right after the first signal. It prints one `APP <word>` line per event.
  */
 import { createWorker } from "../../src/worker";
 
@@ -36,6 +37,14 @@ const worker = createWorker({
 const running = worker.run();
 if (running !== worker.run()) {
   log("ran twice");
+}
+if (process.env.RUN_MODE === "busy") {
+  process.once("SIGTERM", () => {
+    const until = performance.now() + 900;
+    while (performance.now() < until) {
+      // Busy: nothing else runs.
+    }
+  });
 }
 if (process.env.RUN_MODE === "stops-itself") {
   await worker.start();

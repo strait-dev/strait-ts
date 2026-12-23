@@ -31,7 +31,7 @@ await worker.run();
   and the running ones have up to `drainTimeout` to end.
 - A second signal ends the process at once, with exit code 143 (`SIGTERM`) or
   130 (`SIGINT`). `npm run` and `bun run` pass a signal on that the process
-  already got: two within 250 ms count as one.
+  already got: two within half a second count as one.
 - It resolves when the worker stopped, and never rejects. The exit code is 0
   after a drain and 1 after an error, which is in the log and in `closed`.
 - Code after `run()`, such as closing a database, has 5 seconds. Then the

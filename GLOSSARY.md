@@ -107,7 +107,7 @@ A trigger that Strait took and that has no run yet, because its job debounces or
 _Avoid_: Waiting trigger, pending run, delayed run
 
 **Continue as new**:
-To end a job's run and start a new run of the same job with another input.
+To start the next run of a job from inside its run, with another input. The first run ends when its code returns, not before.
 _Avoid_: Continue (that is a call outcome), restart, replay
 
 ## Where code runs

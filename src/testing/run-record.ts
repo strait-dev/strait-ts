@@ -35,25 +35,18 @@ const logsOf = (calls: readonly RunApiCall[]): readonly TestLogLine[] =>
 /** What the job asked of Strait until now. */
 export const recordOf = (memory: MemoryRunApi): Effect.Effect<TestJobRecord> =>
   Effect.all([memory.calls, memory.data, memory.memory]).pipe(
-    Effect.map(([calls, data, kept]) => {
-      const seen = new Map<string, number>();
-      return {
-        calls,
-        logs: logsOf(calls),
-        streamed: (inputsOf(calls, "chunk") as readonly SDKStreamChunkRequest[])
-          .map(({ chunk }) => chunk)
-          .join(""),
-        spawned: (inputsOf(calls, "spawn") as readonly SDKSpawnRequest[]).map(
-          ({ job_slug: slug, payload }) => {
-            const nth = (seen.get(slug) ?? 0) + 1;
-            seen.set(slug, nth);
-            return { slug, input: payload };
-          }
-        ),
-        data,
-        memory: kept,
-      };
-    })
+    Effect.map(([calls, data, kept]) => ({
+      calls,
+      logs: logsOf(calls),
+      streamed: (inputsOf(calls, "chunk") as readonly SDKStreamChunkRequest[])
+        .map(({ chunk }) => chunk)
+        .join(""),
+      spawned: (inputsOf(calls, "spawn") as readonly SDKSpawnRequest[]).map(
+        ({ job_slug: slug, payload }) => ({ slug, input: payload })
+      ),
+      data,
+      memory: kept,
+    }))
   );
 
 /** The run that `ctx.continueAsNew` starts. */

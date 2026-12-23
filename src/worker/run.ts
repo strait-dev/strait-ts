@@ -17,7 +17,7 @@ const AT_ONCE: Readonly<Record<Signal, number>> = { SIGINT: 130, SIGTERM: 143 };
  * `npm run` and `bun run` send a signal on to a process that already got it from the terminal. Within this time a
  * signal is the same one.
  */
-const SAME_SIGNAL_MS = 250;
+const SAME_SIGNAL_MS = 500;
 
 /** How long the process may go on after the worker stopped, for the code after `run()`. */
 const GRACE_MS = 5000;
@@ -30,6 +30,14 @@ export interface RunParts {
   readonly saysWhy: () => boolean;
   readonly start: WorkerHandle["start"];
 }
+
+/**
+ * Calls `then` once a signal that comes is a new one. A busy process hears a signal late, so the time between two of them
+ * says nothing: the second timer lets the process first hear each signal that came while it was busy.
+ */
+const afterSameSignal = (then: () => void): void => {
+  setTimeout(() => setTimeout(then, 1).unref(), SAME_SIGNAL_MS).unref();
+};
 
 const exitCodeNow = (): number => Number(process.exitCode ?? 0);
 
@@ -50,13 +58,16 @@ const endAfterGrace = (log: Log): void => {
 
 /** Runs the worker until it stops. It never rejects: an error is in the log, in the exit code and in `closed`. */
 export const runWorker = async (worker: RunParts): Promise<void> => {
-  let first: number | undefined;
+  let heard = false;
+  let nextIsNew = false;
   const listeners = (["SIGTERM", "SIGINT"] as const).map((signal) => ({
     signal,
     hear: () => {
-      const now = performance.now();
-      if (first === undefined) {
-        first = now;
+      if (!heard) {
+        heard = true;
+        afterSameSignal(() => {
+          nextIsNew = true;
+        });
         worker.log({
           level: "info",
           event: "notice",
@@ -64,7 +75,7 @@ export const runWorker = async (worker: RunParts): Promise<void> => {
         });
         // Its error is the one of `closed`.
         worker.drain().catch(() => undefined);
-      } else if (now - first >= SAME_SIGNAL_MS) {
+      } else if (nextIsNew) {
         process.exit(AT_ONCE[signal]);
       }
     },
@@ -75,7 +86,7 @@ export const runWorker = async (worker: RunParts): Promise<void> => {
   worker.start().catch(() => undefined);
   try {
     await worker.closed;
-    if (first === undefined) {
+    if (!heard) {
       // The code of the customer stopped the worker: the process stays theirs.
       for (const { signal, hear } of listeners) {
         process.off(signal, hear);

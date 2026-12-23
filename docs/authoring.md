@@ -103,7 +103,7 @@ ctx.saveOutput(key, value, { schema })   // a named value next to the output
 ctx.data.get/set/delete/list(key)        // run data
 ctx.memory.get/set/delete/list(key)      // job memory, set takes { ttl: "1d" }
 ctx.spawn(sendReceipt, input)            // starts a child run by its definition, and does not wait for it
-ctx.continueAsNew(input)                 // ends this run and starts a new one of this job
+ctx.continueAsNew(input)                 // starts the next run of this job; this one goes on, so return after it
 ctx.reportCost(costMicrousd) // adds to the cost of this execution; the SDK sends the sum
 ctx.chunk(text, { streamId, done })
 ```
