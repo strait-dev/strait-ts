@@ -89,6 +89,7 @@ import {
   ForceCompleteStepRequest,
   GetSharedPipelineSimulationInputBody,
   HealthCheckOutputBody,
+  HealthOutputBody,
   Job,
   JobDependency,
   JobGroup,
@@ -223,6 +224,7 @@ import {
   RunDependencies,
   RunEvent,
   RunGraph,
+  RunJournal,
   RunOutput,
   RunState,
   RunStep,
@@ -261,6 +263,8 @@ import {
   SpawnedRun,
   StatusAnswer,
   SuiteResult,
+  SyncEndpointRequest,
+  SyncEndpointResponse,
   TagPolicy,
   TestSuite,
   TestWebhookRequest,
@@ -2221,7 +2225,7 @@ export const operations = {
     headers: undefined,
     body: undefined,
     bodyKind: undefined,
-    response: HealthCheckOutputBody,
+    response: HealthOutputBody,
     responseKind: "json",
     idempotencyHeader: undefined,
   },
@@ -4350,6 +4354,31 @@ export const operations = {
     responseKind: "bytes",
     idempotencyHeader: undefined,
   },
+  "download-run-value": {
+    id: "download-run-value",
+    method: "GET",
+    path: "/v2/runs/{run_id}/values/{value_id}",
+    domain: "runs",
+    name: "downloadValue",
+    stream: false,
+    pathParams: Schema.Struct({
+      /**
+       * Run ID
+       */
+      run_id: Ids.RunId,
+      /**
+       * The last part of the key of the reference
+       */
+      value_id: Schema.String,
+    }),
+    query: undefined,
+    headers: undefined,
+    body: undefined,
+    bodyKind: undefined,
+    response: undefined,
+    responseKind: "bytes",
+    idempotencyHeader: undefined,
+  },
   "force-complete-run-step": {
     id: "force-complete-run-step",
     method: "POST",
@@ -4456,6 +4485,29 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: RunGraph,
+    responseKind: "json",
+    idempotencyHeader: undefined,
+  },
+  "get-run-journal": {
+    id: "get-run-journal",
+    method: "GET",
+    path: "/v2/runs/{run_id}/journal",
+    domain: "runs",
+    name: "getJournal",
+    stream: false,
+    pathParams: Schema.Struct({
+      run_id: Ids.RunId,
+    }),
+    query: Schema.Struct({
+      /**
+       * The next key of the page before
+       */
+      after: Schema.optional(Schema.String),
+    }),
+    headers: undefined,
+    body: undefined,
+    bodyKind: undefined,
+    response: RunJournal,
     responseKind: "json",
     idempotencyHeader: undefined,
   },
@@ -5413,6 +5465,10 @@ export const operations = {
        * The next key of the page before
        */
       after: Schema.optional(Schema.String),
+      /**
+       * Read the journal of the run whose cleanups this run carries out. Only for the token of a cleanup call
+       */
+      of: Schema.optional(Schema.Literal("parent")),
       /**
        * Read the waits that resolved after this number instead of a page
        */
@@ -6514,6 +6570,22 @@ export const operations = {
     body: RegisterWorkflowsRequest,
     bodyKind: "json",
     response: RegisterWorkflowsResponse,
+    responseKind: "json",
+    idempotencyHeader: undefined,
+  },
+  "sync-endpoint": {
+    id: "sync-endpoint",
+    method: "POST",
+    path: "/v2/endpoints/sync",
+    domain: "workflows",
+    name: "syncEndpoint",
+    stream: false,
+    pathParams: undefined,
+    query: undefined,
+    headers: undefined,
+    body: SyncEndpointRequest,
+    bodyKind: "json",
+    response: SyncEndpointResponse,
     responseKind: "json",
     idempotencyHeader: undefined,
   },

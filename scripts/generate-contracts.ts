@@ -617,14 +617,40 @@ const jsonSchemaOf = (
   content["application/json"]?.schema ??
   Object.entries(content).find(([type]) => type.includes("json"))?.[1]?.schema;
 
-const successResponse = (operation: Operation): JsonSchema | undefined => {
+interface SuccessResponse {
+  readonly kind: ParsedOperation["responseKind"];
+  readonly schema: JsonSchema | undefined;
+}
+
+const NOTHING: SuccessResponse = { kind: undefined, schema: undefined };
+
+/**
+ * What an operation answers with. The spec writes stored bytes as `application/octet-stream`, or as a base64 string of
+ * `application/json`; only the first names what is on the wire. A text type, such as `text/csv`, is a string.
+ */
+const successResponse = (operation: Operation): SuccessResponse => {
   const codes = Object.keys(operation.responses ?? {})
     .filter((code) => SUCCESS_CODE.test(code))
     .sort();
   const [first] = codes;
   const content =
     first === undefined ? undefined : operation.responses?.[first]?.content;
-  return content ? jsonSchemaOf(content) : undefined;
+  if (content === undefined) {
+    return NOTHING;
+  }
+  const schema = jsonSchemaOf(content);
+  if (
+    schema?.contentEncoding === "base64" ||
+    (schema === undefined && "application/octet-stream" in content)
+  ) {
+    return { kind: "bytes", schema: undefined };
+  }
+  if (schema !== undefined) {
+    return { kind: "json", schema };
+  }
+  return Object.keys(content).some((type) => type.startsWith("text/"))
+    ? { kind: "json", schema: { type: "string" } }
+    : NOTHING;
 };
 
 const parseOperation = (
@@ -654,11 +680,6 @@ const parseOperation = (
   }
   const headers = parameters.filter((parameter) => parameter.in === "header");
   const response = successResponse(operation);
-  const isBytes = response?.contentEncoding === "base64";
-  let responseKind: ParsedOperation["responseKind"];
-  if (response) {
-    responseKind = isBytes ? "bytes" : "json";
-  }
   return {
     id: operation.operationId,
     tag,
@@ -674,8 +695,8 @@ const parseOperation = (
     body: jsonBody ?? (bytesBody ? { type: "string" } : undefined),
     bodyKind,
     bodyRequired: operation.requestBody?.required === true,
-    response: isBytes ? undefined : response,
-    responseKind,
+    response: response.schema,
+    responseKind: response.kind,
     idempotencyHeader: IDEMPOTENCY_HEADERS.find((name) =>
       headers.some((header) => header.name === name)
     ),

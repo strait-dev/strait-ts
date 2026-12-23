@@ -144,4 +144,36 @@ describe("signatures.json through serve()", () => {
       }
     });
   }
+
+  for (const vector of signatures.describe_cases as readonly SignatureCase[]) {
+    test(`signatures.json, a describe call: ${vector.name}`, async () => {
+      setSystemTime(new Date(vector.now * 1000));
+      const handler = serve({
+        workflows: [checkout],
+        signingSecret: vector.secrets.map((each) => each.secret),
+        apiUrl: STRAIT_API,
+        codeVersion: "2026-12-14.1",
+      });
+      const response = await handler(
+        new Request("https://app.example.com/api/strait", {
+          method: "POST",
+          headers: { "content-type": "application/json", ...vector.headers },
+          body: vector.body ?? signatures.body,
+        })
+      );
+      if (vector.want === "describe") {
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({
+          code_version: "2026-12-14.1",
+          workflows: [{ slug: "checkout" }],
+        });
+      } else if (vector.want === "invalid_signature") {
+        expect(response.status).toBe(401);
+        expect(await response.text()).not.toContain("checkout");
+      } else {
+        expect(response.status).toBe(400);
+        expect(await response.text()).toContain(vector.want);
+      }
+    });
+  }
 });

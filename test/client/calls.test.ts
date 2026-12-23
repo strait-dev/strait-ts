@@ -398,6 +398,48 @@ for (const [flavor, make] of FLAVORS) {
     });
   });
 
+  describe(`an export (${flavor})`, () => {
+    const exported = async (type: string, body: string) => {
+      const api = await start({
+        "export-runs": () => raw(200, body, { "content-type": type }),
+      });
+      return client(api, { retry: { maxRetries: 0 } }).any("export", "runs")({});
+    };
+
+    test("gives the text of a CSV or an NDJSON, also when it is empty", async () => {
+      expect(await exported("text/csv", "id,status\nrun_1,completed\n")).toBe(
+        "id,status\nrun_1,completed\n"
+      );
+      expect(await exported("text/csv; charset=utf-8", "")).toBe("");
+      expect(
+        await exported(
+          "application/x-ndjson",
+          '{"id":"run_1"}\n{"id":"run_2"}\n'
+        )
+      ).toBe('{"id":"run_1"}\n{"id":"run_2"}\n');
+    });
+
+    test("gives the value of a JSON, and refuses text of another type", async () => {
+      expect(await exported("application/json", '[{"id":"run_1"}]')).toEqual([
+        { id: "run_1" },
+      ]);
+      expect(
+        await rejection(exported("text/html", "<h1>Sign in</h1>"))
+      ).toMatchObject({ code: "strait.decode", status: 200 });
+    });
+  });
+
+  test(`an operation that answers an object does not take a CSV for it (${flavor})`, async () => {
+    const api = await start({
+      "get-run": () => raw(200, "id\nrun_1\n", { "content-type": "text/csv" }),
+    });
+    expect(
+      await rejection(
+        client(api, { retry: { maxRetries: 0 } }).any("runs", "get")(RUN)
+      )
+    ).toMatchObject({ code: "strait.decode" });
+  });
+
   describe(`a download (${flavor})`, () => {
     const download = async (
       body: string | Uint8Array,
