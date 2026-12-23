@@ -57,7 +57,7 @@ end early.
 | `signingSecret` | `STRAIT_SIGNING_SECRET` | The endpoint signing secret, or a list while one rotates. Unset accepts unsigned calls, and the log warns of it once. |
 | `workerId` | `<hostname>-<random>` | Stable id of this process, at most 128 bytes. |
 | `queues` | `["default"]` | The queues this worker takes calls from. |
-| `slots` | `8` | Calls run at once, 1 to 1024. A canceled call counts until its code returns. |
+| `slots` | `8` | Calls run at once, 1 to 1024. A call that was canceled or ran out of time counts until its code returns. |
 | `heartbeatInterval` | `"10s"` | How often the worker reports its free slots. |
 | `drainTimeout` | `"30s"` | How long a drain waits for running calls. |
 | `reconnect` | `{ initialDelay: "250ms", maxDelay: "30s", jitter: 0.25 }`, no limit | Reconnect backoff. |
@@ -170,14 +170,14 @@ Each `WorkerError` has a stable `code` and a message that says the fix.
   retry choice and data.
 - The call gets an `AbortSignal` that fires at the deadline, at the job timeout
   and when the gateway cancels the call. A canceled call sends no result.
-- **Follow the signal.** It only asks your code to stop. A canceled call keeps its
-  slot until its code returns, so that no more than `slots` calls run at once. Code
+- **Follow the signal.** It only asks your code to stop. A call that was canceled or ran out of
+  time keeps its slot until its code returns, so that no more than `slots` calls run at once. Code
   that never returns holds the slot until the process ends. Strait does not see a
   held slot: it can send this worker a call that waits for it, even when another
   worker is free, and the timeout of that call runs while it waits. Pass the signal on (`fetch(url, { signal: ctx.signal })`)
   and check `ctx.signal.aborted` in long loops. In a workflow, `step.run` gives
   its function the same signal: `step.run("export", ({ signal }) => ...)`. A drain
-  does not wait for a canceled call.
+  does not wait for such a call.
 
 ## Typed tools
 
