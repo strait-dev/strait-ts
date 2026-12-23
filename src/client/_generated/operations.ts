@@ -1316,12 +1316,17 @@ export const operations = {
     stream: false,
     pathParams: undefined,
     query: undefined,
-    headers: undefined,
+    headers: Schema.Struct({
+      /**
+       * A repeated request with the same key returns the first answer and does nothing twice.
+       */
+      "Idempotency-Key": Schema.optional(Schema.String),
+    }),
     body: ApplyBundleRequest,
     bodyKind: "json",
     response: BundleResult,
     responseKind: "json",
-    idempotencyHeader: undefined,
+    idempotencyHeader: "Idempotency-Key",
   },
   "check-bundle": {
     id: "check-bundle",
@@ -4848,12 +4853,17 @@ export const operations = {
       run_id: Ids.RunId,
     }),
     query: undefined,
-    headers: undefined,
+    headers: Schema.Struct({
+      /**
+       * A repeated request with the same key returns the first answer and does nothing twice.
+       */
+      "Idempotency-Key": Schema.optional(Schema.String),
+    }),
     body: ReplayRunRequest,
     bodyKind: "json",
     response: Run,
     responseKind: "json",
-    idempotencyHeader: undefined,
+    idempotencyHeader: "Idempotency-Key",
   },
   "reschedule-run": {
     id: "reschedule-run",

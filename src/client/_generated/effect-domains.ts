@@ -986,7 +986,7 @@ export interface EffectDomains {
     /**
      * Bulk trigger a job
      *
-     * Triggers multiple executions of a job with different payloads. With object storage, each payload over 256 KB is stored as a large value. The whole request keeps the size limit of every request, 1 MB by default.
+     * Triggers multiple executions of a job with different payloads, at most 500 in one request unless the server sets another limit with MAX_BULK_TRIGGER_ITEMS; more answer 400. With object storage, each payload over 256 KB is stored as a large value. The whole request keeps the size limit of every request, 1 MB by default.
      *
      * `POST /v2/jobs/{job_id}/bulk-trigger` (`bulk-trigger-job`)
      */
@@ -2023,7 +2023,7 @@ export interface EffectDomains {
     /**
      * Replay a run
      *
-     * Makes a new run of what an ended run executed, with the same input, and links it in replay_of_run_id. A run that has not ended answers 409 invalid_run_status. A dead letter is replayed once: the second time answers 409 with the id of the first replay in replay_run_id. It needs runs:write, or the permission to trigger what the run executes; dead-letters:replay is enough for a dead letter. A start that the kind does not have answers 422 not_supported_for_kind. The new run counts against the quotas of the project as a trigger does.
+     * Makes a new run of what an ended run executed, with the same input, and links it in replay_of_run_id. A run that has not ended answers 409 invalid_run_status. A dead letter is replayed once: the second time answers 409 with the id of the first replay in replay_run_id. It needs runs:write, or the permission to trigger what the run executes; dead-letters:replay is enough for a dead letter. A start that the kind does not have answers 422 not_supported_for_kind. The new run counts against the quotas of the project as a trigger does. A repeated request with the same Idempotency-Key returns the first answer and starts no second run.
      *
      * `POST /v2/runs/{run_id}/replay` (`replay-run`)
      */

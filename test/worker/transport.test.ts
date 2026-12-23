@@ -508,7 +508,15 @@ describe("SDK-076 and SDK-077: ack, heartbeat, result", () => {
     });
     stream.send(assignment({ assignmentId: "a-1", attempt: 1 }));
     const before = stream.all("heartbeat").length;
-    await sleep(80);
+    // Under load a heartbeat comes late, so wait for them and not for a time.
+    for (
+      let tries = 0;
+      tries < 200 && stream.all("heartbeat").length <= before + 1;
+      tries += 1
+    ) {
+      // biome-ignore lint/performance/noAwaitInLoops: it looks again after a pause
+      await sleep(10);
+    }
     expect(stream.all("heartbeat").length).toBeGreaterThan(before + 1);
     expect(stream.all("heartbeat").at(-1)?.slotsAvailable).toBe(7);
     release.open();

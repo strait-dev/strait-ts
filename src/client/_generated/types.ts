@@ -7518,6 +7518,15 @@ export interface Operations {
   readonly "apply-bundle": {
     readonly input: {
       /**
+       * The headers. The client sets `Idempotency-Key` when you give none, and sends the same key on every retry.
+       */
+      readonly headers?: {
+        /**
+         * A repeated request with the same key returns the first answer and does nothing twice.
+         */
+        readonly "Idempotency-Key"?: string | undefined;
+      } | undefined;
+      /**
        * The request body.
        */
       readonly body: ApplyBundleRequest;
@@ -10668,6 +10677,15 @@ export interface Operations {
       readonly path: {
         readonly run_id: RunId;
       };
+      /**
+       * The headers. The client sets `Idempotency-Key` when you give none, and sends the same key on every retry.
+       */
+      readonly headers?: {
+        /**
+         * A repeated request with the same key returns the first answer and does nothing twice.
+         */
+        readonly "Idempotency-Key"?: string | undefined;
+      } | undefined;
       /**
        * The request body.
        */
