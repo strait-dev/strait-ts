@@ -54,7 +54,7 @@ export interface TriggerOptions {
 /**
  * The options of a trigger of a job.
  *
- * With `debounceKey` or `batchKey` the trigger may wait in a window of the job and start no run yet, so what
+ * With `debounceKey` or `batchKey` the job may buffer the trigger, which has no run yet, so what
  * `strait.trigger` gives has to be checked with `started` first.
  *
  * @example
@@ -189,23 +189,23 @@ export interface StartedRun<Output, Failure>
 }
 
 /**
- * A trigger that Strait took and that has no run yet: it waits in the debounce window or the batch of the job.
+ * A trigger that Strait took and that has no run yet: the debounce window or the batch of its job holds it.
  *
  * @example
  * ```ts
- * import type { WaitingTrigger } from "@strait/ts";
+ * import type { BufferedTrigger } from "@strait/ts";
  *
- * const why = (trigger: WaitingTrigger) => `waits in a ${trigger.waitsFor}`;
+ * const why = (trigger: BufferedTrigger) => `held by a ${trigger.bufferedBy}`;
  * ```
  */
-export interface WaitingTrigger {
+export interface BufferedTrigger {
+  /** What holds the trigger. */
+  readonly bufferedBy: "batch" | "debounce";
   readonly started: false;
-  /** What the trigger waits in. */
-  readonly waitsFor: "batch" | "debounce";
 }
 
 /**
- * What a trigger gives: a run, or also a {@link WaitingTrigger} when the job or the options can make it wait. An option
+ * What a trigger gives: a run, or also a {@link BufferedTrigger} when the job or the options can buffer it. An option
  * that may be set counts as set. `Starts` is where the settings of a job have their say.
  *
  * @example
@@ -213,7 +213,7 @@ export interface WaitingTrigger {
  * import type { Triggered } from "@strait/ts";
  *
  * type Plain = Triggered<string, never, "always", undefined>; // StartedRun<string, never>
- * type Keyed = Triggered<string, never, "always", "user-1">; // StartedRun<string, never> | WaitingTrigger
+ * type Keyed = Triggered<string, never, "always", "user-1">; // StartedRun<string, never> | BufferedTrigger
  * ```
  */
 export type Triggered<
@@ -223,7 +223,7 @@ export type Triggered<
   Keys extends string | undefined,
 > = [S, Keys] extends ["always", undefined]
   ? StartedRun<Output, Failure>
-  : StartedRun<Output, Failure> | WaitingTrigger;
+  : StartedRun<Output, Failure> | BufferedTrigger;
 
 /**
  * A declared error as a reader sees it who has only the type of an app: its type is known, and its data is not checked,

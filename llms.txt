@@ -115,7 +115,7 @@ Strait runs your code on your infrastructure. Two modes:
 
 ## Typed Calls
 
-- `client.trigger(definition, input, options?)`: starts a run of a job or a workflow. Gives `{ started: true, id, output(), result(), messages() }`; with `debounceKey` or `batchKey` it may be `{ started: false, waitsFor }`
+- `client.trigger(definition, input, options?)`: starts a run of a job or a workflow. Gives `{ started: true, id, output(), result(), messages() }`; with `debounceKey` or `batchKey` it may be `{ started: false, bufferedBy }`
 - `client.run(definition, runId)`: the same run handle for a run that exists
 - `client.sendEvent(event(params), payload, { dedupeKey? })`: sends an event of `defineEvent`
 - `createClient<App>().app.jobs[slug]` and `.app.workflows[slug]`: `trigger(input, options?)` and `run(runId)`, for code that has only the type of `defineApp`

@@ -72,7 +72,7 @@ interface Handle {
 }
 type Given = Partial<Handle> & {
   readonly started?: boolean;
-  readonly waitsFor?: string;
+  readonly bufferedBy?: string;
 };
 interface Remote {
   readonly run: (id: RunId) => Handle;
@@ -397,22 +397,19 @@ for (const [flavor, make] of [
     test.each([
       ["debounced", "debounce", "debounceKey"],
       ["buffered", "batch", "batchKey"],
-    ])(
-      "a trigger that is %s waits, with no run",
-      async (flag, waitsFor, key) => {
-        const waiting = answer(201, { idempotency_hit: false, [flag]: true });
-        await withApi({ ...JOB, "trigger-job": () => waiting }, async (api) => {
-          const calls = make(api.url);
-          expect(
-            await calls.trigger(charge, { cents: "5" }, { [key]: "k" })
-          ).toEqual({ started: false, waitsFor });
-          // Without a key the types promise a run, so the call may not give a value that has none.
-          expect(
-            await rejection(calls.trigger(charge, { cents: "5" }))
-          ).toMatchObject({ code: "strait.trigger_waits", field: key });
-        });
-      }
-    );
+    ])("a trigger that is %s has no run yet", async (flag, bufferedBy, key) => {
+      const waiting = answer(201, { idempotency_hit: false, [flag]: true });
+      await withApi({ ...JOB, "trigger-job": () => waiting }, async (api) => {
+        const calls = make(api.url);
+        expect(
+          await calls.trigger(charge, { cents: "5" }, { [key]: "k" })
+        ).toEqual({ started: false, bufferedBy });
+        // Without a key the types promise a run, so the call may not give a value that has none.
+        expect(
+          await rejection(calls.trigger(charge, { cents: "5" }))
+        ).toMatchObject({ code: "strait.trigger_buffered", field: key });
+      });
+    });
   });
 
   describe(`trigger of a workflow (${flavor})`, () => {

@@ -300,7 +300,7 @@ Never print or commit `STRAIT_API_KEY` or `STRAIT_SIGNING_SECRET`.
 | `strait.missing_run_token` | A proxy dropped `X-Run-Token`: forward headers unchanged. |
 | `strait.invalid_step` | Two steps at once on one branch, the outer `step` in a branch, or a bad name or duration. |
 | `strait.run_failed` | The run ended without an output: the message says why. Declare the error to get it typed. |
-| `strait.trigger_waits` | The job has a debounce or batch window. Pass `debounceKey` or `batchKey`, and do not trigger again. |
+| `strait.trigger_buffered` | The job buffers its triggers, with a debounce window or a batch. Pass `debounceKey` or `batchKey`, and do not trigger again. |
 | `strait.step_not_awaited` | `await` the step the message names, or give parallel steps to `step.all`. |
 | `strait.invalid_result` | A saved result, an event payload or the output of a child does not fit its schema. The message names the step and the field. |
 | `code_changed` | The message names the steps that differ. Move clocks and random values into `step.run`, use `step.patched()` for a change, or deploy it as a new code version. |

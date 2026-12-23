@@ -143,7 +143,7 @@ export type {
   SendEventOptions,
   SentEvent,
   TriggerOptions,
-  WaitingTrigger,
+  BufferedTrigger,
 } from "../trigger/types";
 export {
   type AnyDeclaredError,

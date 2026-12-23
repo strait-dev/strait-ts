@@ -73,7 +73,7 @@ export const SDK_ERROR_CODES = [
   "strait.already_finished",
   "strait.missing_run_token",
   "strait.run_failed",
-  "strait.trigger_waits",
+  "strait.trigger_buffered",
   "strait.invalid_output",
   "strait.replay_exhausted",
   "strait.replay_mismatch",
@@ -150,8 +150,8 @@ const FIXES: Readonly<Record<string, string>> = {
     "Forward every X-* and Strait-* header of the call to serve() unchanged: check the proxy, load balancer or host in front of it.",
   "strait.run_failed":
     "Read the run with client.runs.get or in the dashboard. To get the error of the code typed, declare it with defineError and list it in errors.",
-  "strait.trigger_waits":
-    "Do not trigger again: the run starts when the window ends. Pass debounceKey or batchKey, so the types say that there may be no run yet.",
+  "strait.trigger_buffered":
+    "Do not trigger again: the run starts when the job lets the buffered trigger go. Pass debounceKey or batchKey, so the types say that there may be no run yet.",
   "strait.invalid_output":
     "The code that ran has another output schema than the one that reads it. Deploy both with the same definition.",
   "strait.replay_exhausted":

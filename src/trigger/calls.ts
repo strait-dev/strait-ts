@@ -34,11 +34,11 @@ import { WorkflowError } from "../workflow/authoring/workflow-error";
 import { WorkflowFailure } from "../workflow/errors";
 import { toJson } from "../workflow/protocol/json";
 import type {
+  BufferedTrigger,
   JobTriggerOptions,
   RunMessage,
   SendEventOptions,
   SentEvent,
-  WaitingTrigger,
 } from "./types";
 
 /** What the calls read of a definition. One that only a type names has its kind and slug. */
@@ -62,7 +62,7 @@ export interface AnyHandle {
 
 /** What a trigger gives, with nothing said of its types. */
 export type AnyTriggered =
-  (AnyHandle & { readonly started: true }) | WaitingTrigger;
+  (AnyHandle & { readonly started: true }) | BufferedTrigger;
 
 /** The typed calls of a client, with nothing said of their types. */
 export interface Calls {
@@ -434,15 +434,15 @@ export const makeCalls = (client: EffectDomains & EffectHelpers): Calls => {
     if (answer.id !== undefined && answer.id !== "") {
       return { ...handleOf(target, answer.id), started: true } as const;
     }
-    const waitsFor = answer.buffered === true ? "batch" : "debounce";
+    const bufferedBy = answer.buffered === true ? "batch" : "debounce";
     if (options.batchKey === undefined && options.debounceKey === undefined) {
       return yield* straitError(
-        "strait.trigger_waits",
-        `Strait took the trigger of "${target.slug}", and it has no run yet: the job has a ${waitsFor} window`,
-        { field: `${waitsFor}Key` }
+        "strait.trigger_buffered",
+        `Strait took the trigger of "${target.slug}", and it has no run yet: a ${bufferedBy} of the job holds it`,
+        { field: `${bufferedBy}Key` }
       );
     }
-    return { started: false, waitsFor } as const;
+    return { started: false, bufferedBy } as const;
   });
 
   const sendEvent: Calls["sendEvent"] = Effect.fn("strait.sendEvent")(

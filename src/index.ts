@@ -133,6 +133,6 @@ export type {
   StartedRun,
   Triggered,
   TriggerOptions,
-  WaitingTrigger,
+  BufferedTrigger,
 } from "./trigger/types";
 export * from "./workflow/index";

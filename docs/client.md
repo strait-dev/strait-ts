@@ -77,7 +77,7 @@ await createClient().trigger(
 Jobs and workflows take `idempotencyKey`, `concurrencyKey`, `priority` and `ttl`. Only jobs take `startAt`, `tags`,
 `maxAttempts`, `debounceKey` and `batchKey`.
 
-With `debounceKey` or `batchKey` the trigger may wait in a window of the job, with no run yet. The types say so:
+With `debounceKey` or `batchKey` the job may buffer the trigger, which has no run yet. The types say so:
 
 ```ts
 import { createClient } from "@strait/ts";
@@ -87,12 +87,12 @@ const trigger = await createClient().trigger(summarize, { text: "draft 2" }, { d
 if (trigger.started) {
   console.log(trigger.id);
 } else {
-  console.log(`waits: ${trigger.waitsFor}`);
+  console.log(`buffered by a ${trigger.bufferedBy}`);
 }
 ```
 
-A job that has such a window makes every trigger wait. Without one of the two keys, that trigger rejects with
-`strait.trigger_waits`: Strait took it, so do not send it again.
+A job with a debounce window or a batch buffers every trigger. Without one of the two keys, that trigger rejects with
+`strait.trigger_buffered`: Strait took it, so do not send it again.
 
 ## With only the type of the app
 

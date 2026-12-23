@@ -10,4 +10,4 @@ Trigger jobs and workflows with their types. `docs/client.md` is the guide.
 - `strait.sendEvent(approved({ orderId }), payload)` sends an event of `defineEvent`, after a check of its payload.
 - `createClient<typeof app>()` gives `strait.app.jobs["send-email"].trigger(input)` and the same for workflows, to code that has only the type of the app.
 - `makeClient` of `@strait/ts/effect` has the same calls as Effects and Streams.
-- New error codes: `strait.run_failed`, `strait.trigger_waits` and `strait.invalid_output`.
+- New error codes: `strait.run_failed`, `strait.trigger_buffered` and `strait.invalid_output`.

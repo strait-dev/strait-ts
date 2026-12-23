@@ -24,13 +24,13 @@ import type { EventRef } from "../definition/event";
 import type { AnyJob } from "../job/types";
 import type { AnyWorkflow } from "../workflow/authoring/types";
 import type {
+  BufferedTrigger,
   GiveCreateClientTheTypeOfYourApp,
   OptionsOf,
   RemoteErrorOf,
   RunMessage,
   SendEventOptions,
   SentEvent,
-  WaitingTrigger,
 } from "./types";
 
 /**
@@ -74,13 +74,13 @@ export interface EffectStartedRun<Output, Failure>
 }
 
 /**
- * What a trigger gives: a run, or also a `WaitingTrigger` when the job or the options can make it wait.
+ * What a trigger gives: a run, or also a `BufferedTrigger` when the job or the options can buffer it.
  *
  * @example
  * ```ts
  * import type { Triggered } from "@strait/ts/effect";
  *
- * type Keyed = Triggered<string, never, "always", "user-1">; // StartedRun<string, never> | WaitingTrigger
+ * type Keyed = Triggered<string, never, "always", "user-1">; // StartedRun<string, never> | BufferedTrigger
  * ```
  */
 export type EffectTriggered<
@@ -90,7 +90,7 @@ export type EffectTriggered<
   Keys extends string | undefined,
 > = [S, Keys] extends ["always", undefined]
   ? EffectStartedRun<Output, Failure>
-  : EffectStartedRun<Output, Failure> | WaitingTrigger;
+  : EffectStartedRun<Output, Failure> | BufferedTrigger;
 
 /**
  * One job or workflow of `client.app`, by its type only.
