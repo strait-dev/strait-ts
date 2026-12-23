@@ -486,22 +486,28 @@ for (const [flavor, make] of FLAVORS) {
       return {
         route,
         status: Number(status),
+        // An answer with JSON next to CSV is JSON when no format is asked for.
+        text: response?.schema === undefined ? response?.text : undefined,
         body:
           response?.schema === undefined
-            ? undefined
+            ? response?.text && "id\nrun_1\n"
             : sampleOf(response.schema),
       };
     };
     const api = await start(
       Object.fromEntries(
         table.map((each) => {
-          const { status, body } = success(each.id);
+          const { status, body, text } = success(each.id);
           return [
             each.id,
-            () =>
-              each.responseKind === "bytes"
-                ? raw(status, STORED)
-                : answer(status, body),
+            () => {
+              if (each.responseKind === "bytes") {
+                return raw(status, STORED);
+              }
+              return text === undefined
+                ? answer(status, body)
+                : raw(status, String(body), { "content-type": text });
+            },
           ];
         })
       )

@@ -1175,7 +1175,10 @@ export const operations = {
     query: Schema.Struct({
       from: Schema.optional(Schema.String),
       to: Schema.optional(Schema.String),
-      format: Schema.optional(Schema.String),
+      /**
+       * json when it is not given
+       */
+      format: Schema.optional(Schema.Literals(["json", "ndjson", "csv"])),
       actor_id: Schema.optional(Schema.String),
       resource_type: Schema.optional(Schema.String),
       /**
@@ -2166,7 +2169,10 @@ export const operations = {
     stream: false,
     pathParams: undefined,
     query: Schema.Struct({
-      format: Schema.optional(Schema.String),
+      /**
+       * json when it is not given
+       */
+      format: Schema.optional(Schema.Literals(["json", "ndjson"])),
     }),
     headers: undefined,
     body: undefined,
@@ -2184,7 +2190,10 @@ export const operations = {
     stream: false,
     pathParams: undefined,
     query: Schema.Struct({
-      format: Schema.optional(Schema.String),
+      /**
+       * json when it is not given
+       */
+      format: Schema.optional(Schema.Literals(["json", "ndjson"])),
     }),
     headers: undefined,
     body: undefined,
@@ -2202,7 +2211,10 @@ export const operations = {
     stream: false,
     pathParams: undefined,
     query: Schema.Struct({
-      format: Schema.optional(Schema.String),
+      /**
+       * json when it is not given
+       */
+      format: Schema.optional(Schema.Literals(["json", "ndjson", "csv"])),
       from: Schema.optional(Schema.String),
       to: Schema.optional(Schema.String),
     }),
@@ -5862,12 +5874,15 @@ export const operations = {
     query: Schema.Struct({
       from: Schema.optional(Schema.String),
       to: Schema.optional(Schema.String),
-      format: Schema.optional(Schema.String),
+      /**
+       * csv when it is not given
+       */
+      format: Schema.optional(Schema.Literal("csv")),
     }),
     headers: undefined,
     body: undefined,
     bodyKind: undefined,
-    response: Schema.Unknown,
+    response: Schema.String,
     responseKind: "json",
     idempotencyHeader: undefined,
   },

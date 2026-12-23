@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { BunServices } from "@effect/platform-bun";
-import { Effect, FileSystem, Path } from "effect";
+import { Effect, FileSystem, Path, Schema } from "effect";
 import shapes from "../contracts/protocol/shapes.json";
 import {
   domainName,
@@ -13,6 +13,7 @@ import {
   render,
 } from "../scripts/generate-contracts";
 import { operations } from "../src/client/_generated/operations";
+import type { Operations } from "../src/client/_generated/types";
 import { ENDED_RUN_STATUSES } from "../src/client/status";
 
 const root = `${import.meta.dir}/..`;
@@ -36,55 +37,18 @@ describe("generated REST client", () => {
     expect(stale).toEqual([]);
   });
 
-  test("a download and a CSV export keep their types when the spec names what is on the wire", async () => {
-    const files = await Effect.runPromise(
-      Effect.gen(function* () {
-        const spec = yield* readSpec(root);
-        const answers = (
-          of: (id: string) => Readonly<Record<string, object>> | undefined
-        ) =>
-          Object.fromEntries(
-            Object.entries(spec.paths).map(([route, item]) => {
-              const id = item.get?.operationId;
-              const content = id === undefined ? undefined : of(id);
-              return [
-                route,
-                content === undefined
-                  ? item
-                  : {
-                      ...item,
-                      get: { ...item.get, responses: { "200": { content } } },
-                    },
-              ];
-            })
-          );
-        const binary = { schema: { type: "string", format: "binary" } };
-        const paths = answers((id) => {
-          if (id === "export-usage") {
-            return { "text/csv": { schema: { type: "string" } } };
-          }
-          return id.startsWith("download-run-") || id === "sdk-read-value"
-            ? { "application/octet-stream": binary }
-            : undefined;
-        });
-        return {
-          now: yield* render(spec),
-          proposed: yield* render({ ...spec, paths } as typeof spec),
-        };
-      }).pipe(Effect.provide(BunServices.layer))
-    );
-    const file = "src/client/_generated/types.ts";
-    const changed = (files.proposed[file] ?? "")
-      .split("\n")
-      .filter((line) => !(files.now[file] ?? "").split("\n").includes(line));
-    expect(files.now[file]?.match(/Uint8Array;/gu)).toHaveLength(5);
-    expect(files.proposed[file]?.match(/Uint8Array;/gu)).toHaveLength(5);
-    expect(changed.filter((line) => line.includes("void"))).toEqual([]);
-    const kinds = (text: string | undefined) =>
-      text?.match(/responseKind: "bytes"/gu)?.length;
-    const table = "src/client/_generated/operations.ts";
-    expect(kinds(files.now[table])).toBe(4);
-    expect(kinds(files.proposed[table])).toBe(4);
+  test("a download gives bytes and a CSV export gives text", () => {
+    const kindOf = (id: keyof typeof operations) => operations[id].responseKind;
+    for (const id of [
+      "download-run-payload",
+      "download-run-result",
+      "download-run-value",
+      "sdk-read-value",
+    ] as const) {
+      expect(kindOf(id)).toBe("bytes");
+    }
+    const usage: Operations["export-usage"]["output"] = "day,runs\n";
+    expect(Schema.is(operations["export-usage"].response)(usage)).toBe(true);
   });
 
   test("a domain comes from the tag and a method from the operation id without the noun", () => {

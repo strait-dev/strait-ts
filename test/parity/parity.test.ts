@@ -13,6 +13,7 @@ import {
   WorkflowError,
 } from "../../src/workflow/index";
 import type * as Wire from "../../src/workflow/protocol/wire";
+import { syncDigest } from "../support/digest";
 import type { AnyWorkflow } from "../workflow/drive";
 import { baseCall, Drive } from "../workflow/drive";
 import type { Flavor, Op, Ran } from "../workflow/interpret";
@@ -58,6 +59,7 @@ const runCalls = async (
   ran: Ran
 ): Promise<Trace> => {
   const drive = new Drive({
+    digest: syncDigest,
     ...(plan.call === undefined ? {} : { call: plan.call }),
     ...(plan.script === undefined ? {} : { script: plan.script }),
     ...(plan.journal === undefined ? {} : { journal: plan.journal }),
