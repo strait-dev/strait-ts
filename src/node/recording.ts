@@ -109,6 +109,58 @@ const bodyOf = (text: string): Effect.Effect<unknown> =>
     ? Effect.succeed(undefined)
     : decodeText(text).pipe(Effect.orElseSucceed(() => text));
 
+const HIDDEN = "[secret]";
+const SECRET_HEADERS = [
+  "authorization",
+  "cookie",
+  "proxy-authorization",
+  "set-cookie",
+  "x-api-key",
+  "x-run-token",
+];
+const SECRET_FIELDS: ReadonlySet<string> = new Set([
+  "endpoint_signing_secret",
+  "signing_secret",
+]);
+
+/** The headers without the values that let somebody call Strait: a recording is a file that people commit. */
+const safeHeaders = (given: ConstructorParameters<typeof Headers>[0]) => {
+  const headers = new Headers(given);
+  for (const name of SECRET_HEADERS) {
+    if (headers.has(name)) {
+      headers.set(name, HIDDEN);
+    }
+  }
+  return Object.fromEntries(headers.entries());
+};
+
+/** A JSON body without the signing secrets in it. */
+const safeBody = (body: unknown): unknown => {
+  if (Array.isArray(body)) {
+    return body.map(safeBody);
+  }
+  return typeof body === "object" &&
+    body !== null &&
+    Object.getPrototypeOf(body) === Object.prototype
+    ? Object.fromEntries(
+        Object.entries(body).map(([name, value]) => [
+          name,
+          SECRET_FIELDS.has(name) && value !== null ? HIDDEN : safeBody(value),
+        ])
+      )
+    : body;
+};
+
+/** The text of a body that `fetch` was given as text or as bytes. */
+const textOf = (body: unknown): string | undefined => {
+  if (typeof body === "string") {
+    return body;
+  }
+  return body instanceof Uint8Array || body instanceof ArrayBuffer
+    ? new TextDecoder().decode(body)
+    : undefined;
+};
+
 /** Runs an Effect of the recorder: its value, or a rejection with the cause of its failure. */
 const run = <A>(
   effect: Effect.Effect<A, FetchFailed | StraitError>
@@ -128,8 +180,9 @@ const record = Effect.fnUntraced(function* (
   init: Parameters<FetchLike>[1]
 ) {
   const requestBody = init?.body;
+  const requestText = textOf(requestBody);
   const body =
-    typeof requestBody === "string" ? yield* bodyOf(requestBody) : requestBody;
+    requestText === undefined ? requestBody : yield* bodyOf(requestText);
   const start = yield* Clock.currentTimeMillis;
   const response = yield* Effect.tryPromise({
     try: () => baseFetch(input, init),
@@ -144,16 +197,13 @@ const record = Effect.fnUntraced(function* (
     request: {
       method: init?.method ?? "GET",
       url: String(input),
-      headers:
-        init?.headers === undefined
-          ? {}
-          : Object.fromEntries(new Headers(init.headers).entries()),
-      body,
+      headers: safeHeaders(init?.headers),
+      body: safeBody(body),
     },
     response: {
       status: response.status,
-      headers: Object.fromEntries(response.headers.entries()),
-      body: yield* bodyOf(text),
+      headers: safeHeaders(response.headers),
+      body: safeBody(yield* bodyOf(text)),
     },
     durationMs,
   });
@@ -209,6 +259,9 @@ const save = Effect.fnUntraced(function* (
  * in-memory recording. Call `getRecording()` to retrieve the captured
  * interactions, or `saveToFile(path)` to persist them as JSON. A failed
  * write rejects with a `StraitError` of code `strait.invalid_input`.
+ *
+ * The API key, cookies, run tokens and signing secrets are recorded as `[secret]`. All other data of an answer is
+ * recorded as it came, so read the file before you commit it.
  *
  * @param baseFetch - The underlying fetch implementation to wrap.
  * @returns An object with the recording fetch, accessor, and file saver.

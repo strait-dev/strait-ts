@@ -2,6 +2,11 @@
   "name": "create-strait",
   "version": "0.1.0",
   "description": "Makes a new Strait project from a template: worker, serve-hono, serve-bun, serve-vercel or serve-cloudflare.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/strait-dev/strait-ts.git",
+    "directory": "packages/create-strait"
+  },
   "type": "module",
   "bin": {
     "create-strait": "./dist/index.js"

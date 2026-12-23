@@ -290,4 +290,12 @@ describe("a browser", () => {
     ).toBe(false);
     expect(isBrowser({})).toBe(false);
   });
+
+  test("a Web Worker of a page is a browser, and Cloudflare and Deno are not", () => {
+    const scope = (userAgent: string) =>
+      isBrowser({ WorkerGlobalScope: class {}, navigator: { userAgent } });
+    expect(scope("Mozilla/5.0 (Macintosh) Chrome/143.0")).toBe(true);
+    expect(scope("Cloudflare-Workers")).toBe(false);
+    expect(scope("Deno/2.6.0")).toBe(false);
+  });
 });

@@ -2,6 +2,11 @@
   "name": "@strait/react",
   "version": "0.7.0",
   "private": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/strait-dev/strait-ts.git",
+    "directory": "packages/react"
+  },
   "sideEffects": false,
   "type": "module",
   "exports": {

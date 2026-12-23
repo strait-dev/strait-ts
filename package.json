@@ -3,6 +3,10 @@
   "version": "0.7.2",
   "private": false,
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/strait-dev/strait-ts.git"
+  },
   "sideEffects": false,
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",

@@ -28,9 +28,9 @@ const EDGE_ENTRIES = [
  * the lockfile, so the number does not move with the Bun version. Raised in phase 3 of 0.8.0 by the bytes of
  * the settings: the describe answer and the code version hash have the settings and the schedules that code sets, so
  * the module that checks them and gives their wire form is in serve() now. No code of `register` is, which the test
- * below checks. Raise it only with a reason in the commit.
+ * below checks. Raised by 300 bytes for the body reader that counts, of which 159 were needed. Raise it only with a reason in the commit.
  */
-const SERVE_GZIP_BUDGET = 98_100;
+const SERVE_GZIP_BUDGET = 98_400;
 
 const NODE_BUILTINS = new Set(builtinModules);
 

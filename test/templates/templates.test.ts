@@ -7,6 +7,7 @@
  */
 import { afterAll, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
+import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { file } from "bun";
 import { eachAtMost } from "../runtimes/matrix/app";
@@ -68,6 +69,25 @@ const serveOn = async (
   return { port, server };
 };
 
+/** The addresses of this machine on its networks at which something answers on a port. */
+const reachable = async (port: number): Promise<readonly string[]> => {
+  const addresses = Object.values(networkInterfaces())
+    .flatMap((each) => each ?? [])
+    .filter(({ family, internal }) => family === "IPv4" && !internal)
+    .map(({ address }) => address);
+  const answers = await Promise.all(
+    addresses.map((address) =>
+      fetch(`http://${address}:${port}/`, {
+        signal: AbortSignal.timeout(2000),
+      }).then(
+        () => [address],
+        () => []
+      )
+    )
+  );
+  return answers.flat();
+};
+
 const checkServe = async (project: Project, template: Template) => {
   const written = () =>
     Promise.all(
@@ -81,6 +101,9 @@ const checkServe = async (project: Project, template: Template) => {
     const output = await must(project, "call", { PORT: `${local.port}` });
     expect(output).toContain('200 {"summary":"Hello from Strait"}');
     expect(local.server.output()).toContain("STRAIT SIGNATURE CHECK IS OFF");
+    if (template === "serve-hono" || template === "serve-bun") {
+      expect(await reachable(local.port)).toEqual([]);
+    }
   } finally {
     await local.server.stop();
   }

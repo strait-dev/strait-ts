@@ -29,6 +29,7 @@ import type { DefinitionsDocument } from "../register/definitions";
 import type { StandardSchemaV1 } from "../standard-schema";
 import { apiUrlFromEnv } from "../strait-env";
 import { verifyRequest } from "../verify";
+import { readAtMost } from "./body";
 import {
   DESCRIBE_RUN_PREFIX,
   decodeDescribeBody,
@@ -226,25 +227,6 @@ const strait = (
   message: string,
   retry: boolean
 ): DeclaredErrorWire => ({ type, message, retry });
-
-/** Reads the body once, up to the call limit. */
-const readBody = Effect.fn("strait.serve.readBody")(function* (
-  request: Request
-) {
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > Limit.callBytes) {
-    return Option.none<Uint8Array>();
-  }
-  const bytes = new Uint8Array(
-    yield* Effect.tryPromise({
-      try: () => request.arrayBuffer(),
-      catch: () => "unreadable" as const,
-    })
-  );
-  return bytes.length > Limit.callBytes
-    ? Option.none<Uint8Array>()
-    : Option.some(bytes);
-});
 
 const integer = (value: string | null, fallback: number) => {
   const parsed = value === null ? Number.NaN : Number(value);
@@ -444,11 +426,12 @@ const failureOf = (
   const message =
     thrown instanceof Error
       ? `${thrown.name}: ${thrown.message}`
-      : `The job threw a value that is not an Error: ${cutSecrets(
-          thrownText(thrown),
-          [...config.knownSecrets, ...seen.attempt.secrets]
-        )}`;
-  return errorResponse(500, "strait.job_failed", message.slice(0, 1024));
+      : `The job threw a value that is not an Error: ${thrownText(thrown)}`;
+  const safe = cutSecrets(message, [
+    ...config.knownSecrets,
+    ...seen.attempt.secrets,
+  ]);
+  return errorResponse(500, "strait.job_failed", safe.slice(0, 1024));
 };
 
 /** The answer of a job's output: inline JSON, or a value reference above the inline limit. */
@@ -755,9 +738,7 @@ export const handle = Effect.fn("strait.serve")(function* (
       }
     );
   }
-  const body = yield* readBody(request).pipe(
-    Effect.orElseSucceed(() => Option.none<Uint8Array>())
-  );
+  const body = yield* Effect.option(readAtMost(request, Limit.callBytes));
   if (Option.isNone(body)) {
     return yield* errorResponse(
       413,

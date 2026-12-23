@@ -126,6 +126,29 @@ export const signedRequest = async (options: CallOptions = {}) => {
   });
 };
 
+/** A call that nobody signed, whose body says no length and goes on for 64 MiB. `sent` gives the bytes it was asked for. */
+export const endlessRequest = () => {
+  const chunk = new Uint8Array(65_536).fill(120);
+  let sent = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull: (controller) => {
+      if (sent >= 64 * 1024 * 1024) {
+        controller.close();
+        return;
+      }
+      sent += chunk.length;
+      controller.enqueue(chunk);
+    },
+  });
+  const init: RequestInit & { duplex: "half" } = {
+    method: "POST",
+    headers: { "x-run-id": "run_1" },
+    body,
+    duplex: "half",
+  };
+  return { request: new Request(jobUrl("j"), init), sent: () => sent };
+};
+
 export type Recorded = { input: unknown; ctx: CallContext };
 
 /** A job that records each call and answers with `answer(input)`. */

@@ -202,10 +202,10 @@ const failedThrown = (
       onSome: (info) => failedDeclared(info),
       onNone: () =>
         CallFailed.make({
-          message:
-            error instanceof Error
-              ? error.message
-              : cutSecrets(thrownText(error), knownSecrets),
+          message: cutSecrets(
+            error instanceof Error ? error.message : thrownText(error),
+            knownSecrets
+          ),
           retry: true,
         }),
     }),

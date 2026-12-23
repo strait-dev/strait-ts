@@ -8,6 +8,8 @@
  */
 import type { LoggerOption } from "../log/logger";
 import { makeLog } from "../log/logger";
+import { concat } from "./body";
+import { Limit } from "./protocol";
 
 /** The part of Node's `IncomingMessage` the adapters read, with what body parsers leave on it. */
 export type NodeRequest = AsyncIterable<Uint8Array | string> & {
@@ -33,18 +35,6 @@ export type NodeResponse = {
 
 const encoder = new TextEncoder();
 
-const concat = (chunks: readonly Uint8Array[]) => {
-  const out = new Uint8Array(
-    chunks.reduce((size, chunk) => size + chunk.length, 0)
-  );
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return out;
-};
-
 /** The body bytes of `req`, or `undefined` when a parser consumed them and kept no raw copy. */
 const rawBody = async (req: NodeRequest): Promise<Uint8Array | undefined> => {
   if (req.rawBody !== undefined) {
@@ -66,8 +56,15 @@ const rawBody = async (req: NodeRequest): Promise<Uint8Array | undefined> => {
     return;
   }
   const chunks: Uint8Array[] = [];
+  let size = 0;
   for await (const chunk of req) {
-    chunks.push(typeof chunk === "string" ? encoder.encode(chunk) : chunk);
+    // Past the limit nothing is kept, and serve() refuses the call by its size. Leaving the loop would close the
+    // connection before the answer.
+    if (size <= Limit.callBytes) {
+      const bytes = typeof chunk === "string" ? encoder.encode(chunk) : chunk;
+      size += bytes.length;
+      chunks.push(bytes);
+    }
   }
   return concat(chunks);
 };
