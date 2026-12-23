@@ -1,4 +1,4 @@
-import { type App, chargeCard, type checkout, orderApproved, sendReceipt } from "@shop/jobs";
+import { type App, chargeCard, type checkout, countStock, orderApproved, sendReceipt } from "@shop/jobs";
 import { createClient, type InputOf, type RunId } from "@strait/ts";
 
 /** The type of the app gives `strait.app`. A call with a definition needs no type. */
@@ -47,6 +47,19 @@ export const charge = async (input: InputOf<typeof chargeCard>) => {
   const { data } = ended.error;
   //=> [client.result.error-data] data: { last4: string }
   return data;
+};
+
+/** Asks for a count of the stock. The job has a batch, so a trigger may wait for others and give no run yet. */
+export const askForCount = async (product: string) => {
+  const triggered = await strait.trigger(countStock, { product });
+  if (!triggered.started) {
+    const waits = triggered.bufferedBy;
+    //=> [client.trigger.held] waits: "batch" | "debounce"
+    return waits;
+  }
+  const result = await triggered.output();
+  //=> [client.trigger.held-output] result: { products: string[] }
+  return result.products;
 };
 
 /** Accepts a large order. The payload is checked with the schema of the event. */
