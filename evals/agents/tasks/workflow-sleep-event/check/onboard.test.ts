@@ -2,10 +2,10 @@ import { expect, test } from "bun:test";
 import { testWorkflow } from "@strait/ts/testing";
 import { onboardUser } from "../src/workflows";
 
-const start = () => testWorkflow(onboardUser as never, { input: { userId: "u_1" } } as never) as ReturnType<typeof testWorkflow>;
+const start = () => testWorkflow(onboardUser, { input: { userId: "u_1" } });
 
 test("the workflow is named onboard-user", () => {
-  expect((onboardUser as { slug: string }).slug).toBe("onboard-user");
+  expect(onboardUser.slug).toBe("onboard-user");
 });
 
 test("a user who verifies after the day of sleep is verified", async () => {
@@ -14,7 +14,7 @@ test("a user who verifies after the day of sleep is verified", async () => {
   const afterSleep = await run.advance("1d");
   expect(afterSleep.status).toBe("waiting");
   expect(afterSleep.waits.some((wait) => wait.kind === "event" && wait.event === "user.verified")).toBe(true);
-  const done = await run.sendEvent("user.verified", { userId: "u_1" });
+  const done = await run.sendEvent({ event: "user.verified" }, { userId: "u_1" });
   expect(done.status).toBe("completed");
   expect(done.output).toEqual({ status: "verified", accountId: "acc_u_1" });
   expect(run.journal().some((row) => row.name === "send-reminder")).toBe(false);

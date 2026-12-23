@@ -86,6 +86,7 @@
     "paths": [
       "WorkflowError.data",
       "WorkflowError.constructor.options.data",
+      "UndeclaredTestError.undeclaredData",
       "HandlerFailed.cause",
       "JobOutcome.cause",
       "straitError.extra.cause",

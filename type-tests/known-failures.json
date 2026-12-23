@@ -1,47 +1,5 @@
 [
   {
-    "id": "test-job.error.data",
-    "state": "not-exact",
-    "why": "The test helpers do not carry the declared errors, the outputs of children and the payloads of events.",
-    "until": "phase 2"
-  },
-  {
-    "id": "test-workflow.error.data",
-    "state": "not-exact",
-    "why": "The test helpers do not carry the declared errors, the outputs of children and the payloads of events.",
-    "until": "phase 2"
-  },
-  {
-    "id": "promise.test-workflow.wrong-event-payload",
-    "state": "accepted",
-    "why": "An event has no definition: its key is any string and its payload `unknown`.",
-    "until": "phase 2"
-  },
-  {
-    "id": "public.unknown.TestError.data",
-    "state": "public",
-    "why": "The test helpers do not carry the declared errors, the outputs of children and the payloads of events.",
-    "until": "phase 2"
-  },
-  {
-    "id": "public.unknown.InvokeResult.output",
-    "state": "public",
-    "why": "The test helpers do not carry the declared errors, the outputs of children and the payloads of events.",
-    "until": "phase 2"
-  },
-  {
-    "id": "public.unknown.InvokeResult.error.data",
-    "state": "public",
-    "why": "The test helpers do not carry the declared errors, the outputs of children and the payloads of events.",
-    "until": "phase 2"
-  },
-  {
-    "id": "public.unknown.TestRun.sendEvent.payload",
-    "state": "public",
-    "why": "The test helpers do not carry the declared errors, the outputs of children and the payloads of events.",
-    "until": "phase 2"
-  },
-  {
     "id": "casts.evals/agents/shared/children.ts",
     "state": "3",
     "why": "The hidden checks import an answer that is not there yet, and cast what they get.",
@@ -52,12 +10,6 @@
     "state": "3",
     "why": "The hidden checks import an answer that is not there yet, and cast what they get.",
     "until": "phase 6"
-  },
-  {
-    "id": "casts.evals/agents/tasks/workflow-sleep-event/check/onboard.test.ts",
-    "state": "2",
-    "why": "An event has no definition: its key is any string and its payload `unknown`.",
-    "until": "phase 2"
   },
   {
     "id": "casts.evals/agents/tasks/migrate-v1/check/migrate.test.ts",

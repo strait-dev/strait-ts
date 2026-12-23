@@ -3,16 +3,19 @@
  *
  * @module
  */
-import { Cause, Effect, Exit } from "effect";
+import { Cause, Effect, Exit, Result } from "effect";
 import { RunId } from "../client/ids";
-import type { InputOf, OutputJsonOf } from "../definition/carried";
+import type { ErrorOf, InputOf, OutputJsonOf } from "../definition/carried";
 import type { JobOutcome } from "../job/job";
 import { runJob } from "../job/job";
 import { makeMemoryRunApi } from "../job/run-api";
 import type { AnyJob, RunMeta } from "../job/types";
+import { jsonOutput } from "../json-output";
 import { declaredErrorOf } from "../serve/protocol";
 import type { AnyWorkflow } from "../workflow/authoring/types";
-import type { TestJobOptions, TestJobResult } from "./types";
+import type { WorkflowError } from "../workflow/authoring/workflow-error";
+import { testErrorOf } from "./failure";
+import type { TestJobCall, TestJobOptions, TestJobResult } from "./types";
 
 /** The input of a job as its caller sends it, or the mistake of a workflow in its place. */
 type TestInput<J extends AnyJob | AnyWorkflow> = J extends AnyWorkflow
@@ -41,7 +44,7 @@ export const testJob = <J extends AnyJob | AnyWorkflow>(
   job: J,
   input: TestInput<J>,
   options: TestJobOptions = {}
-): Promise<TestJobResult<OutputJsonOf<J>>> =>
+): Promise<TestJobResult<OutputJsonOf<J>, ErrorOf<J>>> =>
   Effect.runPromise(
     Effect.gen(function* () {
       const memory = yield* makeMemoryRunApi();
@@ -58,9 +61,13 @@ export const testJob = <J extends AnyJob | AnyWorkflow>(
             retryable: false,
           },
           calls,
-        } satisfies TestJobResult<OutputJsonOf<J>>;
+        } satisfies TestJobResult<OutputJsonOf<J>, ErrorOf<J>>;
       }
-      return resultOf<OutputJsonOf<J>>(exit.value, calls);
+      return yield* resultOf<OutputJsonOf<J>, ErrorOf<J>>(
+        job as AnyJob,
+        exit.value,
+        calls
+      );
     })
   );
 
@@ -74,32 +81,54 @@ const metaOf = (options: TestJobOptions): RunMeta => ({
   ...(options.secrets === undefined ? {} : { secrets: options.secrets }),
 });
 
-/** How the attempt ended, as `serve()` would answer it: a declared error keeps its type, data and retry. */
-const resultOf = <O>(
+/**
+ * How the attempt ended, as `serve()` would answer it: a declared error keeps its type, data and retry. Its data goes
+ * through JSON and the schema of its class, as a reader of the run gets it.
+ */
+const resultOf = <O, Failure extends WorkflowError>(
+  job: AnyJob,
   outcome: JobOutcome,
-  calls: TestJobResult<O>["calls"]
-): TestJobResult<O> => {
+  calls: readonly TestJobCall[]
+): Effect.Effect<TestJobResult<O, Failure>> => {
   if (outcome.kind === "completed") {
-    return { status: "completed", output: outcome.output as O, calls };
+    return Effect.succeed({
+      status: "completed",
+      output: outcome.output as O,
+      calls,
+    });
   }
   if (outcome.kind === "aborted") {
-    return {
+    return Effect.succeed({
       status: "failed",
       error: { message: outcome.reason.message, retryable: true },
       calls,
-    };
+    });
   }
   const declared = declaredErrorOf(outcome.cause);
-  return {
-    status: "failed",
-    error: {
-      message: declared?.message ?? outcome.error,
-      // A declared error says itself whether Strait tries the run again, as serve() answers it.
-      retryable: declared?.retry ?? outcome.retryable,
-      ...(declared === undefined ? {} : { type: declared.type }),
-      ...(declared?.data === undefined ? {} : { data: declared.data }),
-      ...(declared?.retry === undefined ? {} : { retry: declared.retry }),
+  if (declared === undefined) {
+    return Effect.succeed({
+      status: "failed",
+      error: { message: outcome.error, retryable: outcome.retryable },
+      calls,
+    });
+  }
+  const json = jsonOutput(declared.data);
+  return testErrorOf<Failure>(
+    {
+      type: declared.type,
+      message: declared.message ?? outcome.error,
+      ...(Result.isSuccess(json) && json.success !== undefined
+        ? { data: json.success }
+        : {}),
+      ...(declared.retry === undefined ? {} : { retry: declared.retry }),
     },
-    calls,
-  };
+    job.errors
+  ).pipe(
+    Effect.map((error) => ({
+      status: "failed",
+      // A declared error says itself whether Strait tries the run again, as serve() answers it.
+      error: { ...error, retryable: declared.retry ?? outcome.retryable },
+      calls,
+    }))
+  );
 };

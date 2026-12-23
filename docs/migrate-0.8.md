@@ -76,6 +76,7 @@ A coding agent can do this move: point it at this file and the root `AGENTS.md`.
 | `isStandardSchema(value)`, `ZodSchemaLike` | gone; `"~standard" in value` |
 | `StandardSchemaValidationError` | the `StraitError` of code `strait.invalid_input` |
 | `straitError(code, message)` | `new StraitError({ code, message })` |
+| `run.sendEvent(key, payload)`, `run.resolveInvoke(step, result)` of `@strait/ts/testing` | [`run.sendEvent(event, payload)`, `run.resolveInvoke(step, child, result)`](#tests-take-the-definitions) |
 | `detachedRunContext()` | `testJob` of `@strait/ts/testing` |
 | `createRunContextFromClient(...)`, `CreateRunContextOptions`, `StraitClientLike` | gone; the handler gets its `ctx` |
 | `createPipelineRequest(...)` of `@strait/ts` | `registerPipeline`, or `createPipelineRequest` of `@strait/ts/effect` |
@@ -254,6 +255,24 @@ const { run } = useRunStatus("send-receipt", runId); // run.output, run.error
 `useWorkflowProgress`, `useRunLogs` and `useLLMStream(runId)`. Such a page still needs a proxy of your own, that lets only
 your team in. `initialRetryDelay` and `maxRetryDelay` of `useSSE` take a duration such as `"2s"`; a number still means
 milliseconds.
+
+## Tests take the definitions
+
+```ts fragment
+// 0.7
+await run.sendEvent("order.o_1.approved", { by: "ana" });
+await run.resolveInvoke("charge", { error: { type: "card_declined", message: "declined", data: { last4: "4242" } } });
+
+// 0.8
+await run.sendEvent(approved({ orderId: "o_1" }), { by: "ana" });
+await run.resolveInvoke("charge", chargeCard, { error: new CardDeclined({ last4: "4242" }) });
+```
+
+- A wait with a plain key takes `run.sendEvent({ event: "order.o_1.approved", schema }, payload)`.
+- `error.data` of `testJob` and `testWorkflow` has the type of the errors the definition declares, decoded by their
+  schema. The data of an error that it does not declare is in `error.undeclaredData`.
+- A child error that the child does not declare is `{ error: { message } }`: the step fails with `strait.child_failed`,
+  as in Strait.
 
 ## Durations
 

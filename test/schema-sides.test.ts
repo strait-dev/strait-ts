@@ -153,7 +153,7 @@ describe("the reader gets the decoded output", () => {
     });
     const run = testWorkflow(parent, { input: undefined });
     await run.drive();
-    return run.resolveInvoke("child", { output: { size: "3" } });
+    return run.resolveInvoke("child", child, { output: { size: "3" } });
   };
 
   test("Effect Schema, in a parent workflow", async () => {

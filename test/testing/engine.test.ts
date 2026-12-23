@@ -273,7 +273,9 @@ describe("SDK-158: the test engine", () => {
     );
     const run = testWorkflow(flow, { now: T0 });
     // Sent before the run starts: kept, and taken when the wait opens.
-    expect(await run.sendEvent("order.paid", { amount: 30 })).toMatchObject({
+    expect(
+      await run.sendEvent({ event: "order.paid" }, { amount: 30 })
+    ).toMatchObject({
       status: "waiting",
       waits: [
         {
@@ -291,10 +293,16 @@ describe("SDK-158: the test engine", () => {
     });
     // Does not fit the filter: the run still waits.
     expect(
-      await run.sendEvent("order.shipped", { status: "pending", boxes: 2 })
+      await run.sendEvent(
+        { event: "order.shipped" },
+        { status: "pending", boxes: 2 }
+      )
     ).toMatchObject({ status: "waiting" });
     expect(
-      await run.sendEvent("order.shipped", { status: "shipped", boxes: 2 })
+      await run.sendEvent(
+        { event: "order.shipped" },
+        { status: "shipped", boxes: 2 }
+      )
     ).toMatchObject({
       status: "completed",
       output: {
@@ -420,7 +428,7 @@ describe("SDK-158: the test engine", () => {
       error: {
         type: "strait.invalid_input",
         retry: false,
-        data: { field: "total" },
+        undeclaredData: { field: "total" },
       },
     });
     expect(bad.journal()).toEqual([]);
@@ -470,9 +478,11 @@ describe("SDK-158: the test engine", () => {
         },
       ],
     });
-    await run.resolveInvoke("receipt", { output: { sent: "ada@example.com" } });
+    await run.resolveInvoke("receipt", sendEmail, {
+      output: { sent: "ada@example.com" },
+    });
     expect(
-      await run.resolveInvoke("reminder", {
+      await run.resolveInvoke("reminder", sendEmail, {
         error: { message: "the address bounced" },
       })
     ).toMatchObject({
@@ -583,9 +593,12 @@ describe("SDK-158: the test engine", () => {
         return 1;
       }
     );
+    const other = defineWorkflow({ slug: "other" }, async () => 1);
     const run = testWorkflow(flow, { now: T0 });
     await run.drive();
-    const error = await rejection(run.resolveInvoke("email", { output: true }));
+    const error = await rejection(
+      run.resolveInvoke("email", other, { output: 1 })
+    );
     expect(codeOf(error)).toBe("strait.test_no_wait");
     expect(String(error)).toContain('"email"');
     expect(String(error)).toContain("waiting");
@@ -618,7 +631,6 @@ describe("SDK-158: the test engine", () => {
         )
       )
     ).toBe("strait.test_not_a_workflow");
-    const other = defineWorkflow({ slug: "other" }, async () => 1);
     expect(codeOf(thrown(() => run.replaceCode(other)))).toBe(
       "strait.test_not_a_workflow"
     );

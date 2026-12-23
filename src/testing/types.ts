@@ -3,9 +3,21 @@
  *
  * @module
  */
+
+import type {
+  AnySchema,
+  ErrorOf,
+  OutputJsonOf,
+  Sent,
+} from "../definition/carried";
 import type { Duration } from "../duration";
 import type { WorkflowRetry } from "../register/request";
-import type { AnyWorkflow, Jsonified } from "../workflow/authoring/types";
+import type {
+  AnyWorkflow,
+  InvokeTarget,
+  Jsonified,
+} from "../workflow/authoring/types";
+import type { WorkflowError } from "../workflow/authoring/workflow-error";
 
 /**
  * A value that Strait keeps in object storage instead of in a row: its key, its size in bytes and its SHA-256.
@@ -124,24 +136,48 @@ export type TestStatus =
 export type TestEndReason =
   "non_retryable" | "job_error" | "crash" | "code_changed";
 
-/**
- * The error a run ended with.
- *
- * @example
- * ```ts
- * import type { TestError } from "@strait/ts/testing";
- *
- * const error: TestError = { type: "card_declined", message: "The card was declined", step: "charge", retry: false };
- * ```
- */
-export interface TestError {
-  readonly data?: unknown;
+/** What every error of a run has. */
+interface TestErrorFields {
   readonly message: string;
   readonly retry?: boolean;
   /** The name of the failed step whose error left the function, when one did. */
   readonly step?: string;
-  readonly type?: string;
 }
+
+/** A declared error as plain data: its type, and its data when its class has a schema of data. */
+type DeclaredFields<Failure extends WorkflowError> =
+  Failure extends WorkflowError
+    ? { readonly type: NonNullable<Failure["type"]> } & ([
+        Failure["data"],
+      ] extends [undefined]
+        ? { readonly data?: undefined }
+        : { readonly data: Failure["data"] })
+    : never;
+
+/** An error that the definition does not declare. */
+interface UndeclaredTestError extends TestErrorFields {
+  readonly data?: undefined;
+  readonly type?: string;
+  /** The data of the error, as JSON. No definition says what it is: declare the error to get it as `data`. */
+  readonly undeclaredData?: unknown;
+}
+
+/**
+ * The error a run ended with. `Failure` is the errors the job or the workflow declares: `data` has the type of their
+ * data, as their schema gives it, and is `undefined` for every other error.
+ *
+ * @example
+ * ```ts
+ * import { defineError } from "@strait/ts";
+ * import type { TestError } from "@strait/ts/testing";
+ * import { z } from "zod";
+ *
+ * const CardDeclined = defineError("card_declined", { data: z.object({ last4: z.string() }), retry: false });
+ * const last4 = (error: TestError<InstanceType<typeof CardDeclined>>) => error.data?.last4;
+ * ```
+ */
+export type TestError<Failure extends WorkflowError = never> =
+  (TestErrorFields & DeclaredFields<Failure>) | UndeclaredTestError;
 
 /** Where a wait is: the name of its step, its branch path when it is in a group, and its label in a select. */
 interface WaitPlace {
@@ -218,17 +254,17 @@ export interface TestCleanup {
  *   return { shipped: true };
  * });
  *
- * const outcome: TestOutcome<unknown> = await testWorkflow(checkout, { input: { orderId: "ord_1" } }).drive();
+ * const outcome: TestOutcome<{ shipped: boolean }> = await testWorkflow(checkout, { input: { orderId: "ord_1" } }).drive();
  * console.log(outcome.status, outcome.waits);
  * ```
  */
-export interface TestOutcome<Output> {
+export interface TestOutcome<Output, Failure extends WorkflowError = never> {
   /** The calls of the run so far. */
   readonly calls: number;
   /** The cleanup run, once the run ended with `defer` steps. */
   readonly cleanup?: TestCleanup;
   /** The error of a run that ended `failed` or `dead_letter`. */
-  readonly error?: TestError;
+  readonly error?: TestError<Failure>;
   /** The time of the engine, as an ISO string. */
   readonly now: string;
   /** The output of a `completed` run, as JSON made it. */
@@ -240,29 +276,95 @@ export interface TestOutcome<Output> {
   readonly waits: readonly TestWait[];
 }
 
+/** An error of a child run that the child does not declare. */
+interface UndeclaredChildError {
+  readonly data?: undefined;
+  readonly message: string;
+  readonly retry?: boolean | undefined;
+  /** A code of Strait. Left out, `strait.child_failed`. */
+  readonly type?: `strait.${string}` | undefined;
+}
+
 /**
- * How a child run of `step.invoke` ended: its output, or its error. Without a `type`, the step fails with
- * `strait.child_failed`, as Strait does for a child that failed with no declared error.
+ * How a child run of `step.invoke` ended, by the definition of the child: the JSON of its output, or its error. The
+ * error is one the child declares, as an instance of its class or as the `error` of a run of `testWorkflow`. Any other
+ * failure has only a `message`, and the step fails with `strait.child_failed`, as in Strait.
  *
  * @example
  * ```ts
+ * import { defineError, defineJob } from "@strait/ts";
  * import type { InvokeResult } from "@strait/ts/testing";
+ * import { z } from "zod";
  *
- * const sent: InvokeResult = { output: { sent: true } };
- * const bounced: InvokeResult = { error: { type: "bounced", message: "The address bounced", retry: false } };
+ * const Bounced = defineError("bounced", { retry: false });
+ * const sendEmail = defineJob(
+ *   { slug: "send-email", input: z.object({ to: z.string() }), errors: [Bounced] },
+ *   async () => ({ sent: true })
+ * );
+ *
+ * const sent: InvokeResult<typeof sendEmail> = { output: { sent: true } };
+ * const bounced: InvokeResult<typeof sendEmail> = { error: new Bounced("no such address") };
  * ```
  */
-export type InvokeResult =
-  | { readonly output: unknown; readonly label?: string }
+export type InvokeResult<D extends InvokeTarget> =
   | {
-      readonly error: {
-        readonly data?: unknown;
-        readonly message: string;
-        readonly retry?: boolean;
-        readonly type?: string;
-      };
+      readonly output: OutputJsonOf<D>;
+      /** The label of the wait, when the step is a select. */
+      readonly label?: string;
+    }
+  | {
+      readonly error:
+        | (DeclaredFields<ErrorOf<D>> & {
+            readonly message: string;
+            readonly retry?: boolean | undefined;
+          })
+        | UndeclaredChildError;
+      /** The label of the wait, when the step is a select. */
       readonly label?: string;
     };
+
+/**
+ * A value of JSON.
+ *
+ * @example
+ * ```ts
+ * import type { JsonValue } from "@strait/ts/testing";
+ *
+ * const payload: JsonValue = { amount: 30, tags: ["paid"] };
+ * ```
+ */
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly JsonValue[]
+  | { readonly [key: string]: JsonValue | undefined };
+
+/**
+ * An event a test sends: one of `defineEvent`, called with the parts of its key, or the key and the schema of a wait
+ * that was written with a plain key.
+ *
+ * @example
+ * ```ts
+ * import type { TestEvent } from "@strait/ts/testing";
+ * import { z } from "zod";
+ *
+ * const Paid = z.object({ amount: z.number() });
+ * const paid: TestEvent<typeof Paid> = { event: "order.ord_1.paid", schema: Paid };
+ * ```
+ */
+export interface TestEvent<Payload extends AnySchema | undefined = undefined> {
+  /** The full key of the event. */
+  readonly event: string;
+  /** The schema of the payload. */
+  readonly schema?: Payload;
+}
+
+/** What a test sends with an event: what its schema takes, or any JSON when it has none. */
+type EventPayload<Payload> = [Payload] extends [undefined]
+  ? JsonValue
+  : Sent<Payload>;
 
 /**
  * Where the next call crashes, as a process that dies: after Strait saved the step (the default), or before its
@@ -317,39 +419,41 @@ export interface TestWorkflowOptions<Input> {
  *
  * @example
  * ```ts
- * import { defineWorkflow } from "@strait/ts";
+ * import { defineEvent, defineWorkflow } from "@strait/ts";
  * import { testWorkflow } from "@strait/ts/testing";
+ * import { z } from "zod";
  *
+ * const paid = defineEvent("order.{orderId}.paid", z.object({ amount: z.number() }));
  * const checkout = defineWorkflow({ slug: "checkout" }, async (input: { orderId: string }, step) => {
- *   await step.waitForEvent("paid", { event: `order.paid:${input.orderId}` });
+ *   await step.waitForEvent("paid", paid({ orderId: input.orderId }));
  *   await step.sleep("cool-off", "1d");
  *   return { shipped: true };
  * });
  *
  * const run = testWorkflow(checkout, { input: { orderId: "ord_1" } });
  * await run.drive();
- * await run.sendEvent("order.paid:ord_1", { amount: 30 });
+ * await run.sendEvent(paid({ orderId: "ord_1" }), { amount: 30 });
  * const outcome = await run.advance("1d");
  * ```
  */
-export interface TestRun<Output> {
+export interface TestRun<Output, Failure extends WorkflowError = never> {
   /**
    * Moves the clock of the engine by `by` (milliseconds, or a number and ms, s, m, h or d), or to the next time the
    * run waits for when left out. Sleeps whose time came end, event waits whose timeout came give `null`, failed
    * tries and calls whose time came are tried again, and the run goes on.
    */
-  readonly advance: (by?: Duration) => Promise<TestOutcome<Output>>;
+  readonly advance: (by?: Duration) => Promise<TestOutcome<Output, Failure>>;
   /**
    * Arms a crash of the next call, as a process that dies at that point. Strait counts the call as failed, and the
    * next call goes on from what was saved.
    */
   readonly crash: (at?: CrashPoint) => void;
   /** Sends the calls that are due, until the run ends or waits. */
-  readonly drive: () => Promise<TestOutcome<Output>>;
+  readonly drive: () => Promise<TestOutcome<Output, Failure>>;
   /** The rows of the journal, as Strait holds them now. */
   readonly journal: () => readonly JournalRow[];
   /** Where the run stands now. */
-  readonly outcome: () => TestOutcome<Output>;
+  readonly outcome: () => TestOutcome<Output, Failure>;
   /**
    * Deploys other code for the same workflow, as a fix on the same code version: the next calls run it over the
    * journal of the run, with the rules of the server for code that changed.
@@ -357,20 +461,25 @@ export interface TestRun<Output> {
   readonly replaceCode: (workflow: AnyWorkflow) => void;
   /**
    * Ends the oldest open invoke of the step `step` (or the invoke branch `result.label` of a select) with the
-   * output or the error of its child, and the run goes on.
+   * output or the error of its child, and the run goes on. `child` is the job or the workflow the step invokes: it gives
+   * the types of the output and of the errors, and the output is checked with its schema.
    */
-  readonly resolveInvoke: (
+  readonly resolveInvoke: <D extends InvokeTarget>(
     step: string,
-    result: InvokeResult
-  ) => Promise<TestOutcome<Output>>;
+    child: D,
+    result: InvokeResult<D>
+  ) => Promise<TestOutcome<Output, Failure>>;
   /**
    * Sends an event to the run, as `POST /v2/events` would: the oldest open wait for its key whose filter fits takes
    * it, or it is kept for a wait that opens later. The run goes on.
+   *
+   * It takes an event of `defineEvent`, as `strait.sendEvent` does, and checks the payload with its schema first. For a
+   * wait with a plain key give `{ event: "the.key", schema }`. Without a schema the payload is any JSON.
    */
-  readonly sendEvent: (
-    event: string,
-    payload?: unknown
-  ) => Promise<TestOutcome<Output>>;
+  readonly sendEvent: <Payload extends AnySchema | undefined = undefined>(
+    event: TestEvent<Payload>,
+    payload: EventPayload<Payload>
+  ) => Promise<TestOutcome<Output, Failure>>;
 }
 
 /**
@@ -418,7 +527,7 @@ export interface TestJobCall {
  * const output = (result: TestJobResult<number>) => (result.status === "completed" ? result.output : undefined);
  * ```
  */
-export type TestJobResult<Output> =
+export type TestJobResult<Output, Failure extends WorkflowError = never> =
   | {
       readonly status: "completed";
       readonly output: Output;
@@ -426,6 +535,6 @@ export type TestJobResult<Output> =
     }
   | {
       readonly status: "failed";
-      readonly error: TestError & { readonly retryable: boolean };
+      readonly error: TestError<Failure> & { readonly retryable: boolean };
       readonly calls: readonly TestJobCall[];
     };

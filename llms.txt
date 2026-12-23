@@ -144,7 +144,7 @@ Strait runs your code on your infrastructure. Two modes:
 
 ## Testing Utilities
 
-- `testWorkflow(workflow, { input })` (import from `@strait/ts/testing`): runs a workflow offline on the production engine. `drive()`, `advance("1d")`, `sendEvent(event, payload)`, `resolveInvoke(step, { output } | { error })`, `crash()`, `replaceCode(workflow)`, `journal()`, `outcome()`. The clock moves only with `advance()`.
+- `testWorkflow(workflow, { input })` (import from `@strait/ts/testing`): runs a workflow offline on the production engine. `drive()`, `advance("1d")`, `sendEvent(approved({ orderId }), payload)`, `resolveInvoke(step, child, { output } | { error })`, `crash()`, `replaceCode(workflow)`, `journal()`, `outcome()`. The clock moves only with `advance()`.
 - `testJob(job, input)` (import from `@strait/ts/testing`): runs a job offline; `{ status: "completed", output }` or a failed result.
 - `createRecordingFetch(baseFetch)` (import from `@strait/ts/node`): Record HTTP interactions for replay testing
 - `createReplayFetch(recording, { strict })` (import from `@strait/ts/node`): Replay recorded interactions deterministically

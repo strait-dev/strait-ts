@@ -17,7 +17,7 @@ test("a card refused three times cancels, a day apart", async () => {
 test("a cancel while waiting stops the renewal", async () => {
   const run = testWorkflow(renewSubscription, { input: { subscriptionId: "sub_1", cardOk: false } });
   await run.drive();
-  expect(await run.sendEvent("subscription.cancelled", { subscriptionId: "sub_1" })).toMatchObject({
+  expect(await run.sendEvent({ event: "subscription.cancelled" }, { subscriptionId: "sub_1" })).toMatchObject({
     status: "completed",
     output: { status: "cancelled_by_user" },
   });

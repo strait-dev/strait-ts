@@ -208,7 +208,7 @@ compile.
 ```ts
 import { expect, test } from "bun:test";
 import { testJob, testWorkflow } from "@strait/ts/testing";
-import { onboardUser } from "../src/workflows";
+import { onboardUser, verified } from "../src/workflows";
 import { sendWelcomeEmail } from "../src/jobs";
 
 test("a user who never verifies gets a reminder", async () => {
@@ -223,7 +223,7 @@ test("an event ends the wait", async () => {
   const run = testWorkflow(onboardUser, { input: { userId: "u_1" } });
   await run.drive();
   await run.advance("1d");
-  expect(await run.sendEvent("user.u_1.verified", { at: "2026-01-02" })).toMatchObject({ status: "completed" });
+  expect(await run.sendEvent(verified({ userId: "u_1" }), { at: "2026-01-02" })).toMatchObject({ status: "completed" });
 });
 
 test("a job", async () => {
@@ -232,7 +232,8 @@ test("a job", async () => {
 ```
 
 The clock moves only with `advance()`, so a 3-day wait takes no real time. A child run of `step.invoke` waits until
-the test calls `run.resolveInvoke(stepName, { output })` or `{ error: { type, message, data, retry } }`. A failing
+the test calls `run.resolveInvoke(stepName, child, { output })` or `{ error: new CardDeclined({ last4 }) }`, where `child`
+is the job or workflow the step invokes. `error.data` of an outcome has the type of the declared errors. A failing
 expectation prints the whole outcome, including what the run waits for.
 
 ## Call the API
