@@ -86,7 +86,10 @@ has the type that a trigger sends, and may be left out only when the schema take
 schedule follows the time zone of the project.
 
 In Strait the name of a schedule made by code starts with `code:`. `register` creates, updates and deletes only those. One
-that you made in the dashboard or by the API is never touched, whatever its name.
+that you made in the dashboard or by the API is never touched, so do not start its name with `code:`.
+
+The rule of settings holds for the fields of a schedule too: a `timezone`, `overlapPolicy` or `input` that you delete from
+the code stays at its last value. To start a schedule afresh, give it another name.
 
 ## The settings of a workflow
 

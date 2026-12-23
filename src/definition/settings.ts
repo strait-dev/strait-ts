@@ -148,7 +148,7 @@ export interface JobSettings<
   readonly runTimeout?: Duration | undefined;
   /**
    * The schedules of the job by name. `register` creates and updates them, and deletes one that left the code. It never
-   * touches a schedule made in the dashboard or by the API.
+   * touches a schedule made in the dashboard or by the API, unless its name starts with `code:`.
    */
   readonly schedules?: Readonly<Record<string, Schedule<Input>>> | undefined;
   /** A run that did not start within this time ends as `expired`, `"1s"` to `"30d"`. */
@@ -183,7 +183,7 @@ export interface WorkflowSettings<Input = unknown> {
   readonly runTimeout?: Duration | undefined;
   /**
    * The schedules of the workflow by name. `register` creates and updates them, and deletes one that left the code. It
-   * never touches a schedule made in the dashboard or by the API.
+   * never touches a schedule made in the dashboard or by the API, unless its name starts with `code:`.
    */
   readonly schedules?: Readonly<Record<string, Schedule<Input>>> | undefined;
   /**
