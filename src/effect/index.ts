@@ -137,13 +137,13 @@ export type {
   EffectTriggered as Triggered,
 } from "../trigger/effect-types";
 export type {
+  BufferedTrigger,
   JobTriggerOptions,
   RemoteError,
   RunMessage,
   SendEventOptions,
   SentEvent,
   TriggerOptions,
-  BufferedTrigger,
 } from "../trigger/types";
 export {
   type AnyDeclaredError,
