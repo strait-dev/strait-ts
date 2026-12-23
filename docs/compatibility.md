@@ -24,7 +24,8 @@ this page; `bun run check:compat --write` writes the table above.
 
 A deploy has a code version: what the running code reports, by one rule on `serve()`, every runtime and the worker.
 
-1. The `codeVersion` option of `serve()`, `createWorker()`, `register()` or `resolveCodeVersion()`.
+1. The `codeVersion` option of `serve()`, `createWorker()`, `register()` or `resolveCodeVersion()` of
+   `@strait/ts/node`.
 2. `STRAIT_CODE_VERSION`.
 3. The git commit the host gives, the first that is set: `VERCEL_GIT_COMMIT_SHA`, `CF_PAGES_COMMIT_SHA`,
    `RENDER_GIT_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`, `COMMIT_REF`, `GITHUB_SHA`.

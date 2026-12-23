@@ -8,7 +8,41 @@ typed tools) comes through
 ArkType and Effect 4's `Schema` implement. Valibot gives one when the schema is
 wrapped with `toStandardJsonSchema` from `@valibot/to-json-schema`.
 
-Every adapter has the `SchemaAdapter<T>` shape:
+## Pass the schema itself
+
+`defineJob`, `defineWorkflow`, `defineError`, `defineTool` and the `schema` of a step take the schema as it is:
+
+```ts
+import { defineJob } from "@strait/ts";
+import { z } from "zod";
+
+export const research = defineJob(
+  { slug: "research", input: z.object({ topic: z.string() }) },
+  async (input) => ({ topic: input.topic })
+);
+```
+
+## A schema of your own
+
+`customSchema` makes a schema from a function that returns the value or throws. Use it for a check by hand or for a
+library without Standard Schema:
+
+```ts
+import { customSchema, defineJob } from "@strait/ts";
+
+const Sku = customSchema((input) => {
+  if (typeof input !== "string") throw new Error("a SKU is a string");
+  return input;
+});
+
+export const sync = defineJob({ slug: "sync", input: Sku }, async (sku) => ({ sku }));
+```
+
+`customSchema(parse, { toJsonSchema })` and `effectSchema(schema, { toJsonSchema })` of `@strait/ts/effect` take a JSON
+Schema of your own. It is sent for the input and the output of a workflow and for the output of a job. The `input` of a
+job sends no JSON Schema when it is an adapter.
+
+Both give a `SchemaAdapter`:
 
 ```ts
 type SchemaAdapter<T> = {
@@ -18,46 +52,26 @@ type SchemaAdapter<T> = {
 };
 ```
 
-## Built-in adapters
+## Wrappers of earlier versions
 
-```ts fragment
-import { customSchema, standardSchema, valibotSchema, zodSchema } from "@strait/ts";
-import { effectSchema } from "@strait/ts/effect";
+0.8 has no `zodSchema`, `valibotSchema`, `standardSchema`, `isStandardSchema` and `StandardSchemaValidationError`.
 
-zodSchema(z.object({ topic: z.string() }))            // Zod
-effectSchema(Schema.Struct({ topic: Schema.String }))  // Effect Schema, from @strait/ts/effect
-valibotSchema(toStandardJsonSchema(v.object({ topic: v.string() }))) // Valibot
-standardSchema(type({ topic: "string" }))             // any Standard Schema, here ArkType
-customSchema((input) => /* return T or throw */)      // hand-rolled
-```
+| Before | Now |
+| -- | -- |
+| `zodSchema(schema)`, `valibotSchema(schema)`, `standardSchema(schema)` | `schema` |
+| `zodSchema(schema)` of Zod before 3.24, or an object with only `parse` | `customSchema((input) => schema.parse(input))` |
+| `await standardSchema(schema).parse(value)` | the `parse` of your library |
+| `isStandardSchema(value)` | `"~standard" in value` |
+| a `StandardSchemaValidationError` | the `StraitError` of code `strait.invalid_input` |
 
-A failed check rejects with `StandardSchemaValidationError`, whose `issues`
-hold each problem with the path of its field. `customSchema` and a Zod-like
-object with only `parse` reject with the error their own `parse` throws.
-
-`toJsonSchema()` gives the JSON Schema (draft 2020-12) of the input, or
-`undefined` when the library does not implement Standard JSON Schema.
-`effectSchema(schema, { toJsonSchema })` and `customSchema(parse, { toJsonSchema })`
-take one of your own.
-
-## Auto-detection
-
-Any Standard Schema v1 object and any Effect Schema is taken as is: pass it to
-`defineJob({ input })` directly.
-
-```ts
-import { defineJob } from "@strait/ts";
-import { z } from "zod";
-
-defineJob(
-  { slug: "summarize", input: z.object({ topic: z.string() }) }, // auto-detected
-  async (input) => ({ topic: input.topic }) // input.topic: string
-);
-```
+A job whose `input` had a wrapper sent no JSON Schema of it. Without the wrapper it does, so `register` updates the job
+once. Does your app set no `codeVersion` and no `STRAIT_CODE_VERSION`, and does its host give no git commit? Then the
+code version is a hash of the definitions, and it changes too: deploy it as you deploy any change of a definition.
+`customSchema((input) => schema.parse(input))` keeps the old hash.
 
 ## Typed tools
 
-`defineTool` from `@strait/ts/worker` takes the same libraries for its input
+`defineTool` from `@strait/ts` takes the same libraries for its input
 and output; see [`docs/worker.md`](./worker.md#typed-tools).
 
 ## How it's resolved

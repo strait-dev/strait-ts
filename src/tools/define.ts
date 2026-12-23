@@ -4,7 +4,7 @@
  *
  * @module
  */
-import type { SchemaInput, SchemaOutput, ToolSchema } from "./schema";
+import type { SchemaInput, SchemaOutput, ToolSchema } from "./types";
 
 /**
  * What a tool function gets besides its input.
@@ -12,7 +12,7 @@ import type { SchemaInput, SchemaOutput, ToolSchema } from "./schema";
  * @example
  * ```ts
  * import { Schema } from "effect";
- * import { defineTool, type ToolContext } from "@strait/ts/worker";
+ * import { defineTool, type ToolContext } from "@strait/ts";
  *
  * const fetchOrder = async (input: { orderId: string }, ctx: ToolContext) =>
  *   (await fetch(`https://shop.example/orders/${input.orderId}`, { signal: ctx.signal })).json();
@@ -37,7 +37,7 @@ export interface ToolContext {
  * @example
  * ```ts
  * import { Schema } from "effect";
- * import { defineTool } from "@strait/ts/worker";
+ * import { defineTool } from "@strait/ts";
  *
  * export const lookupOrder = defineTool(
  *   { name: "lookup_order", describe: "Finds an order by id", input: Schema.Struct({ orderId: Schema.String }), output: Schema.Unknown, timeoutMs: 10_000 },
@@ -66,7 +66,7 @@ export interface ToolOptions<I extends ToolSchema, O extends ToolSchema> {
  * @example
  * ```ts
  * import { Schema } from "effect";
- * import { defineTool, type Tool } from "@strait/ts/worker";
+ * import { defineTool, type Tool } from "@strait/ts";
  *
  * const Input = Schema.Struct({ id: Schema.String });
  * const lookup: Tool<typeof Input, typeof Input> = defineTool(
@@ -85,11 +85,20 @@ export interface Tool<I extends ToolSchema, O extends ToolSchema>
 }
 
 /**
+ * The function of a tool. It is a conditional type on purpose: the compiler works one out before it reads the
+ * function, so it checks a returned object against the real output and keeps `"open" | "shut"`. Written out in
+ * `defineTool`, the output is not known yet and the same object has a `string`.
+ */
+type ToolRun<I extends ToolSchema, O extends ToolSchema> = O extends ToolSchema
+  ? Tool<I, O>["run"]
+  : never;
+
+/**
  * Any tool, whatever its schemas: the type of the worker's list of tools.
  *
  * @example
  * ```ts
- * import type { AnyTool } from "@strait/ts/worker";
+ * import type { AnyTool } from "@strait/ts";
  *
  * const tools: readonly AnyTool[] = [];
  * ```
@@ -108,7 +117,8 @@ export interface AnyTool extends ToolOptions<ToolSchema, ToolSchema> {
  * @example
  * ```ts
  * import { Schema } from "effect";
- * import { createWorker, defineTool } from "@strait/ts/worker";
+ * import { defineTool } from "@strait/ts";
+ * import { createWorker } from "@strait/ts/worker";
  *
  * const refundOrder = defineTool(
  *   {
@@ -126,8 +136,9 @@ export interface AnyTool extends ToolOptions<ToolSchema, ToolSchema> {
  */
 export const defineTool = <I extends ToolSchema, O extends ToolSchema>(
   options: ToolOptions<I, O>,
-  run: (
-    input: SchemaOutput<I>,
-    ctx: ToolContext
-  ) => SchemaInput<O> | Promise<SchemaInput<O>>
-): Tool<I, O> => ({ ...options, _tag: "Tool", run });
+  run: ToolRun<I, O>
+): Tool<I, O> => ({
+  ...options,
+  _tag: "Tool",
+  run: run as Tool<I, O>["run"],
+});

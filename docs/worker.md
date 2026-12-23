@@ -167,11 +167,15 @@ Each `WorkerError` has a stable `code` and a message that says the fix.
 
 A typed tool is a function the worker serves with a typed input and output.
 `defineTool` takes any Standard Schema library (Zod, Valibot, ArkType) or an
-Effect `Schema`:
+Effect `Schema`. Import it from `@strait/ts`: a package that only defines tools
+then needs none of the gRPC packages of the worker. A literal in what the
+function returns is checked against the output schema, so a wrong one does not
+compile:
 
 ```ts
 import { Schema } from "effect";
-import { createWorker, defineTool } from "@strait/ts/worker";
+import { defineTool } from "@strait/ts";
+import { createWorker } from "@strait/ts/worker";
 
 const refundOrder = defineTool(
   {

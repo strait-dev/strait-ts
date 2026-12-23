@@ -29,6 +29,7 @@ import {
 } from "../register/code-version";
 import type { DefinitionsDocument } from "../register/definitions";
 import type { WorkflowRegistration } from "../register/request";
+import { apiUrlFromEnv } from "../strait-env";
 import type { Verified } from "../verify";
 import {
   SignatureRefusal as SignatureRefusalClass,
@@ -124,10 +125,6 @@ const ServeLive = Layer.mergeAll(
 );
 
 const secretConfig = Config.option(Config.String("STRAIT_SIGNING_SECRET"));
-const apiUrlConfig = Config.String("STRAIT_API_URL").pipe(
-  Config.orElse(() => Config.String("STRAIT_BASE_URL")),
-  Config.withDefault("https://api.strait.dev")
-);
 /** The secrets of the environment, to cut them out of the log. One that cannot be read is not known. */
 const envSecrets = Effect.gen(function* () {
   const found = yield* Effect.all(
@@ -287,7 +284,7 @@ const workflowCallOf = Effect.fn("strait.serve.workflowCallOf")(
     return httpIntake({
       workflows,
       codeVersion,
-      apiUrl: apiUrl ?? (yield* apiUrlConfig),
+      apiUrl: apiUrl ?? (yield* apiUrlFromEnv),
     });
   },
   Effect.catchTag("ConfigError", () =>

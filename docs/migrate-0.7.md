@@ -63,8 +63,8 @@ export const summarize = defineJob(
 
 - The handler is the second argument. `run` is gone.
 - `input` takes the schema itself: an Effect Schema or any Standard Schema (Zod 3.24+, Valibot 1+, ArkType 2+).
-  The wrappers `zodSchema(...)`, `effectSchema(...)`, `standardSchema(...)` and `customSchema(...)` still work but
-  are no longer needed: remove them.
+  The wrappers `zodSchema(...)`, `effectSchema(...)`, `standardSchema(...)` and `customSchema(...)` are no longer
+  needed: remove them. 0.8 has only `customSchema` and `effectSchema`.
 - `projectId` is gone: the API key or the signed call says which project.
 - `executionMode` is gone: a job served by `serve()` runs over HTTPS, a job given to `createWorker` runs on a worker.
 - `name` and `description` stay, and are optional.
@@ -242,7 +242,7 @@ export const fulfilOrder = definePipeline({
 | `@strait/ts/admin` | Removed. Its operations are on the client. |
 | `@strait/ts/worker/transport` | Removed. The worker opens its own stream. |
 | `@strait/ts/serve/vercel`, `/netlify`, `/hono`, `/bun` | Removed. `serve()` is already a fetch handler. |
-| `zodSchema`, `effectSchema`, `standardSchema`, `customSchema` wrappers | Still exported, no longer needed. Pass the schema itself. |
+| `zodSchema`, `effectSchema`, `standardSchema`, `customSchema` wrappers | No longer needed. Pass the schema itself. |
 | `strait.json` | Removed. Use code and environment variables. |
 | `projectId`, `executionMode` | Removed. |
 

@@ -125,10 +125,7 @@ Or programmatically:
 ```ts
 import { createClient, JobId } from "@strait/ts";
 
-const client = createClient({
-  baseUrl: "https://api.strait.dev",
-  apiKey: process.env.STRAIT_API_KEY ?? "",
-});
+const client = createClient(); // reads STRAIT_API_KEY and STRAIT_API_URL
 const jobId = JobId("job_01HX8BQNP4");
 const body = { payload: { text: "long article text" } };
 const run = await client.jobs.trigger({ path: { job_id: jobId }, body });
@@ -157,18 +154,31 @@ the loop closes the connection.
 
 ## Configuration
 
-| Option | Variable read by `createClientFromEnv()` | Default | Description |
+| Option | Variable read when the option is not given | Default | Description |
 | -- | -- | -- | -- |
-| `baseUrl` | `STRAIT_API_URL` (or `STRAIT_BASE_URL`) | none | Required. The Strait API, such as `https://api.strait.dev`. |
-| `apiKey` | `STRAIT_API_KEY` | none | Required. Sent as a bearer token and never printed. |
-| `timeoutMs` | `STRAIT_TIMEOUT_MS` | `30000` | How long one attempt may take, its body included. |
+| `baseUrl` | `STRAIT_API_URL` (or `STRAIT_BASE_URL`) | `https://api.strait.dev` | The Strait API. In a browser there is no default: pass the address of your own server. |
+| `apiKey` | `STRAIT_API_KEY` | none | Required, except in a browser, which refuses it. Sent as a bearer token and never printed. |
+| `timeoutMs` | inline | `30000` | How long one attempt may take, its body included. |
 | `retry` | inline | `{ attempts: 3, maxDelayMs: 30000 }` | Retries after the first request. 429 is always retried; 503 and network errors only for reads and calls with an idempotency key. |
 | `headers` | inline | none | Extra headers on every request. |
 | `fetch` | inline | `globalThis.fetch` | Custom `FetchLike` for tests, mocks, proxies. |
 
-`createClient()` takes its options as arguments and reads no environment variable. `createClientFromEnv()` and
-`readStraitEnv()` from `@strait/ts/node` read `STRAIT_API_URL`, `STRAIT_API_KEY`, `STRAIT_TIMEOUT_MS`,
-`STRAIT_WORKER_ADDR`, `STRAIT_SIGNING_SECRET` and `STRAIT_CODE_VERSION`.
+An option wins over its variable, and an empty variable counts as not set. A runtime without `process.env`, such as a
+Cloudflare Worker without `nodejs_compat`, gets the options as arguments. `createClientFromEnv()` from `@strait/ts/node`
+reads `STRAIT_TIMEOUT_MS` as well, and `readStraitEnv()` gives every variable of the SDK.
+
+An API key must never be in a page: a browser shows it to every visitor. `createClient({ apiKey })` throws there. Send
+the calls through a route of your server that adds the key, and pass the session of the visitor in `headers`:
+
+```ts
+import { createClient } from "@strait/ts";
+
+export const clientOf = (session: string) =>
+  createClient({
+    baseUrl: "https://app.example.com/api/strait",
+    headers: { authorization: `Bearer ${session}` },
+  });
+```
 
 There is no config file.
 
@@ -182,7 +192,7 @@ A `serve()` handler is registered after each deploy, with an API key of the proj
 import { createClient, register } from "@strait/ts";
 import { jobs } from "./jobs";
 
-const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: process.env.STRAIT_API_KEY ?? "" });
+const client = createClient();
 await register(client, { url: "https://shop.example.com/api/strait", jobs });
 ```
 
@@ -194,7 +204,7 @@ The code version is what the running code reports, by one rule on `serve()`, eve
 `codeVersion` option, else `STRAIT_CODE_VERSION`, else the host's git commit (`VERCEL_GIT_COMMIT_SHA`,
 `CF_PAGES_COMMIT_SHA`, `RENDER_GIT_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`, `COMMIT_REF`, `GITHUB_SHA`), else `sha256:` and
 the hex of the canonical JSON of the job and workflow definitions. It needs no file system, so an edge runtime gets it
-too. `resolveCodeVersion()` gives it, `register` sends it when no `codeVersion` is given, and `serve()` answers it to
+too. `resolveCodeVersion()` of `@strait/ts/node` gives it, `register` sends it when no `codeVersion` is given, and `serve()` answers it to
 Strait's signed describe call with its per-build URL, workflows and jobs. A call for a code version a deploy no longer
 runs is answered `version_gone`. [`docs/compatibility.md`](./docs/compatibility.md) lists the protocol versions each release
 speaks.
@@ -240,8 +250,9 @@ says the fix. The request and response types are in the `Api` namespace.
 
 | Import | When to use |
 | -- | -- |
-| `@strait/ts` | Root: `createClient`, `defineJob`, schema adapters, branded ID types. |
-| `@strait/ts/node` | `writeBundle`, `readStraitEnv`, `createClientFromEnv`, `registerFromEnv`, `createRecordingFetch`, `createReplayFetch`. Webhooks are verified with `verifyRequest` from `@strait/ts/serve`. |
+| `@strait/ts` | Root: `createClient`, `defineJob`, `defineWorkflow`, `defineTool`, `serve`, registration, errors, branded ID types. |
+| `@strait/ts/api` | The types of the REST API by name, such as `Run`. The root has them as `Api.Run`. |
+| `@strait/ts/node` | `writeBundle`, `resolveCodeVersion`, `readStraitEnv`, `createClientFromEnv`, `registerFromEnv`, `createRecordingFetch`, `createReplayFetch`. Webhooks are verified with `verifyRequest` from `@strait/ts/serve`. |
 | `@strait/ts/ai` | AI SDK middleware (`withStrait`, `createStraitProvider`). |
 | `@strait/ts/otel` | OpenTelemetry trace exporter helpers. |
 | `@strait/ts/serve` | `serve()`, a Web handler for job calls, and `verifyRequest`. |

@@ -3,7 +3,10 @@
  *
  * @module
  */
-import { Effect, Redacted, Schema } from "effect";
+import { Effect, Option, Redacted, Schema } from "effect";
+import { apiUrlFromEnv, envString } from "../strait-env";
+import { isBrowser } from "./browser";
+import type { StraitError } from "./errors";
 import { straitError } from "./errors";
 import type { ClientSettings } from "./http";
 import type { ClientOptions } from "./types";
@@ -31,10 +34,12 @@ const Options = Schema.Struct({
         "must be an https:// URL (http:// only for localhost), such as https://api.strait.dev",
     })
   ),
-  apiKey: Schema.String.check(
-    Schema.makeFilter((value: string) => value.trim().length > 0, {
-      message: "must not be empty",
-    })
+  apiKey: Schema.optional(
+    Schema.String.check(
+      Schema.makeFilter((value: string) => value.trim().length > 0, {
+        message: "must not be empty",
+      })
+    )
   ),
   headers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   timeoutMs: Schema.optional(PositiveInt),
@@ -54,22 +59,88 @@ const TRAILING_SLASHES = /\/+$/u;
 const firstPath = (error: Schema.SchemaError): string | undefined =>
   FIRST_PATH.exec(error.message)?.groups?.name;
 
-/** Checks the options of a client. The API key is kept as a redacted value. */
+const invalidConfig = (field: string, what: string): StraitError =>
+  straitError("strait.invalid_config", what, { field });
+
+/** The key and the URL in the page of a browser: never a key, and always the URL of a route that adds it. */
+const pageAccess = Effect.fnUntraced(function* (options: ClientOptions) {
+  if (options.apiKey !== undefined) {
+    return yield* invalidConfig(
+      "apiKey",
+      "The client got the apiKey option in a browser, where everybody can read it. Leave apiKey out, set baseUrl to a route of your server that adds the API key, and send what that route checks, such as a session token, with the headers option"
+    );
+  }
+  if (options.baseUrl === undefined) {
+    return yield* invalidConfig(
+      "baseUrl",
+      "The client has no baseUrl. A browser has no environment variables: set baseUrl to a route of your server that adds the API key"
+    );
+  }
+  return { apiKey: undefined, baseUrl: options.baseUrl };
+});
+
+/** The key and the URL of the options, else those of `STRAIT_API_KEY` and `STRAIT_API_URL`. */
+const serverAccess = Effect.fnUntraced(
+  function* (options: ClientOptions) {
+    const apiKey =
+      options.apiKey ??
+      Option.getOrUndefined(yield* envString("STRAIT_API_KEY"));
+    if (apiKey === undefined) {
+      return yield* invalidConfig(
+        "apiKey",
+        "The client has no API key. Pass the apiKey option, or set STRAIT_API_KEY"
+      );
+    }
+    if (apiKey === "") {
+      return yield* invalidConfig(
+        "apiKey",
+        "The apiKey option of the client is empty. Pass an API key, or leave apiKey out and set STRAIT_API_KEY"
+      );
+    }
+    return { apiKey, baseUrl: options.baseUrl ?? (yield* apiUrlFromEnv) };
+  },
+  Effect.catchTag("ConfigError", (error) =>
+    Effect.fail(
+      invalidConfig(
+        "apiKey",
+        `The environment could not be read (${error.message}). Pass the options apiKey and baseUrl, or set STRAIT_API_KEY and STRAIT_API_URL`
+      )
+    )
+  )
+);
+
+/**
+ * Checks the options of a client, and reads what they leave out from the environment. The API key is kept as a
+ * redacted value.
+ */
 export const resolveSettings = Effect.fn("resolveSettings")(function* (
   options: ClientOptions
 ) {
-  const decoded = yield* decodeOptions(options).pipe(
-    Effect.mapError((error) =>
-      straitError(
+  const access = yield* isBrowser()
+    ? pageAccess(options)
+    : serverAccess(options);
+  const decoded = yield* decodeOptions({ ...options, ...access }).pipe(
+    Effect.mapError((error) => {
+      const text =
+        access.apiKey === undefined
+          ? error.message
+          : error.message.replaceAll(access.apiKey, "<redacted>");
+      const field = firstPath(error);
+      const variable =
+        field === "baseUrl" && options.baseUrl === undefined
+          ? " The value comes from STRAIT_API_URL or STRAIT_BASE_URL"
+          : "";
+      return straitError(
         "strait.invalid_config",
-        `The client options are not valid: ${error.message.replace(options.apiKey, "<redacted>")}`,
-        { field: firstPath(error) }
-      )
-    )
+        `The client options are not valid: ${text}${variable}`,
+        { field }
+      );
+    })
   );
   const settings: ClientSettings = {
     baseUrl: decoded.baseUrl.replace(TRAILING_SLASHES, ""),
-    token: Redacted.make(decoded.apiKey),
+    token:
+      decoded.apiKey === undefined ? undefined : Redacted.make(decoded.apiKey),
     headers: decoded.headers ?? {},
     timeoutMs: decoded.timeoutMs ?? 30_000,
     attempts: decoded.retry?.attempts ?? 3,

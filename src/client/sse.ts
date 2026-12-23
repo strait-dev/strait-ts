@@ -3,11 +3,11 @@
  *
  * @module
  */
-import { Duration, Effect, Option, Redacted, Schema, Stream } from "effect";
+import { Duration, Effect, Option, Schema, Stream } from "effect";
 import { Headers, HttpClient, HttpClientRequest } from "effect/http";
 import { straitError } from "./errors";
 import type { ClientSettings } from "./http";
-import { causeOf, hostOf, retryAfterMs } from "./http";
+import { causeOf, hostOf, retryAfterMs, withAccess } from "./http";
 import * as Ids from "./id-schemas";
 import { networkReason } from "./network-error";
 import { pathProblem } from "./path-value";
@@ -61,9 +61,8 @@ export const openRunStream = Effect.fn("strait.openRunStream")(function* (
   const request = HttpClientRequest.get(
     `${settings.baseUrl}/v2/runs/${encodeURIComponent(runId)}/stream`
   ).pipe(
-    HttpClientRequest.setHeaders(settings.headers),
-    HttpClientRequest.setHeader("Accept", "text/event-stream"),
-    HttpClientRequest.bearerToken(Redacted.value(settings.token))
+    withAccess(settings),
+    HttpClientRequest.setHeader("Accept", "text/event-stream")
   );
   const response = yield* http.execute(request).pipe(
     Effect.mapError((error) =>

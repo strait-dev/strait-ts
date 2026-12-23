@@ -1,6 +1,7 @@
 /** T7: every entry of the packages but `@strait/ts/ai` compiles in a strict project with `skipLibCheck: false`. */
 export type * as react from "@strait/react";
 export type * as root from "@strait/ts";
+export type * as api from "@strait/ts/api";
 export type * as effect from "@strait/ts/effect";
 export type * as node from "@strait/ts/node";
 export type * as otel from "@strait/ts/otel";

@@ -59,6 +59,9 @@ export const EXEMPT: ReadonlyMap<string, string> = new Map([
   ],
 ]);
 
+/** The entry of the generated types of the REST API: its types carry the descriptions of their schemas, no example. */
+const GENERATED_ENTRY = "./api";
+
 /**
  * One public export: the entry that exports it, its name, where it is declared, and its examples.
  *
@@ -312,7 +315,11 @@ export const collectDocs = Effect.fn("collectDocs")(function* (root: string) {
   const items: DocItem[] = [];
   for (const [entry, value] of Object.entries(pkg.exports)) {
     const types = typeof value === "string" ? undefined : value.types;
-    if (types === undefined || !types.endsWith(".d.ts")) {
+    if (
+      types === undefined ||
+      !types.endsWith(".d.ts") ||
+      entry === GENERATED_ENTRY
+    ) {
       continue;
     }
     const file = path.join(root, types);

@@ -59,6 +59,11 @@
       "bun": "./src/index.ts",
       "import": "./dist/index.js"
     },
+    "./api": {
+      "types": "./dist/api.d.ts",
+      "bun": "./src/client/_generated/types.ts",
+      "import": "./dist/api.js"
+    },
     "./effect": {
       "types": "./dist/effect/index.d.ts",
       "bun": "./src/effect/index.ts",

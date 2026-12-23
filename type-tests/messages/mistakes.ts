@@ -41,8 +41,8 @@ export const noData = new CardDeclined();
 //# a declared error with a wrong option
 export const wrongRetry = defineError("late", { retry: 3 });
 
-//# a client without a key
-export const noKey = createClient({ baseUrl: "https://api.strait.dev" });
+//# a misspelled option of the client
+export const wrongUrl = createClient({ baseURL: "https://api.strait.dev" });
 
 //# a workflow in the list of jobs
 export const wrongList = serve({ jobs: [checkout] });

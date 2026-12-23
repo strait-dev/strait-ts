@@ -132,7 +132,8 @@ export const clientFromSettings = (
 };
 
 /**
- * Checks the options and builds the Effect client on the `HttpClient` of the context.
+ * Checks the options and builds the Effect client on the `HttpClient` of the context. What the options leave out comes
+ * from `STRAIT_API_KEY` and `STRAIT_API_URL`, through the `ConfigProvider` of the fiber.
  *
  * @example
  * ```ts
@@ -142,13 +143,13 @@ export const clientFromSettings = (
  * import { makeClient } from "@strait/ts/effect";
  *
  * const runs = Effect.gen(function* () {
- *   const client = yield* makeClient({ baseUrl: "https://api.strait.dev", apiKey: "strait_..." });
+ *   const client = yield* makeClient();
  *   return yield* client.runs.list();
  * }).pipe(Effect.provide([FetchHttpClient.layer, SecureRandom.layerWebCrypto]));
  * ```
  */
 export const makeClient = Effect.fn("makeClient")(function* (
-  options: ClientOptions
+  options: ClientOptions = {}
 ) {
   const settings = yield* resolveSettings(options);
   const http = yield* HttpClient.HttpClient;

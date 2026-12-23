@@ -106,14 +106,14 @@ export const wrongRetry = defineError("late", { retry: 3 });
 TS2322: Type 'number' is not assignable to type 'boolean | undefined'.
 ```
 
-## a client without a key
+## a misspelled option of the client
 
 ```ts
-export const noKey = createClient({ baseUrl: "https://api.strait.dev" });
+export const wrongUrl = createClient({ baseURL: "https://api.strait.dev" });
 ```
 
 ```text
-TS2741: Property 'apiKey' is missing in type '{ baseUrl: string; }' but required in type 'CreateClientOptions'.
+TS2561: Object literal may only specify known properties, but 'baseURL' does not exist in type 'CreateClientOptions'. Did you mean to write 'baseUrl'?
 ```
 
 ## a workflow in the list of jobs

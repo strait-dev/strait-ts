@@ -4,7 +4,7 @@
  *
  * @module
  */
-import { Cause, Effect, Exit, Layer } from "effect";
+import { Cause, ConfigProvider, Effect, Exit, Layer } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import type { PromiseDomains } from "./_generated/domains";
@@ -186,19 +186,31 @@ const fromPromise = <A>(
   });
 
 /**
- * Creates a client of the Strait REST API. It checks the options at once and throws a {@link StraitError} with code
- * `strait.invalid_config` when one is wrong.
+ * Creates a client of the Strait REST API. Without options it reads `STRAIT_API_KEY` and `STRAIT_API_URL`. It checks
+ * the options at once and throws a {@link StraitError} with code `strait.invalid_config` when one is wrong, or when there
+ * is no API key. In a browser it takes no API key: pass `baseUrl`, a route of your server that adds the key.
  *
  * @example
  * ```ts
  * import { createClient } from "@strait/ts";
  *
- * const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: process.env.STRAIT_API_KEY ?? "" });
+ * const client = createClient(); // reads STRAIT_API_KEY and STRAIT_API_URL
  * const run = await client.runs.get({ path: { run_id: runId } });
  * ```
  */
-export const createClient = (options: CreateClientOptions): StraitClient => {
-  const settings = runSync(resolveSettings(options), callerOf(createClient));
+export const createClient = (
+  options: CreateClientOptions = {}
+): StraitClient => {
+  const settings = runSync(
+    resolveSettings(options).pipe(
+      // The environment as it is now, not as it was when the process first read it.
+      Effect.provideService(
+        ConfigProvider.ConfigProvider,
+        ConfigProvider.fromEnv()
+      )
+    ),
+    callerOf(createClient)
+  );
   const [http, random] = services(options.fetch);
   const client = clientFromSettings(settings, http, random);
   const helpers: Omit<StraitClient, keyof PromiseDomains> = {

@@ -3,9 +3,8 @@
  * `type-tests/README.md`.
  */
 import { CardDeclined, checkout, orderApproved, reserveStock, sendReceipt } from "@shop/jobs";
-import { defineJob, defineWorkflow, JobId, type RunContext, type Step, type StraitClient, WorkflowId } from "@strait/ts";
+import { createClient, defineJob, defineTool, defineWorkflow, JobId, type RunContext, type Step, type StraitClient, WorkflowId } from "@strait/ts";
 import { testJob, testWorkflow } from "@strait/ts/testing";
-import { defineTool } from "@strait/ts/worker";
 import { Schema } from "effect";
 import { z } from "zod";
 
@@ -143,6 +142,11 @@ export const cases = async () => {
   defineTool({ name: "a", input: Order, output: State }, (input) => ({ /*!*/state: input.orderId === "" ? "opened" : "shut" }));
   //= twin
   defineTool({ name: "a", input: Order, output: State }, (input) => ({ state: input.orderId === "" ? "open" : "shut" }));
+
+  //! [promise.client.misspelled-option] TS2561
+  createClient({ /*!*/baseURL: "https://api.example.com" });
+  //= twin
+  createClient({ baseUrl: "https://api.example.com" });
 
   //! [promise.job.literal-output] TS2322
   defineJob({ slug: "a", input: Order, output: State }, (input) => ({ /*!*/state: input.orderId === "" ? "opened" : "shut" }));

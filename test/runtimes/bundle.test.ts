@@ -97,3 +97,31 @@ describe("SDK-046: serve() runs under the Edge size budget", () => {
     expect(gzipSync(code).length).toBeLessThanOrEqual(SERVE_GZIP_BUDGET);
   });
 });
+
+/** What only the worker needs: its own code, and the gRPC and protobuf packages. */
+const WORKER_ONLY =
+  /(?:^|\/)src\/worker\/|node_modules\/(?:@bufbuild|@connectrpc)\//u;
+
+const workerModulesOf = (metafile: BuildMetafile) =>
+  Object.keys(metafile.inputs).filter((input) => WORKER_ONLY.test(input));
+
+describe("a tool is defined without the packages of the worker", () => {
+  test("an app that imports defineTool from the root loads no gRPC, protobuf or worker module", async () => {
+    const { metafile } = await bundle("test/runtimes/tool-app.ts");
+    const inputs = Object.keys(metafile.inputs);
+    expect(inputs.some((input) => input.endsWith("src/tools/define.ts"))).toBe(
+      true
+    );
+    expect(workerModulesOf(metafile)).toEqual([]);
+  });
+
+  test("the scan finds the packages of the worker in the worker entry", async () => {
+    const { metafile } = await bundle("src/worker/index.ts", {
+      target: "node",
+    });
+    const found = workerModulesOf(metafile).join("\n");
+    expect(found).toContain("src/worker/");
+    expect(found).toContain("@bufbuild");
+    expect(found).toContain("@connectrpc");
+  });
+});

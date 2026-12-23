@@ -24,7 +24,7 @@ you how to do the common tasks right the first time. Working on the SDK's own re
 
 | Import | What |
 |---|---|
-| `@strait/ts` | `defineJob`, `defineWorkflow`, `defineError`, `serve`, `createClient`, `register`, schemas. Promises only. |
+| `@strait/ts` | `defineJob`, `defineWorkflow`, `defineError`, `defineTool`, `serve`, `createClient`, `register`, schemas. Promises only. |
 | `@strait/ts/serve/cloudflare`, `/lambda`, `/express`, `/fastify`, `/sveltekit`, `/next-pages` | Host adapters. Next.js App Router, Bun, Deno, Hono, Netlify and Vercel Edge need none. |
 | `@strait/ts/worker` | `createWorker`. Also install `@bufbuild/protobuf @connectrpc/connect @connectrpc/connect-node`. |
 | `@strait/ts/testing` | `testWorkflow`, `testJob`: offline, no server, no key. |
@@ -211,7 +211,7 @@ expectation prints the whole outcome, including what the run waits for.
 ```ts
 import { createClient, JobId } from "@strait/ts";
 
-const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: process.env.STRAIT_API_KEY ?? "" });
+const client = createClient(); // reads STRAIT_API_KEY and STRAIT_API_URL
 const jobId = JobId("job_01HX8BQNP4");
 
 // Trigger and wait for the end.
@@ -231,7 +231,8 @@ Every REST operation is a method: `client.<domain>.<method>({ path, query, body 
 one, so a retry never runs a job twice. Ids are checked before they go into a path; a
 wrong one is `strait.invalid_input`. An error of the network says why in its message and keeps the error of
 the runtime as `cause`; the stack starts at your line. `client.subscribe` connects again after a drop, reads the run
-for what it missed, and throws after 10 tries in a row that failed. Never put an API key in browser code.
+for what it missed, and throws after 10 tries in a row that failed. Never put an API key in browser code: `createClient({ apiKey })` throws there. Call a route of
+your server that adds the key, and pass the session of the visitor in `headers`.
 
 ## Register and code versions
 
@@ -247,8 +248,8 @@ for what it missed, and throws after 10 tries in a row that failed. Never put an
 | Variable | Used by |
 |---|---|
 | `STRAIT_SIGNING_SECRET` | `serve()`: the endpoint signing secret. Required outside `NODE_ENV=development`. |
-| `STRAIT_API_KEY` | `createClientFromEnv()`, `registerFromEnv()`, the worker (scope `workers:connect`). `createClient()` takes `apiKey` and reads no variable. |
-| `STRAIT_API_URL` | `createClientFromEnv()`, `registerFromEnv()`, the run API of `serve()` and the worker; default `https://api.strait.dev` |
+| `STRAIT_API_KEY` | `createClient()`, `registerFromEnv()`, the worker (scope `workers:connect`) |
+| `STRAIT_API_URL` | `createClient()`, `registerFromEnv()`, the run API of `serve()` and the worker; default `https://api.strait.dev` |
 | `STRAIT_WORKER_ADDR` | the worker gateway |
 | `STRAIT_CODE_VERSION` | the code version, above the host's commit |
 

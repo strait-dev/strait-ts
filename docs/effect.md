@@ -15,9 +15,9 @@ services with layers:
 | `createClient(options)`, a `StraitClient` of Promises | `makeClient(options)`, an `EffectClient`; the `StraitClient` service built by `clientLayer(options)` |
 | `defineJob(definition, async (input, ctx) => ...)` | `defineJob(definition, (input, ctx) => Effect)`, the same kind of job |
 | `RunContext` and `Store` of Promises | `RunContext` and `Store` of Effects |
-| `detachedRunContext` | the `RunApi` service, `httpRunApiLayer`, `makeHttpRunApi`, `makeMemoryRunApi`, `runJob`, `executeAttempt` |
+| `testJob` of `@strait/ts/testing` | the `RunApi` service, `httpRunApiLayer`, `makeHttpRunApi`, `makeMemoryRunApi`, `runJob`, `executeAttempt` |
 | `StraitError` (an interface and its class) | `StraitError`, the `Schema.TaggedError`, so `Effect.catchTag("StraitError", ...)` works |
-| an Effect Schema passed as `input` | also `effectSchema(schema)` |
+| an Effect Schema passed as `input` | the same; `effectSchema(schema, { toJsonSchema })` gives it a JSON Schema of your own |
 | `defineWorkflow(options, async (input, step) => ...)`, steps of Promises | `defineWorkflow(options, (input, step) => Effect)`, steps of Effects, the same kind of workflow |
 | a declared error thrown, caught with `instanceof` | the same class with `Effect.fail`, caught with `Effect.catchTag(type, ...)` |
 

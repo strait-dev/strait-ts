@@ -141,31 +141,8 @@ export interface RunContext {
   ) => Promise<OpenedWait>;
 }
 
-/**
- * A client whose `sdk` domain the run context calls: a client made with the run token of the attempt.
- *
- * @example
- * ```ts
- * import { createClient, type StraitClientLike } from "@strait/ts";
- *
- * const client: StraitClientLike = createClient({ baseUrl: "https://api.strait.dev", apiKey: runToken });
- * ```
- */
-export type StraitClientLike = Pick<StraitClient, "sdk">;
-
-/**
- * Options of {@link createRunContextFromClient}.
- *
- * @example
- * ```ts
- * import { createRunContextFromClient, type CreateRunContextOptions } from "@strait/ts";
- *
- * const options: CreateRunContextOptions = { attempt: 2, signal: AbortSignal.timeout(60_000) };
- * const ctx = createRunContextFromClient(client, "run_1", options);
- * ```
- */
-export interface CreateRunContextOptions
-  extends Omit<RunMeta, "runId" | "attempt"> {
+/** The options of {@link createRunContextFromClient}. */
+interface CreateRunContextOptions extends Omit<RunMeta, "runId" | "attempt"> {
   /** The attempt, from 1. Default 1. */
   readonly attempt?: number | undefined;
   /** The signal of the attempt. Default: one that never aborts. */
@@ -173,19 +150,11 @@ export interface CreateRunContextOptions
 }
 
 /**
- * A run context on a client made with the run token. Each log line is sent at once; `runJob` batches them instead.
- *
- * @example
- * ```ts
- * import { createClient, createRunContextFromClient, RunId } from "@strait/ts";
- *
- * const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: runToken });
- * const ctx = createRunContextFromClient(client, RunId("run_1"), { attempt: 2 });
- * await ctx.heartbeat();
- * ```
+ * A run context on a client made with the run token of the attempt, for the worker. Each log line is sent at once;
+ * `runJob` batches them instead.
  */
 export const createRunContextFromClient = (
-  client: StraitClientLike,
+  client: Pick<StraitClient, "sdk">,
   runId: RunId | string,
   options: CreateRunContextOptions = {}
 ): RunContext => {
@@ -198,16 +167,7 @@ export const createRunContextFromClient = (
   );
 };
 
-/**
- * A run context that sends nothing: its calls go to an in-memory run API. For a handler called without a run token.
- *
- * @example
- * ```ts
- * import { detachedRunContext, RunId } from "@strait/ts";
- *
- * const ctx = detachedRunContext({ runId: RunId("run_local"), attempt: 1 });
- * ```
- */
+/** A run context that sends nothing: its calls go to an in-memory run API. For a test of code that takes one. */
 export const detachedRunContext = (
   meta: RunMeta,
   signal?: AbortSignal

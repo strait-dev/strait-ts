@@ -35,7 +35,8 @@ export class StraitClient extends Context.Service<StraitClient, EffectClient>()(
 ) {}
 
 /**
- * A layer that checks the options and builds the {@link StraitClient} on the `HttpClient` of the context.
+ * A layer that checks the options and builds the {@link StraitClient} on the `HttpClient` of the context. What the
+ * options leave out comes from `STRAIT_API_KEY` and `STRAIT_API_URL`.
  *
  * @example
  * ```ts
@@ -43,13 +44,13 @@ export class StraitClient extends Context.Service<StraitClient, EffectClient>()(
  * import { Layer } from "effect";
  * import { clientLayer } from "@strait/ts/effect";
  *
- * const live = clientLayer({ baseUrl: "https://api.strait.dev", apiKey: "strait_..." }).pipe(
+ * const live = clientLayer().pipe(
  *   Layer.provide(FetchHttpClient.layer),
  * );
  * ```
  */
 export const clientLayer = (
-  options: ClientOptions
+  options: ClientOptions = {}
 ): Layer.Layer<StraitClient, StraitError, HttpClient.HttpClient> =>
   Layer.effect(StraitClient, makeClient(options)).pipe(
     Layer.provide(SecureRandom.layerWebCrypto)

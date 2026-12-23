@@ -64,7 +64,7 @@ export class StraitError extends Schema.TaggedError<
  *
  * @example
  * ```ts
- * import { straitError } from "@strait/ts";
+ * import { straitError } from "@strait/ts/effect";
  *
  * const error = straitError("strait.invalid_input", "percent must be between 0 and 100", { field: "percent" });
  * ```

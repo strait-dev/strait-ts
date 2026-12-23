@@ -4,7 +4,7 @@ import { create } from "@bufbuild/protobuf";
 import { Code } from "@connectrpc/connect";
 import { sleep } from "bun";
 import { Schema } from "effect";
-import { straitError } from "../../src/index";
+import { straitError } from "../../src/client/errors";
 import type { LogEntry, WorkerHandle, WorkerOptions } from "../../src/worker";
 import {
   createWorker,

@@ -2,12 +2,10 @@
   {
     "reason": "A schema or a check takes any value: that is what it is for.",
     "paths": [
-      "isStandardSchema.value",
       "StandardSchemaV1.~standard.validate.value",
       "StandardSchema.~standard.validate.value",
       "SchemaAdapter.parse.input",
       "customSchema.parse.input",
-      "ZodSchemaLike.parse.input",
       "WorkerJob.schema.parse.input",
       "isStraitError.value",
       "executeAttempt.input",
@@ -21,8 +19,7 @@
       "StandardSchema",
       "EffectSchemaLike.Encoded",
       "SchemaInput",
-      "ZodSchemaLike",
-      "ZodSchemaLike.toJSON",
+      "ToolSchema",
       "JsonSchemaLike",
       "OutputOptions.schema",
       "WorkflowOptions",
@@ -91,7 +88,6 @@
     "paths": [
       "WorkflowError.data",
       "WorkflowError.constructor.options.data",
-      "StandardSchemaValidationError.issues.path",
       "HandlerFailed.cause",
       "JobOutcome.cause",
       "straitError.extra.cause",
@@ -129,13 +125,6 @@
       "FastifyInstanceLike.post.handler",
       "FastifyInstanceLike.post",
       "toFastifyPlugin._options"
-    ]
-  },
-  {
-    "reason": "A TanStack Query result names its own context type this way.",
-    "paths": [
-      "useTriggerJob",
-      "useCancelRun"
     ]
   },
   {

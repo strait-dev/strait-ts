@@ -24,11 +24,18 @@ import type { RunId } from "./ids";
  * ```
  */
 export interface ClientOptions {
-  /** The API key, sent as a bearer token. It is never logged or put in an error. */
-  readonly apiKey: string;
-  /** The URL of the Strait API: `https://`, or `http://` for localhost only. */
-  readonly baseUrl: string;
-  /** Headers sent with every request. */
+  /**
+   * The API key, sent as a bearer token. It is never logged or put in an error. Default: `STRAIT_API_KEY`. In a browser
+   * there is none: a client with an API key does not start there, because everybody can read what a page holds.
+   */
+  readonly apiKey?: string | undefined;
+  /**
+   * The URL of the Strait API: `https://`, or `http://` for localhost only. Default: `STRAIT_API_URL`, then
+   * `STRAIT_BASE_URL`, then `https://api.strait.dev`. In a browser, the URL of a route of your server that checks the
+   * user and adds the API key.
+   */
+  readonly baseUrl?: string | undefined;
+  /** Headers sent with every request, such as the session token your route checks when the client runs in a browser. */
   readonly headers?: Readonly<Record<string, string>> | undefined;
   /** Retries of `429`, `503` and network failures. */
   readonly retry?:

@@ -7,7 +7,6 @@
 import type { Transport } from "@connectrpc/connect";
 import {
   Cause,
-  Config,
   ConfigProvider,
   Deferred,
   Effect,
@@ -29,6 +28,7 @@ import {
   knownCodeVersion,
 } from "../register/code-version";
 import { checkCodeVersion } from "../register/request";
+import { apiUrlFromEnv, envString } from "../strait-env";
 import { checkTools } from "../tools/catalog";
 import type { AnyTool } from "../tools/define";
 import { workflowsByName } from "../workflow/authoring/engine";
@@ -64,7 +64,6 @@ import type {
 import { makeWorker, stoppedEarly } from "./worker";
 import { noWorkflows } from "./workflow";
 
-const DEFAULT_API_URL = "https://api.strait.dev";
 const DEFAULT_SLOTS = 8;
 const DEFAULT_HEARTBEAT_MS = 10_000;
 const DEFAULT_DRAIN_MS = 30_000;
@@ -167,11 +166,6 @@ export interface WorkerHandle {
   readonly stop: () => Promise<void>;
 }
 
-const envString = (name: string) =>
-  Config.option(Config.String(name)).pipe(
-    Config.map(Option.filter((value) => value.trim() !== ""))
-  );
-
 const ENCODER = new TextEncoder();
 
 const secretsOf = (
@@ -234,15 +228,6 @@ const envSecrets = Effect.gen(function* () {
     envString("STRAIT_SIGNING_SECRET"),
   ]);
   return found.flatMap(Option.toArray);
-});
-
-const apiUrlFromEnv = Effect.gen(function* () {
-  const apiUrl = yield* envString("STRAIT_API_URL");
-  const baseUrl = yield* envString("STRAIT_BASE_URL");
-  return Option.getOrElse(
-    Option.orElse(apiUrl, () => baseUrl),
-    () => DEFAULT_API_URL
-  );
 });
 
 /** The workflows of the worker, or {@link noWorkflows} when it has none. */

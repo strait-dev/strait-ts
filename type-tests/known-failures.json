@@ -1,23 +1,5 @@
 [
   {
-    "id": "strict.@strait/react/dist/index.d.ts.TS2304.TriggeredJob",
-    "state": "does-not-compile",
-    "why": "The React declarations name a type they do not import, so `skipLibCheck: false` fails, and with `skipLibCheck: true` the hook gives `any`.",
-    "until": "phase 1"
-  },
-  {
-    "id": "strict.@strait/react/dist/index.d.ts.TS2304.RunControlAnswer",
-    "state": "does-not-compile",
-    "why": "The React declarations name a type they do not import, so `skipLibCheck: false` fails, and with `skipLibCheck: true` the hook gives `any`.",
-    "until": "phase 1"
-  },
-  {
-    "id": "strict.examples/shop/web/src/server.ts.TS4023.startCheckout",
-    "state": "does-not-compile",
-    "why": "The answers of the client are only exported in the `Api` namespace, so `declaration: true` cannot name the type of a function that returns one.",
-    "until": "phase 2"
-  },
-  {
     "id": "effect.invoke.job.errors",
     "state": "not-exact",
     "why": "A job or a workflow of the Effect API does not check or keep the errors its code fails with.",
@@ -183,12 +165,6 @@
     "id": "promise.ctx.continue.wrong-input",
     "state": "accepted",
     "why": "`ctx.continue` takes any payload, not the input of the job.",
-    "until": "phase 2"
-  },
-  {
-    "id": "promise.tool.literal-output",
-    "state": "twin-refused",
-    "why": "The output of a tool is a conditional type, so a literal in a returned object becomes a string.",
     "until": "phase 2"
   },
   {
@@ -378,39 +354,9 @@
     "until": "phase 2"
   },
   {
-    "id": "public.unknown.UseSSEResult.error",
-    "state": "public",
-    "why": "The hooks say `unknown` for an error of the SDK.",
-    "until": "phase 2"
-  },
-  {
     "id": "public.unknown.UseRunStatusResult.result",
     "state": "public",
     "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
-    "id": "public.unknown.UseRunStatusResult.error",
-    "state": "public",
-    "why": "The hooks say `unknown` for an error of the SDK.",
-    "until": "phase 2"
-  },
-  {
-    "id": "public.unknown.UseLLMStreamResult.error",
-    "state": "public",
-    "why": "The hooks say `unknown` for an error of the SDK.",
-    "until": "phase 2"
-  },
-  {
-    "id": "public.unknown.UseRunLogsResult.error",
-    "state": "public",
-    "why": "The hooks say `unknown` for an error of the SDK.",
-    "until": "phase 2"
-  },
-  {
-    "id": "public.unknown.UseWorkflowProgressResult.error",
-    "state": "public",
-    "why": "The hooks say `unknown` for an error of the SDK.",
     "until": "phase 2"
   },
   {
@@ -420,27 +366,9 @@
     "until": "phase 2"
   },
   {
-    "id": "public.unknown.UseRealtimeTriggerResult.error",
-    "state": "public",
-    "why": "The hooks say `unknown` for an error of the SDK.",
-    "until": "phase 2"
-  },
-  {
     "id": "public.unknown.TriggerJobInput.payload",
     "state": "public",
     "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
-    "id": "public.unknown.UseStraitConnectionResult.error",
-    "state": "public",
-    "why": "The hooks say `unknown` for an error of the SDK.",
-    "until": "phase 2"
-  },
-  {
-    "id": "casts.examples/serve-express/server.ts",
-    "state": "1",
-    "why": "The Express example casts the raw body.",
     "until": "phase 2"
   },
   {
