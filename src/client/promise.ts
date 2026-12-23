@@ -4,18 +4,19 @@
  *
  * @module
  */
-import { Cause, Effect, Exit, Layer, Stream } from "effect";
+import { Cause, Effect, Exit, Layer } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import type { PromiseDomains } from "./_generated/domains";
 import type { Operations, Run } from "./_generated/types";
+import { callerOf } from "./caller";
 import type { EffectClient } from "./client";
 import { clientFromSettings } from "./client";
 import { resolveSettings } from "./config";
 import type { StraitError } from "./errors";
 import { straitError } from "./errors";
 import type { RunId } from "./ids";
-import { runPromise } from "./run-promise";
+import { iterate, runPromise, runSync } from "./run-promise";
 import type {
   ClientOptions,
   Page,
@@ -88,6 +89,12 @@ export interface StraitClient extends PromiseDomains {
   /**
    * The messages of a run's stream, until the run has ended.
    *
+   * When the connection drops or the server closes it early, the stream is opened again after a pause: 0.5 seconds at
+   * most, doubled each time up to 30 seconds, never less than the server's `Retry-After`, and 0.5 seconds again after
+   * a message. Messages are not replayed, so the run is read after each reopen and its status is given as a
+   * `status_change` message when it changed. It rejects when 10 tries in a row fail, at the first one with
+   * `retry.attempts: 0`, and at once for an error that a new try does not fix, such as 401, 403 or 404.
+   *
    * @example
    * ```ts
    * for await (const message of client.subscribe(runId)) {
@@ -156,10 +163,10 @@ const toPromiseDomains = (client: EffectClient): PromiseDomains => {
           string,
           (input?: unknown) => Effect.Effect<unknown, StraitError>
         >
-      ).map(([method, fn]) => [
-        method,
-        (input?: unknown) => runPromise(fn(input)),
-      ])
+      ).map(([method, fn]) => {
+        const send = (input?: unknown) => runPromise(fn(input), callerOf(send));
+        return [method, send];
+      })
     );
   }
   return domains as unknown as PromiseDomains;
@@ -173,7 +180,9 @@ const fromPromise = <A>(
     catch: (error) =>
       error instanceof Error && "_tag" in error && error._tag === "StraitError"
         ? (error as StraitError)
-        : straitError("strait.transport", `A call failed: ${String(error)}`),
+        : straitError("strait.transport", `A call failed: ${String(error)}`, {
+            cause: error,
+          }),
   });
 
 /**
@@ -189,22 +198,27 @@ const fromPromise = <A>(
  * ```
  */
 export const createClient = (options: CreateClientOptions): StraitClient => {
-  const settings = Effect.runSyncExit(resolveSettings(options));
-  if (Exit.isFailure(settings)) {
-    throw Cause.squash(settings.cause);
-  }
+  const settings = runSync(resolveSettings(options), callerOf(createClient));
   const [http, random] = services(options.fetch);
-  const client = clientFromSettings(settings.value, http, random);
-  return {
-    ...toPromiseDomains(client),
+  const client = clientFromSettings(settings, http, random);
+  const helpers: Omit<StraitClient, keyof PromiseDomains> = {
     paginate: (list, input) =>
-      Stream.toAsyncIterable(
-        client.paginate((page) => fromPromise(() => list(page)), input)
+      iterate(
+        client.paginate((page) => fromPromise(() => list(page)), input),
+        callerOf(helpers.paginate)
       ),
     waitForRun: (runId, waitOptions) =>
-      runPromise(client.waitForRun(runId, waitOptions)),
+      runPromise(
+        client.waitForRun(runId, waitOptions),
+        callerOf(helpers.waitForRun)
+      ),
     triggerAndWait: (input, waitOptions) =>
-      runPromise(client.triggerAndWait(input, waitOptions)),
-    subscribe: (runId) => Stream.toAsyncIterable(client.subscribe(runId)),
+      runPromise(
+        client.triggerAndWait(input, waitOptions),
+        callerOf(helpers.triggerAndWait)
+      ),
+    subscribe: (runId) =>
+      iterate(client.subscribe(runId), callerOf(helpers.subscribe)),
   };
+  return { ...toPromiseDomains(client), ...helpers };
 };

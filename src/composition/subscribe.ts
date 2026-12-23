@@ -1,10 +1,10 @@
 /**
- * Following a run as it goes: the messages of its stream, opened again when the server closes it, until the run
+ * Following a run as it goes: the messages of its stream, opened again when it drops or closes early, until the run
  * has ended.
  *
  * @module
  */
-import { Effect, Stream } from "effect";
+import { Duration, Effect, Random, Stream } from "effect";
 import type { HttpClient } from "effect/http";
 import type { Run } from "../client/_generated/types";
 import type { StraitError } from "../client/errors";
@@ -14,10 +14,56 @@ import { openRunStream } from "../client/sse";
 import { isRunEnded } from "../client/status";
 import type { RunStreamMessage } from "../client/types";
 
+const FIRST_PAUSE_MS = 500;
+const LONGEST_PAUSE_MS = 30_000;
+/** How many tries in a row may fail: about a minute and a half of an API that is away. */
+const MAX_FAILURES = 10;
+
+const isWorthRetrying = ({ code, status }: StraitError): boolean =>
+  code === "strait.transport" ||
+  code === "strait.timeout" ||
+  status === 408 ||
+  status === 429 ||
+  (status !== undefined && status >= 500 && status !== 501);
+
+/** The run has ended: nothing comes after it. */
+const END: unique symbol = Symbol("the run has ended");
+type Item = RunStreamMessage | typeof END;
+
+/** What following one run remembers from one connection to the next. */
+interface Memory {
+  /** Tries in a row that failed. */
+  failures: number;
+  /** The last status given. */
+  given: string | undefined;
+  /** Whether the stream was asked for before. */
+  opened: boolean;
+  /** Pauses since the last message. */
+  pauses: number;
+  /** The status the run had when it was read after a reopen, until the stream gives a status. */
+  read: string | undefined;
+  /** How long the server asked to wait before the next try. */
+  retryAfterMs: number;
+}
+
+const messageOf = (run: Run, runId: RunId): RunStreamMessage => ({
+  type: "status_change",
+  run_id: runId,
+  status: run.status,
+  ...(run.attempt === undefined ? {} : { attempt: run.attempt }),
+  ...(run.error === undefined ? {} : { error: run.error }),
+  ...(run.result === undefined ? {} : { result: run.result }),
+});
+
 /**
- * Gives the messages of a run's stream until the run has ended. The server sends no message twice and replays none
- * after a reconnect, so when the stream closes before the run ended, the run is read again: an ended run ends the
- * stream, else it is opened again.
+ * Gives the messages of a run's stream until the run has ended.
+ *
+ * - The server replays no message, so after each reopen the run is read once, and its status is given when it is not
+ *   the last one given.
+ * - Before each reopen there is a pause that doubles, with jitter, and starts again after a message. A `Retry-After`
+ *   that is longer is waited for.
+ * - A stream that cannot be opened, or a run that cannot be read, is tried again when that can help, and ends the
+ *   stream with its error after {@link MAX_FAILURES} in a row; after the first when the retries of the client are off.
  */
 export const subscribeEffect = (
   settings: ClientSettings,
@@ -26,24 +72,126 @@ export const subscribeEffect = (
   }) => Effect.Effect<Run, StraitError>,
   runId: RunId
 ): Stream.Stream<RunStreamMessage, StraitError, HttpClient.HttpClient> => {
-  const follow = (): Stream.Stream<
-    RunStreamMessage,
-    StraitError,
-    HttpClient.HttpClient
-  > =>
-    openRunStream(settings, runId).pipe(
-      Stream.catchTag("StraitError", (error) =>
-        error.code === "gone" ? Stream.empty : Stream.fail(error)
-      ),
-      Stream.concat(
-        Stream.unwrap(
-          getRun({ path: { run_id: runId } }).pipe(
-            Effect.map((run) =>
-              isRunEnded(run.status) ? Stream.empty : Stream.suspend(follow)
-            )
+  const limit = settings.attempts === 0 ? 1 : MAX_FAILURES;
+
+  const follow = (memory: Memory) => {
+    const pause = Effect.gen(function* () {
+      const longest = Math.min(
+        LONGEST_PAUSE_MS,
+        FIRST_PAUSE_MS * 2 ** memory.pauses
+      );
+      const jittered = yield* Random.nextBetween(longest / 2, longest);
+      const wait = Math.max(jittered, memory.retryAfterMs);
+      memory.pauses += 1;
+      memory.retryAfterMs = 0;
+      yield* Effect.sleep(Duration.millis(wait));
+    });
+
+    /** Fails with the error, or gives nothing when another try can help. */
+    const failed = (
+      error: StraitError
+    ): Effect.Effect<Stream.Stream<Item>, StraitError> => {
+      memory.failures += 1;
+      if (!isWorthRetrying(error) || memory.failures >= limit) {
+        return Effect.fail(error);
+      }
+      memory.retryAfterMs = error.retryAfterMs ?? 0;
+      return Effect.succeed(Stream.empty);
+    };
+
+    /** The status of the run when it is new, then the end when the run has ended. */
+    const itemsOf = (run: Run): readonly Item[] => {
+      const items: Item[] =
+        run.status === memory.given ? [] : [messageOf(run, runId)];
+      memory.given = run.status;
+      if (isRunEnded(run.status)) {
+        items.push(END);
+      }
+      return items;
+    };
+
+    const readRun = Effect.map(getRun({ path: { run_id: runId } }), (run) => {
+      memory.read = run.status;
+      return itemsOf(run);
+    });
+
+    /** A message of the stream, unless the read of the run gave its status already. */
+    const isNews = (message: RunStreamMessage): boolean => {
+      memory.pauses = 0;
+      if (message.status === undefined) {
+        return true;
+      }
+      const isRepeated = message.status === memory.read;
+      memory.read = undefined;
+      memory.given = message.status;
+      return !isRepeated;
+    };
+
+    /** The messages of a stream until it ends, then what the run says when the server closed it. */
+    const messagesOf = (
+      stream: Stream.Stream<RunStreamMessage, StraitError>
+    ): Stream.Stream<Item, StraitError> => {
+      let hasDropped = false;
+      return Stream.filter(stream, isNews).pipe(
+        // It dropped: the next connection says what was missed.
+        Stream.catchTag("StraitError", () => {
+          hasDropped = true;
+          return Stream.empty;
+        }),
+        Stream.concat(
+          Stream.suspend(() =>
+            hasDropped
+              ? Stream.empty
+              : // Mostly the server closes the stream because the run has ended.
+                Stream.unwrap(
+                  readRun.pipe(
+                    Effect.map(Stream.fromIterable),
+                    Effect.catchTag("StraitError", failed)
+                  )
+                )
           )
         )
+      );
+    };
+
+    /** The stream of the run, or nothing when it has none because it has ended. */
+    const open = openRunStream(settings, runId).pipe(
+      Effect.catchIf(
+        (error) => error.code === "gone",
+        () => Effect.succeed(undefined)
       )
     );
-  return follow();
+
+    /** One connection, from its pause to its end. */
+    const connection = Effect.gen(function* () {
+      if (!memory.opened) {
+        memory.opened = true;
+        const stream = yield* open;
+        return stream === undefined ? Stream.succeed(END) : messagesOf(stream);
+      }
+      yield* pause;
+      const stream = yield* open;
+      const missed = yield* readRun;
+      memory.failures = 0;
+      return stream === undefined || missed.includes(END)
+        ? Stream.fromIterable(missed)
+        : Stream.concat(Stream.fromIterable(missed), messagesOf(stream));
+    });
+
+    return Stream.unwrap(Effect.catchTag(connection, "StraitError", failed));
+  };
+
+  return Stream.suspend(() =>
+    follow({
+      failures: 0,
+      given: undefined,
+      opened: false,
+      pauses: 0,
+      read: undefined,
+      retryAfterMs: 0,
+    }).pipe(
+      Stream.forever,
+      Stream.takeWhile((item): item is RunStreamMessage => item !== END)
+    )
+  );
 };

@@ -30,6 +30,7 @@ import { resolveSettings } from "../client/config";
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import type { RunId } from "../client/ids";
+import { pathProblem } from "../client/path-value";
 
 /**
  * The calls of the run API, on one run. Each fails with a {@link StraitError}.
@@ -290,6 +291,24 @@ export interface MemoryRunApiOptions {
   readonly runId?: RunId | undefined;
 }
 
+/** Refuses the keys the HTTP run API refuses, since it puts them into a path. */
+const withPathKey = <A>(
+  name: "state_key" | "memory_key",
+  key: string,
+  effect: Effect.Effect<A, StraitError>
+): Effect.Effect<A, StraitError> => {
+  const problem = pathProblem(key);
+  return problem === undefined
+    ? effect
+    : Effect.fail(
+        straitError(
+          "strait.invalid_input",
+          `The call needs path.${name}, which ${problem}`,
+          { field: `path.${name}` }
+        )
+      );
+};
+
 const EPOCH = "1970-01-01T00:00:00.000Z";
 const now = () => EPOCH;
 
@@ -381,18 +400,29 @@ export const makeMemoryRunApi = Effect.fn("makeMemoryRunApi")(function* (
       ),
     output: (body) => record("output", body, Effect.void),
     getData: (key) =>
-      record(
-        "getData",
+      withPathKey(
+        "state_key",
         key,
-        Ref.get(data).pipe(
-          Effect.map((map) =>
-            map.has(key) ? Option.some(state(key, map.get(key))) : Option.none()
+        record(
+          "getData",
+          key,
+          Ref.get(data).pipe(
+            Effect.map((map) =>
+              map.has(key)
+                ? Option.some(state(key, map.get(key)))
+                : Option.none()
+            )
           )
         )
       ),
     setData: (key, value) =>
       record("setData", { key, value }, set(data, key, value)),
-    deleteData: (key) => record("deleteData", key, remove(data, key)),
+    deleteData: (key) =>
+      withPathKey(
+        "state_key",
+        key,
+        record("deleteData", key, remove(data, key))
+      ),
     listData: record(
       "listData",
       undefined,
@@ -401,18 +431,33 @@ export const makeMemoryRunApi = Effect.fn("makeMemoryRunApi")(function* (
       )
     ),
     getMemory: (key) =>
-      record(
-        "getMemory",
+      withPathKey(
+        "memory_key",
         key,
-        Ref.get(memory).pipe(
-          Effect.map((map) =>
-            map.has(key) ? Option.some(memo(key, map.get(key))) : Option.none()
+        record(
+          "getMemory",
+          key,
+          Ref.get(memory).pipe(
+            Effect.map((map) =>
+              map.has(key)
+                ? Option.some(memo(key, map.get(key)))
+                : Option.none()
+            )
           )
         )
       ),
     setMemory: (key, value, ttlSecs) =>
-      record("setMemory", { key, value, ttlSecs }, set(memory, key, value)),
-    deleteMemory: (key) => record("deleteMemory", key, remove(memory, key)),
+      withPathKey(
+        "memory_key",
+        key,
+        record("setMemory", { key, value, ttlSecs }, set(memory, key, value))
+      ),
+    deleteMemory: (key) =>
+      withPathKey(
+        "memory_key",
+        key,
+        record("deleteMemory", key, remove(memory, key))
+      ),
     listMemory: record(
       "listMemory",
       undefined,

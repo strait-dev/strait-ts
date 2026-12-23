@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react";
 
-import { streamUrl, useStraitClient, useStraitStreams } from "../src/context";
+import { useRunStream, useStraitClient } from "../src/context";
 import { makeMockClient, makeWrapper } from "./helpers";
 
 const OUTSIDE_PROVIDER =
@@ -43,13 +43,21 @@ describe("StraitProvider / useStraitClient", () => {
 
   test("gives the stream settings, and the v2 stream URL under their base URL", () => {
     const streams = { baseUrl: "https://api.test/", headers: { a: "b" } };
-    const { result } = renderHook(() => useStraitStreams(), {
+    const { result } = renderHook(() => useRunStream("run/1", "log-stream"), {
       wrapper: makeWrapper({ streams }),
     });
-    expect(result.current).toBe(streams);
-    expect(streamUrl(streams, "/v2/runs/run_1/log-stream")).toBe(
-      "https://api.test/v2/runs/run_1/log-stream"
-    );
-    expect(streamUrl(undefined, "/v2/runs/run_1/log-stream")).toBeNull();
+    expect(result.current).toEqual({
+      url: "https://api.test/v2/runs/run%2F1/log-stream",
+      headers: { a: "b" },
+      error: null,
+    });
+  });
+
+  test("without stream settings a run has no stream URL, and no error", () => {
+    const { result } = renderHook(() => useRunStream("..", "log-stream"), {
+      wrapper: makeWrapper(),
+    });
+    expect(result.current.url).toBeNull();
+    expect(result.current.error).toBeNull();
   });
 });

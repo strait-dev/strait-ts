@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { streamUrl, useStraitStreams } from "../context";
+import { useRunStream } from "../context";
 import { useSSE } from "./use-sse";
 
 /**
@@ -52,7 +52,7 @@ export const useLLMStream = (
   runId: string,
   options?: UseLLMStreamOptions
 ): UseLLMStreamResult => {
-  const streams = useStraitStreams();
+  const stream = useRunStream(runId, "chunk-stream");
   const streamId = options?.streamId ?? "default";
 
   // Chunks are appended to a stable array in a ref to avoid an O(n^2) copy on every token. A version counter forces
@@ -87,20 +87,17 @@ export const useLLMStream = (
     [streamId]
   );
 
-  const sse = useSSE<ChunkEvent>(
-    streamUrl(streams, `/v2/runs/${encodeURIComponent(runId)}/chunk-stream`),
-    {
-      transport: "fetch",
-      headers: streams?.headers,
-      onMessage: handleMessage,
-    }
-  );
+  const sse = useSSE<ChunkEvent>(stream.url, {
+    transport: "fetch",
+    headers: stream.headers,
+    onMessage: handleMessage,
+  });
 
   return {
     text: textRef.current,
     chunks: chunksRef.current,
     isDone,
     isConnected: sse.isConnected,
-    error: sse.error,
+    error: stream.error ?? sse.error,
   };
 };

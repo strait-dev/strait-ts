@@ -6,6 +6,7 @@
  * @module
  */
 import { Schema } from "effect";
+import { printAsError } from "./caller";
 import { fixMessage } from "./error-codes";
 
 export {
@@ -25,6 +26,7 @@ export {
  * - `field`: the field that was wrong, when one was.
  * - `requestId`: the id of the request on the server, for support.
  * - `details`: more messages of the server, such as one per field.
+ * - `cause`: the error of the network, when the request got no whole answer.
  *
  * @example
  * ```ts
@@ -51,7 +53,11 @@ export class StraitError extends Schema.TaggedError<
   requestId: Schema.optional(Schema.String),
   details: Schema.optional(Schema.Array(Schema.String)),
   retryAfterMs: Schema.optional(Schema.Finite),
-}) {}
+}) {
+  static {
+    printAsError(StraitError);
+  }
+}
 
 /**
  * Builds a {@link StraitError} whose message says what was wrong and how to fix it.
@@ -72,9 +78,11 @@ export const straitError = (
     readonly requestId?: string | undefined;
     readonly details?: readonly string[] | undefined;
     readonly retryAfterMs?: number | undefined;
+    /** What made it fail. Kept as `cause`, which is not a field: it is never encoded or sent. */
+    readonly cause?: unknown;
   }
-): StraitError =>
-  StraitError.make({
+): StraitError => {
+  const error = StraitError.make({
     code,
     message: fixMessage(code, what),
     ...(extra?.status === undefined ? {} : { status: extra.status }),
@@ -85,3 +93,14 @@ export const straitError = (
       ? {}
       : { retryAfterMs: extra.retryAfterMs }),
   });
+  if (extra?.cause !== undefined) {
+    // As `new Error(message, { cause })` does.
+    Object.defineProperty(error, "cause", {
+      configurable: true,
+      enumerable: false,
+      value: extra.cause,
+      writable: true,
+    });
+  }
+  return error;
+};

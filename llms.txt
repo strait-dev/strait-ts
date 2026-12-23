@@ -116,7 +116,7 @@ Strait runs your code on your infrastructure. Two modes:
 
 - `client.waitForRun(runId, { timeoutMs?, intervalMs? })`: reads the run until it has ended
 - `client.triggerAndWait({ path: { job_id }, body: { payload } }, options?)`: triggers a job and waits for its run
-- `client.subscribe(runId)`: the messages of the run's SSE stream until it has ended; when the stream closes early the run is read, and the stream opened again unless the run has ended
+- `client.subscribe(runId)`: the messages of the run's SSE stream until it has ended. After a drop or an early close it opens the stream again: a pause of at most 0.5 s that doubles to 30 s, starts again after a message, and is never shorter than `Retry-After`. No message is replayed, so the run is read after each reopen and a changed status is given as a `status_change` message. It throws after 10 tries in a row that failed (the first with `retry.attempts: 0`), and at once for 401, 403 or 404
 
 ## Status Types and Helpers
 
@@ -130,7 +130,7 @@ Strait runs your code on your infrastructure. Two modes:
 
 ## Errors
 
-- `StraitError`: every error of the client and the run context. Fields: `code` (stable; `strait.*` for the SDK, the server's code otherwise), `message` (says the fix), `status?`, `field?`, `requestId?`, `details?`, `retryAfterMs?`. `errorLink(code)` is its documentation page.
+- `StraitError`: every error of the client and the run context. Fields: `code` (stable; `strait.*` for the SDK, the server's code otherwise), `message` (says the fix), `status?`, `field?`, `requestId?`, `details?`, `retryAfterMs?`, and `cause` with the error of the runtime when the network failed (`strait.transport` says why: refused, host not found, certificate, timeout). In the Promise API the stack starts at the line of the caller. Ids are checked before they go into a path; a wrong one is `strait.invalid_input`. `errorLink(code)` is its documentation page.
 - `SDK_ERROR_CODES`, `SERVER_ERROR_CODES`: the known codes
 - `claim_lost` (409) and `run_ended` (410) from a run route end the attempt: `ctx.signal` aborts and the result is dropped.
 
@@ -170,7 +170,7 @@ On the v2 client of `@strait/ts` 0.7 (peer deps: `react` 18 or 19, `@tanstack/re
 - `useWorkflowProgress(runId)`: the steps of `GET /v2/runs/{run_id}/steps`, read again on each change of the run: `{ steps, completedCount, totalCount, isComplete, status }`
 - `useLLMStream(runId, { streamId? })`: the chunks of `GET /v2/runs/{run_id}/chunk-stream` (`{ type: "stream_chunk", chunk, stream_id, done }`), joined: `{ text, chunks, isDone }`
 - `useRunLogs(runId)`: the `log` events of `GET /v2/runs/{run_id}/log-stream`: `{ lines: [{ level, message, timestampMs }] }`
-- `useSSE(url, options)`: low-level SSE hook with exponential backoff, named events, reconnect/close controls
+- `useSSE(url, options)`: low-level SSE hook with exponential backoff, named events, reconnect/close controls. With `transport: "fetch"` a stream the server ended is opened again; 410 and 204 close it, and 401, 403 and 404 are not tried again. An `onMessage` that throws is printed, and the stream goes on
 
 ### Data Hooks (TanStack Query)
 - `useJobs({ query? })`, `useRuns({ query? })`: one page of `GET /v2/jobs` or `GET /v2/runs`, as the v2 envelope `{ data, has_more, next_cursor }`; pass `next_cursor` back as `query.cursor`

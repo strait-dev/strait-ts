@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { streamUrl, useStraitStreams } from "../context";
+import { useRunStream } from "../context";
 import { useSSE } from "./use-sse";
 
 /** One log line of a run. */
@@ -45,7 +45,7 @@ type LogEvent = {
  * ```
  */
 export const useRunLogs = (runId: string): UseRunLogsResult => {
-  const streams = useStraitStreams();
+  const stream = useRunStream(runId, "log-stream");
   const linesRef = useRef<RunLogLine[]>([]);
   const [, setVersion] = useState(0);
 
@@ -67,18 +67,15 @@ export const useRunLogs = (runId: string): UseRunLogsResult => {
     setVersion((version) => version + 1);
   }, []);
 
-  const sse = useSSE<LogEvent>(
-    streamUrl(streams, `/v2/runs/${encodeURIComponent(runId)}/log-stream`),
-    {
-      transport: "fetch",
-      headers: streams?.headers,
-      onMessage: handleMessage,
-    }
-  );
+  const sse = useSSE<LogEvent>(stream.url, {
+    transport: "fetch",
+    headers: stream.headers,
+    onMessage: handleMessage,
+  });
 
   return {
     lines: linesRef.current,
     isConnected: sse.isConnected,
-    error: sse.error,
+    error: stream.error ?? sse.error,
   };
 };

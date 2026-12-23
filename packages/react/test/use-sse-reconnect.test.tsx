@@ -1,5 +1,5 @@
 /** How `useSSE` keeps an `EventSource` open: events, ids, retries, and what a person may close or open again. */
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 import { useSSE } from "../src/sse/use-sse";
@@ -165,4 +165,24 @@ describe("useSSE over EventSource", () => {
     await new Promise((resolve) => setTimeout(resolve, 15));
     expect(FakeEventSource.made).toHaveLength(2);
   });
+});
+
+test("an onMessage that throws gets each message once, and the data stays parsed", () => {
+  const printed = spyOn(console, "error").mockImplementation(() => undefined);
+  const got: unknown[] = [];
+  const { result, unmount } = renderHook(() =>
+    useSSE(URL, {
+      onMessage: (message) => {
+        got.push(message);
+        throw new Error("a bug of the user");
+      },
+    })
+  );
+  act(() => last().message('{"n":1}'));
+  const lines = printed.mock.calls.length;
+  printed.mockRestore();
+  expect(got).toEqual([{ n: 1 }]);
+  expect(result.current.data).toEqual({ n: 1 });
+  expect(lines).toBe(1);
+  unmount();
 });

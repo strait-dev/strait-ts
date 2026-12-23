@@ -10,6 +10,7 @@ import { Context, Effect, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import type { HttpClientResponse } from "effect/http";
 import { HttpClient, HttpClientRequest } from "effect/http";
+import { pathProblem } from "../../client/path-value";
 import { LinkError } from "../ports/link-error";
 import type { StepsQuery } from "../ports/run-link";
 import { RunLink } from "../ports/run-link";
@@ -34,12 +35,30 @@ const linkError = (message: string, status?: number): LinkError =>
     ...(status === undefined ? {} : { status }),
   });
 
-/** The URL of a route of the run. */
-const runUrl = (access: RunAccess, ...parts: readonly string[]): string =>
-  [
-    `${access.api.replace(TRAILING_SLASHES, "")}/v2/sdk/runs/${encodeURIComponent(access.runId)}`,
-    ...parts.map((part) => encodeURIComponent(part)),
-  ].join("/");
+/** The URL of a route of the run, or of one value of it. */
+const runUrl = (
+  access: RunAccess,
+  route: "steps" | "values",
+  valueId?: string
+): Effect.Effect<string, LinkError> => {
+  for (const [field, value] of [
+    ["run_id", access.runId],
+    ["value_id", valueId],
+  ] as const) {
+    const problem = value === undefined ? undefined : pathProblem(value);
+    if (problem !== undefined) {
+      return Effect.fail(
+        linkError(
+          `strait.invalid_input: a call of the run API needs path.${field}, which ${problem}`
+        )
+      );
+    }
+  }
+  const url = `${access.api.replace(TRAILING_SLASHES, "")}/v2/sdk/runs/${encodeURIComponent(access.runId)}/${route}`;
+  return Effect.succeed(
+    valueId === undefined ? url : `${url}/${encodeURIComponent(valueId)}`
+  );
+};
 
 /** The query of a page of the journal. */
 const queryOf = (query: StepsQuery): string => {
@@ -97,7 +116,7 @@ export const httpRunLink = (
     const link = RunLink.of({
       save: Effect.fn("strait.workflow.http.save")(function* (body: string) {
         const response = yield* send(
-          HttpClientRequest.post(runUrl(access, "steps")).pipe(
+          HttpClientRequest.post(yield* runUrl(access, "steps")).pipe(
             HttpClientRequest.bodyText(body, "application/json")
           )
         );
@@ -110,7 +129,9 @@ export const httpRunLink = (
         query: StepsQuery
       ) {
         const response = yield* send(
-          HttpClientRequest.get(`${runUrl(access, "steps")}${queryOf(query)}`)
+          HttpClientRequest.get(
+            `${yield* runUrl(access, "steps")}${queryOf(query)}`
+          )
         );
         if (response.status !== 200) {
           return yield* failed(response, "a read of the journal");
@@ -130,7 +151,7 @@ export const httpRunLink = (
       ) {
         const sha256 = yield* digest.digestHex(Digest.sha256, value);
         const response = yield* send(
-          HttpClientRequest.post(runUrl(access, "values")).pipe(
+          HttpClientRequest.post(yield* runUrl(access, "values")).pipe(
             HttpClientRequest.setHeader("Strait-Value-Sha256", sha256),
             HttpClientRequest.bodyUint8Array(value, "application/octet-stream")
           )
@@ -150,7 +171,7 @@ export const httpRunLink = (
       ) {
         const id = ref.key.slice(ref.key.lastIndexOf("/") + 1);
         const response = yield* send(
-          HttpClientRequest.get(runUrl(access, "values", id))
+          HttpClientRequest.get(yield* runUrl(access, "values", id))
         );
         if (response.status !== 200) {
           return yield* failed(response, "a read of a value");

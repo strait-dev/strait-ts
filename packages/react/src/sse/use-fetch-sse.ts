@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+// Built into this package, so the client and the hooks read a stream the same way.
+import { makeSseParser } from "../../../../src/client/sse-parser";
+import { hearMessage } from "./message";
 import type { SSEConnectionState } from "./use-sse";
 
 /**
@@ -36,17 +39,39 @@ export type UseFetchSSEResult<T> = {
 };
 
 const BACKOFF_MULTIPLIER = 2;
-const DATA_PREFIX = "data: ";
+/** The server says that there is nothing to follow: the run has ended (410), or no content (204). */
+const NOTHING_TO_FOLLOW: ReadonlySet<number> = new Set([204, 410]);
 
-/** The data lines of one SSE event, joined; empty when the event has none. */
-const eventData = (event: string): string => {
-  let data = "";
-  for (const line of event.split("\n")) {
-    if (line.startsWith(DATA_PREFIX)) {
-      data += line.slice(DATA_PREFIX.length);
-    }
+/** An answer that a new try does not change, such as 401, 403 or 404. */
+class RefusedError extends Error {}
+
+const refusal = (status: number): Error => {
+  const message = `SSE HTTP error: ${status}`;
+  const isFinal =
+    status >= 400 && status < 500 && status !== 408 && status !== 429;
+  return isFinal ? new RefusedError(message) : new Error(message);
+};
+
+/** The body of the stream, or `undefined` when there is nothing to follow. */
+const openStream = async (
+  url: string,
+  headers: Readonly<Record<string, string>> | undefined,
+  signal: AbortSignal
+): Promise<ReadableStream<Uint8Array> | undefined> => {
+  const response = await fetch(url, {
+    headers: { Accept: "text/event-stream", ...headers },
+    signal,
+  });
+  if (NOTHING_TO_FOLLOW.has(response.status)) {
+    return;
   }
-  return data;
+  if (!response.ok) {
+    throw refusal(response.status);
+  }
+  if (!response.body) {
+    throw new Error("No response body for SSE stream");
+  }
+  return response.body;
 };
 
 /**
@@ -59,15 +84,13 @@ const readEvents = async (
   onData: (data: string) => void
 ): Promise<void> => {
   const decoder = new TextDecoder();
-  let buffer = "";
+  const parse = makeSseParser();
   let chunk = await reader.read();
   while (!(chunk.done || signal.aborted)) {
-    buffer += decoder.decode(chunk.value, { stream: true });
-    const events = buffer.split("\n\n");
-    buffer = events.pop() ?? "";
-    for (const event of events) {
-      const data = eventData(event);
-      if (data) {
+    for (const { data } of parse(
+      decoder.decode(chunk.value, { stream: true })
+    )) {
+      if (data !== "") {
         onData(data);
       }
     }
@@ -85,8 +108,11 @@ const readEvents = async (
  *
  * Trade-offs vs EventSource:
  * - Supports custom headers (Authorization, etc.)
- * - No built-in auto-reconnect (we implement it manually)
- * - No Last-Event-ID header support (we track it manually)
+ * - No built-in auto-reconnect: the hook opens the stream again after an
+ *   error and after its end, with a pause that grows until a message comes.
+ *   It stops at an answer that a new try does not change (401, 403, 404),
+ *   and is `closed` when there is nothing to follow (410, 204)
+ * - No Last-Event-ID header: the streams of Strait replay no message
  */
 export const useFetchSSE = <T = unknown>(
   url: string | null,
@@ -163,6 +189,22 @@ export const useFetchSSE = <T = unknown>(
     }, coalesceMs);
   }, []);
 
+  /** Opens the stream again after a pause; `false` when the retries are used up. */
+  const retryLater = useCallback(
+    (open: () => void): boolean => {
+      if (retryCountRef.current >= maxRetries) {
+        return false;
+      }
+      const delay = calculateRetryDelay(retryCountRef.current);
+      retryCountRef.current += 1;
+      setRetryCount(retryCountRef.current);
+      setConnectionState("reconnecting");
+      retryTimeoutRef.current = setTimeout(open, delay);
+      return true;
+    },
+    [maxRetries, calculateRetryDelay]
+  );
+
   const connect = useCallback(async () => {
     if (!url) {
       return;
@@ -177,58 +219,47 @@ export const useFetchSSE = <T = unknown>(
       retryCountRef.current > 0 ? "reconnecting" : "connecting"
     );
 
+    let openedAt = Number.POSITIVE_INFINITY;
+    let failure: unknown;
     try {
-      const response = await fetch(url, {
-        headers: {
-          Accept: "text/event-stream",
-          ...headersRef.current,
-        },
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        throw new Error(`SSE HTTP error: ${response.status}`);
-      }
-
-      if (!response.body) {
-        throw new Error("No response body for SSE stream");
-      }
-
-      retryCountRef.current = 0;
-      setRetryCount(0);
-      setConnectionState("connected");
-      setError(null);
-
-      await readEvents(response.body.getReader(), controller.signal, (raw) => {
-        try {
-          const parsed = JSON.parse(raw) as T;
-          commitData(parsed);
-          onMessageRef.current?.(parsed);
-        } catch {
-          commitData(raw as T);
-          onMessageRef.current?.(raw);
-        }
-      });
-    } catch (err) {
-      if ((err as Error).name === "AbortError") {
+      const body = await openStream(url, headersRef.current, controller.signal);
+      if (controller.signal.aborted) {
         return;
       }
-
-      setConnectionState("error");
-      setError(err);
-
-      if (retryCountRef.current < maxRetries) {
-        const delay = calculateRetryDelay(retryCountRef.current);
-        retryCountRef.current += 1;
-        setRetryCount(retryCountRef.current);
-        setConnectionState("reconnecting");
-
-        retryTimeoutRef.current = setTimeout(() => {
-          connect();
-        }, delay);
+      setRetryCount(0);
+      setError(null);
+      if (body === undefined) {
+        setConnectionState("closed");
+        return;
       }
+      openedAt = Date.now();
+      setConnectionState("connected");
+
+      await readEvents(body.getReader(), controller.signal, (raw) => {
+        // Only a message sets the pause back: a server that closes at once would be asked all the time.
+        retryCountRef.current = 0;
+        hearMessage<T>(raw, commitData, onMessageRef.current);
+      });
+    } catch (err) {
+      failure = err;
     }
-  }, [url, maxRetries, calculateRetryDelay, cleanup, commitData]);
+
+    if (controller.signal.aborted) {
+      return;
+    }
+    if (Date.now() - openedAt >= maxRetryDelay) {
+      // A quiet stream that a proxy cuts now and then is healthy.
+      retryCountRef.current = 0;
+    }
+    if (failure !== undefined) {
+      setConnectionState("error");
+      setError(failure);
+    }
+    const isRetried = !(failure instanceof RefusedError) && retryLater(connect);
+    if (!isRetried && failure === undefined) {
+      setConnectionState("closed");
+    }
+  }, [url, maxRetryDelay, retryLater, cleanup, commitData]);
 
   const close = useCallback(() => {
     cleanup();

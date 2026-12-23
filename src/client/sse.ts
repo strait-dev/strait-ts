@@ -3,15 +3,17 @@
  *
  * @module
  */
-import { Effect, Option, Redacted, Schema, Stream } from "effect";
-import { HttpClient, HttpClientRequest } from "effect/http";
-import type { StraitError } from "./errors";
+import { Duration, Effect, Option, Redacted, Schema, Stream } from "effect";
+import { Headers, HttpClient, HttpClientRequest } from "effect/http";
 import { straitError } from "./errors";
 import type { ClientSettings } from "./http";
+import { causeOf, hostOf, retryAfterMs } from "./http";
 import * as Ids from "./id-schemas";
+import { networkReason } from "./network-error";
+import { pathProblem } from "./path-value";
+import type { SseEvent } from "./sse-parser";
+import { makeSseParser } from "./sse-parser";
 import type { RunStreamMessage } from "./types";
-
-const LEADING_SPACE = /^ /u;
 
 const Message: Schema.Codec<RunStreamMessage, unknown> = Schema.Struct({
   type: Schema.String,
@@ -28,109 +30,91 @@ const decodeMessage = Schema.decodeUnknownOption(
   Schema.fromJsonString(Message)
 );
 
-interface Frame {
-  readonly data: readonly string[];
-  readonly event: string | undefined;
-}
-
-/** Splits text lines into the `data` of each event, as the SSE format says: a blank line ends an event. */
+/** Reads text as server-sent events. */
 export const sseEvents = <E, R>(
-  lines: Stream.Stream<string, E, R>
-): Stream.Stream<
-  { readonly event: string | undefined; readonly data: string },
-  E,
-  R
-> =>
-  lines.pipe(
-    Stream.mapAccum(
-      (): Frame => ({ data: [], event: undefined }),
-      (
-        frame,
-        line
-      ): readonly [
-        Frame,
-        ReadonlyArray<{
-          readonly event: string | undefined;
-          readonly data: string;
-        }>,
-      ] => {
-        if (line === "") {
-          return frame.data.length === 0
-            ? [{ data: [], event: undefined }, []]
-            : [
-                { data: [], event: undefined },
-                [{ event: frame.event, data: frame.data.join("\n") }],
-              ];
-        }
-        if (line.startsWith(":")) {
-          return [frame, []];
-        }
-        const colon = line.indexOf(":");
-        const field = colon < 0 ? line : line.slice(0, colon);
-        const value =
-          colon < 0 ? "" : line.slice(colon + 1).replace(LEADING_SPACE, "");
-        if (field === "data") {
-          return [{ ...frame, data: [...frame.data, value] }, []];
-        }
-        if (field === "event") {
-          return [{ ...frame, event: value }, []];
-        }
-        return [frame, []];
-      }
-    )
-  );
+  text: Stream.Stream<string, E, R>
+): Stream.Stream<SseEvent, E, R> =>
+  Stream.suspend(() => {
+    const parse = makeSseParser();
+    return Stream.flattenIterable(Stream.map(text, parse));
+  });
 
 /**
- * Opens the stream of a run once and gives its messages until the server closes it. A run that has ended answers
- * `410`, which fails with code `gone`.
+ * Opens the stream of a run once. The messages it gives end when the server closes the stream, and fail with
+ * `strait.transport` when the connection drops. A run that has ended answers `410`, which fails with code `gone`. The
+ * connection is held by the scope.
  */
-export const openRunStream = (
+export const openRunStream = Effect.fn("strait.openRunStream")(function* (
   settings: ClientSettings,
   runId: Ids.RunIdType
-): Stream.Stream<RunStreamMessage, StraitError, HttpClient.HttpClient> =>
-  Stream.unwrap(
-    Effect.gen(function* () {
-      const http = yield* HttpClient.HttpClient;
-      const request = HttpClientRequest.get(
-        `${settings.baseUrl}/v2/runs/${encodeURIComponent(runId)}/stream`
-      ).pipe(
-        HttpClientRequest.setHeaders(settings.headers),
-        HttpClientRequest.setHeader("Accept", "text/event-stream"),
-        HttpClientRequest.bearerToken(Redacted.value(settings.token))
-      );
-      const response = yield* http
-        .execute(request)
-        .pipe(
-          Effect.mapError((error) =>
-            straitError(
-              "strait.transport",
-              `The stream of run ${runId} could not be opened: ${error.reason._tag}`
-            )
+) {
+  const problem = pathProblem(runId);
+  if (problem !== undefined) {
+    return yield* straitError(
+      "strait.invalid_input",
+      `stream-run needs path.run_id, which ${problem}`,
+      { field: "path.run_id" }
+    );
+  }
+  const http = HttpClient.withScope(yield* HttpClient.HttpClient);
+  const host = hostOf(settings.baseUrl);
+  const request = HttpClientRequest.get(
+    `${settings.baseUrl}/v2/runs/${encodeURIComponent(runId)}/stream`
+  ).pipe(
+    HttpClientRequest.setHeaders(settings.headers),
+    HttpClientRequest.setHeader("Accept", "text/event-stream"),
+    HttpClientRequest.bearerToken(Redacted.value(settings.token))
+  );
+  const response = yield* http.execute(request).pipe(
+    Effect.mapError((error) =>
+      straitError(
+        "strait.transport",
+        `The stream of run ${runId} could not be opened at ${host}: ${networkReason(error.reason.cause)}`,
+        { cause: causeOf(settings, error) }
+      )
+    ),
+    Effect.timeoutOrElse({
+      duration: Duration.millis(settings.timeoutMs),
+      orElse: () =>
+        Effect.fail(
+          straitError(
+            "strait.timeout",
+            `The stream of run ${runId} was not opened within ${settings.timeoutMs} ms by ${host}`
           )
-        );
-      if (response.status === 410) {
-        return yield* straitError("gone", `Run ${runId} has ended`, {
-          status: 410,
-        });
-      }
-      if (response.status < 200 || response.status >= 300) {
-        return yield* straitError(
-          "strait.http_status",
-          `The stream of run ${runId} answered ${response.status}`,
-          { status: response.status }
-        );
-      }
-      return response.stream.pipe(
-        Stream.mapError(() =>
-          straitError("strait.transport", `The stream of run ${runId} broke`)
         ),
-        Stream.decodeText(),
-        Stream.splitLines,
-        sseEvents,
-        Stream.filter((event) => event.event !== "error"),
-        Stream.map((event) => decodeMessage(event.data)),
-        Stream.filter(Option.isSome),
-        Stream.map((message) => message.value)
-      );
     })
   );
+  if (response.status === 410) {
+    return yield* straitError("gone", `Run ${runId} has ended`, {
+      status: 410,
+    });
+  }
+  if (response.status < 200 || response.status >= 300) {
+    const retryAfter = yield* retryAfterMs(
+      Option.getOrUndefined(Headers.get(response.headers, "retry-after"))
+    );
+    return yield* straitError(
+      "strait.http_status",
+      `The stream of run ${runId} answered ${response.status}`,
+      {
+        status: response.status,
+        retryAfterMs: Option.getOrUndefined(retryAfter),
+      }
+    );
+  }
+  return response.stream.pipe(
+    Stream.mapError((error) =>
+      straitError(
+        "strait.transport",
+        `The stream of run ${runId} from ${host} broke: ${networkReason(error.reason.cause)}`,
+        { cause: causeOf(settings, error) }
+      )
+    ),
+    Stream.decodeText(),
+    sseEvents,
+    Stream.filter((event) => event.event !== "error"),
+    Stream.map((event) => decodeMessage(event.data)),
+    Stream.filter(Option.isSome),
+    Stream.map((message) => message.value)
+  );
+});

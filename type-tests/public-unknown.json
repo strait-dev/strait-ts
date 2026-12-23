@@ -94,6 +94,7 @@
       "StandardSchemaValidationError.issues.path",
       "HandlerFailed.cause",
       "JobOutcome.cause",
+      "straitError.extra.cause",
       "ExpressNext.error"
     ]
   },

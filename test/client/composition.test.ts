@@ -5,7 +5,12 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { sleep } from "bun";
+import { Clock, Effect, Fiber, Stream } from "effect";
+import { SecureRandom } from "effect/crypto";
+import { HttpClient, HttpClientResponse } from "effect/http";
+import { TestClock } from "effect/testing";
 import spec from "../../contracts/openapi.json";
+import { makeClient } from "../../src/client/client";
 import { JobId, RunId } from "../../src/client/ids";
 import { ENDED_RUN_STATUSES } from "../../src/client/status";
 import type { ContractApi, Handler } from "../support/contract-api";
@@ -14,6 +19,8 @@ import {
   drop,
   event,
   failure,
+  hang,
+  raw,
   run,
   startContractApi,
   stream,
@@ -267,6 +274,13 @@ for (const [flavor, make] of FLAVORS) {
       const messages = await collect(
         make({ baseUrl: api.url }).subscribe(RUN_ID)
       );
+      if (messages.some((each) => each.status === "completed")) {
+        // The packets that say no end get it from the run.
+        const last = messages.at(-1);
+        if (last?.type === "status_change") {
+          messages.pop();
+        }
+      }
       return { api, messages };
     };
 
@@ -373,6 +387,204 @@ for (const [flavor, make] of FLAVORS) {
       expect(api.of("stream-run")).toHaveLength(2);
     });
 
+    test("[subscribe-drop] goes on after the connection dropped once", async () => {
+      const api = await start({
+        "stream-run": (_, count) =>
+          stream(async ({ write, drop: cut, end }) => {
+            await write(status(count === 0 ? "running" : "completed"));
+            await sleep(20);
+            (count === 0 ? cut : end)();
+          }),
+        "get-run": (_, count) => run(count === 0 ? "running" : "completed"),
+      });
+      const messages = await collect(
+        make({ baseUrl: api.url }).subscribe(RUN_ID)
+      );
+      expect(messages.map((each) => each.status)).toEqual([
+        "running",
+        "completed",
+      ]);
+      expect(api.of("stream-run")).toHaveLength(2);
+      expect(api.of("get-run")).toHaveLength(2);
+    });
+
+    test("[subscribe-no-pause] waits longer each time before it opens again a stream that closed early", async () => {
+      const api = await start({
+        "stream-run": (_, count) =>
+          count < 2 ? stream(({ end }) => end()) : failure(410, "gone"),
+        "get-run": () =>
+          run(api.of("stream-run").length < 3 ? "running" : "completed"),
+      });
+      const messages = await collect(
+        make({ baseUrl: api.url }).subscribe(RUN_ID)
+      );
+      expect(messages.map((each) => each.status)).toEqual([
+        "running",
+        "completed",
+      ]);
+      const at = api.of("stream-run").map((call) => call.at);
+      const pauses = at.slice(1).map((time, index) => time - (at[index] ?? 0));
+      expect(pauses).toHaveLength(2);
+      for (const [index, pause] of pauses.entries()) {
+        const longest = 500 * 2 ** index;
+        expect(pause).toBeGreaterThanOrEqual(longest / 2 - 5);
+        expect(pause).toBeLessThan(longest + 400);
+      }
+    });
+
+    test("what was missed while the stream was away is given once, with the result of the run", async () => {
+      const api = await start({
+        "stream-run": (_, count) =>
+          count === 0
+            ? stream(async ({ write, drop: cut }) => {
+                await write(status("queued"));
+                await sleep(20);
+                cut();
+              })
+            : stream(async ({ write, end }) => {
+                await write(status("running"));
+                await write(event({ type: "log", status: "running" }));
+                end();
+              }),
+        "get-run": (_, count) =>
+          count === 0
+            ? run("running", { attempt: 2 })
+            : run("completed", { attempt: 2, result: { n: 1 } }),
+      });
+      expect(
+        await collect(make({ baseUrl: api.url }).subscribe(RUN_ID))
+      ).toEqual([
+        { type: "status_change", run_id: RUN_ID, status: "queued" },
+        {
+          type: "status_change",
+          run_id: RUN_ID,
+          status: "running",
+          attempt: 2,
+        },
+        // Only the first message with the status that was read is a repeat.
+        { type: "log", status: "running" },
+        {
+          type: "status_change",
+          run_id: RUN_ID,
+          status: "completed",
+          attempt: 2,
+          result: { n: 1 },
+        },
+      ]);
+    });
+
+    test("a run that ended while the stream was away gives its last status, and the end", async () => {
+      const api = await start({
+        "stream-run": (_, count) =>
+          count === 0
+            ? stream(async ({ write, drop: cut }) => {
+                await write(status("running"));
+                await sleep(20);
+                cut();
+              })
+            : failure(410, "gone"),
+        "get-run": () => run("failed", { error: "no stock" }),
+      });
+      const messages = await collect(
+        make({ baseUrl: api.url }).subscribe(RUN_ID)
+      );
+      expect(messages.at(-1)).toMatchObject({
+        status: "failed",
+        error: "no stock",
+      });
+      expect(messages).toHaveLength(2);
+      expect(api.of("get-run")).toHaveLength(1);
+    });
+
+    test("waits the Retry-After of a stream that is refused for now", async () => {
+      const api = await start({
+        "stream-run": (_, count) =>
+          count === 0
+            ? failure(429, "rate_limited", { headers: { "retry-after": "1" } })
+            : stream(({ end }) => end()),
+        "get-run": () => run("completed"),
+      });
+      const messages = await collect(
+        make({ baseUrl: api.url }).subscribe(RUN_ID)
+      );
+      expect(messages.map((each) => each.status)).toEqual(["completed"]);
+      const [first, second] = api.of("stream-run");
+      expect((second?.at ?? 0) - (first?.at ?? 0)).toBeGreaterThanOrEqual(990);
+    });
+
+    test("what cannot get better is not tried again: 401, 403 and 404", async () => {
+      for (const [code, name] of [
+        [401, "authentication_required"],
+        [403, "forbidden"],
+        [404, "not_found"],
+      ] as const) {
+        // biome-ignore lint/performance/noAwaitInLoops: one server after the other
+        const api = await start({
+          "stream-run": () => raw(code, JSON.stringify({ code: name })),
+        });
+        const error = await rejection(
+          collect(make({ baseUrl: api.url }).subscribe(RUN_ID))
+        );
+        expect(error.status).toBe(code);
+        expect(api.seen).toHaveLength(1);
+      }
+    });
+
+    test("with retry.attempts 0 the first stream that cannot be opened is the last", async () => {
+      const api = await start({
+        "stream-run": () => failure(500, "internal_error"),
+      });
+      const error = await rejection(
+        collect(
+          make({ baseUrl: api.url, retry: { attempts: 0 } }).subscribe(RUN_ID)
+        )
+      );
+      expect(error.status).toBe(500);
+      expect(api.seen).toHaveLength(1);
+    });
+
+    test("a stream that sends no headers is given up after timeoutMs", async () => {
+      const api = await start({ "stream-run": () => hang() });
+      const error = await rejection(
+        collect(
+          make({
+            baseUrl: api.url,
+            retry: { attempts: 0 },
+            timeoutMs: 50,
+          }).subscribe(RUN_ID)
+        )
+      );
+      expect(error.code).toBe("strait.timeout");
+      expect(error.message).toContain("within 50 ms");
+    });
+
+    test("letting go stops at once: in a pause, and while the run is read", async () => {
+      for (const handlers of [
+        {
+          "stream-run": () => failure(503, "service_unavailable"),
+        },
+        {
+          "stream-run": () => stream(({ end }) => end()),
+          "get-run": () => hang(),
+        },
+      ] satisfies Readonly<Record<string, Handler>>[]) {
+        // biome-ignore lint/performance/noAwaitInLoops: one server after the other
+        const api = await start(handlers);
+        const messages = make({ baseUrl: api.url })
+          .subscribe(RUN_ID)
+          [Symbol.asyncIterator]();
+        const next = messages.next();
+        await sleep(100);
+        const started = performance.now();
+        await messages.return?.();
+        expect(await next).toEqual({ done: true, value: undefined });
+        expect(performance.now() - started).toBeLessThan(100);
+        const sent = api.seen.length;
+        await sleep(600);
+        expect(api.seen).toHaveLength(sent);
+      }
+    });
+
     test("a refusal of the stream ends it with the status", async () => {
       const api = await start({
         "stream-run": () => failure(404, "not_found"),
@@ -419,6 +631,74 @@ for (const [flavor, make] of FLAVORS) {
     });
   });
 }
+
+describe("subscribe while the API is away", () => {
+  /** Runs `subscribe` on a clock of the test, against an API that always answers the same. */
+  const attempts = (code: number, reads = 200, text = "") =>
+    Effect.gen(function* () {
+      const asked: number[] = [];
+      const http = HttpClient.make((request) =>
+        Effect.gen(function* () {
+          if (request.url.endsWith("/stream")) {
+            asked.push(yield* Clock.currentTimeMillis);
+          }
+          const isRead = !request.url.endsWith("/stream");
+          return HttpClientResponse.fromWeb(
+            request,
+            new Response(isRead ? RUNNING : text, {
+              status: isRead ? reads : code,
+            })
+          );
+        })
+      );
+      const client = yield* makeClient({
+        baseUrl: "https://api.test",
+        apiKey: API_KEY,
+        retry: { maxDelayMs: 1 },
+      }).pipe(Effect.provideService(HttpClient.HttpClient, http));
+      const fiber = yield* Effect.forkChild(
+        Effect.exit(Stream.runDrain(client.subscribe(RUN_ID)))
+      );
+      yield* TestClock.adjust("10 minutes");
+      const exit = fiber.pollUnsafe();
+      yield* Fiber.interrupt(fiber);
+      return { asked, exit };
+    }).pipe(
+      Effect.provide([TestClock.layer(), SecureRandom.layerWebCrypto]),
+      Effect.runPromise
+    );
+
+  const RUNNING = JSON.stringify(
+    sample("Run", { id: "run_1", kind: "job", status: "running" })
+  );
+
+  test("ends with the error after 10 tries in a row, with pauses of at most 30 seconds", async () => {
+    const { asked, exit } = await attempts(500);
+    expect(asked).toHaveLength(10);
+    const pauses = asked.slice(1).map((at, index) => at - (asked[index] ?? 0));
+    expect(Math.max(...pauses)).toBeLessThanOrEqual(30_000);
+    expect(pauses.at(-1)).toBeGreaterThanOrEqual(15_000);
+    expect(JSON.stringify(exit)).toContain("answered 500");
+  });
+
+  test("a run that cannot be read counts as a try that failed", async () => {
+    const { asked, exit } = await attempts(200, 500);
+    expect(asked).toHaveLength(10);
+    expect(JSON.stringify(exit)).toContain("get-run answered 500");
+  });
+
+  test("a stream that opens is no failure, however often it closes", async () => {
+    const { asked, exit } = await attempts(200);
+    expect(asked.length).toBeGreaterThan(15);
+    expect(exit).toBeUndefined();
+  });
+
+  test("the pause starts again after a message", async () => {
+    const { asked } = await attempts(200, 200, event({ type: "log" }));
+    // 10 minutes of pauses of at most 0.5 seconds.
+    expect(asked.length).toBeGreaterThan(1200);
+  });
+});
 
 describe("paginate of the Promise client", () => {
   test("an error of the caller's own list function is a StraitError with its text", async () => {

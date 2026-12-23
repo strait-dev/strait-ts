@@ -48,7 +48,10 @@ export interface EffectHelpers {
     list: (input: I) => Effect.Effect<Page<T>, StraitError>,
     input?: I
   ) => Stream.Stream<T, StraitError>;
-  /** The messages of a run's stream until the run has ended. */
+  /**
+   * The messages of a run's stream until the run has ended. It connects again after a drop, and fails after 10 tries
+   * in a row that failed.
+   */
   readonly subscribe: (
     runId: RunId
   ) => Stream.Stream<RunStreamMessage, StraitError>;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { hearMessage } from "./message";
 import { useFetchSSE } from "./use-fetch-sse";
 
 /** Granular SSE connection state. */
@@ -37,9 +38,13 @@ export type UseSSEOptions = {
    * E.g. `["status", "log", "progress"]`. Only supported with EventSource transport.
    */
   readonly eventTypes?: readonly string[];
-  /** Called on every incoming event (before state update). */
+  /** Called once for every incoming event. When it throws, the error is printed and the stream goes on. */
   readonly onMessage?: (data: unknown) => void;
-  /** Maximum number of reconnection attempts before giving up. */
+  /**
+   * Maximum number of reconnection attempts in a row before giving up. With
+   * `transport: "fetch"` the count starts again when a message arrives, and
+   * a stream that the server ended counts as well.
+   */
   readonly maxRetries?: number;
   /** Initial retry delay in milliseconds. */
   readonly initialRetryDelay?: number;
@@ -200,15 +205,7 @@ export const useSSE = <T = unknown>(
         lastEventIdRef.current = event.lastEventId;
       }
 
-      try {
-        const parsed = JSON.parse(event.data as string) as T;
-        setData(parsed);
-        onMessageRef.current?.(parsed);
-      } catch {
-        // Non-JSON events are passed as raw strings
-        setData(event.data as T);
-        onMessageRef.current?.(event.data);
-      }
+      hearMessage<T>(event.data as string, setData, onMessageRef.current);
     };
 
     es.onmessage = handleEvent;

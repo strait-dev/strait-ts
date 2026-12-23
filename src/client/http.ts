@@ -22,11 +22,13 @@ import {
   Schema,
 } from "effect";
 import { SecureRandom } from "effect/crypto";
-import type { HttpClientResponse } from "effect/http";
+import type { HttpClientError, HttpClientResponse } from "effect/http";
 import { Headers, HttpClient, HttpClientRequest } from "effect/http";
 import type { operations } from "./_generated/operations";
 import type { StraitError } from "./errors";
 import { straitError } from "./errors";
+import { causeWithout, networkReason } from "./network-error";
+import { pathProblem } from "./path-value";
 
 /** One entry of the operation table. */
 export type Operation = (typeof operations)[keyof typeof operations];
@@ -109,24 +111,29 @@ const buildUrl = (
   path: Readonly<Record<string, unknown>>,
   query: Readonly<Record<string, unknown>>
 ): Effect.Effect<URL, StraitError> => {
-  let missing: string | undefined;
+  let wrong: { readonly name: string; readonly problem: string } | undefined;
   const pathname = operation.path.replace(
     /\{(?<name>[^}]+)\}/gu,
     (_, name: string) => {
       const value = path[name];
-      if (value === undefined || value === null || value === "") {
-        missing = name;
+      if (value === undefined || value === null) {
+        wrong ??= { name, problem: "is missing" };
+        return "";
+      }
+      const problem = pathProblem(String(value));
+      if (problem !== undefined) {
+        wrong ??= { name, problem };
         return "";
       }
       return encodeURIComponent(String(value));
     }
   );
-  if (missing !== undefined) {
+  if (wrong !== undefined) {
     return Effect.fail(
       straitError(
         "strait.invalid_input",
-        `${operation.id} needs path.${missing}`,
-        { field: `path.${missing}` }
+        `${operation.id} needs path.${wrong.name}, which ${wrong.problem}`,
+        { field: `path.${wrong.name}` }
       )
     );
   }
@@ -162,6 +169,20 @@ const encodeBody = Effect.fn("encodeBody")(function* (
     Effect.mapError((error) => invalidInput(operation, "body", error))
   );
 });
+
+/** What made a request fail, without the API key and the headers of the client. */
+export const causeOf = (
+  settings: ClientSettings,
+  error: HttpClientError.HttpClientError
+): unknown =>
+  causeWithout(error.reason.cause, [
+    Redacted.value(settings.token),
+    ...Object.values(settings.headers),
+  ]);
+
+/** The host of a URL, for a message: never its query. */
+export const hostOf = (url: string): string =>
+  URL.canParse(url) ? new URL(url).host : "the server";
 
 /** The wait a `Retry-After` header asks for, in milliseconds. */
 export const retryAfterMs = Effect.fn("retryAfterMs")(function* (
@@ -210,15 +231,16 @@ const errorFromResponse = Effect.fn("errorFromResponse")(function* (
 });
 
 const decodeResponse = Effect.fn("decodeResponse")(function* (
+  settings: ClientSettings,
   operation: Operation,
   response: HttpClientResponse.HttpClientResponse
 ) {
   const text = yield* response.text.pipe(
-    Effect.mapError(() =>
+    Effect.mapError((error) =>
       straitError(
         "strait.transport",
-        `The answer of ${operation.id} could not be read`,
-        { status: response.status }
+        `The answer of ${operation.id} from ${hostOf(response.request.url)} could not be read: ${networkReason(error.reason.cause)}`,
+        { status: response.status, cause: causeOf(settings, error) }
       )
     )
   );
@@ -274,7 +296,8 @@ export const call = Effect.fn("strait.call")(function* (
   operation: Operation,
   input: CallInput | undefined
 ) {
-  const http = yield* HttpClient.HttpClient;
+  // With a scope, an attempt that timed out lets its connection go, also while it reads the body.
+  const http = HttpClient.withScope(yield* HttpClient.HttpClient);
   const path = yield* encodePart(
     operation,
     "path",
@@ -335,24 +358,27 @@ export const call = Effect.fn("strait.call")(function* (
     Effect.mapError((error) =>
       straitError(
         "strait.transport",
-        `${operation.method} ${url.origin}${url.pathname} failed: ${error.reason._tag}`
+        `${operation.method} ${url.origin}${url.pathname} failed: ${networkReason(error.reason.cause)}`,
+        { cause: causeOf(settings, error) }
       )
     ),
+    Effect.flatMap((response) =>
+      response.status >= 200 && response.status < 300
+        ? decodeResponse(settings, operation, response)
+        : Effect.flatMap(errorFromResponse(operation, response), Effect.fail)
+    ),
+    Effect.scoped,
+    // The headers and the body: a body that stalls is no answer.
     Effect.timeoutOrElse({
       duration: Duration.millis(settings.timeoutMs),
       orElse: () =>
         Effect.fail(
           straitError(
             "strait.timeout",
-            `${operation.id} got no answer within ${settings.timeoutMs} ms`
+            `${operation.id} got no answer within ${settings.timeoutMs} ms from ${url.host}`
           )
         ),
-    }),
-    Effect.flatMap((response) =>
-      response.status >= 200 && response.status < 300
-        ? decodeResponse(operation, response)
-        : Effect.flatMap(errorFromResponse(operation, response), Effect.fail)
-    )
+    })
   );
 
   const attempt = (retry: number): Effect.Effect<unknown, StraitError> =>

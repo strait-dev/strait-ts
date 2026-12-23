@@ -47,6 +47,26 @@ describe("useRunLogs", () => {
     expect(urls[0]).toBe("https://api.test/v2/runs/run_1/log-stream");
   });
 
+  test("refuses a run id that cannot go into a path, and sends nothing", () => {
+    let sent = 0;
+    globalThis.fetch = (() => {
+      sent += 1;
+      return Promise.resolve(new Response(null, { status: 404 }));
+    }) as unknown as typeof fetch;
+    const wrapper = makeWrapper({ streams: { baseUrl: "https://api.test" } });
+    for (const runId of [".", "..", ""]) {
+      const { result, unmount } = renderHook(() => useRunLogs(runId), {
+        wrapper,
+      });
+      expect(result.current.error).toMatchObject({
+        code: "strait.invalid_input",
+        field: "runId",
+      });
+      unmount();
+    }
+    expect(sent).toBe(0);
+  });
+
   test("stays idle without stream settings", () => {
     const { result } = renderHook(() => useRunLogs("run_1"), {
       wrapper: makeWrapper(),

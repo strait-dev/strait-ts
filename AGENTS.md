@@ -224,7 +224,10 @@ if (triggered.id !== undefined) {
 Every REST operation is a method: `client.<domain>.<method>({ path, query, body })`. Lists return
 `{ data, has_more, next_cursor }`; `client.paginate` walks them. Errors are one `StraitError` with `code`, `message`,
 `field`, `requestId`, `status`. The client retries 429 and 503 and adds an idempotency key to operations that take
-one, so a retry never runs a job twice. Never put an API key in browser code.
+one, so a retry never runs a job twice. Ids are checked before they go into a path; a
+wrong one is `strait.invalid_input`. An error of the network says why in its message and keeps the error of
+the runtime as `cause`; the stack starts at your line. `client.subscribe` connects again after a drop, reads the run
+for what it missed, and throws after 10 tries in a row that failed. Never put an API key in browser code.
 
 ## Register and code versions
 
