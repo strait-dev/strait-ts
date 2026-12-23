@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { create, toJson } from "@bufbuild/protobuf";
 import { timestampFromMs, timestampMs } from "@bufbuild/protobuf/wkt";
 import { Code } from "@connectrpc/connect";
@@ -686,6 +686,44 @@ describe("SDK-078 and SDK-079: results across a drop", () => {
     });
   });
 
+  /** A worker that sent an answer 61 s ago by its clock. */
+  const answeredLongAgo = async () => {
+    const gateway = makeFakeGateway();
+    const { stream } = await connected(gateway, {
+      jobs: [sendReceipt(() => ({ receipt: "rcpt_1" }))],
+    });
+    stream.send(assignment());
+    await stream.next("taskResult");
+    setSystemTime(new Date(Date.now() + 61_000));
+    return { gateway, stream };
+  };
+  const reportedAfter = async (gateway: FakeGateway, stream: FakeStream) => {
+    stream.end({ code: Code.Unavailable });
+    const next = await gateway.nextStream();
+    return (await next.next("registration")).inFlightTasks;
+  };
+
+  test("SDK-079: a result sent more than 60 s before the drop is not reported again", async () => {
+    try {
+      const { gateway, stream } = await answeredLongAgo();
+      expect(await reportedAfter(gateway, stream)).toEqual([]);
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  test("SDK-079: a heartbeat forgets a result that old, so a long stream does not keep them all", async () => {
+    try {
+      const { gateway, stream } = await answeredLongAgo();
+      await sleep(60);
+      // Only a heartbeat saw the later time.
+      setSystemTime();
+      expect(await reportedAfter(gateway, stream)).toEqual([]);
+    } finally {
+      setSystemTime();
+    }
+  });
+
   test("SDK-079: results sent on a stream that ended OK are not reported again", async () => {
     const gateway = makeFakeGateway();
     const { stream } = await connected(gateway, {
@@ -819,8 +857,33 @@ describe("SDK-081: cancel", () => {
     ]);
   });
 
+  test("SDK-081: a cancel without a call stops the calls of its run only", async () => {
+    const gateway = makeFakeGateway();
+    const release = gate();
+    const { stream } = await connected(gateway, {
+      jobs: [
+        sendReceipt(async (_input, ctx) => {
+          await release.opened;
+          return { ok: ctx.assignmentId };
+        }),
+      ],
+    });
+    stream.send(assignment({ assignmentId: "a-1", runId: "run_1" }));
+    stream.send(assignment({ assignmentId: "a-2", runId: "run_2" }));
+    await stream.next("ack");
+    await stream.next("ack");
+    stream.send(cancelOf("", "run_1"));
+    await sleep(20);
+    release.open();
+    await stream.next("taskResult");
+    await sleep(30);
+    expect(stream.all("taskResult").map((r) => r.assignmentId)).toEqual([
+      "a-2",
+    ]);
+  });
+
   /** A worker with one slot whose first call runs on until `release` opens; its signal is not followed. */
-  const stubborn = async () => {
+  const stubborn = async (timeoutMs?: number) => {
     const gateway = makeFakeGateway();
     const release = gate();
     const started: string[] = [];
@@ -841,7 +904,13 @@ describe("SDK-081: cancel", () => {
         }),
       ],
     });
-    stream.send(assignment({ assignmentId: "a-1", runId: "run_1" }));
+    stream.send(
+      assignment({
+        assignmentId: "a-1",
+        runId: "run_1",
+        ...(timeoutMs === undefined ? {} : { timeoutMs: BigInt(timeoutMs) }),
+      })
+    );
     await stream.next("ack");
     await sleep(10);
     expect(started).toEqual(["a-1"]);
@@ -864,6 +933,19 @@ describe("SDK-081: cancel", () => {
     expect(stream.all("taskResult").map((r) => r.assignmentId)).toEqual([
       "a-2",
     ]);
+  });
+
+  test("SDK-081: a call that ran out of time answers at once and keeps its slot until its handler returns", async () => {
+    const { most, release, started, stream } = await stubborn(40);
+    const late = await stream.next("taskResult");
+    expect([late.assignmentId, late.status]).toEqual(["a-1", "failed"]);
+    stream.send(assignment({ assignmentId: "a-2", runId: "run_2" }));
+    await sleep(60);
+    expect(started).toEqual(["a-1"]);
+    expect(stream.all("heartbeat").at(-1)?.slotsAvailable).toBe(0);
+    release.open();
+    expect((await stream.next("taskResult")).assignmentId).toBe("a-2");
+    expect(most()).toBe(1);
   });
 
   test("SDK-081: a call canceled while it waits for a slot never starts and takes no slot", async () => {

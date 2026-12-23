@@ -20,7 +20,6 @@ import {
   Deferred,
   Duration,
   Effect,
-  Exit,
   Fiber,
   FiberHandle,
   FiberMap,
@@ -185,7 +184,10 @@ export interface WorkerRuntime {
   readonly registered: Effect.Effect<void, WorkerError>;
 }
 
-/** How long answers sent on an open stream are kept, to report them again after a drop. */
+/**
+ * How long answers sent on an open stream are kept, to report them again after a drop. It is longer than a dead
+ * connection goes unnoticed (`PING` of the link), so an answer that is forgotten has arrived.
+ */
 const ANSWER_RETENTION_MS = 60_000;
 /** The most calls one registration reports (`maxInFlightTasks` of the gateway). */
 const MAX_REPORTED_CALLS = 256;
@@ -391,7 +393,7 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
   const calls = new Map<string, Call>();
   const saves = new Map<string, PendingSave>();
   let running = 0;
-  // Slots of canceled calls whose code has not returned yet. No drain waits for them.
+  // Slots of calls that are over and whose code has not returned yet. No drain waits for them.
   let held = 0;
   let current: Session | undefined;
   let gen = 0;
@@ -483,24 +485,38 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
       return;
     }
     call.answer = create(TaskResultSchema, answer);
+    // The input and the journal are not needed any more, and they may be large.
+    call.assignment.payloadJson = new Uint8Array();
+    call.assignment.workflowCall = undefined;
     const live = current;
     if (live?.registered) {
       yield* sendAnswer(live, call);
     }
   });
 
-  /** Forgets answers the gateway has: those of a stream that ended `OK`, and old ones. */
-  const settleAnswers = (endedGen: number, stored: boolean, nowMs: number) => {
+  /** Forgets the answers that were sent so long ago that the gateway has them. */
+  const forgetOldAnswers = (nowMs: number) => {
     for (const [id, call] of calls) {
-      if (call.answer === undefined || call.sentOn === undefined) {
+      if (
+        call.sentOn !== undefined &&
+        nowMs - call.sentAtMs > ANSWER_RETENTION_MS
+      ) {
+        calls.delete(id);
+      }
+    }
+  };
+
+  /** What becomes of the answers when their stream ends: the gateway has them after `OK`, else they are sent again. */
+  const settleAnswers = (endedGen: number, stored: boolean, nowMs: number) => {
+    forgetOldAnswers(nowMs);
+    for (const [id, call] of calls) {
+      if (call.sentOn !== endedGen) {
         continue;
       }
-      if (call.sentOn === endedGen && stored) {
+      if (stored) {
         calls.delete(id);
-      } else if (call.sentOn === endedGen) {
+      } else {
         call.sentOn = undefined;
-      } else if (nowMs - call.sentAtMs > ANSWER_RETENTION_MS) {
-        calls.delete(id);
       }
     }
   };
@@ -621,8 +637,8 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
   });
 
   /**
-   * Runs a call in a slot. A canceled call is over at once, but its slot is free only when its code has returned:
-   * code that does not follow its signal goes on, and must not run next to more calls than `slots`.
+   * Runs a call in a slot. A call that is canceled or out of time is over at once, but its slot is free only when its
+   * code has returned: code that does not follow its signal goes on, and must not run next to more calls than `slots`.
    */
   const inSlot = <A, E, R>(work: Effect.Effect<A, E, R>) =>
     Effect.uninterruptibleMask((restore) =>
@@ -641,7 +657,7 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
           work.pipe(Effect.provideService(RunningCode, { track }))
         ).pipe(Effect.exit);
         running -= 1;
-        if (Exit.isFailure(exit) && code.size > 0) {
+        if (code.size > 0) {
           held += 1;
           yield* Effect.promise(() => Promise.allSettled(code)).pipe(
             Effect.andThen(
@@ -761,6 +777,7 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
 
   const heartbeat = Effect.fn("heartbeat")(function* (session: Session) {
     const now = yield* Clock.currentTimeMillis;
+    forgetOldAnswers(now);
     yield* send(session, {
       case: "heartbeat",
       value: create(HeartbeatSchema, {

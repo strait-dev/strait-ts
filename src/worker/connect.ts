@@ -89,6 +89,12 @@ export const toGatewayClosed = (error: unknown): GatewayClosed => {
   });
 };
 
+/**
+ * How a dead connection is noticed, such as one that a network dropped without a word: a ping after 20 s without data,
+ * and 10 s to answer it. The gateway takes a ping every 10 s at most.
+ */
+const PING = { pingIntervalMs: 20_000, pingTimeoutMs: 10_000 };
+
 /** Options of {@link makeConnectLink}. */
 export interface ConnectLinkOptions {
   /** The API key, sent as `authorization: Bearer <key>`. */
@@ -159,7 +165,7 @@ export const connectGatewayLink = (options: {
       Effect.fromResult(parseWorkerAddress(options.address)),
       (baseUrl) =>
         makeConnectLink({
-          transport: createGrpcTransport({ baseUrl }),
+          transport: createGrpcTransport({ baseUrl, ...PING }),
           apiKey: options.apiKey,
         })
     )
