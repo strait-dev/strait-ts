@@ -1,12 +1,6 @@
 {
   "$comment": "Bugs that are not fixed yet. Each id has a test made with knownFailure() that is green while the bug is there and red once it is gone. The list of open bugs may only get shorter; a fixed one moves to fixed and keeps an ordinary test with its id. Checked by scripts/check-known-failures.ts.",
-  "open": [
-    {
-      "id": "client-download-bytes",
-      "where": "src/client/http.ts",
-      "what": "downloadPayload, downloadResult and readValue read a file of bytes as a JSON string"
-    }
-  ],
+  "open": [],
   "fixed": [
     "subscribe-drop",
     "subscribe-no-pause",
@@ -31,6 +25,7 @@
     "worker-drain-hangs",
     "worker-silent-job",
     "output-date",
-    "output-undefined"
+    "output-undefined",
+    "client-download-bytes"
   ]
 }

@@ -12,7 +12,9 @@
 import { test } from "bun:test";
 import list from "../known-failures.json";
 
-const OPEN: ReadonlySet<string> = new Set(list.open.map((each) => each.id));
+// The list may be empty, and then the type of the file says nothing of its entries.
+const open: readonly { readonly id: string }[] = list.open;
+const OPEN: ReadonlySet<string> = new Set(open.map((each) => each.id));
 
 export interface KnownFailure<T> {
   /** Runs the code and gives what the two checks read. */

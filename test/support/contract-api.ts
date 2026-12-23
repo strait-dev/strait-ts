@@ -48,7 +48,7 @@ export type Answer =
   | {
       readonly kind: "raw";
       readonly status: number;
-      readonly body: string;
+      readonly body: string | Uint8Array;
       readonly headers?: Readonly<Record<string, string>> | undefined;
     }
   | {
@@ -97,7 +97,7 @@ export const failure = (
 /** Any bytes, not checked: for an answer that breaks the contract on purpose. */
 export const raw = (
   status: number,
-  body: string,
+  body: string | Uint8Array,
   headers?: Readonly<Record<string, string>>
 ): Answer => ({ kind: "raw", status, body, headers });
 
