@@ -35,7 +35,7 @@ Snippets for capabilities that aren't tied to a host. The `serve-express` exampl
 ```ts
 import { createClient } from "@strait/ts";
 
-const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: process.env.STRAIT_API_KEY ?? "" });
+const client = createClient();
 const run = await client.jobs.trigger({ path: { job_id: jobId }, body: { payload: { sku: "ABC" } } });
 
 for await (const message of client.subscribe(run.id)) {

@@ -18,7 +18,6 @@ import {
   syncJobs as syncJobsEffect,
 } from "../src/register/effect";
 import { jobEndpointUrl, registerWorkflows } from "../src/register/index";
-import { zodSchema } from "../src/schema-adapters/index";
 import { rejection } from "./client/flavors";
 import { answer, startContractApi, withApi } from "./support/contract-api";
 import { sample } from "./support/contract-schema";
@@ -260,23 +259,6 @@ test("a recorded body that is not JSON text is kept as its text", async () => {
   const [interaction] = recorder.getRecording().interactions;
   expect(interaction?.request.body).toBe("raw");
   expect(interaction?.response.body).toBe("<p>hi</p>");
-});
-
-test("zodSchema takes an old schema with only parse, and its own error reaches the caller", async () => {
-  const legacy = zodSchema({
-    parse: (value: unknown) => {
-      if (typeof value !== "number") {
-        throw new TypeError("not a number");
-      }
-      return value;
-    },
-    toJSON: () => ({ type: "number" }),
-  } as never);
-  expect(await legacy.parse(2)).toBe(2 as never);
-  expect(String(await rejection(legacy.parse("2")))).toContain("not a number");
-  expect(legacy.toJsonSchema?.()).toEqual({ type: "number" });
-  const silent = zodSchema({ parse: (value: unknown) => value } as never);
-  expect(silent.toJsonSchema?.()).toBeUndefined();
 });
 
 test("httpRunApiLayer calls the run API with the token of the attempt", async () => {

@@ -6,15 +6,7 @@
  *
  * @module
  */
-import {
-  Clock,
-  Config,
-  DateTime,
-  Duration,
-  Effect,
-  Option,
-  Schema,
-} from "effect";
+import { Clock, DateTime, Duration, Effect, Option, Schema } from "effect";
 import type { Digest } from "effect/crypto";
 import { jsonOutput, notJsonText } from "../json-output";
 import type { AttemptOf } from "../log/failures";
@@ -24,6 +16,7 @@ import { cutSecrets } from "../log/secrets";
 import { thrownText } from "../log/thrown";
 import type { DefinitionsDocument } from "../register/definitions";
 import type { StandardSchemaV1 } from "../standard-schema";
+import { apiUrlFromEnv } from "../strait-env";
 import { verifyRequest } from "../verify";
 import {
   DESCRIBE_RUN_PREFIX,
@@ -173,13 +166,6 @@ export type ServeConfig = {
   /** The signing secrets and the API key, which must not be in a log line or an answer. */
   readonly knownSecrets: readonly string[];
 };
-
-const DEFAULT_API_URL = "https://api.strait.dev";
-
-const apiUrlConfig = Config.String("STRAIT_API_URL").pipe(
-  Config.orElse(() => Config.String("STRAIT_BASE_URL")),
-  Config.withDefault(DEFAULT_API_URL)
-);
 
 const Json = Schema.fromJsonString(Schema.Unknown);
 const decodeJson = Schema.decodeUnknownEffect(Json);
@@ -364,7 +350,7 @@ const payloadBytes = Effect.fn("strait.serve.payloadBytes")(function* (
       )
     )
   );
-  const apiUrl = config.apiUrl ?? (yield* Effect.orDie(apiUrlConfig));
+  const apiUrl = config.apiUrl ?? (yield* Effect.orDie(apiUrlFromEnv));
   return yield* readValue(
     { apiUrl, runId, runToken: optional(request.headers.get(Header.runToken)) },
     ref
@@ -498,7 +484,7 @@ const outputResponse = Effect.fn("strait.serve.outputResponse")(function* (
       headers: { "content-type": ContentType.json },
     });
   }
-  const apiUrl = config.apiUrl ?? (yield* Effect.orDie(apiUrlConfig));
+  const apiUrl = config.apiUrl ?? (yield* Effect.orDie(apiUrlFromEnv));
   const stored = yield* uploadValue(
     { apiUrl, runId, runToken: optional(request.headers.get(Header.runToken)) },
     bytes
@@ -552,7 +538,7 @@ const runJob = Effect.fn("strait.serve.runJob")(function* (
   const lastCheckpoint = yield* decodeJson(
     headers.get(Header.lastCheckpoint) ?? ""
   ).pipe(Effect.orElseSucceed(() => undefined));
-  const apiUrl = config.apiUrl ?? (yield* Effect.orDie(apiUrlConfig));
+  const apiUrl = config.apiUrl ?? (yield* Effect.orDie(apiUrlFromEnv));
   const context = (signal: AbortSignal): JobContext => ({
     runId,
     jobId: optional(headers.get(Header.jobId)),

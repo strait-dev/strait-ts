@@ -4,11 +4,7 @@
  *
  * @module
  */
-import {
-  straitError as makeStraitError,
-  StraitError as StraitErrorClass,
-} from "./client/errors";
-import { StandardSchemaValidationError as StandardSchemaValidationErrorClass } from "./schema-adapters/standard";
+import { StraitError as StraitErrorClass } from "./client/errors";
 import { ServeConfigError as ServeConfigErrorClass } from "./serve/errors";
 import type { SignatureRefusalReason } from "./verify";
 import { SignatureRefusal as SignatureRefusalClass } from "./verify";
@@ -46,7 +42,7 @@ interface StraitErrorFields {
  * ```ts
  * import { createClient, StraitError } from "@strait/ts";
  *
- * const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: "strait_..." });
+ * const client = createClient();
  * try {
  *   await client.runs.list();
  * } catch (error) {
@@ -72,22 +68,6 @@ export interface StraitError extends Error, Omit<StraitErrorFields, "message"> {
  */
 export const StraitError: ErrorClass<StraitErrorFields, StraitError> =
   StraitErrorClass;
-
-/**
- * Makes a {@link StraitError} whose message is `what` followed by the fix of `code` and the link to its page.
- *
- * @example
- * ```ts
- * import { straitError } from "@strait/ts";
- *
- * throw straitError("strait.invalid_input", "The order id is empty", { field: "orderId" });
- * ```
- */
-export const straitError: (
-  code: string,
-  what: string,
-  extra?: Omit<StraitErrorFields, "code" | "message">
-) => StraitError = makeStraitError;
 
 /**
  * A request whose signature did not verify. `reason` says which check failed, `code` is stable and
@@ -169,43 +149,3 @@ export const ServeConfigError: ErrorClass<
   },
   ServeConfigError
 > = ServeConfigErrorClass;
-
-/**
- * A Standard Schema refused a value. `issues` holds each problem with the path of its field.
- *
- * @example
- * ```ts
- * import { standardSchema, StandardSchemaValidationError } from "@strait/ts";
- * import { z } from "zod";
- *
- * const adapter = standardSchema(z.object({ sku: z.string() }));
- * await adapter.parse({ sku: 1 }).catch((error) => {
- *   if (error instanceof StandardSchemaValidationError) console.log(error.issues);
- * });
- * ```
- */
-export interface StandardSchemaValidationError extends Error {
-  readonly _tag: "StandardSchemaValidationError";
-  readonly issues: ReadonlyArray<{
-    readonly message: string;
-    readonly path?: readonly unknown[] | undefined;
-  }>;
-}
-
-/**
- * The class of {@link StandardSchemaValidationError}, for `instanceof`.
- *
- * @example
- * ```ts
- * import { StandardSchemaValidationError } from "@strait/ts";
- *
- * const refused = (error: unknown) => error instanceof StandardSchemaValidationError;
- * ```
- */
-export const StandardSchemaValidationError: ErrorClass<
-  {
-    readonly message: string;
-    readonly issues: StandardSchemaValidationError["issues"];
-  },
-  StandardSchemaValidationError
-> = StandardSchemaValidationErrorClass;

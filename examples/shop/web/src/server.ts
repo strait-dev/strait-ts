@@ -1,7 +1,7 @@
 import { type checkout, OrderApproved, orderApproved, type sendReceipt } from "@shop/jobs";
 import { createClient, type InputOf, JobId, type RunId, WorkflowId } from "@strait/ts";
 
-const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: process.env["STRAIT_API_KEY"] ?? "" });
+const client = createClient();
 
 /** Triggers the receipt of an order and waits for it. */
 export const receiptOf = async (input: InputOf<typeof sendReceipt>) => {

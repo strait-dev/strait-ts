@@ -10,4 +10,4 @@ export {
   type ToolContext,
   type ToolOptions,
 } from "./define";
-export type { SchemaInput, SchemaOutput, ToolSchema } from "./schema";
+export type { SchemaInput, SchemaOutput, ToolSchema } from "./types";

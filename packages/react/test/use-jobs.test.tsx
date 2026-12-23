@@ -51,7 +51,13 @@ describe("useJobs", () => {
     });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect((result.current.error as Error).message).toBe("boom");
+    // A client of the app's own may throw anything: the hook still gives an error of the SDK.
+    expect(result.current.error).toMatchObject({
+      _tag: "StraitError",
+      code: "strait.transport",
+      cause: new Error("boom"),
+    });
+    expect(result.current.error?.message).toContain("boom");
   });
 
   test("does not run when enabled is false", () => {

@@ -87,7 +87,7 @@ const apiOf = (
  * import { createClient, syncJobs } from "@strait/ts";
  * import { jobs } from "./jobs";
  *
- * const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: process.env.STRAIT_API_KEY ?? "" });
+ * const client = createClient();
  * const synced = await syncJobs(client, { url: "https://shop.example.com/api/strait", jobs });
  * ```
  */
@@ -109,7 +109,7 @@ export const syncJobs = (
  * ```ts
  * import { createClient, registerWorkflows } from "@strait/ts";
  *
- * const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: process.env.STRAIT_API_KEY ?? "" });
+ * const client = createClient();
  * const answer = await registerWorkflows(client, {
  *   url: "https://shop.example.com/api/strait",
  *   codeVersion: process.env.STRAIT_CODE_VERSION ?? "",
@@ -135,7 +135,7 @@ export const registerWorkflows = (
  * import { createClient, register } from "@strait/ts";
  * import { jobs } from "./jobs";
  *
- * const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: process.env.STRAIT_API_KEY ?? "" });
+ * const client = createClient();
  * const result = await register(client, {
  *   url: "https://shop.example.com/api/strait",
  *   codeVersion: process.env.STRAIT_CODE_VERSION,
@@ -168,7 +168,7 @@ export const register = (
  *
  * @example
  * ```ts
- * import { resolveCodeVersion } from "@strait/ts";
+ * import { resolveCodeVersion } from "@strait/ts/node";
  * import { jobs } from "./jobs";
  *
  * const codeVersion = await resolveCodeVersion({ jobs });

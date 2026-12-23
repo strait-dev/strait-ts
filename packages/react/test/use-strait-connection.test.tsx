@@ -26,9 +26,7 @@ describe("useStraitConnection", () => {
     });
 
     await waitFor(() =>
-      expect((result.current.error as Error | undefined)?.message).toBe(
-        "offline"
-      )
+      expect(result.current.error?.message).toContain("offline")
     );
     expect(result.current.isConnected).toBe(false);
   });

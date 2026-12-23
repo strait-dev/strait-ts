@@ -35,20 +35,9 @@ export type {
   RunStreamMessage,
   WaitOptions,
 } from "./client/types";
-export {
-  StandardSchemaValidationError,
-  StraitError,
-  straitError,
-} from "./errors";
+export { StraitError } from "./errors";
 export { defineJob } from "./job/define";
-export {
-  type CreateRunContextOptions,
-  createRunContextFromClient,
-  detachedRunContext,
-  type RunContext,
-  type Store,
-  type StraitClientLike,
-} from "./job/promise";
+export type { RunContext, Store } from "./job/promise";
 export type {
   EffectSchemaLike,
   JsonSchemaLike,
@@ -71,12 +60,28 @@ export type {
   TraceContext,
   WaitForEventOptions,
 } from "./job/types";
-export * from "./pipeline/index";
-export * from "./register/index";
+export {
+  definePipeline,
+  type PipelineDefinition,
+  type PipelineSpec,
+  type PipelineStep,
+  registerPipeline,
+} from "./pipeline/index";
+export {
+  jobEndpointUrl,
+  type RegisteredJobLike,
+  type RegisterOptions,
+  type RegisterResult,
+  type RegisterWorkflowsOptions,
+  register,
+  registerWorkflows,
+  type SyncedJob,
+  type SyncJobsOptions,
+  syncJobs,
+  type WorkflowRegistration,
+  type WorkflowRetry,
+} from "./register/index";
 export { customSchema } from "./schema-adapters/custom";
-export { isStandardSchema, standardSchema } from "./schema-adapters/standard";
-export { valibotSchema } from "./schema-adapters/valibot";
-export { type ZodSchemaLike, zodSchema } from "./schema-adapters/zod";
 export * from "./serve";
 export type {
   StandardIssue,
@@ -84,4 +89,12 @@ export type {
   StandardResult,
   StandardSchemaV1,
 } from "./standard-schema";
+export {
+  type AnyTool,
+  defineTool,
+  type Tool,
+  type ToolContext,
+  type ToolOptions,
+} from "./tools/define";
+export type { ToolSchema } from "./tools/types";
 export * from "./workflow/index";

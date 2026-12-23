@@ -1,6 +1,6 @@
-import express from "express";
 import { SignatureRefusal, verifyRequest } from "@strait/ts/serve";
 import { toExpressHandler } from "@strait/ts/serve/express";
+import express from "express";
 
 import { syncInventory } from "../_shared/sync-inventory";
 
@@ -21,16 +21,23 @@ app.post(
   "/webhooks/strait",
   express.raw({ type: "application/json" }),
   async (req, res) => {
+    const body: unknown = req.body;
+    if (!Buffer.isBuffer(body)) {
+      res.status(415).send("send application/json");
+      return;
+    }
     const headers = new Headers();
     for (const [name, value] of Object.entries(req.headers)) {
-      if (typeof value === "string") headers.set(name, value);
+      if (typeof value === "string") {
+        headers.set(name, value);
+      }
     }
     try {
       await verifyRequest(
         new Request("http://localhost/webhooks/strait", {
           method: "POST",
           headers,
-          body: req.body as Buffer,
+          body: new Uint8Array(body),
         }),
         STRAIT_SIGNING_SECRET
       );
@@ -41,7 +48,7 @@ app.post(
       }
       throw error;
     }
-    // Process the notification event (req.body is the raw JSON payload)...
+    // Process the notification event (body is the raw JSON payload)...
     res.status(200).send("ok");
   }
 );

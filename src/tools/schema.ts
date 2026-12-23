@@ -10,55 +10,7 @@ import type {
   StandardJSONSchemaV1,
   StandardSchemaV1,
 } from "effect/StandardSchema";
-
-/**
- * A schema a tool accepts: a Standard Schema of any library, or an Effect `Schema`.
- *
- * @example
- * ```ts
- * import { Schema } from "effect";
- * import type { ToolSchema } from "@strait/ts/worker";
- *
- * const input: ToolSchema = Schema.Struct({ orderId: Schema.String });
- * ```
- */
-export type ToolSchema = StandardSchemaV1 | Schema.Top;
-
-/**
- * The value a schema gives after it checked one: what the tool function receives.
- *
- * @example
- * ```ts
- * import { Schema } from "effect";
- * import type { SchemaOutput } from "@strait/ts/worker";
- *
- * const Order = Schema.Struct({ placedAt: Schema.DateFromString });
- * type Order = SchemaOutput<typeof Order>; // { readonly placedAt: Date }
- * ```
- */
-export type SchemaOutput<S> = S extends Schema.Top
-  ? S["Type"]
-  : S extends StandardSchemaV1
-    ? StandardSchemaV1.InferOutput<S>
-    : never;
-
-/**
- * The value a schema checks: what the tool function returns for an output schema.
- *
- * @example
- * ```ts
- * import { Schema } from "effect";
- * import type { SchemaInput } from "@strait/ts/worker";
- *
- * const Order = Schema.Struct({ placedAt: Schema.DateFromString });
- * type OrderJson = SchemaInput<typeof Order>; // { readonly placedAt: string }
- * ```
- */
-export type SchemaInput<S> = S extends Schema.Top
-  ? S["Encoded"]
-  : S extends StandardSchemaV1
-    ? StandardSchemaV1.InferInput<S>
-    : never;
+import type { ToolSchema } from "./types";
 
 /** One problem a schema found, with the path of the field. */
 export interface SchemaProblem {
@@ -93,7 +45,7 @@ export const standardOf = (schema: ToolSchema): Standard => {
       vendor: props.vendor,
     };
   }
-  const props = schema["~standard"];
+  const props = (schema as StandardSchemaV1)["~standard"];
   return {
     validate: props.validate,
     jsonSchema: hasJsonSchema(props)

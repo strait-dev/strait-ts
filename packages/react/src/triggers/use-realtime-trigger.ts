@@ -1,9 +1,9 @@
+import type { Api, JobId, RunStreamMessage, StraitError } from "@strait/ts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import type { JobId, RunStreamMessage } from "@strait/ts";
-
 import { useStraitClient } from "../context";
+import { calling } from "../errors";
 import { useRunMessages } from "../sse/use-run-messages";
 
 /**
@@ -18,7 +18,7 @@ export type UseRealtimeTriggerResult = {
   readonly run: RunStreamMessage | null;
   readonly isLoading: boolean;
   readonly isStreaming: boolean;
-  readonly error: unknown;
+  readonly error: StraitError | null;
 };
 
 /**
@@ -48,12 +48,14 @@ export const useRealtimeTrigger = (jobId: string): UseRealtimeTriggerResult => {
   const queryClient = useQueryClient();
   const [runId, setRunId] = useState<string | null>(null);
 
-  const mutation = useMutation({
+  const mutation = useMutation<Api.TriggeredJob, StraitError, unknown>({
     mutationFn: (payload?: unknown) =>
-      client.jobs.trigger({
-        path: { job_id: jobId as JobId },
-        body: payload === undefined ? {} : { payload },
-      }),
+      calling(() =>
+        client.jobs.trigger({
+          path: { job_id: jobId as JobId },
+          body: payload === undefined ? {} : { payload },
+        })
+      ),
     onSuccess: (answer) => {
       // A trigger that was buffered or debounced has no run yet.
       setRunId(answer.id ?? null);

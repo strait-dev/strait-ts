@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Schema } from "effect";
-import { straitError } from "../../src/index";
+import { straitError } from "../../src/client/errors";
 import { toSchemaAdapter } from "../../src/job/schema";
 import { keepThrown, readThrown, thrownText } from "../../src/log/thrown";
 import { WorkflowFailure } from "../../src/workflow/errors";

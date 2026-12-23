@@ -15,12 +15,8 @@ import { build } from "tsdown";
 import type { PromiseDomains } from "../../src/client/_generated/domains";
 import * as effectEntry from "../../src/effect/index";
 import type { RunContext, Store, StraitClient } from "../../src/index";
-import {
-  createClient,
-  defineJob,
-  detachedRunContext,
-  RunId,
-} from "../../src/index";
+import { createClient, defineJob, RunId } from "../../src/index";
+import { detachedRunContext } from "../../src/job/promise";
 import config from "../../tsdown.config";
 
 const ROOT = resolve(import.meta.dir, "..", "..");
@@ -82,6 +78,7 @@ const isEffect = (line: string): boolean => EFFECT_IMPORT.test(line);
 /** The entries a user of the Promise API imports. */
 const PROMISE_ENTRIES = [
   "index.d.ts",
+  "api.d.ts",
   "serve/index.d.ts",
   "serve/cloudflare.d.ts",
   "serve/express.d.ts",

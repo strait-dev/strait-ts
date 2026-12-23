@@ -1,4 +1,4 @@
-import { defineTool } from "@strait/ts/worker";
+import { defineTool } from "@strait/ts";
 import { Schema } from "effect";
 import { z } from "zod";
 

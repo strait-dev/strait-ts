@@ -17,7 +17,7 @@
  *   customer when they upgrade it, with any version of the SDK. Record again and say so in the pull request.
  */
 import { describe, expect, test } from "bun:test";
-import { resolveCodeVersion } from "../../src/index";
+import { resolveCodeVersion } from "../../src/node/index";
 import { serve } from "../../src/serve/index";
 import { testWorkflow } from "../../src/testing/index";
 import { definitions, stepKeys } from "./definitions";

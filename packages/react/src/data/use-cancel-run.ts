@@ -1,8 +1,9 @@
+import type { Api, RunId, StraitError } from "@strait/ts";
+import type { UseMutationResult } from "@tanstack/react-query";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import type { RunId } from "@strait/ts";
-
 import { useStraitClient } from "../context";
+import { calling } from "../errors";
 
 /**
  * Mutation hook that cancels a run (`POST /v2/runs/{run_id}/cancel`).
@@ -23,13 +24,17 @@ import { useStraitClient } from "../context";
  * }
  * ```
  */
-export const useCancelRun = () => {
+export const useCancelRun = (): UseMutationResult<
+  Api.RunControlAnswer,
+  StraitError,
+  string
+> => {
   const client = useStraitClient();
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: (runId: string) =>
-      client.runs.cancel({ path: { run_id: runId as RunId } }),
+      calling(() => client.runs.cancel({ path: { run_id: runId as RunId } })),
     onSuccess: (_data, runId) => {
       queryClient.invalidateQueries({ queryKey: ["strait", "run", runId] });
       queryClient.invalidateQueries({ queryKey: ["strait", "runs"] });

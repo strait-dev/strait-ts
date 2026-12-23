@@ -2,17 +2,11 @@
  * The definitions of the golden values after their owner upgraded: the code of `definitions-0.7.2.ts` on the API of
  * this repo. Rename here what 0.8.0 renames, and change nothing else.
  */
-import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import { type } from "arktype";
 import { Schema } from "effect";
 import * as v from "valibot";
 import { z } from "zod";
-import {
-  customSchema,
-  defineJob,
-  defineWorkflow,
-  valibotSchema,
-} from "../../src/index";
+import { customSchema, defineJob, defineWorkflow } from "../../src/index";
 
 /** A job whose schema has no JSON Schema form, so its definition says `null`. */
 const plainJob = defineJob(
@@ -39,10 +33,17 @@ const zodJob = defineJob(
   },
   async () => [1]
 );
+/**
+ * 0.8.0 has no `valibotSchema`. A job whose input was wrapped sent no JSON Schema, and `customSchema` keeps that and the
+ * code version. The schema given as it is, which the guides show, sends its JSON Schema: a changed definition, so a
+ * new code version when the app sets none (docs/schema-adapters.md).
+ */
 const valibotJob = defineJob(
   {
     slug: "valibot",
-    input: valibotSchema(toStandardJsonSchema(v.object({ to: v.string() }))),
+    input: customSchema((value) =>
+      v.parse(v.object({ to: v.string() }), value)
+    ),
   },
   async () => null
 );

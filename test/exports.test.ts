@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { Effect, Option, Schema } from "effect";
+import { straitError } from "../src/client/errors";
 import {
   defineJob as defineEffectJob,
   executeAttempt,
@@ -24,7 +25,6 @@ import {
   RunId,
   ScheduleId,
   StraitError,
-  straitError,
   WorkerId,
   WorkflowId,
 } from "../src/index";

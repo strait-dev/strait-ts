@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { StraitError } from "@strait/ts";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 import { useRealtimeTrigger } from "../src/triggers/use-realtime-trigger";
@@ -63,7 +64,10 @@ describe("useRealtimeTrigger", () => {
 
   test("surfaces the error of a refused trigger", async () => {
     const client = makeMockClient({
-      "jobs.trigger": () => Promise.reject(new Error("not_found")),
+      "jobs.trigger": () =>
+        Promise.reject(
+          new StraitError({ code: "not_found", message: "refused" })
+        ),
     });
     const { result } = renderHook(() => useRealtimeTrigger("job_1"), {
       wrapper: makeWrapper({ client }),
@@ -73,10 +77,6 @@ describe("useRealtimeTrigger", () => {
       result.current.trigger();
     });
 
-    await waitFor(() =>
-      expect((result.current.error as Error | undefined)?.message).toBe(
-        "not_found"
-      )
-    );
+    await waitFor(() => expect(result.current.error?.code).toBe("not_found"));
   });
 });

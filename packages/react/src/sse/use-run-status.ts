@@ -1,10 +1,16 @@
+import type {
+  Api,
+  RunId,
+  RunStatus,
+  RunStreamMessage,
+  StraitError,
+} from "@strait/ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
-import type { Api, RunId, RunStatus, RunStreamMessage } from "@strait/ts";
-
 import { useStraitClient } from "../context";
 import { useReadAgain } from "../data/use-read-again";
+import { calling } from "../errors";
 import { useRunMessages } from "./use-run-messages";
 
 /**
@@ -23,7 +29,7 @@ export type UseRunStatusResult = {
   readonly isStreaming: boolean;
   readonly isLoading: boolean;
   /** An error of the read or of the stream, not of the run. */
-  readonly error: unknown;
+  readonly error: StraitError | null;
 };
 
 /** The statuses in which a run has ended, as `ENDED_RUN_STATUSES` of `@strait/ts` lists them. */
@@ -57,9 +63,10 @@ export const useRunStatus = (runId: string): UseRunStatusResult => {
   const queryClient = useQueryClient();
   const key = ["strait", "run", runId];
 
-  const query = useQuery({
+  const query = useQuery<Api.Run, StraitError>({
     queryKey: key,
-    queryFn: () => client.runs.get({ path: { run_id: runId as RunId } }),
+    queryFn: () =>
+      calling(() => client.runs.get({ path: { run_id: runId as RunId } })),
   });
 
   const readAgain = useReadAgain(key, query.isFetching);

@@ -41,7 +41,8 @@ export interface ClientSettings {
   readonly headers: Readonly<Record<string, string>>;
   readonly maxDelayMs: number;
   readonly timeoutMs: number;
-  readonly token: Redacted.Redacted<string>;
+  /** The API key. `undefined` in a browser, where the route of the user's server adds it. */
+  readonly token: Redacted.Redacted<string> | undefined;
 }
 
 /** The parts of a call's input, as the operation table names them. */
@@ -171,13 +172,23 @@ const encodeBody = Effect.fn("encodeBody")(function* (
   );
 });
 
+/** Adds the headers of the client to a request, and its API key when it has one. */
+export const withAccess =
+  (settings: ClientSettings) =>
+  (request: HttpClientRequest.HttpClientRequest) => {
+    const own = HttpClientRequest.setHeaders(request, settings.headers);
+    return settings.token === undefined
+      ? own
+      : HttpClientRequest.bearerToken(own, Redacted.value(settings.token));
+  };
+
 /** What made a request fail, without the API key and the headers of the client. */
 export const causeOf = (
   settings: ClientSettings,
   error: HttpClientError.HttpClientError
 ): unknown =>
   causeWithout(error.reason.cause, [
-    Redacted.value(settings.token),
+    ...(settings.token === undefined ? [] : [Redacted.value(settings.token)]),
     ...Object.values(settings.headers),
   ]);
 
@@ -356,10 +367,7 @@ export const call = Effect.fn("strait.call")(function* (
 
   let request = HttpClientRequest.make(operation.method)(url, {
     acceptJson: true,
-  }).pipe(
-    HttpClientRequest.setHeaders(settings.headers),
-    HttpClientRequest.bearerToken(Redacted.value(settings.token))
-  );
+  }).pipe(withAccess(settings));
   for (const [name, value] of Object.entries(headers)) {
     if (typeof value === "string") {
       request = HttpClientRequest.setHeader(request, name, value);

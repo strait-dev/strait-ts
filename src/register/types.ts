@@ -129,7 +129,7 @@ export interface RegisterOptions {
  *
  * @example
  * ```ts
- * import type { ResolveCodeVersionOptions } from "@strait/ts";
+ * import type { ResolveCodeVersionOptions } from "@strait/ts/node";
  * import { jobs } from "./jobs";
  *
  * const options: ResolveCodeVersionOptions = { jobs, workflows: [{ slug: "checkout" }] };

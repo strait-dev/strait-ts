@@ -1,8 +1,9 @@
+import type { Api, StraitError } from "@strait/ts";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 
-import type { Api } from "@strait/ts";
-
 import { useStraitClient } from "../context";
+import { calling } from "../errors";
 
 /**
  * Options for {@link useJobs}: the query of `GET /v2/jobs` (`slug`, `job_group_id`, `tag_key`, `tag_value`, `limit`,
@@ -29,11 +30,13 @@ export type UseJobsOptions = {
  * }
  * ```
  */
-export const useJobs = (options?: UseJobsOptions) => {
+export const useJobs = (
+  options?: UseJobsOptions
+): UseQueryResult<Api.PageJob, StraitError> => {
   const client = useStraitClient();
   return useQuery({
     queryKey: ["strait", "jobs", options?.query],
-    queryFn: () => client.jobs.list({ query: options?.query }),
+    queryFn: () => calling(() => client.jobs.list({ query: options?.query })),
     enabled: options?.enabled,
   });
 };

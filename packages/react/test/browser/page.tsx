@@ -2,7 +2,7 @@
  * The page of the browser test (`test/browser/react.test.ts` at the root): an app that follows the docs of
  * {@link StraitProvider}. It holds only the session of its user, and calls Strait through a route of its own server.
  */
-import { createClient } from "@strait/ts";
+import { createClient, StraitError } from "@strait/ts";
 import { createRoot } from "react-dom/client";
 
 import {
@@ -14,8 +14,19 @@ import {
 
 const session = document.documentElement.dataset.session ?? "";
 const baseUrl = `${location.origin}/api/strait`;
-const client = createClient({ baseUrl, apiKey: session });
-const streams = { baseUrl, headers: { authorization: `Bearer ${session}` } };
+const headers = { authorization: `Bearer ${session}` };
+const client = createClient({ baseUrl, headers });
+const streams = { baseUrl, headers };
+
+/** A client with a key does not start in a page. */
+const refusal = (): string => {
+  try {
+    createClient({ baseUrl, apiKey: session });
+    return "accepted";
+  } catch (error) {
+    return error instanceof StraitError ? `${error.code} ${error.field}` : "";
+  }
+};
 
 const Run = ({ runId }: { readonly runId: string }) => {
   const { run, status, result, error } = useRunStatus(runId);
@@ -39,6 +50,7 @@ const App = () => {
       <button onClick={() => trigger({ sku: "ABC" })} type="button">
         Start
       </button>
+      <p id="refusal">{refusal()}</p>
       <p id="live">{run?.status}</p>
       <p id="trigger-error">{error ? String(error) : ""}</p>
       {runId !== null && <Run runId={runId} />}

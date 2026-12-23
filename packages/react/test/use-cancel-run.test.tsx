@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { StraitError } from "@strait/ts";
 import { QueryClient } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
@@ -39,7 +40,10 @@ describe("useCancelRun", () => {
 
   test("surfaces the error of a refused cancel", async () => {
     const client = makeMockClient({
-      "runs.cancel": () => Promise.reject(new Error("run_ended")),
+      "runs.cancel": () =>
+        Promise.reject(
+          new StraitError({ code: "run_ended", message: "refused" })
+        ),
     });
     const { result } = renderHook(() => useCancelRun(), {
       wrapper: makeWrapper({ client }),
@@ -50,6 +54,6 @@ describe("useCancelRun", () => {
     });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect((result.current.error as Error).message).toBe("run_ended");
+    expect(result.current.error?.code).toBe("run_ended");
   });
 });

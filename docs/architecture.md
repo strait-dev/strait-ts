@@ -88,8 +88,9 @@ Worker-side spans are opt-in; see [`docs/worker.md`](./worker.md).
 ## Subpath layout
 
 ```
-@strait/ts                 Root: createClient, defineJob, status types, schema adapters
-@strait/ts/node            writeBundle, readStraitEnv, createClientFromEnv, registerFromEnv, createRecordingFetch / createReplayFetch
+@strait/ts                 Root: createClient, defineJob, defineWorkflow, defineTool, serve, register, errors, ids
+@strait/ts/api             The types of the REST API
+@strait/ts/node            writeBundle, resolveCodeVersion, readStraitEnv, createClientFromEnv, registerFromEnv, createRecordingFetch / createReplayFetch
 @strait/ts/ai              AI SDK middleware (withStrait, createStraitProvider)
 @strait/ts/otel            OpenTelemetry helpers
 @strait/ts/serve           serve(): Web handler for job calls; verifyRequest

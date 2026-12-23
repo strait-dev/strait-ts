@@ -9,6 +9,7 @@ import { Clock, Duration, Effect, Fiber, ManagedRuntime, Schema } from "effect";
 import vectors from "../../contracts/testdata/signing-vectors.json" with {
   type: "json",
 };
+import { createClient } from "../../src/client/promise";
 import type { ServeJob } from "../../src/serve";
 import { serve } from "../../src/serve";
 import { testWorkflow } from "../../src/testing/index";
@@ -137,6 +138,42 @@ const cases: readonly {
   readonly name: string;
   readonly run: () => Promise<void>;
 }[] = [
+  {
+    name: "createClient() takes its key as an option or from the environment, and says so without one",
+    run: async () => {
+      let url = "";
+      const client = createClient({
+        apiKey: "strait_runtime_suite",
+        baseUrl: "https://api.example.com",
+        fetch: (input) => {
+          url = input instanceof Request ? input.url : String(input);
+          return Promise.resolve(Response.json({ data: [], has_more: false }));
+        },
+      });
+      await client.runs.list();
+      check(url === "https://api.example.com/v2/runs", `it called ${url}`);
+      const environment = (
+        globalThis as {
+          readonly process?: {
+            readonly env?: Readonly<Record<string, string | undefined>>;
+          };
+        }
+      ).process?.env;
+      if (environment?.STRAIT_API_KEY !== undefined) {
+        return;
+      }
+      let message = "";
+      try {
+        createClient();
+      } catch (error) {
+        message = String(error);
+      }
+      check(
+        message.includes("apiKey option") && message.includes("STRAIT_API_KEY"),
+        `without a key it said: ${message}`
+      );
+    },
+  },
   {
     name: "signing: every vector of signing-vectors.json is accepted and every rejected entry is refused with its error",
     run: async () => {

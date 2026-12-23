@@ -275,7 +275,10 @@ describe("a stream that is refused", () => {
       // biome-ignore lint/performance/noAwaitInLoops: one server after the other
       const seen = await afterAnswers([status(code)]);
       expect(seen).toMatchObject({ connectionState: "error", requests: 1 });
-      expect(String(seen.error)).toContain(`SSE HTTP error: ${code}`);
+      expect(seen.error).toMatchObject({
+        code: "strait.http_status",
+        status: code,
+      });
     }
   });
 

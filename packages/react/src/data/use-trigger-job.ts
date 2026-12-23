@@ -1,8 +1,9 @@
+import type { Api, JobId, StraitError } from "@strait/ts";
+import type { UseMutationResult } from "@tanstack/react-query";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import type { JobId } from "@strait/ts";
-
 import { useStraitClient } from "../context";
+import { calling } from "../errors";
 
 /**
  * Input for the trigger mutation.
@@ -39,19 +40,25 @@ export type TriggerJobInput = {
  * }
  * ```
  */
-export const useTriggerJob = () => {
+export const useTriggerJob = (): UseMutationResult<
+  Api.TriggeredJob,
+  StraitError,
+  TriggerJobInput
+> => {
   const client = useStraitClient();
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: (input: TriggerJobInput) =>
-      client.jobs.trigger({
-        path: { job_id: input.jobId as JobId },
-        body: { payload: input.payload },
-        ...(input.idempotencyKey === undefined
-          ? {}
-          : { headers: { "Idempotency-Key": input.idempotencyKey } }),
-      }),
+      calling(() =>
+        client.jobs.trigger({
+          path: { job_id: input.jobId as JobId },
+          body: { payload: input.payload },
+          ...(input.idempotencyKey === undefined
+            ? {}
+            : { headers: { "Idempotency-Key": input.idempotencyKey } }),
+        })
+      ),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["strait", "runs"] });
     },

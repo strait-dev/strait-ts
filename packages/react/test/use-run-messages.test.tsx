@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { RunStreamMessage, StraitClient } from "@strait/ts";
+import { StraitError } from "@strait/ts";
 import { renderHook, waitFor } from "@testing-library/react";
 
 import { useRunMessages } from "../src/sse/use-run-messages";
@@ -25,12 +26,15 @@ describe("useRunMessages", () => {
     expect(result.current).toEqual({
       latest: message(2),
       isStreaming: false,
-      error: undefined,
+      error: null,
     });
   });
 
   test("an error of the stream is kept, and the stream is over", async () => {
-    const lost = new Error("the stream broke");
+    const lost = new StraitError({
+      code: "strait.transport",
+      message: "the stream broke",
+    });
     const client = {
       subscribe: () => ({
         [Symbol.asyncIterator]: () => ({
@@ -64,7 +68,7 @@ describe("useRunMessages", () => {
     expect(result.current).toEqual({
       latest: null,
       isStreaming: false,
-      error: undefined,
+      error: null,
     });
     expect(client.subscribed).toEqual(["run_1", "run_2"]);
   });

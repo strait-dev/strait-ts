@@ -1,8 +1,9 @@
+import type { Api, StraitError } from "@strait/ts";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 
-import type { Api } from "@strait/ts";
-
 import { useStraitClient } from "../context";
+import { calling } from "../errors";
 
 /**
  * Options for {@link useRuns}: the query of `GET /v2/runs` (such as `status`, `kind`, `target_id`, `limit`,
@@ -28,11 +29,13 @@ export type UseRunsOptions = {
  * }
  * ```
  */
-export const useRuns = (options?: UseRunsOptions) => {
+export const useRuns = (
+  options?: UseRunsOptions
+): UseQueryResult<Api.PageRunSummary, StraitError> => {
   const client = useStraitClient();
   return useQuery({
     queryKey: ["strait", "runs", options?.query],
-    queryFn: () => client.runs.list({ query: options?.query }),
+    queryFn: () => calling(() => client.runs.list({ query: options?.query })),
     enabled: options?.enabled,
   });
 };

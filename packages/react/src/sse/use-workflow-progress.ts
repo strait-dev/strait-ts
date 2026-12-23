@@ -1,9 +1,9 @@
+import type { Api, RunId, StraitError } from "@strait/ts";
 import { useQuery } from "@tanstack/react-query";
-
-import type { Api, RunId } from "@strait/ts";
 
 import { useStraitClient } from "../context";
 import { useReadAgain } from "../data/use-read-again";
+import { calling } from "../errors";
 import { useRunMessages } from "./use-run-messages";
 
 /**
@@ -22,7 +22,7 @@ export type UseWorkflowProgressResult = {
   readonly isLoading: boolean;
   /** Whether the run's stream is open. */
   readonly isConnected: boolean;
-  readonly error: unknown;
+  readonly error: StraitError | null;
 };
 
 /**
@@ -46,9 +46,12 @@ export const useWorkflowProgress = (
 ): UseWorkflowProgressResult => {
   const client = useStraitClient();
 
-  const query = useQuery({
+  const query = useQuery<Api.PageRunStep, StraitError>({
     queryKey: ["strait", "runSteps", runId],
-    queryFn: () => client.runs.listSteps({ path: { run_id: runId as RunId } }),
+    queryFn: () =>
+      calling(() =>
+        client.runs.listSteps({ path: { run_id: runId as RunId } })
+      ),
   });
 
   const readAgain = useReadAgain(
