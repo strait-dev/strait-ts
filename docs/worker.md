@@ -29,26 +29,71 @@ await worker.closed;
 
 `start()` resolves once the gateway sends `connected`. `closed` resolves when the
 worker stops cleanly and rejects with a `WorkerError` when it stops on an error.
+When `stop()` or `drain()` ends the worker before it was ever connected,
+`start()` rejects with the code `worker_stopped`: handle it when the process can
+end early.
 
 | Option | Default | What it is |
 | --- | --- | --- |
 | `apiKey` | `STRAIT_API_KEY` | The worker key. |
 | `address` | `STRAIT_WORKER_ADDR` | The worker gateway, `host:port` or a URL. A bare host gets `https`; plain `http` is allowed only for local hosts. |
 | `apiUrl` | `STRAIT_API_URL`, then `STRAIT_BASE_URL`, then `https://api.strait.dev` | The REST API, for large values and the run context. |
-| `signingSecret` | `STRAIT_SIGNING_SECRET` | The endpoint signing secret, or a list while one rotates. Unset accepts unsigned calls. |
+| `signingSecret` | `STRAIT_SIGNING_SECRET` | The endpoint signing secret, or a list while one rotates. Unset accepts unsigned calls, and the log warns of it once. |
 | `workerId` | `<hostname>-<random>` | Stable id of this process, at most 128 bytes. |
 | `queues` | `["default"]` | The queues this worker takes calls from. |
 | `slots` | `8` | Calls run at once, 1 to 1024. A canceled call counts until its code returns. |
 | `heartbeatIntervalMs` | `10000` | How often the worker reports its free slots. |
 | `drainTimeoutMs` | `30000` | How long `drain()` waits for running calls. |
 | `reconnect` | 250 ms to 30 s, jitter 0.25, no limit | Reconnect backoff. |
+| `logger` | the console, from `"info"` | Where the worker logs: a level, a function that gets each entry, or `false`. See [the log](#the-log). |
 | `onNotice` | none | Told when the gateway asks for an upgrade or refuses a message. |
 | `tools` | none | Typed tools from `defineTool`; see below. |
 | `codeVersion` | `STRAIT_CODE_VERSION`, else the host's git commit, else `sha256:` of the definitions ([rule](./compatibility.md#code-versions)) | The build of the code, registered with the jobs, workflows and tools. A workflow call for another code version is answered `version_gone`. |
 | `workflows` | none | The [workflows](./workflows.md) the worker runs, of either API flavor. |
 
-A missing key, a missing address, bad `slots`, two jobs with one slug or a long
-worker id fail `start()` with `worker_config_invalid`.
+A setting the worker cannot use fails `start()` with `worker_config_invalid` and
+the name of the option and of its environment variable: a missing key or
+address, a plain `http` URL for a host that is not local, an empty
+`signingSecret`, `slots` or a time out of range, two jobs with one slug, a long
+worker id.
+
+## The log
+
+The worker logs to the console: readable text on a terminal, one JSON object per
+line elsewhere. Warnings and errors go to stderr, the rest to stdout.
+
+- One line when it is connected, with the address, queues, slots and the number
+  of jobs and workflows.
+- A warning when it cannot connect or loses its connection, with the reason (the
+  connection was refused, the host was not found, the certificate was refused, a
+  timeout) and the next try. The same reason is logged again only after 10 s,
+  20 s, 40 s and so on, up to 10 minutes. A line says when it is connected again.
+- One entry for each failed attempt of a job, a workflow call, a step or a tool:
+  run id, slug, attempt, step, code, the message and the stack of the error. A
+  thrown value that is no `Error` is written out. A canceled call is no failure.
+
+What a line never holds: the API key, signing secrets, run and connection
+tokens, also when they are encoded or cut in lines, and the values of the input
+and of the metadata of the call (each string or number of 8 or more
+characters). A value that a schema refused is not printed, only its field. An
+output is not printed. The rest of an error message is yours: do not put other
+personal data in it. A secret of fewer than 4 characters cannot be told from a
+word and stays.
+
+```ts
+import { createWorker, type LogEntry } from "@strait/ts/worker";
+
+createWorker({ jobs: [], logger: "warn" }); // the console, from this level up
+createWorker({ jobs: [], logger: false }); // silence
+createWorker({
+  jobs: [],
+  logger: (entry: LogEntry) => {
+    if (entry.event === "attempt_failed") console.error(entry.runId, entry.slug, entry.message, entry.stack);
+  },
+});
+```
+
+`onNotice` works with every `logger`.
 
 Set `STRAIT_CODE_VERSION` to the build a worker runs, such as the git commit
 (`STRAIT_CODE_VERSION=$(git rev-parse HEAD)`), unless the host gives its commit
@@ -93,7 +138,11 @@ Each `WorkerError` has a stable `code` and a message that says the fix.
 
 ## Results
 
-- A return value is the output. Up to 1 MiB goes inline. Larger output is
+- A return value is the output, as the JSON that `serve()` makes of it: a `Date`
+  is its ISO string, `toJSON` is called and an `undefined` field is left out. A
+  BigInt, NaN, Infinity, a cycle, a Map, a Set, a Promise or bytes fail the call
+  with `strait.not_json` and the place of the value (`output.items[0].total`).
+  Up to 1 MiB goes inline. Larger output is
   uploaded with `POST /v2/sdk/runs/{run_id}/values` and sent as a reference;
   above 10 MiB the call fails with `strait.value_too_large`.
 - A payload sent by reference is read with `GET /v2/sdk/runs/{run_id}/values/{id}`
@@ -177,6 +226,10 @@ delivered go again. The failure count resets once a stream registers.
 `drain()` tells the gateway to stop sending calls, waits for running calls up to
 `drainTimeoutMs`, waits for `drain_confirmed` and closes the stream. When the
 gateway drains the worker, the worker finishes its calls and reconnects.
+
+Without a connection, `drain()` ends when no call runs and no result waits. A
+result that waits is sent on the next stream, and `drain()` ends after
+`drainTimeoutMs` at the latest.
 
 ## Effect API
 

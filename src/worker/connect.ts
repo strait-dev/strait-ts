@@ -21,6 +21,7 @@ import type { WorkerError } from "./errors";
 import { configError } from "./errors";
 import type { GatewayStream } from "./link";
 import { GatewayClosed, GatewayLink } from "./link";
+import { networkReason } from "./reasons";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 
@@ -61,7 +62,7 @@ export const parseWorkerAddress = (
   return Result.fail(
     configError(
       `The worker address uses ${url.protocol} for a host that is not local`,
-      "Use an https:// address; plain http:// is only for localhost"
+      "Use an https:// address in STRAIT_WORKER_ADDR, or the address option; plain http:// is only for localhost"
     )
   );
 };
@@ -75,6 +76,7 @@ const statusName = (code: Code): string =>
 export const toGatewayClosed = (error: unknown): GatewayClosed => {
   const connect = ConnectError.from(error);
   const [detail] = connect.findDetails(ErrorDetailSchema);
+  const reason = detail === undefined ? networkReason(error) : undefined;
   return GatewayClosed.make({
     status: statusName(connect.code),
     message: detail?.message || connect.rawMessage,
@@ -83,6 +85,7 @@ export const toGatewayClosed = (error: unknown): GatewayClosed => {
     retryAfterMs: Number(detail?.retryAfterMs ?? 0n),
     minimumVersion: detail?.minimumVersion ?? "",
     maximumVersion: detail?.maximumVersion ?? "",
+    ...(reason === undefined ? {} : { reason }),
   });
 };
 

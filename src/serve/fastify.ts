@@ -7,6 +7,7 @@
  */
 import type { ServeOptions } from "./index";
 import { serve } from "./index";
+import { Limit } from "./protocol";
 
 /**
  * The part of a Fastify request the plugin reads.
@@ -56,10 +57,12 @@ export type FastifyReplyLike = {
  * ```
  */
 export type FastifyInstanceLike = {
+  /** The options the app was made with; the plugin keeps a `bodyLimit` that is larger than its own. */
+  readonly initialConfig?: { readonly bodyLimit?: number } | undefined;
   removeAllContentTypeParsers: () => void;
   addContentTypeParser: (
     contentType: string,
-    options: { readonly parseAs: "buffer" },
+    options: { readonly parseAs: "buffer"; readonly bodyLimit?: number },
     parser: (
       request: unknown,
       body: Uint8Array,
@@ -121,7 +124,14 @@ export const toFastifyPlugin = (options: ServeOptions) => {
     instance.removeAllContentTypeParsers();
     instance.addContentTypeParser(
       "*",
-      { parseAs: "buffer" },
+      {
+        parseAs: "buffer",
+        // Fastify takes 1 MiB by default, and a call of Strait is up to 4 MiB.
+        bodyLimit: Math.max(
+          instance.initialConfig?.bodyLimit ?? 0,
+          Limit.callBytes
+        ),
+      },
       (_request, body, done) => done(null, body)
     );
     instance.post("/", async (request, reply) => {

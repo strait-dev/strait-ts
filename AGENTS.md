@@ -114,7 +114,9 @@ A canceled job keeps its worker slot until its code returns: pass `ctx.signal` t
 
 `drain()` finishes the calls in hand and takes no new ones. A refusal that reconnecting cannot fix (a bad or ended key, a protocol version
 or worker id the gateway refuses, a quota, a broken option) stops the worker with a `WorkerError` whose `code` says
-which; everything else reconnects. Set `STRAIT_CODE_VERSION` on workers (see code versions below).
+which; everything else reconnects. `start()` rejects with `worker_stopped` when the worker ends before it connected.
+The worker and `serve()` log each failed attempt (message and stack, never secrets, inputs, outputs or headers) to the
+console; `logger` takes a level, a function or `false`. Set `STRAIT_CODE_VERSION` on workers (see code versions below).
 
 ## A workflow
 
@@ -259,6 +261,8 @@ Never print or commit `STRAIT_API_KEY` or `STRAIT_SIGNING_SECRET`.
 | `strait.missing_secret` at start | Set `STRAIT_SIGNING_SECRET`, or `serve({ secret })`. |
 | 401 `strait.bad_signature` | The secret is not the endpoint's; or a body parser changed the body. |
 | 500 `strait.raw_body_missing` | Mount Strait's route before the JSON body parser. |
+| `strait.not_json` | The output holds a BigInt, NaN, Infinity, a cycle, a Map or a Set: the message says where. |
+| `worker_config_invalid` | The message names the option and the environment variable to fix. |
 | `strait.missing_run_token` | A proxy dropped `X-Run-Token`: forward headers unchanged. |
 | `strait.invalid_step` | Two steps at once on one branch, the outer `step` in a branch, or a bad name or duration. |
 | `strait.step_not_awaited` | `await` the step the message names, or give parallel steps to `step.all`. |

@@ -13,6 +13,7 @@ import {
   resolveCodeVersion,
   syncJobs,
 } from "../../src/register/index";
+import { recordingContext } from "../support/recording-context";
 import { collect } from "./flavors";
 
 const RUN_ID = RunId("run_1");
@@ -60,6 +61,12 @@ const CALLS: Readonly<Record<string, () => Promise<unknown>>> = {
   },
   syncJobs: async function userCode() {
     await syncJobs(client, { url: "not a url", jobs: [] });
+  },
+  "ctx.reportCost": async function userCode() {
+    await recordingContext("run_1").ctx.reportCost(-1);
+  },
+  "ctx.data.set": async function userCode() {
+    await recordingContext("run_1").ctx.data.set("", 1);
   },
   resolveCodeVersion: async function userCode() {
     await resolveCodeVersion({ codeVersion: "not valid \n" });

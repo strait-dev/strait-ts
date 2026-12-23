@@ -52,7 +52,8 @@ export const toExpressHandler = (
         request === undefined
           ? rawBodyGone(
               "Express",
-              'Mount the Strait route before express.json(), or give it express.raw({ type: "*/*" }).'
+              'Mount the Strait route before express.json(), or give it express.raw({ type: "*/*" }).',
+              options.logger
             )
           : await handler(request);
       await writeNodeResponse(response, res);

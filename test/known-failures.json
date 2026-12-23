@@ -5,41 +5,6 @@
       "id": "client-download-bytes",
       "where": "src/client/http.ts",
       "what": "downloadPayload, downloadResult and readValue read a file of bytes as a JSON string"
-    },
-    {
-      "id": "worker-silent-connect",
-      "where": "src/worker/worker.ts",
-      "what": "A worker that cannot connect says nothing"
-    },
-    {
-      "id": "worker-silent-job",
-      "where": "src/worker/call.ts",
-      "what": "A job that throws on a worker says nothing"
-    },
-    {
-      "id": "worker-start-stopped",
-      "where": "src/worker/worker.ts",
-      "what": "start() resolves when the worker was stopped before it connected"
-    },
-    {
-      "id": "worker-start-drained",
-      "where": "src/worker/worker.ts",
-      "what": "start() resolves when the worker drained before it connected"
-    },
-    {
-      "id": "worker-drain-hangs",
-      "where": "src/worker/worker.ts",
-      "what": "drain() never ends while the gateway has not accepted the registration"
-    },
-    {
-      "id": "output-date",
-      "where": "src/worker/call.ts",
-      "what": "A Date in an output fails the job on a worker only"
-    },
-    {
-      "id": "output-undefined",
-      "where": "src/worker/call.ts",
-      "what": "An undefined field in an output fails the job on a worker only"
     }
   ],
   "fixed": [
@@ -59,6 +24,13 @@
     "testing-invoke-output",
     "ai-cost-total",
     "ai-stream-usage",
-    "ai-chunk-order"
+    "ai-chunk-order",
+    "worker-silent-connect",
+    "worker-start-stopped",
+    "worker-start-drained",
+    "worker-drain-hangs",
+    "worker-silent-job",
+    "output-date",
+    "output-undefined"
   ]
 }

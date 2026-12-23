@@ -68,17 +68,21 @@ const parseJson = Schema.decodeUnknownOption(
 const parseToolInput = (raw: string): unknown =>
   Option.getOrUndefined(parseJson(raw));
 
+const encoder = new TextEncoder();
+
+/** Logs the name of each tool call and the size of its input, and the input itself only when it was asked for. */
 const handleToolCallLogging = (
   content: readonly V3ContentItem[],
+  withInput: boolean,
   ctx: RunContext
 ) => {
   for (const item of content) {
     if (item.type === "tool-call" && item.toolName) {
-      const parsed =
-        typeof item.input === "string" ? parseToolInput(item.input) : undefined;
+      const raw = typeof item.input === "string" ? item.input : "";
       ctx.log.info(`tool call ${item.toolName}`, {
         toolName: item.toolName,
-        input: parsed,
+        inputBytes: encoder.encode(raw).length,
+        ...(withInput ? { input: parseToolInput(raw) } : {}),
       });
     }
   }
@@ -224,6 +228,7 @@ export const createStraitProvider = (
 ): StraitMiddleware => {
   const reportUsage = options?.reportUsage ?? true;
   const logToolCalls = options?.logToolCalls ?? true;
+  const logToolInputs = options?.logToolInputs ?? false;
   const streamToStrait = options?.streamToStrait ?? true;
 
   return {
@@ -237,7 +242,7 @@ export const createStraitProvider = (
       }
 
       if (logToolCalls && result.content) {
-        handleToolCallLogging(result.content, ctx);
+        handleToolCallLogging(result.content, logToolInputs, ctx);
       }
 
       return result;

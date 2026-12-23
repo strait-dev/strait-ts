@@ -19,12 +19,8 @@ import {
 } from "effect";
 import { Digest } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
-import type { Verified } from "../verify";
-import {
-  SignatureRefusal as SignatureRefusalClass,
-  VerifierLive,
-  verifyRequest as verifyRequestEffect,
-} from "../verify";
+import type { Log, LoggerOption } from "../log/logger";
+import { makeLog } from "../log/logger";
 import {
   definitionsCodeVersion,
   definitionsOf,
@@ -33,9 +29,15 @@ import {
 } from "../register/code-version";
 import type { DefinitionsDocument } from "../register/definitions";
 import type { WorkflowRegistration } from "../register/request";
-import type { WorkflowCode } from "../workflow/core/call";
+import type { Verified } from "../verify";
+import {
+  SignatureRefusal as SignatureRefusalClass,
+  VerifierLive,
+  verifyRequest as verifyRequestEffect,
+} from "../verify";
 import { workflowsByName } from "../workflow/authoring/engine";
 import type { AnyWorkflow } from "../workflow/authoring/types";
+import type { WorkflowCode } from "../workflow/core/call";
 import { httpIntake } from "../workflow/intake/http";
 import { hostBuildOrigin } from "./describe";
 import { ServeConfigError as ServeConfigErrorClass } from "./errors";
@@ -44,6 +46,7 @@ import { handle } from "./job-call";
 import { refuseWorkflowCallFor } from "./workflow-call";
 
 export { ServeConfigError, SignatureRefusal } from "../errors";
+export type { LogEntry, LoggerOption } from "../log/logger";
 export {
   SIGNATURE_TOLERANCE_SECONDS,
   type SignatureRefusalReason,
@@ -104,6 +107,13 @@ export type ServeOptions = {
    * URL). Default: the environment of the process. `toCloudflareHandler` passes the Worker's `env`.
    */
   readonly env?: Readonly<Record<string, unknown>> | undefined;
+  /**
+   * Where `serve()` logs: a level for the console, a function that gets each {@link LogEntry}, or `false` for silence.
+   * Default: the console from level `"info"`, as text on a terminal and as one JSON object per line elsewhere. It logs
+   * each failed attempt with the message and the stack of its error. Known secrets, inputs, outputs and headers are
+   * never in a line.
+   */
+  readonly logger?: LoggerOption | undefined;
 };
 
 /** The services of the core: WebCrypto for the MAC and SHA-256, and fetch for the run API. */
@@ -118,6 +128,17 @@ const apiUrlConfig = Config.String("STRAIT_API_URL").pipe(
   Config.orElse(() => Config.String("STRAIT_BASE_URL")),
   Config.withDefault("https://api.strait.dev")
 );
+/** The secrets of the environment, to cut them out of the log. One that cannot be read is not known. */
+const envSecrets = Effect.gen(function* () {
+  const found = yield* Effect.all(
+    ["STRAIT_API_KEY", "STRAIT_SIGNING_SECRET"].map((name) =>
+      Config.option(Config.String(name)).pipe(
+        Effect.orElseSucceed(() => Option.none<string>())
+      )
+    )
+  );
+  return found.flatMap(Option.toArray);
+});
 const environmentConfig = Config.option(Config.String("NODE_ENV"));
 /** A code version, as `protocol/workflow/v1/schemas/definitions.json` gives it. */
 const CODE_VERSION = /^[A-Za-z0-9][A-Za-z0-9._:+/@-]{0,127}$/u;
@@ -173,7 +194,7 @@ const resolveDefinitions = (options: ServeOptions) =>
   );
 
 const resolveSecrets = Effect.fn("strait.serve.resolveSecrets")(
-  function* (secret: ServeOptions["secret"]) {
+  function* (secret: ServeOptions["secret"], log: Log) {
     let given: string[] | undefined;
     if (typeof secret === "string") {
       given = [secret];
@@ -198,9 +219,12 @@ const resolveSecrets = Effect.fn("strait.serve.resolveSecrets")(
       return [fromEnv.value];
     }
     if (Option.getOrUndefined(yield* environmentConfig) === "development") {
-      yield* Effect.logWarning(
-        "STRAIT SIGNATURE CHECK IS OFF: serve() has no signing secret and NODE_ENV is development, so it runs calls that nobody signed. Set STRAIT_SIGNING_SECRET before you deploy; outside development serve() refuses to start without it."
-      );
+      log({
+        level: "warn",
+        event: "unsigned_calls",
+        message:
+          "STRAIT SIGNATURE CHECK IS OFF: serve() has no signing secret and NODE_ENV is development, so it runs calls that nobody signed. Set STRAIT_SIGNING_SECRET before you deploy; outside development serve() refuses to start without it.",
+      });
       return;
     }
     return yield* new ServeConfigErrorClass({
@@ -283,7 +307,10 @@ const configOf = (options: ServeOptions): ServeConfig => {
     Effect.gen(function* () {
       const jobs = options.jobs ?? [];
       yield* checkJobs(jobs);
-      const secrets = yield* resolveSecrets(options.secret);
+      const knownSecrets = yield* envSecrets;
+      const log = makeLog(options.logger, () => knownSecrets);
+      const secrets = yield* resolveSecrets(options.secret, log);
+      knownSecrets.push(...(secrets ?? []));
       const runnable = yield* workflowsOf(runnableOf(options.workflows));
       const definitions = yield* resolveDefinitions(options);
       const codeVersion = yield* resolveCodeVersion(
@@ -305,6 +332,8 @@ const configOf = (options: ServeOptions): ServeConfig => {
         definitions,
         url: options.url,
         hostOrigin: Option.getOrUndefined(hostOrigin),
+        log,
+        knownSecrets,
       } satisfies ServeConfig;
     }).pipe(
       // The environment as it is when serve() is built, not as it was when the process first read it.

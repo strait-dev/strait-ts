@@ -5,11 +5,12 @@
  * @module
  */
 import { Effect, Result } from "effect";
+import type { SchemaInput } from "../../job/schema";
+import { keepThrown } from "../../log/thrown";
 import type { DeclaredError } from "../../serve/protocol";
 import { DeclaredErrorTypeId, declaredErrorOf } from "../../serve/protocol";
 import { WorkflowFailure } from "../errors";
 import { Thrown } from "../thrown";
-import type { SchemaInput } from "../../job/schema";
 import { dataToSend, isSchemaInput, validate } from "./schema";
 import { publicError, WorkflowError, withOrigin } from "./workflow-error";
 
@@ -249,18 +250,19 @@ export const failureOf = (
 ): Effect.Effect<WorkflowFailure | Thrown> => {
   const declared = declaredErrorOf(thrown);
   if (declared !== undefined && typeof thrown === "object" && thrown !== null) {
-    return declaredFailure(thrown, declared);
+    return declaredFailure(thrown, declared).pipe(
+      Effect.map((failure) => keepThrown(failure, thrown))
+    );
   }
   if (thrown instanceof WorkflowError) {
-    return Effect.succeed(
-      new WorkflowFailure({
-        message: thrown.message,
-        ...(thrown.type === undefined ? {} : { type: thrown.type }),
-        ...(thrown.data === undefined ? {} : { data: thrown.data }),
-        ...(thrown.retry === undefined ? {} : { retry: thrown.retry }),
-        ...originOf(thrown),
-      })
-    );
+    const failure = new WorkflowFailure({
+      message: thrown.message,
+      ...(thrown.type === undefined ? {} : { type: thrown.type }),
+      ...(thrown.data === undefined ? {} : { data: thrown.data }),
+      ...(thrown.retry === undefined ? {} : { retry: thrown.retry }),
+      ...originOf(thrown),
+    });
+    return Effect.succeed(keepThrown(failure, thrown));
   }
   return Effect.succeed(new Thrown({ thrown }));
 };

@@ -5,6 +5,7 @@
  * @module
  */
 
+export type { LogEntry, LoggerOption } from "../log/logger";
 export {
   type AnyTool,
   defineTool,

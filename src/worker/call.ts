@@ -18,9 +18,17 @@ import {
 } from "effect";
 
 import type { RunContext } from "../job/promise";
-import { declaredErrorOf as serveDeclaredErrorOf } from "../serve/protocol";
+import type { NotJson } from "../json-output";
+import { jsonOutput, notJsonText } from "../json-output";
+import type { AttemptOf } from "../log/failures";
+import { logFailure } from "../log/failures";
+import type { Log } from "../log/logger";
+import { cutSecrets } from "../log/secrets";
+import { keepThrown, schemaPaths, thrownText } from "../log/thrown";
 import { RunningCode } from "../running-code";
+import { declaredErrorOf as serveDeclaredErrorOf } from "../serve/protocol";
 import type { AnyTool, ToolContext } from "../tools/define";
+import type { SchemaProblem } from "../tools/schema";
 import { checkValue, problemsText } from "../tools/schema";
 import type {
   TaskAssignment,
@@ -53,21 +61,31 @@ const DeclaredErrorInfo = Schema.Struct({
 export type DeclaredErrorInfo = typeof DeclaredErrorInfo.Type;
 
 const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+  error instanceof Error ? error.message : thrownText(error);
 
 const decodeDeclared = Schema.decodeUnknownOption(DeclaredErrorInfo);
 
-/** Reads the declared form of a thrown value, if it has one; a declared error without a message takes the thrown one's. */
+/**
+ * Reads the declared form of a thrown value, if it has one; a declared error without a message takes the thrown one's.
+ * Its data becomes JSON as an output does. Data that has no JSON is left out, as `serve()` does, so the type and the
+ * retry choice still reach Strait.
+ */
 export const declaredErrorOf = (
   error: unknown
 ): Option.Option<DeclaredErrorInfo> => {
   const declared = serveDeclaredErrorOf(error);
-  return declared === undefined
-    ? Option.none()
-    : decodeDeclared({
-        ...declared,
-        message: declared.message ?? messageOf(error),
-      });
+  if (declared === undefined) {
+    return Option.none();
+  }
+  const { data, ...rest } = declared;
+  const json = jsonOutput(data);
+  return decodeDeclared({
+    ...rest,
+    message: declared.message ?? messageOf(error),
+    ...(Result.isSuccess(json) && json.success !== undefined
+      ? { data: json.success }
+      : {}),
+  });
 };
 
 /**
@@ -116,6 +134,9 @@ export interface WorkerJob {
 /** What a job call needs from the worker. */
 export interface JobCallDeps {
   readonly jobs: ReadonlyMap<string, WorkerJob>;
+  /** The secrets the worker knows now, cut out of what it sends of a thrown value that is no `Error`. */
+  readonly knownSecrets: () => Iterable<string>;
+  readonly log: Log;
   /** Builds the run API of a call; the run API module owns `RunContext`. */
   readonly runContext: (
     assignment: TaskAssignment,
@@ -135,31 +156,66 @@ export class CallFailed extends Schema.TaggedError<
   /** False when another attempt cannot help. */
   retry: Schema.Boolean,
   declared: Schema.optional(DeclaredErrorInfo),
+  /** The code of its log entry, for a failure of the SDK. */
+  code: Schema.optional(Schema.String),
+  /** What its log entry says, when `message` may hold a value the entry must not. */
+  printed: Schema.optional(Schema.String),
 }) {}
 
-const failed = (message: string, retry: boolean): CallFailed =>
-  CallFailed.make({ message, retry });
+const failed = (
+  code: string,
+  message: string,
+  retry: boolean,
+  printed = message
+): CallFailed => CallFailed.make({ message, retry, code, printed });
 
-const failedDeclared = (info: DeclaredErrorInfo): CallFailed =>
+const failedDeclared = (
+  info: DeclaredErrorInfo,
+  printed?: string
+): CallFailed =>
   CallFailed.make({
     message: info.message,
     retry: info.retry ?? true,
     declared: info,
+    printed,
   });
+
+/** A failure of the SDK with a type of the workflow protocol. */
+const failedType = (info: DeclaredErrorInfo): CallFailed =>
+  failedDeclared(info, info.message);
 
 /** A value error as a declared error of the workflow protocol's types. */
 export const failedValue = (error: ValueError): CallFailed =>
-  failedDeclared({
+  failedType({
     type: error.type,
     message: error.message,
     retry: error.type !== "strait.value_too_large",
   });
 
-const failedThrown = (error: unknown): CallFailed =>
-  Option.match(declaredErrorOf(error), {
-    onSome: failedDeclared,
-    onNone: () => failed(messageOf(error), true),
-  });
+const failedThrown = (
+  error: unknown,
+  knownSecrets: readonly string[]
+): CallFailed =>
+  keepThrown(
+    Option.match(declaredErrorOf(error), {
+      onSome: (info) => failedDeclared(info),
+      onNone: () =>
+        CallFailed.make({
+          message:
+            error instanceof Error
+              ? error.message
+              : cutSecrets(thrownText(error), knownSecrets),
+          retry: true,
+        }),
+    }),
+    error
+  );
+
+/** The secrets of a call: its own run token, and those of the worker. */
+const secretsNow = (
+  assignment: TaskAssignment,
+  deps: JobCallDeps
+): readonly string[] => [assignment.runTokenJwt, ...deps.knownSecrets()];
 
 const ENCODER = new TextEncoder();
 const DECODER = new TextDecoder();
@@ -245,6 +301,7 @@ const readInput = Effect.fn("readInput")(function* (
   return yield* decodeJson(DECODER.decode(bytes)).pipe(
     Effect.mapError(() =>
       failed(
+        "strait.invalid_input",
         "The payload of the call is not JSON. Fix: trigger the run with a JSON payload",
         false
       )
@@ -255,16 +312,21 @@ const readInput = Effect.fn("readInput")(function* (
 /** Encodes an output: inline up to 1 MiB, uploaded by reference above it, refused above 10 MiB. */
 const writeOutput = Effect.fn("writeOutput")(function* (
   assignment: TaskAssignment,
+  kind: "job" | "tool",
   output: unknown
 ) {
-  const text = yield* encodeJson(output === undefined ? null : output).pipe(
+  const notJson = (why: NotJson) =>
+    failedType({
+      type: "strait.not_json",
+      message: notJsonText(kind, why),
+      retry: false,
+    });
+  const json = yield* Effect.fromResult(jsonOutput(output)).pipe(
+    Effect.mapError(notJson)
+  );
+  const text = yield* encodeJson(json ?? null).pipe(
     Effect.mapError(() =>
-      failedDeclared({
-        type: "strait.not_json",
-        message:
-          "The output of the job is not JSON. Fix: return plain objects, arrays, strings, finite numbers, booleans or null",
-        retry: false,
-      })
+      notJson({ place: "output", reason: "it cannot be written as JSON" })
     )
   );
   const bytes = ENCODER.encode(text);
@@ -272,7 +334,7 @@ const writeOutput = Effect.fn("writeOutput")(function* (
     return { outputJson: bytes };
   }
   if (bytes.length > Limits.valueBytes) {
-    return yield* failedDeclared({
+    return yield* failedType({
       type: "strait.value_too_large",
       message: `The output is ${bytes.length} bytes, over the limit of ${Limits.valueBytes} bytes. Fix: return a smaller output`,
       retry: false,
@@ -284,10 +346,16 @@ const writeOutput = Effect.fn("writeOutput")(function* (
   return { outputRef };
 });
 
+/** What a call has read so far, for its log entry. */
+interface Seen {
+  input?: unknown;
+}
+
 const callJob = Effect.fn("callJob")(function* (
   assignment: TaskAssignment,
   deps: JobCallDeps,
-  startedMs: number
+  startedMs: number,
+  seen: Seen
 ) {
   yield* verifyAssignment(
     assignment,
@@ -296,6 +364,7 @@ const callJob = Effect.fn("callJob")(function* (
   ).pipe(
     Effect.mapError((refusal) =>
       failed(
+        refusal.code,
         `The signature of the call was refused (${refusal.code}). ${refusal.message} On a worker the secret is the signingSecret option or STRAIT_SIGNING_SECRET`,
         true
       )
@@ -303,11 +372,12 @@ const callJob = Effect.fn("callJob")(function* (
   );
   const tool = deps.tools.get(assignment.jobSlug);
   if (tool !== undefined) {
-    return yield* callTool(assignment, tool, startedMs);
+    return yield* callTool(assignment, tool, deps, startedMs, seen);
   }
   const job = deps.jobs.get(assignment.jobSlug);
   if (job?.run === undefined) {
     return yield* failed(
+      "strait.unknown_job",
       `This worker has no handler for the job "${assignment.jobSlug}". Fix: pass the job to createWorker({ jobs })`,
       true
     );
@@ -315,6 +385,7 @@ const callJob = Effect.fn("callJob")(function* (
   const run = job.run as (input: unknown, ctx: WorkerRunContext) => unknown;
   const { schema } = job;
   const raw = yield* readInput(assignment);
+  seen.input = raw;
   const input =
     schema === undefined
       ? raw
@@ -322,8 +393,10 @@ const callJob = Effect.fn("callJob")(function* (
           try: () => schema.parse(raw),
           catch: (error) =>
             failed(
+              "strait.invalid_input",
               `The input does not match the schema of the job "${assignment.jobSlug}": ${messageOf(error)}. Fix: trigger the run with an input that matches the schema`,
-              false
+              false,
+              `The input does not match the schema of the job${schemaPaths(error)}. Fix: trigger the run with an input that matches the schema`
             ),
         });
   const running = yield* RunningCode;
@@ -342,14 +415,14 @@ const callJob = Effect.fn("callJob")(function* (
       running.track(code);
       return code;
     },
-    catch: failedThrown,
+    catch: (error) => failedThrown(error, secretsNow(assignment, deps)),
   });
   const output = yield* within(
     handler,
     callBudgetMs(assignment, startedMs),
     "job"
   );
-  return yield* writeOutput(assignment, output);
+  return yield* writeOutput(assignment, "job", output);
 });
 
 /** Runs a handler within its budget; past it, the handler's signal is aborted and the call fails. */
@@ -366,6 +439,7 @@ const within = <A>(
           orElse: () =>
             Effect.fail(
               failed(
+                "strait.deadline_exceeded",
                 `The call passed its deadline or timeout after ${budget} ms, and its signal was aborted. Fix: make the ${kind} faster, or raise its timeout`,
                 true
               )
@@ -388,6 +462,10 @@ const toolContext = (
   signal,
 });
 
+/** Where a value does not match its schema, without what is there: ` at /card/number, /amount`. */
+const pathsText = (problems: readonly SchemaProblem[]): string =>
+  ` at ${problems.map((problem) => problem.path || "/").join(", ")}`;
+
 /**
  * Runs one tool call: the input is checked before the function runs, and the output after it, so a
  * wrong output fails the call and no part of it is sent.
@@ -395,14 +473,19 @@ const toolContext = (
 const callTool = Effect.fn("callTool")(function* (
   assignment: TaskAssignment,
   tool: AnyTool,
-  startedMs: number
+  deps: JobCallDeps,
+  startedMs: number,
+  seen: Seen
 ) {
   const raw = yield* readInput(assignment);
+  seen.input = raw;
   const input = yield* checkValue(tool.input, raw).pipe(
     Effect.mapError((problems) =>
       failed(
+        "strait.invalid_input",
         `The input does not match the schema of the tool "${tool.name}": ${problemsText(problems)}. Fix: call the tool with an input that matches its schema`,
-        false
+        false,
+        `The input does not match the schema of the tool${pathsText(problems)}. Fix: call the tool with an input that matches its schema`
       )
     )
   );
@@ -414,7 +497,7 @@ const callTool = Effect.fn("callTool")(function* (
       running.track(code);
       return code;
     },
-    catch: failedThrown,
+    catch: (error) => failedThrown(error, secretsNow(assignment, deps)),
   });
   const budgets = [callBudgetMs(assignment, startedMs), tool.timeoutMs].filter(
     (budget): budget is number => budget !== undefined
@@ -426,14 +509,52 @@ const callTool = Effect.fn("callTool")(function* (
   );
   yield* checkValue(tool.output, output).pipe(
     Effect.mapError((problems) =>
-      failedDeclared({
-        type: "strait.tool_output_invalid",
-        message: `The output of the tool "${tool.name}" does not match its output schema: ${problemsText(problems)}. Fix: return a value that matches the output schema`,
-        retry: false,
-      })
+      failedDeclared(
+        {
+          type: "strait.tool_output_invalid",
+          message: `The output of the tool "${tool.name}" does not match its output schema: ${problemsText(problems)}. Fix: return a value that matches the output schema`,
+          retry: false,
+        },
+        `The output of the tool does not match its output schema${pathsText(problems)}. Fix: return a value that matches the output schema`
+      )
     )
   );
-  return yield* writeOutput(assignment, output);
+  return yield* writeOutput(assignment, "tool", output);
+});
+
+/** Logs a failed call. One whose run went to another attempt or ended is a warning: nothing is wrong with its code. */
+const logCall = (
+  assignment: TaskAssignment,
+  deps: JobCallDeps,
+  seen: Seen,
+  failure: CallFailed
+): void => {
+  const { declared, printed } = failure;
+  const code = failure.code ?? declared?.type;
+  logFailure(
+    deps.log,
+    attemptOf(
+      assignment,
+      deps.tools.has(assignment.jobSlug) ? "tool" : "job",
+      seen.input
+    ),
+    { error: failure, code, message: printed }
+  );
+};
+
+/** The attempt of an assignment, for its log entry. */
+export const attemptOf = (
+  assignment: TaskAssignment,
+  kind: AttemptOf["kind"],
+  input?: unknown
+): AttemptOf => ({
+  kind,
+  runId: assignment.runId,
+  slug: assignment.jobSlug,
+  attempt: assignment.attempt,
+  secrets: [assignment.runTokenJwt],
+  headers: assignment.metadata,
+  input,
 });
 
 /**
@@ -445,7 +566,13 @@ export const runJobCall = Effect.fn("runJobCall")(function* (
   deps: JobCallDeps
 ) {
   const startedMs = yield* Clock.currentTimeMillis;
-  const outcome = yield* Effect.result(callJob(assignment, deps, startedMs));
+  const seen: Seen = {};
+  const outcome = yield* Effect.result(
+    callJob(assignment, deps, startedMs, seen)
+  );
+  if (Result.isFailure(outcome)) {
+    logCall(assignment, deps, seen, outcome.failure);
+  }
   const endedMs = yield* Clock.currentTimeMillis;
   const base: TaskResultInit = {
     runId: assignment.runId,
