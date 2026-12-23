@@ -12,7 +12,6 @@ import type { EffectDomains } from "../client/_generated/effect-domains";
 import type {
   JobMemory,
   JobRun,
-  OpenedWait,
   RunCheckpoint,
   RunState,
   SDKCheckpointRequest,
@@ -22,7 +21,6 @@ import type {
   SDKRunEvent,
   SDKSpawnRequest,
   SDKStreamChunkRequest,
-  SDKWaitForEventRequest,
   SpawnedRun,
 } from "../client/_generated/types";
 import { clientFromSettings } from "../client/client";
@@ -113,10 +111,6 @@ export interface RunApiShape {
   readonly spawn: (
     body: SDKSpawnRequest
   ) => Effect.Effect<SpawnedRun, StraitError>;
-  /** Opens a wait for an event. */
-  readonly waitForEvent: (
-    body: SDKWaitForEventRequest
-  ) => Effect.Effect<OpenedWait, StraitError>;
 }
 
 /**
@@ -188,7 +182,6 @@ export const runApiFromSdk = (
     listMemory: Effect.map(sdk.listMemory({ path }), (page) => page.data ?? []),
     spawn: (body) => sdk.spawn({ path, body }),
     continue: (body) => sdk.continue({ path, body }),
-    waitForEvent: (body) => sdk.waitForEvent({ path, body }),
     reportCost: (costMicrousd) =>
       Effect.asVoid(
         sdk.reportCost({ path, body: { cost_microusd: costMicrousd } })
@@ -488,17 +481,6 @@ export const makeMemoryRunApi = Effect.fn("makeMemoryRunApi")(function* (
             "The in-memory run API does not start new runs on continue"
           )
         )
-      ),
-    waitForEvent: (body) =>
-      record(
-        "waitForEvent",
-        body,
-        Effect.succeed({
-          event_key: body.event_key,
-          expires_at: now(),
-          status: "waiting",
-          trigger_id: `trg_${body.event_key}`,
-        })
       ),
     reportCost: (costMicrousd) =>
       record("reportCost", costMicrousd, Effect.void),

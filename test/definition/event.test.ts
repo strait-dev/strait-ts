@@ -5,7 +5,6 @@ import { z } from "zod";
 import { defineWorkflow as defineEffectWorkflow } from "../../src/effect/index";
 import { defineEvent, defineWorkflow } from "../../src/index";
 import { testWorkflow } from "../../src/testing/index";
-import { recordingContext } from "../support/recording-context";
 
 const approved = defineEvent(
   "order.{orderId}.line.{line}.approved",
@@ -92,13 +91,6 @@ describe("a wait takes the event", () => {
     const late = testWorkflow(flow, { input: null });
     await late.drive();
     expect((await late.advance("2h")).output).toBe("nobody");
-  });
-
-  test("ctx.waitForEvent sends its key", async () => {
-    const { ctx, record } = recordingContext();
-    await ctx.waitForEvent(approved(parts), { timeout: "1m" });
-    const { named } = await record();
-    expect(named("waitForEvent")).toMatchObject([{ event_key: key }]);
   });
 });
 

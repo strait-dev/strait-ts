@@ -91,12 +91,10 @@ export type {
   KeyValue,
   LogLevel,
   MemorySetOptions,
-  OutputOptions,
   ProgressOptions,
   RunMeta,
-  SpawnOptions,
+  SaveOutputOptions,
   TraceContext,
-  WaitForEventOptions,
 } from "../job/types";
 export {
   createPipelineRequest,

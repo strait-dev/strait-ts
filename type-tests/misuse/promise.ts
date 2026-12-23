@@ -122,10 +122,10 @@ export const cases = async () => {
   //= twin
   (await step.select("a", { yes: orderApproved({ orderId: "o_1" }) })).value?.by;
 
-  //! [promise.ctx.wait-for-event.bare-key] TS2345
-  await ctx.waitForEvent(/*!*/"order.o_1.approved");
+  //! [promise.ctx.no-waits] TS2339
+  ctx./*!*/waitForEvent;
   //= twin
-  await ctx.waitForEvent(orderApproved({ orderId: "o_1" }));
+  step.waitForEvent;
 
   //! [promise.event.no-schema] TS2554
   /*!*/defineEvent("day-closed");
@@ -147,15 +147,15 @@ export const cases = async () => {
   //= twin
   await ctx.spawn(sendReceipt, { orderId: "1", email: "a@example.com" });
 
-  //! [promise.ctx.spawn.timeout-without-wait] TS2345
-  await ctx.spawn(sendReceipt, { orderId: "1", email: "a@example.com" }, /*!*/{ timeout: "1m" });
+  //! [promise.ctx.spawn.wait] TS2554
+  await ctx.spawn(sendReceipt, { orderId: "1", email: "a@example.com" }, /*!*/{ waitForRun: true });
   //= twin
-  await ctx.spawn(sendReceipt, { orderId: "1", email: "a@example.com" }, { waitForRun: true, timeout: "1m" });
+  await step.invoke("a", sendReceipt, { orderId: "1", email: "a@example.com" });
 
-  //! [promise.ctx.continue.wrong-input] TS2322
-  defineJob({ slug: "a", input: Order }, async (_input, run) => run.continue({ /*!*/orderId: 1 }));
+  //! [promise.ctx.continue-as-new.wrong-input] TS2322
+  defineJob({ slug: "a", input: Order }, async (_input, run) => run.continueAsNew({ /*!*/orderId: 1 }));
   //= twin
-  defineJob({ slug: "a", input: Order }, async (_input, run) => run.continue({ orderId: "1" }));
+  defineJob({ slug: "a", input: Order }, async (_input, run) => run.continueAsNew({ orderId: "1" }));
 
   //! [promise.error.wrong-data] TS2322
   new CardDeclined({ /*!*/last4: 4242 });

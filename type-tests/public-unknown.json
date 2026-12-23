@@ -21,7 +21,7 @@
       "SchemaInput",
       "ToolSchema",
       "JsonSchemaLike",
-      "OutputOptions.schema",
+      "SaveOutputOptions.schema",
       "RegisteredJobLike.input",
       "RegisteredJobLike.output",
       "WorkflowRegistration.input",
@@ -62,15 +62,14 @@
       "RunContext.checkpoint.state",
       "RunContext.lastCheckpoint",
       "RunContext.log.data",
-      "RunContext.output.value",
+      "RunContext.saveOutput.value",
       "EffectStore.get",
       "EffectStore.set.value",
       "EffectRunContext.checkpoint.state",
       "EffectRunContext.lastCheckpoint",
       "EffectRunContext.log.data",
-      "EffectRunContext.output.value",
-      "TestJobOptions.lastCheckpoint",
-      "WaitForEventOptions.filter"
+      "EffectRunContext.saveOutput.value",
+      "TestJobOptions.lastCheckpoint"
     ]
   },
   {
