@@ -6,6 +6,7 @@
  */
 import { StraitError as StraitErrorClass } from "./client/errors";
 import { ServeConfigError as ServeConfigErrorClass } from "./serve/errors";
+import type { TriggerManyItem } from "./trigger/types";
 import type { SignatureRefusalReason } from "./verify";
 import { SignatureRefusal as SignatureRefusalClass } from "./verify";
 
@@ -20,6 +21,7 @@ interface StraitErrorFields {
   readonly code: string;
   readonly details?: readonly string[] | undefined;
   readonly field?: string | undefined;
+  readonly items?: readonly TriggerManyItem[] | undefined;
   readonly message: string;
   readonly requestId?: string | undefined;
   readonly retryAfterMs?: number | undefined;
@@ -36,6 +38,7 @@ interface StraitErrorFields {
  * - `requestId`: the id of the request on the server, for support.
  * - `details`: more messages of the server, such as one per field.
  * - `retryAfterMs`: how long the server asked to wait, when it did.
+ * - `items`: what became of each input, in order, when `triggerMany` did not get every one through.
  * - `cause`: the error of the network, when the request got no whole answer.
  *
  * @example

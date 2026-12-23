@@ -13,6 +13,7 @@ import { makeApp, makeCalls, targetOf } from "../trigger/calls";
 import type {
   JobTriggerOptions,
   RunHandle,
+  TriggerManyOptions,
   TypedCalls,
 } from "../trigger/types";
 import { WorkflowError } from "../workflow/authoring/workflow-error";
@@ -200,6 +201,7 @@ const fromPromise = <A>(
 const handleOf = (run: AnyHandle): RunHandle<unknown, WorkflowError> => {
   const handle: RunHandle<unknown, WorkflowError> = {
     id: run.id,
+    cancel: (reason) => runPromise(run.cancel(reason), callerOf(handle.cancel)),
     messages: () => iterate(run.messages, callerOf(handle.messages)),
     output: (options) =>
       runPromise(run.output(options), callerOf(handle.output)),
@@ -215,6 +217,9 @@ const handleOf = (run: AnyHandle): RunHandle<unknown, WorkflowError> => {
         ),
         callerOf(handle.result)
       ),
+    replay: () =>
+      runPromise(Effect.map(run.replay, handleOf), callerOf(handle.replay)),
+    status: () => runPromise(run.status, callerOf(handle.status)),
   };
   return handle;
 };
@@ -258,6 +263,20 @@ const typedCalls = (calls: Calls): TypedCalls<undefined> => {
           Effect.map(triggeredOf)
         ),
         callerOf(typed.trigger)
+      ),
+    triggerMany: (
+      definition: unknown,
+      inputs: readonly unknown[],
+      options?: TriggerManyOptions
+    ) =>
+      runPromise(
+        targetOf(definition, "strait.triggerMany").pipe(
+          Effect.flatMap((target) =>
+            calls.triggerMany(target, inputs, options)
+          ),
+          Effect.map((all) => all.map(triggeredOf))
+        ),
+        callerOf(typed.triggerMany)
       ),
   };
   return typed as unknown as TypedCalls<undefined>;
@@ -316,6 +335,6 @@ export const createClient = <A extends AnyApp | undefined = undefined>(
   return {
     ...toPromiseDomains(client),
     ...helpers,
-    ...typedCalls(makeCalls(client)),
+    ...typedCalls(makeCalls(client, random)),
   } as StraitClient<A>;
 };

@@ -5,7 +5,7 @@
  *
  * Retries: a `429` is always retried, since the server did not act on it. A `503` and a failure of the network are
  * retried when the call is safe to send again: a `GET`, `HEAD`, `PUT` or `DELETE`, or a call with an idempotency key.
- * An operation that takes an idempotency key gets one when the caller gives none, and every retry sends the same key.
+ * A bulk trigger is safe when each of its items has a key. An operation that takes an idempotency key gets one when the caller gives none, and every retry sends the same key.
  * The wait is the server's `Retry-After` when it sends one, else an exponential backoff with full jitter. Retries stop
  * after `retry.maxRetries`, and a `Retry-After` longer than `retry.maxDelay` is not waited for.
  *
@@ -26,6 +26,7 @@ import type { HttpClientError, HttpClientResponse } from "effect/http";
 import { Headers, HttpClient, HttpClientRequest } from "effect/http";
 import { withDigest } from "../register/digest";
 import type { operations } from "./_generated/operations";
+import type { Operations } from "./_generated/types";
 import type { StraitError } from "./errors";
 import { straitError } from "./errors";
 import { causeWithout, networkReason } from "./network-error";
@@ -66,6 +67,15 @@ const ErrorBody = Schema.Struct({
 const decodeErrorBody = Schema.decodeUnknownOption(
   Schema.fromJsonString(ErrorBody)
 );
+
+/** Whether each item of a bulk trigger has an idempotency key, so a second request starts no second run. */
+const isKeyedBulkTrigger = (operation: Operation, body: unknown): boolean => {
+  if (operation.id !== "bulk-trigger-job") {
+    return false;
+  }
+  const { items } = body as Operations["bulk-trigger-job"]["input"]["body"];
+  return items?.every((item) => Boolean(item.idempotency_key)) === true;
+};
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "PUT", "DELETE"]);
 const BASE_DELAY_MS = 250;
@@ -395,7 +405,10 @@ export const call = Effect.fn("strait.call")(function* (
     );
   }
 
-  const safe = SAFE_METHODS.has(operation.method) || key !== undefined;
+  const safe =
+    SAFE_METHODS.has(operation.method) ||
+    key !== undefined ||
+    isKeyedBulkTrigger(operation, input?.body);
   const once = http.execute(request).pipe(
     Effect.mapError((error) =>
       straitError(

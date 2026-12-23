@@ -34,6 +34,7 @@ export type {
   Step,
   StepInfo,
   StepRetryPolicy,
+  WorkflowContext,
   WorkflowDefinition,
   WorkflowOptions,
 } from "./authoring/types";

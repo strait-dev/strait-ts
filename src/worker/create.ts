@@ -415,16 +415,16 @@ export const createWorker = <
   const Jobs extends readonly object[] = readonly WorkerJob[],
   const Workflows extends readonly object[] = readonly AnyWorkflow[],
 >(
-  given?: OptionsFor<Jobs, Workflows, WorkerOptions>
+  options?: OptionsFor<Jobs, Workflows, WorkerOptions>
 ): WorkerHandle => {
   // The mistakes of OnlyTheirKind are for the compiler: past it, only the options are left.
-  const options = (given ?? {}) as WorkerOptions;
+  const settings = (options ?? {}) as WorkerOptions;
   const ready = Deferred.makeUnsafe<WorkerRuntime, WorkerError>();
   const program = Effect.scoped(
     Effect.gen(function* () {
       // The code version may be the hash of the definitions: SHA-256 on WebCrypto.
       const digest = yield* Layer.build(Digest.layerWebCrypto);
-      const { config, layer } = yield* configFrom(options).pipe(
+      const { config, layer } = yield* configFrom(settings).pipe(
         Effect.provide(digest),
         // The environment as it is when the worker starts, not as it was when the process first read it.
         Effect.provideService(

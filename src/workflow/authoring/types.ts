@@ -4,7 +4,7 @@
  *
  * @module
  */
-import type { Duration } from "../../duration";
+import type { RunId } from "../../client/ids";
 import type {
   AnySchema,
   Carried,
@@ -14,6 +14,7 @@ import type {
   Sent,
 } from "../../definition/carried";
 import type { EventRef } from "../../definition/event";
+import type { Duration } from "../../duration";
 import type { SchemaInput } from "../../job/schema";
 import type { AnyJob } from "../../job/types";
 import type { AnyDeclaredError } from "./declared";
@@ -39,6 +40,29 @@ export interface StepInfo {
   readonly key: string;
   /** Aborted when the step must stop: the call ended, or another branch decided the group of this one. */
   readonly signal: AbortSignal;
+}
+
+/**
+ * What the code of a workflow learns about its run: the third argument of its function. It has only values that are the
+ * same in every call of the run, its cleanup call included, so code that reads them takes the same steps each time.
+ *
+ * @example
+ * ```ts
+ * import { defineWorkflow } from "@strait/ts";
+ *
+ * export const checkout = defineWorkflow({ slug: "checkout" }, async (input: { orderId: string }, step, ctx) => {
+ *   await step.run("link", () => `order ${input.orderId} is run ${ctx.runId}`);
+ * });
+ * ```
+ */
+export interface WorkflowContext {
+  /**
+   * The idempotency key of the run: the one its trigger was given, or one that Strait made. For a call inside a step use
+   * the key of the step, `info.idempotencyKey`.
+   */
+  readonly idempotencyKey: string;
+  /** The run. */
+  readonly runId: RunId;
 }
 
 /**

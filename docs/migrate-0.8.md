@@ -205,6 +205,19 @@ await client.sendEvent(approved({ orderId }), { by });
 
 They need no id: the client finds the job by its slug. See [Trigger runs](./client.md).
 
+A run that these calls give has `status()`, `cancel(reason?)` and `replay()`, and `client.triggerMany` starts a run for
+each input of a list:
+
+```ts fragment
+// 0.7
+await client.runs.cancel({ path: { run_id: run.id }, body: { reason: "no stock" } });
+await client.jobs.bulkTrigger({ path: { job_id }, body: { items: inputs.map((payload) => ({ payload })) } });
+
+// 0.8
+await run.cancel("no stock");
+const runs = await client.triggerMany(sendReceipt, inputs);
+```
+
 ## Durations
 
 Every option that is a length of time takes a number of milliseconds, or a number and `ms`, `s`, `m`, `h` or `d`:
@@ -266,4 +279,9 @@ The renames of this page change no code version, no step key and nothing that is
 - [`createClient<App>()`](./client.md#with-only-the-type-of-the-app) triggers by slug, with only the type of an app.
 - [`defineApp`](./authoring.md#one-value-for-the-whole-service) puts the jobs, workflows and events of a service in one
   value, and refuses two of one slug.
+- A workflow gets a third argument, `ctx`, with `runId` and `idempotencyKey`. It changes no step key and no code version.
+- `client.jobs.bulkTrigger` is sent again after a `503` or an error of the network when each of its items has an
+  `idempotency_key`. Before, only a `429` was.
+- [How to write a loop that is long](./workflows.md#a-loop-that-is-long-or-never-ends), and how to
+  [send an event from a step](./workflows.md#send-an-event-from-a-step).
 - An error about a step, such as `strait.invalid_step`, shows your line first in its stack.

@@ -8,6 +8,7 @@
 import { Schema } from "effect";
 import { printAsError } from "./caller";
 import { fixMessage } from "./error-codes";
+import { RunId } from "./id-schemas";
 
 export {
   fixMessage,
@@ -15,6 +16,15 @@ export {
   SERVER_ERROR_CODES,
   type StraitErrorCode,
 } from "./error-codes";
+
+/** What became of one input of `triggerMany`. Its type for users is `TriggerManyItem` of `../trigger/types`. */
+const TriggerManyItem = Schema.Struct({
+  state: Schema.Literals(["started", "buffered", "not_started", "unknown"]),
+  idempotencyKey: Schema.String,
+  runId: Schema.optional(RunId),
+  code: Schema.optional(Schema.String),
+  message: Schema.optional(Schema.String),
+});
 
 /**
  * Why a call of the SDK failed.
@@ -25,6 +35,7 @@ export {
  * - `field`: the field that was wrong, when one was.
  * - `requestId`: the id of the request on the server, for support.
  * - `details`: more messages of the server, such as one per field.
+ * - `items`: what became of each input, in order, when `triggerMany` did not get every one through.
  * - `cause`: the error of the network, when the request got no whole answer.
  *
  * @example
@@ -52,6 +63,7 @@ export class StraitError extends Schema.TaggedError<
   requestId: Schema.optional(Schema.String),
   details: Schema.optional(Schema.Array(Schema.String)),
   retryAfterMs: Schema.optional(Schema.Finite),
+  items: Schema.optional(Schema.Array(TriggerManyItem)),
 }) {
   static {
     printAsError(StraitError);
@@ -77,6 +89,7 @@ export const straitError = (
     readonly requestId?: string | undefined;
     readonly details?: readonly string[] | undefined;
     readonly retryAfterMs?: number | undefined;
+    readonly items?: StraitError["items"];
     /** What made it fail. Kept as `cause`, which is not a field: it is never encoded or sent. */
     readonly cause?: unknown;
   }
@@ -91,6 +104,7 @@ export const straitError = (
     ...(extra?.retryAfterMs === undefined
       ? {}
       : { retryAfterMs: extra.retryAfterMs }),
+    ...(extra?.items === undefined ? {} : { items: extra.items }),
   });
   if (extra?.cause !== undefined) {
     // As `new Error(message, { cause })` does.

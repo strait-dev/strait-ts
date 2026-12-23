@@ -139,7 +139,7 @@ export interface AnyTool extends ToolOptions<ToolSchema, ToolSchema> {
  */
 export const defineTool = <I extends ToolSchema, O extends ToolSchema>(
   options: ToolOptions<I, O>,
-  run: ToolRun<I, O>
+  handler: ToolRun<I, O>
 ): Tool<I, O> => {
   const renamed = renamedOption("tool", options, `The tool "${options.name}"`);
   if (renamed !== undefined) {
@@ -149,5 +149,5 @@ export const defineTool = <I extends ToolSchema, O extends ToolSchema>(
       { field: renamed.old }
     );
   }
-  return { ...options, _tag: "Tool", run: run as Tool<I, O>["run"] };
+  return { ...options, _tag: "Tool", run: handler as Tool<I, O>["run"] };
 };

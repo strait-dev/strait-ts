@@ -2,6 +2,7 @@
  * The two flavors of the client behind one shape, so each test of the REST client runs on both: `createClient` of
  * `@strait/ts`, and the `StraitClient` service of `@strait/ts/effect` built by `clientLayer`.
  */
+
 import { Context, Effect, Exit, Layer, Scope, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
 import type { EffectClient } from "../../src/client/client";
@@ -9,6 +10,7 @@ import { clientLayer, StraitClient as Service } from "../../src/client/layer";
 import type { StraitClient } from "../../src/client/promise";
 import { createClient } from "../../src/client/promise";
 import type { ClientOptions } from "../../src/client/types";
+import type { TriggerManyItem } from "../../src/trigger/types";
 
 export const API_KEY = "sk_test_do_not_print_me";
 
@@ -107,6 +109,7 @@ export const rejection = async (
   readonly code: string;
   readonly details?: readonly string[];
   readonly field?: string;
+  readonly items?: readonly TriggerManyItem[];
   readonly message: string;
   readonly requestId?: string;
   readonly retryAfterMs?: number;
