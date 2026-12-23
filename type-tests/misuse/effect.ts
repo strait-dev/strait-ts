@@ -1,6 +1,6 @@
 /** T2 for the Effect API: wrong code that must not compile, each with a correct twin. See `type-tests/README.md`. */
 import { effect as shop, orderApproved } from "@shop/jobs";
-import { defineError, defineJob, defineWorkflow, type Client, type Step, makeClient, type RunContext } from "@strait/ts/effect";
+import { checkDeploy, defineApp, defineError, defineJob, defineWorkflow, type Client, type Step, makeClient, type RunContext } from "@strait/ts/effect";
 import { Effect, Schema } from "effect";
 
 declare const step: Step;
@@ -125,4 +125,9 @@ export const cases = Effect.gen(function* () {
   makeClient({ /*!*/timeoutMs: 1000 });
   //= twin
   makeClient({ timeout: "1s" });
+
+  //! [effect.check-deploy.misspelled-option] TS2561
+  yield* checkDeploy(client, defineApp({}), { /*!*/ignoreWorkflow: ["billing"] });
+  //= twin
+  yield* checkDeploy(client, defineApp({}), { ignoreWorkflows: ["billing"] });
 });

@@ -220,6 +220,8 @@ up to three saved steps the code did not meet and up to three new steps it met i
 clock, a random value or a network read outside of a step chose another way (move it into `step.run`), or a deploy
 changed the steps (put the change behind `step.patched`).
 
+[`checkDeploy`](./check-deploy.md) finds the open runs that new code would break before you deploy it.
+
 ### Names
 
 A name has 1 to 255 characters and no control characters. Two steps with one name in one branch get the counters 0, 1,
@@ -389,6 +391,7 @@ replay rules as the server, with a clock that moves only when the test says so. 
 
 - [`agents.md`](./agents.md): an agent that streams, calls tools and waits for a person.
 - [`testing.md`](./testing.md): the test engine.
+- [`check-deploy.md`](./check-deploy.md): the check of the open runs before a deploy.
 - [`serve.md`](./serve.md): the HTTPS side.
 - [`worker.md`](./worker.md): the gRPC side.
 - [`effect.md`](./effect.md): the two entries.

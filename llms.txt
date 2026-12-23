@@ -12,6 +12,7 @@
 - [docs/workflows.md](./docs/workflows.md): Durable workflows: steps, sleeps, events, child runs, parallel branches.
 - [docs/agents.md](./docs/agents.md): An agent that streams its answer, calls a tool and waits for a person, and its test.
 - [docs/testing.md](./docs/testing.md): Test jobs, workflows, tools and workers offline.
+- [docs/check-deploy.md](./docs/check-deploy.md): Before a deploy, find the open runs the new code would break.
 - [docs/schema-adapters.md](./docs/schema-adapters.md): Pass an Effect Schema or any Standard Schema (Zod, Valibot, ArkType).
 - [docs/effect.md](./docs/effect.md): The Effect API of @strait/ts/effect, next to the Promise API.
 - [docs/compatibility.md](./docs/compatibility.md): Which server and protocol versions this release speaks, and code versions.

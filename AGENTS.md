@@ -25,10 +25,11 @@ you how to do the common tasks right the first time. Working on the SDK's own re
 
 | Import | What |
 |---|---|
-| `@strait/ts` | `defineJob`, `defineWorkflow`, `defineEvent`, `defineError`, `defineTool`, `defineApp`, `serve`, `createClient`, `register`, schemas. Promises only. |
+| `@strait/ts` | `defineJob`, `defineWorkflow`, `defineEvent`, `defineError`, `defineTool`, `defineApp`, `serve`, `createClient`, `register`, `checkDeploy`, schemas. Promises only. |
 | `@strait/ts/serve/cloudflare`, `/lambda`, `/express`, `/fastify`, `/sveltekit`, `/next-pages` | Host adapters. Next.js App Router, Bun, Deno, Hono, Netlify and Vercel Edge need none. |
 | `@strait/ts/worker` | `createWorker`. Also install `@bufbuild/protobuf @connectrpc/connect @connectrpc/connect-node`. |
 | `@strait/ts/testing` | `testWorkflow`, `testJob`, `testTool`, `testWorker`: offline, no server, no key. |
+| `@strait/ts/node` | `runCheckDeploy`, `registerFromEnv`, `resolveCodeVersion`: for scripts and CI. |
 | `@strait/ts/effect` | The same names returning Effects, for Effect code. |
 | `@strait/ts/ai` | Cost tracking for the Vercel AI SDK. |
 
@@ -350,6 +351,25 @@ export const Welcome = ({ userId, email }: { readonly userId: string; readonly e
 - The code version comes from the running code: the `codeVersion` option or `STRAIT_CODE_VERSION`, else the host's
   git commit (Vercel, Cloudflare Pages, Render, Railway, Netlify, GitHub Actions), else a hash of the definitions.
   Runs are pinned to the version they started on.
+
+## Check a deploy
+
+Before a deploy that keeps the code version, find the open runs the new code would break:
+
+```ts
+import { createClient } from "@strait/ts";
+import { runCheckDeploy } from "@strait/ts/node";
+import { app } from "./app";
+
+// prints each run that breaks with its step; exit code 1 when one breaks or could not be checked
+await runCheckDeploy(createClient(), app);
+process.exit();
+```
+
+- It needs `runs:read` and `workflows:read`, writes nothing and runs no step. Code between steps does run.
+- `checkDeploy(client, app)` of `@strait/ts` gives the answer as data. Only `result: "ok"` means safe: `not_checked` does not.
+- `testWorkflow.fromRun(workflow, { client, runId })` checks one run in a test, or a saved one with `{ journal, input }`.
+- More: `docs/check-deploy.md`.
 
 ## Environment
 

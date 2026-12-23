@@ -121,13 +121,15 @@ const nameOf = (type: ts.Type, optionsType?: ts.Type): Name => {
   };
 };
 
-/** The type that an entry exports under a name. */
+/** The type that an entry exports under a name, or the type of a value that it exports. */
 const typeOf = (entry: Entry, name: string): ts.Type => {
   const symbol = exportsOf(entry).get(name);
   if (symbol === undefined) {
     throw new Error(`${ENTRIES[entry]} exports no type ${name}`);
   }
-  return checker.getDeclaredTypeOfSymbol(symbol);
+  return has(symbol, ts.SymbolFlags.Type)
+    ? checker.getDeclaredTypeOfSymbol(symbol)
+    : checker.getTypeOfSymbol(symbol);
 };
 
 /**
@@ -157,7 +159,7 @@ export const valuesOf = (
       })
   );
 
-/** The members of an exported type, with what each takes. A path such as `RunContext.log` names the type of a member. */
+/** The members of an exported type or value, with what each takes. A path such as `RunContext.log` names the type of a member. */
 export const membersOf = (
   entry: Entry,
   path: string

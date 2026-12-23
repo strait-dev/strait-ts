@@ -23,10 +23,11 @@ const EDGE_ENTRIES = [
  * describe call answers the JSON Schema of each job and workflow, and the code version hashes the same
  * definitions on every runtime, so Effect's JSON Schema writer is in serve() now. Raised in PR 11 of P8, when
  * serve() began to run workflows (the workflow core, its wire schemas and the HTTP intake), to the 87_815
- * measured then, plus 10%. It is measured with rolldown, the bundler tsdown builds the package with, pinned by
+ * measured then, plus 10%. Raised by 103 bytes for checkDeploy, with 11 bytes left: the workflow core keeps which
+ * saved step the code did not fit, beside the text it had. It is measured with rolldown, the bundler tsdown builds the package with, pinned by
  * the lockfile, so the number does not move with the Bun version. Raise it only with a reason in the commit.
  */
-const SERVE_GZIP_BUDGET = 96_597;
+const SERVE_GZIP_BUDGET = 96_700;
 
 const NODE_BUILTINS = new Set(builtinModules);
 

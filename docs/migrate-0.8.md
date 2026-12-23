@@ -378,6 +378,8 @@ The renames of this page change no code version, no step key and nothing that is
 
 ## Also new in 0.8
 
+- [`checkDeploy`](./check-deploy.md) says before a deploy which open runs the new code would break, and
+  `testWorkflow.fromRun` checks one real run in a test.
 - A run that ends with a step nobody awaited fails with `strait.step_not_awaited`. Add the `await` before you upgrade
   or with it. See "Await every step" in [`workflows.md`](./workflows.md).
 - [`createClient<App>()`](./client.md#with-only-the-type-of-the-app) triggers by slug, with only the type of an app.

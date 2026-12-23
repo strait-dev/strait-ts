@@ -10,7 +10,7 @@
  * Then every example is compiled by tsgo (TypeScript 7, `tsc`) as a module of its own, with `@strait/ts` and its
  * subpaths mapped to the sources and the strict options of the package. An example may use the names of
  * {@link PRELUDE} without declaring them, may import its own jobs from `./jobs` (also written `../../jobs` or
- * `$lib/jobs`), a module of sample jobs, and may import any package the SDK installs for development, such as
+ * `$lib/jobs`), a module of sample jobs, or its own app from `./app`, and may import any package the SDK installs for development, such as
  * `@ai-sdk/openai`. With `--json` it prints every export and its examples instead.
  *
  * The guides a coding agent reads are checked the same way: every ` ```ts ` block of `AGENTS.md`, `README.md` and
@@ -432,6 +432,15 @@ export const checkout = defineWorkflow({ slug: "checkout" }, async (input: { ord
 );
 `;
 
+/** The app a guide may import from `./app`. */
+const APP = `import { defineApp } from "@strait/ts";
+import { sendEmail } from "./jobs";
+import { checkout, onboardUser } from "./workflows";
+
+export const app = defineApp({ jobs: [sendEmail], workflows: [onboardUser, checkout] });
+export type App = typeof app;
+`;
+
 const MARKDOWN_BLOCK = /^```(?:ts|typescript)\n(?<code>[\s\S]*?)^```/gmu;
 
 /**
@@ -540,6 +549,7 @@ export const compileExamples = Effect.fn("compileExamples")(function* (
   yield* fs.writeFileString(path.join(dir, "prelude.d.ts"), PRELUDE);
   yield* fs.writeFileString(path.join(dir, "jobs.ts"), JOBS);
   yield* fs.writeFileString(path.join(dir, "workflows.ts"), WORKFLOWS);
+  yield* fs.writeFileString(path.join(dir, "app.ts"), APP);
   const output = yield* spawner
     .string(
       ChildProcess.make(

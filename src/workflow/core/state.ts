@@ -107,8 +107,7 @@ const placeText = (id: StepId): string => {
 };
 
 /** A step as a list of a message names it, after its type. */
-const stepText = (id: StepId, type: string): string =>
-  `${type} ${placeText(id)}`;
+const stepText = ({ id, type }: NewStep): string => `${type} ${placeText(id)}`;
 
 /** The fix of a run whose code no longer meets its saved steps. */
 const CODE_CHANGED_FIX =
@@ -120,6 +119,20 @@ export interface Deferral {
   readonly id: StepId;
   readonly order: number;
 }
+
+/**
+ * How the code no longer fits the journal: a saved step has another type in the code, or the code met other steps than
+ * the saved ones.
+ *
+ * @internal
+ */
+export type CodeMismatch =
+  | { readonly row: Row; readonly type: string }
+  | {
+      /** The new steps the code met in place of the saved ones. */
+      readonly instead: readonly { readonly step: NewStep }[];
+      readonly unmet: readonly NewStep[];
+    };
 
 /** A JSON value kept inline, or a reference to it in object storage. @internal */
 export type Stored =
@@ -147,6 +160,8 @@ export class CallState {
   journalSize: number;
   readonly met = new Set<string>();
   decided: boolean;
+  /** Why the call ended with `code_changed`, when the core found it. */
+  declare mismatch?: CodeMismatch;
   private gateWaiters: GateWaiter[] = [];
   working: number;
   quiet: boolean;
@@ -250,6 +265,7 @@ export class CallState {
         return;
       }
       if (row.type !== type) {
+        state.mismatch = { row, type };
         state.endWith(
           codeChanged(
             `the step ${placeText(id)} is a ${row.type} in the journal and a ${type} in the code. ${CODE_CHANGED_FIX}`
@@ -401,20 +417,19 @@ export class CallState {
 
   /** Which saved steps the code did not meet, and the new steps it met in their place. */
   private changedText(): string {
-    const unmet: string[] = [];
+    const unmet: NewStep[] = [];
     for (const [key, row] of this.rows) {
       if (!this.met.has(key)) {
-        unmet.push(stepText(rowId(row), row.type));
+        unmet.push({ id: rowId(row), type: row.type });
       }
     }
-    const fresh = this.gateWaiters.map(({ step }) =>
-      stepText(step.id, step.type)
-    );
+    const fresh = this.gateWaiters.map(({ step }) => stepText(step));
+    this.mismatch = { unmet, instead: this.gateWaiters };
     const instead =
       fresh.length === 0
         ? "It met no new step."
         : `New steps it met in their place: ${firstFew(fresh)}.`;
-    return `the code met ${this.met.size} of the ${this.journalSize} rows of the journal. Saved steps it did not meet: ${firstFew(unmet)}. ${instead} ${CODE_CHANGED_FIX}`;
+    return `the code met ${this.met.size} of the ${this.journalSize} rows of the journal. Saved steps it did not meet: ${firstFew(unmet.map(stepText))}. ${instead} ${CODE_CHANGED_FIX}`;
   }
 
   private wake(sleeper: Sleeper, wake: Wake): void {

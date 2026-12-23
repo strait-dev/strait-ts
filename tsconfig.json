@@ -217,6 +217,7 @@
             // src/worker/run.ts is the process edge of a worker: its signals and its end.
             "include": [
               "src/node/node-fs.ts",
+              "src/check-deploy/node.ts",
               "src/workflow/authoring/declared.ts",
               "src/workflow/authoring/promise.ts",
               "src/workflow/authoring/workflow-error.ts",

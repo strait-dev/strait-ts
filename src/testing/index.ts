@@ -21,6 +21,7 @@ import type { SchemaInput } from "../tools/types";
 import type { AnyWorkflow } from "../workflow/authoring/types";
 import { runSyncOrThrow, TestEngine } from "./engine";
 import { TestEngineErrorClass } from "./errors";
+import { fromRun } from "./from-run";
 import type {
   TestOutcome,
   TestRun,
@@ -31,8 +32,15 @@ import type {
   TestWorkflowOptions,
 } from "./types";
 
+export type {
+  DeployCheckClient,
+  NotCheckedReason,
+  RunVerdict,
+  StepMismatch,
+} from "../check-deploy/types";
 export type { TestEngineErrorCode } from "./errors";
 export { TestEngineError } from "./errors";
+export type { FromRunOptions, SavedRun, StoredRun } from "./from-run";
 export { testJob } from "./job";
 export type {
   CrashPoint,
@@ -72,41 +80,8 @@ type OptionsArgs<W extends AnyDefinition> =
         },
       ];
 
-/**
- * Starts a run of a workflow on the test engine. Nothing runs until `drive()`: then the engine sends the calls
- * Strait would send, saves the steps as Strait saves them, and stops when the run ends or waits. Move its clock with
- * `advance()`, send events with `sendEvent()`, end child runs with `resolveInvoke()`, crash a call with `crash()`, lose a
- * save with `dropConnection()`,
- * deploy changed code with `replaceCode()`, and read `journal()` and `outcome()`.
- *
- * With `options.journal`, the run starts with saved steps, as a run that ran before: their functions do not run
- * again, and code that no longer fits them ends the run `dead_letter` with `code_changed`, as on the server.
- *
- * @example
- * ```ts
- * import { expect, test } from "bun:test";
- * import { defineEvent, defineWorkflow } from "@strait/ts";
- * import { testWorkflow } from "@strait/ts/testing";
- * import { z } from "zod";
- *
- * const paid = defineEvent("order.{orderId}.paid", z.object({ amount: z.number() }));
- * const checkout = defineWorkflow({ slug: "checkout" }, async (input: { orderId: string }, step) => {
- *   await step.run("charge", () => ({ charged: input.orderId }));
- *   const payment = await step.waitForEvent("paid", paid({ orderId: input.orderId }));
- *   await step.sleep("cool-off", "10m");
- *   return step.run("ship", () => ({ shipped: payment !== null }));
- * });
- *
- * test("a paid order ships after the cool-off", async () => {
- *   const run = testWorkflow(checkout, { input: { orderId: "ord_1" } });
- *   expect(await run.drive()).toMatchObject({ status: "waiting" });
- *   await run.sendEvent(paid({ orderId: "ord_1" }), { amount: 30 });
- *   expect(await run.advance("10m")).toMatchObject({ status: "completed", output: { shipped: true } });
- *   expect(run.journal().map((row) => row.name)).toEqual(["charge", "paid", "cool-off", "ship"]);
- * });
- * ```
- */
-export const testWorkflow = <W extends AnyWorkflow>(
+/** Starts a run of a workflow on the test engine. The doc is on {@link testWorkflow}. */
+const startRun = <W extends AnyWorkflow>(
   workflow: W,
   ...[options]: OptionsArgs<W>
 ): TestRun<OutputJsonOf<W>, ErrorOf<W>> => {
@@ -219,3 +194,63 @@ export const testWorker = <
       startWorker(options as TestWorkerOptions)
     )
   );
+
+/**
+ * Starts a run of a workflow on the test engine. Nothing runs until `drive()`: then the engine sends the calls
+ * Strait would send, saves the steps as Strait saves them, and stops when the run ends or waits. Move its clock with
+ * `advance()`, send events with `sendEvent()`, end child runs with `resolveInvoke()`, crash a call with `crash()`, lose a
+ * save with `dropConnection()`, deploy changed code with `replaceCode()`, and read `journal()` and `outcome()`.
+ *
+ * With `options.journal`, the run starts with saved steps, as a run that ran before: their functions do not run
+ * again, and code that no longer fits them ends the run `dead_letter` with `code_changed`, as on the server.
+ *
+ * `testWorkflow.fromRun` takes a real run instead: it says whether the saved steps of the run still fit the workflow.
+ *
+ * @example
+ * ```ts
+ * import { expect, test } from "bun:test";
+ * import { defineEvent, defineWorkflow } from "@strait/ts";
+ * import { testWorkflow } from "@strait/ts/testing";
+ * import { z } from "zod";
+ *
+ * const paid = defineEvent("order.{orderId}.paid", z.object({ amount: z.number() }));
+ * const checkout = defineWorkflow({ slug: "checkout" }, async (input: { orderId: string }, step) => {
+ *   await step.run("charge", () => ({ charged: input.orderId }));
+ *   const payment = await step.waitForEvent("paid", paid({ orderId: input.orderId }));
+ *   await step.sleep("cool-off", "10m");
+ *   return step.run("ship", () => ({ shipped: payment !== null }));
+ * });
+ *
+ * test("a paid order ships after the cool-off", async () => {
+ *   const run = testWorkflow(checkout, { input: { orderId: "ord_1" } });
+ *   expect(await run.drive()).toMatchObject({ status: "waiting" });
+ *   await run.sendEvent(paid({ orderId: "ord_1" }), { amount: 30 });
+ *   expect(await run.advance("10m")).toMatchObject({ status: "completed", output: { shipped: true } });
+ *   expect(run.journal().map((row) => row.name)).toEqual(["charge", "paid", "cool-off", "ship"]);
+ * });
+ * ```
+ */
+export const testWorkflow: typeof startRun & {
+  /**
+   * Says whether a real run still fits a workflow: the workflow engine runs the code over the saved steps of the run and
+   * starts no step, as `checkDeploy` does for every open run. Give a client and the id of a run, open or ended, or a
+   * journal that a file of the test has. The code between the steps runs.
+   *
+   * @example
+   * ```ts
+   * import { expect, test } from "bun:test";
+   * import { createClient, RunId } from "@strait/ts";
+   * import { testWorkflow } from "@strait/ts/testing";
+   * import { checkout } from "./workflows";
+   *
+   * test("a run of last week still fits", async () => {
+   *   const verdict = await testWorkflow.fromRun(checkout, {
+   *     client: createClient(),
+   *     runId: RunId("run_01HX8BQNP4"),
+   *   });
+   *   expect(verdict).toMatchObject({ result: "ok" });
+   * });
+   * ```
+   */
+  readonly fromRun: typeof fromRun;
+} = Object.assign(startRun, { fromRun });

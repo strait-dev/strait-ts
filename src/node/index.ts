@@ -1,4 +1,8 @@
 export {
+  type RunCheckDeployOptions,
+  runCheckDeploy,
+} from "../check-deploy/node";
+export {
   type ResolveCodeVersionOptions,
   resolveCodeVersion,
 } from "../register/index";

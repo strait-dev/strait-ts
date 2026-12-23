@@ -7,6 +7,17 @@
  *
  * @module
  */
+export { checkDeployEffect as checkDeploy } from "../check-deploy/check";
+export type { EffectDeployCheckClient as DeployCheckClient } from "../check-deploy/reader";
+export type {
+  CheckDeployOptions,
+  CheckedPlace,
+  DeployCheck,
+  NotCheckedReason,
+  RunCheck,
+  RunVerdict,
+  StepMismatch,
+} from "../check-deploy/types";
 export type * as Api from "../client/_generated/types";
 export {
   type EffectClient as Client,

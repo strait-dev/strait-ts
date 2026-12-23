@@ -24,9 +24,8 @@ import type { EffectClient } from "./client";
 import { clientFromSettings } from "./client";
 import { resolveSettings } from "./config";
 import type { StraitError } from "./errors";
-import { straitError } from "./errors";
 import type { RunId } from "./ids";
-import { iterate, runPromise, runSync } from "./run-promise";
+import { fromPromise, iterate, runPromise, runSync } from "./run-promise";
 import type {
   ClientOptions,
   Page,
@@ -184,19 +183,6 @@ const toPromiseDomains = (client: EffectClient): PromiseDomains => {
   }
   return domains as unknown as PromiseDomains;
 };
-
-const fromPromise = <A>(
-  promise: () => Promise<A>
-): Effect.Effect<A, StraitError> =>
-  Effect.tryPromise({
-    try: promise,
-    catch: (error) =>
-      error instanceof Error && "_tag" in error && error._tag === "StraitError"
-        ? (error as StraitError)
-        : straitError("strait.transport", `A call failed: ${String(error)}`, {
-            cause: error,
-          }),
-  });
 
 /** A run of the Promise API. `result` gives the error of the run as a value; one of reading it rejects. */
 const handleOf = (run: AnyHandle): RunHandle<unknown, WorkflowError> => {

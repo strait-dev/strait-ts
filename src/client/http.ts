@@ -108,15 +108,9 @@ const encodePart = Effect.fn("encodePart")(function* (
   return encoded as Readonly<Record<string, unknown>>;
 });
 
-const queryValue = (value: unknown): string | undefined => {
-  if (value === undefined || value === null) {
-    return;
-  }
-  if (Array.isArray(value)) {
-    return value.map(String).join(",");
-  }
-  return String(value);
-};
+/** The texts of a query parameter. A list is sent once for each value: the server does not split one text at commas. */
+const queryValues = (value: unknown): readonly string[] =>
+  value === undefined || value === null ? [] : [value].flat().map(String);
 
 const buildUrl = (
   settings: ClientSettings,
@@ -152,9 +146,8 @@ const buildUrl = (
   }
   const url = new URL(`${settings.apiUrl}${pathname}`);
   for (const [key, value] of Object.entries(query)) {
-    const text = queryValue(value);
-    if (text !== undefined) {
-      url.searchParams.set(key, text);
+    for (const text of queryValues(value)) {
+      url.searchParams.append(key, text);
     }
   }
   return Effect.succeed(url);

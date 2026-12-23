@@ -154,6 +154,10 @@ _Avoid_: Status, result
 A call going through saved steps and taking their results without running them.
 _Avoid_: Replay, re-execution
 
+**Deploy check**:
+A retrace of every open workflow run on new code, before that code is deployed. It starts no step.
+_Avoid_: Dry run, simulation
+
 **Step journal**:
 The saved steps of one workflow run.
 _Avoid_: History, event log

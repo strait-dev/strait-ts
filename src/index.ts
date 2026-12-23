@@ -5,6 +5,17 @@
  *
  * @module
  */
+export { checkDeploy } from "./check-deploy/promise";
+export type {
+  CheckDeployOptions,
+  CheckedPlace,
+  DeployCheck,
+  DeployCheckClient,
+  NotCheckedReason,
+  RunCheck,
+  RunVerdict,
+  StepMismatch,
+} from "./check-deploy/types";
 /**
  * The types of the v2 REST API, generated from its OpenAPI document: `Api.Run`, `Api.Job`, `Api.Operations`, ...
  */

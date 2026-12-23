@@ -113,7 +113,7 @@ for (const [flavor, make] of FLAVORS) {
       expect(seen?.headers.accept).toBe("application/json");
     });
 
-    test("sends each query value as text, a list with commas, and leaves out what is not set", async () => {
+    test("sends each query value as text, a list as one parameter for each value, and leaves out what is not set", async () => {
       const api = await start({
         "list-runs": () => answer(200, { data: [], has_more: false }),
       });
@@ -126,12 +126,9 @@ for (const [flavor, make] of FLAVORS) {
           tag_key: "a&b",
         },
       });
-      expect(api.seen[0]?.query).toEqual({
-        limit: "5",
-        top_level: "true",
-        statuses: "failed,expired",
-        tag_key: "a&b",
-      });
+      expect(api.seen[0]?.search).toBe(
+        "?top_level=true&statuses=failed&statuses=expired&tag_key=a%26b&limit=5"
+      );
     });
 
     test("makes an idempotency key for a trigger, and sends the caller's own when there is one", async () => {
@@ -403,7 +400,10 @@ for (const [flavor, make] of FLAVORS) {
       const api = await start({
         "export-runs": () => raw(200, body, { "content-type": type }),
       });
-      return client(api, { retry: { maxRetries: 0 } }).any("export", "runs")({});
+      return client(api, { retry: { maxRetries: 0 } }).any(
+        "export",
+        "runs"
+      )({});
     };
 
     test("gives the text of a CSV or an NDJSON, also when it is empty", async () => {
