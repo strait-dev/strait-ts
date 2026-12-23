@@ -6,5 +6,5 @@ import { syncInventory } from "../_shared/sync-inventory";
 
 export const POST = toSvelteKitHandler({
   jobs: [syncInventory],
-  secret: env.STRAIT_SIGNING_SECRET,
+  signingSecret: env.STRAIT_SIGNING_SECRET,
 });

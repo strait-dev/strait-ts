@@ -12,6 +12,8 @@ const SECRET = "whsec_golden_test_secret_of_32_characters";
 export interface GoldenSource {
   readonly definitions: Readonly<Record<string, object>>;
   readonly resolveCodeVersion: unknown;
+  /** The option of `serve()` with the signing secret: `secret` in 0.7.2, `signingSecret` since 0.8.0. */
+  readonly secretOption: "secret" | "signingSecret";
   readonly serve: unknown;
   readonly stepKeys: unknown;
   readonly testWorkflow: unknown;
@@ -24,7 +26,7 @@ export interface Golden {
 }
 
 const describeOf = async (
-  serve: unknown,
+  { secretOption, serve }: GoldenSource,
   definitions: object
 ): Promise<unknown> => {
   const make = serve as (
@@ -32,7 +34,7 @@ const describeOf = async (
   ) => (request: Request) => Promise<Response>;
   const handler = make({
     ...definitions,
-    secret: SECRET,
+    [secretOption]: SECRET,
     // Only these variables: the host the tests run on must not name the code version or the URL.
     env: {},
     url: "https://build-1.example.com/api/strait",
@@ -73,7 +75,7 @@ export const goldenOf = async (source: GoldenSource): Promise<Golden> => {
   for (const [name, set] of Object.entries(source.definitions)) {
     // biome-ignore lint/performance/noAwaitInLoops: one set at a time, so a failure names it
     code_versions[name] = await resolve({ ...set, env: {} });
-    describe[name] = await describeOf(source.serve, set);
+    describe[name] = await describeOf(source, set);
   }
   const { output } = await drive(source.stepKeys, {}).drive();
   return {

@@ -7,16 +7,6 @@
 
 export type { LogEntry, LoggerOption } from "../log/logger";
 export {
-  type AnyTool,
-  defineTool,
-  type SchemaInput,
-  type SchemaOutput,
-  type Tool,
-  type ToolContext,
-  type ToolOptions,
-  type ToolSchema,
-} from "../tools/index";
-export {
   DeclaredErrorTypeId,
   type WorkerJob,
   type WorkerRunContext,
@@ -28,4 +18,5 @@ export {
 } from "./create";
 export { WorkerError } from "./errors";
 export { PROTOCOL_VERSION } from "./protocol";
-export type { ReconnectConfig, WorkerNotice } from "./worker";
+export type { ReconnectConfig } from "./settings";
+export type { WorkerNotice } from "./worker";

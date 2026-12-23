@@ -96,10 +96,10 @@ const routes =
 const wireContext = (route: Route) => {
   const api = fakeApi(route);
   const client = createClient({
-    baseUrl: BASE_URL,
+    apiUrl: BASE_URL,
     apiKey: RUN_TOKEN,
     fetch: api.fetch,
-    retry: { attempts: 0 },
+    retry: { maxRetries: 0 },
   });
   return {
     ctx: createRunContextFromClient(client, RUN_ID, { attempt: 2 }),
@@ -227,7 +227,7 @@ describe("run API", () => {
 
       const response = await serve({
         jobs: [sendEmail],
-        secret: SECRET,
+        signingSecret: SECRET,
         apiUrl: BASE_URL,
       })(
         await signedRequest({
@@ -278,7 +278,7 @@ describe("run API", () => {
 
       const response = await serve({
         jobs: [sendEmail],
-        secret: SECRET,
+        signingSecret: SECRET,
         apiUrl: BASE_URL,
       })(
         await signedRequest({
@@ -381,7 +381,7 @@ describe("run API", () => {
     // context of runContextFor, spread with the fields of the call.
     const checked = await charge.schema.parse({ orderId: "o_1" });
     const workerCtx = createRunContextFromClient(
-      createClient({ baseUrl: BASE_URL, apiKey: RUN_TOKEN, fetch: api.fetch }),
+      createClient({ apiUrl: BASE_URL, apiKey: RUN_TOKEN, fetch: api.fetch }),
       RUN_ID,
       { attempt: 2 }
     );

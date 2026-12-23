@@ -43,7 +43,7 @@ Hosts with their own request shape get a small adapter:
 
 | Host | Import | Usage |
 | -- | -- | -- |
-| Cloudflare Workers | `@strait/ts/serve/cloudflare` | `export default toCloudflareHandler((env) => ({ jobs, secret: env.STRAIT_SIGNING_SECRET }))` |
+| Cloudflare Workers | `@strait/ts/serve/cloudflare` | `export default toCloudflareHandler((env) => ({ jobs, signingSecret: env.STRAIT_SIGNING_SECRET }))` |
 | AWS Lambda | `@strait/ts/serve/lambda` | `export const handler = toLambdaHandler({ jobs })`: API Gateway REST and HTTP APIs, function URLs, base64 bodies |
 | Express | `@strait/ts/serve/express` | `app.post("/api/strait", toExpressHandler({ jobs }))`, mounted before `express.json()` |
 | Next.js Pages Router | `@strait/ts/serve/next-pages` | `export default toNextPagesHandler({ jobs })` with `export const config = { api: { bodyParser: false } }` |
@@ -73,11 +73,11 @@ twice inside the window verifies twice, and both runs get the same
 `ctx.idempotencyKey`, which is what a job uses to make its side effects
 safe to repeat.
 
-The secret is `options.secret`, or `STRAIT_SIGNING_SECRET` from the
+The secret is `options.signingSecret`, or `STRAIT_SIGNING_SECRET` from the
 environment. Pass a list to rotate on your side:
 
 ```ts fragment
-serve({ jobs, secret: [process.env.STRAIT_SIGNING_SECRET_NEW!, process.env.STRAIT_SIGNING_SECRET_OLD!] });
+serve({ jobs, signingSecret: [process.env.STRAIT_SIGNING_SECRET_NEW!, process.env.STRAIT_SIGNING_SECRET_OLD!] });
 ```
 
 With no secret, `serve()` throws `ServeConfigError` (`strait.missing_secret`)

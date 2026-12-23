@@ -60,7 +60,7 @@ export const workflowHostSuite = (
       });
       const send = await mount({
         workflows: [checkout],
-        secret: WORKFLOW_SECRET,
+        signingSecret: WORKFLOW_SECRET,
         apiUrl: STRAIT_API,
         codeVersion: baseCall.code_version,
       });

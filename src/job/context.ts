@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { Deferred, Effect, Option, Predicate, Result, Semaphore } from "effect";
+import { Deferred, Effect, Option, Predicate, Semaphore } from "effect";
 import type {
   JobRun,
   OpenedWait,
@@ -17,8 +17,8 @@ import { straitError } from "../client/errors";
 import type { RunId } from "../client/ids";
 import type { InputOf } from "../definition/carried";
 import type { EventRef } from "../definition/event";
-import { readDuration } from "../workflow/authoring/duration";
-import type { Duration } from "../workflow/authoring/types";
+import type { Duration } from "../duration";
+import { readDuration } from "../duration";
 import { decodeWith } from "./codec";
 import type { RunApiShape } from "./run-api";
 import type { SchemaInput } from "./schema";
@@ -297,10 +297,10 @@ const wholeSeconds = (
   if (timeout === undefined) {
     return Effect.undefined;
   }
-  const ms = readDuration(timeout);
-  return Result.isFailure(ms)
-    ? invalid(`timeout ${ms.failure}`, "timeout")
-    : Effect.succeed(Math.ceil(ms.success / 1000));
+  const ms = readDuration("timeout", timeout);
+  return typeof ms === "number"
+    ? Effect.succeed(Math.ceil(ms / 1000))
+    : invalid(`${ms.what}. ${ms.fix}`, "timeout");
 };
 
 /** Refuses the name an option had before 0.8.0: code without types would lose the option in silence. */

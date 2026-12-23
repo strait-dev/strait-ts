@@ -153,7 +153,7 @@ export class Drive {
   ): Promise<Wire.Outcome> {
     const handler = serve({
       workflows: [workflow],
-      secret: WORKFLOW_SECRET,
+      signingSecret: WORKFLOW_SECRET,
       apiUrl: STRAIT_API,
       codeVersion: call.code_version,
     });

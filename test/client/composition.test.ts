@@ -30,7 +30,7 @@ import { API_KEY, collect, FLAVORS, rejection } from "./flavors";
 
 const RUN_ID = RunId("run_1");
 const TRIGGER = { path: { job_id: JobId("job_1") }, body: { payload: 1 } };
-const FAST = { intervalMs: 5 };
+const FAST = { pollInterval: 5 };
 
 const triggered = (over: Readonly<Record<string, unknown>> = {}) =>
   answer(
@@ -76,7 +76,7 @@ for (const [flavor, make] of FLAVORS) {
           [run("queued"), run("running")][count] ??
           run("completed", { result: { n: 1 } }),
       });
-      const ended = await make({ baseUrl: api.url }).waitForRun(RUN_ID, FAST);
+      const ended = await make({ apiUrl: api.url }).waitForRun(RUN_ID, FAST);
       expect(ended).toMatchObject({ status: "completed", result: { n: 1 } });
       expect(api.of("get-run")).toHaveLength(3);
     });
@@ -85,18 +85,18 @@ for (const [flavor, make] of FLAVORS) {
       const api = await start({
         "get-run": (call) => run(call.path.run_id ?? ""),
       });
-      const strait = make({ baseUrl: api.url });
+      const strait = make({ apiUrl: api.url });
       const given = await Promise.all(
         ENDED_RUN_STATUSES.map((each) => strait.waitForRun(RunId(each), FAST))
       );
       expect(given.map((each) => each.status)).toEqual([...ENDED_RUN_STATUSES]);
     });
 
-    test("waits intervalMs between two reads", async () => {
+    test("waits pollInterval between two reads", async () => {
       const api = await start({
         "get-run": (_, count) => run(count === 0 ? "queued" : "completed"),
       });
-      await make({ baseUrl: api.url }).waitForRun(RUN_ID, { intervalMs: 80 });
+      await make({ apiUrl: api.url }).waitForRun(RUN_ID, { pollInterval: 80 });
       const [first, second] = api.seen;
       expect((second?.at ?? 0) - (first?.at ?? 0)).toBeGreaterThanOrEqual(75);
     });
@@ -104,9 +104,9 @@ for (const [flavor, make] of FLAVORS) {
     test("gives strait.timeout with the run and its status when the run does not end in time", async () => {
       const api = await start({ "get-run": () => run("waiting") });
       const error = await rejection(
-        make({ baseUrl: api.url }).waitForRun(RUN_ID, {
-          intervalMs: 20,
-          timeoutMs: 50,
+        make({ apiUrl: api.url }).waitForRun(RUN_ID, {
+          pollInterval: 20,
+          timeout: 50,
         })
       );
       expect(error.code).toBe("strait.timeout");
@@ -120,7 +120,7 @@ for (const [flavor, make] of FLAVORS) {
     test("an error of the API ends the wait", async () => {
       const api = await start({ "get-run": () => failure(404, "not_found") });
       const error = await rejection(
-        make({ baseUrl: api.url }).waitForRun(RUN_ID, FAST)
+        make({ apiUrl: api.url }).waitForRun(RUN_ID, FAST)
       );
       expect(error.code).toBe("not_found");
     });
@@ -133,7 +133,7 @@ for (const [flavor, make] of FLAVORS) {
         "get-run": (_, count) =>
           count === 0 ? run("running") : run("completed", { result: "done" }),
       });
-      const ended = await make({ baseUrl: api.url }).triggerAndWait(
+      const ended = await make({ apiUrl: api.url }).triggerAndWait(
         TRIGGER,
         FAST
       );
@@ -155,7 +155,7 @@ for (const [flavor, make] of FLAVORS) {
             triggered({ id, status: "debounced", debounced: true }),
         });
         const error = await rejection(
-          make({ baseUrl: api.url }).triggerAndWait(TRIGGER, FAST)
+          make({ apiUrl: api.url }).triggerAndWait(TRIGGER, FAST)
         );
         expect(error).toMatchObject({
           code: "strait.invalid_input",
@@ -171,7 +171,7 @@ for (const [flavor, make] of FLAVORS) {
         "trigger-job": () => failure(409, "conflict"),
       });
       const error = await rejection(
-        make({ baseUrl: api.url }).triggerAndWait(TRIGGER, FAST)
+        make({ apiUrl: api.url }).triggerAndWait(TRIGGER, FAST)
       );
       expect(error.code).toBe("conflict");
       expect(api.seen).toHaveLength(1);
@@ -189,7 +189,7 @@ for (const [flavor, make] of FLAVORS) {
           page(["r1", "r2"], { has_more: true, next_cursor: "c2" }),
       });
       const runs = await collect(
-        make({ baseUrl: api.url }).allRuns({
+        make({ apiUrl: api.url }).allRuns({
           query: { status: "failed", limit: "2" },
         })
       );
@@ -203,7 +203,7 @@ for (const [flavor, make] of FLAVORS) {
 
     test("works without an input, and starts at the caller's cursor when there is one", async () => {
       const api = await start({ "list-runs": () => page(["r1"]) });
-      const strait = make({ baseUrl: api.url });
+      const strait = make({ apiUrl: api.url });
       await collect(strait.allRuns());
       await collect(strait.allRuns({ query: { cursor: "mine" } }));
       expect(api.seen.map((seen) => seen.query)).toEqual([
@@ -219,7 +219,7 @@ for (const [flavor, make] of FLAVORS) {
             ? answer(200, { data: null, has_more: true, next_cursor: "c2" })
             : page(["r1"], { next_cursor: "c3" }),
       });
-      const runs = await collect(make({ baseUrl: api.url }).allRuns());
+      const runs = await collect(make({ apiUrl: api.url }).allRuns());
       expect(runs.map((each) => each.id)).toEqual(["r1"]);
       expect(api.seen).toHaveLength(2);
     });
@@ -229,7 +229,7 @@ for (const [flavor, make] of FLAVORS) {
         "list-runs": () =>
           page(["r1", "r2"], { has_more: true, next_cursor: "again" }),
       });
-      for await (const each of make({ baseUrl: api.url }).allRuns()) {
+      for await (const each of make({ apiUrl: api.url }).allRuns()) {
         expect(each.id).toBe("r1");
         break;
       }
@@ -245,7 +245,7 @@ for (const [flavor, make] of FLAVORS) {
       });
       const got: string[] = [];
       const read = async () => {
-        for await (const each of make({ baseUrl: api.url }).allRuns()) {
+        for await (const each of make({ apiUrl: api.url }).allRuns()) {
           got.push(each.id);
         }
       };
@@ -272,7 +272,7 @@ for (const [flavor, make] of FLAVORS) {
         "get-run": () => run("completed"),
       });
       const messages = await collect(
-        make({ baseUrl: api.url }).subscribe(RUN_ID)
+        make({ apiUrl: api.url }).subscribe(RUN_ID)
       );
       if (messages.some((each) => each.status === "completed")) {
         // The packets that say no end get it from the run.
@@ -300,11 +300,11 @@ for (const [flavor, make] of FLAVORS) {
       expect(messages).toEqual([
         {
           type: "status_change",
-          run_id: RUN_ID,
+          runId: RUN_ID,
           status: "running",
           attempt: 1,
           seq: 1,
-          event_id: "evt_1",
+          eventId: "evt_1",
           timestamp: "2026-01-01T00:00:00Z",
         },
         { type: "run.completed", status: "completed", result: { n: 1 } },
@@ -363,7 +363,7 @@ for (const [flavor, make] of FLAVORS) {
         "get-run": () => run("failed"),
       });
       expect(
-        await collect(make({ baseUrl: api.url }).subscribe(RUN_ID))
+        await collect(make({ apiUrl: api.url }).subscribe(RUN_ID))
       ).toEqual([]);
       expect(api.of("stream-run")).toHaveLength(1);
     });
@@ -378,7 +378,7 @@ for (const [flavor, make] of FLAVORS) {
         "get-run": (_, count) => run(count === 0 ? "running" : "completed"),
       });
       const messages = await collect(
-        make({ baseUrl: api.url }).subscribe(RUN_ID)
+        make({ apiUrl: api.url }).subscribe(RUN_ID)
       );
       expect(messages.map((each) => each.status)).toEqual([
         "running",
@@ -398,7 +398,7 @@ for (const [flavor, make] of FLAVORS) {
         "get-run": (_, count) => run(count === 0 ? "running" : "completed"),
       });
       const messages = await collect(
-        make({ baseUrl: api.url }).subscribe(RUN_ID)
+        make({ apiUrl: api.url }).subscribe(RUN_ID)
       );
       expect(messages.map((each) => each.status)).toEqual([
         "running",
@@ -416,7 +416,7 @@ for (const [flavor, make] of FLAVORS) {
           run(api.of("stream-run").length < 3 ? "running" : "completed"),
       });
       const messages = await collect(
-        make({ baseUrl: api.url }).subscribe(RUN_ID)
+        make({ apiUrl: api.url }).subscribe(RUN_ID)
       );
       expect(messages.map((each) => each.status)).toEqual([
         "running",
@@ -452,12 +452,12 @@ for (const [flavor, make] of FLAVORS) {
             : run("completed", { attempt: 2, result: { n: 1 } }),
       });
       expect(
-        await collect(make({ baseUrl: api.url }).subscribe(RUN_ID))
+        await collect(make({ apiUrl: api.url }).subscribe(RUN_ID))
       ).toEqual([
-        { type: "status_change", run_id: RUN_ID, status: "queued" },
+        { type: "status_change", runId: RUN_ID, status: "queued" },
         {
           type: "status_change",
-          run_id: RUN_ID,
+          runId: RUN_ID,
           status: "running",
           attempt: 2,
         },
@@ -465,7 +465,7 @@ for (const [flavor, make] of FLAVORS) {
         { type: "log", status: "running" },
         {
           type: "status_change",
-          run_id: RUN_ID,
+          runId: RUN_ID,
           status: "completed",
           attempt: 2,
           result: { n: 1 },
@@ -486,7 +486,7 @@ for (const [flavor, make] of FLAVORS) {
         "get-run": () => run("failed", { error: "no stock" }),
       });
       const messages = await collect(
-        make({ baseUrl: api.url }).subscribe(RUN_ID)
+        make({ apiUrl: api.url }).subscribe(RUN_ID)
       );
       expect(messages.at(-1)).toMatchObject({
         status: "failed",
@@ -505,7 +505,7 @@ for (const [flavor, make] of FLAVORS) {
         "get-run": () => run("completed"),
       });
       const messages = await collect(
-        make({ baseUrl: api.url }).subscribe(RUN_ID)
+        make({ apiUrl: api.url }).subscribe(RUN_ID)
       );
       expect(messages.map((each) => each.status)).toEqual(["completed"]);
       const [first, second] = api.of("stream-run");
@@ -523,34 +523,34 @@ for (const [flavor, make] of FLAVORS) {
           "stream-run": () => raw(code, JSON.stringify({ code: name })),
         });
         const error = await rejection(
-          collect(make({ baseUrl: api.url }).subscribe(RUN_ID))
+          collect(make({ apiUrl: api.url }).subscribe(RUN_ID))
         );
         expect(error.status).toBe(code);
         expect(api.seen).toHaveLength(1);
       }
     });
 
-    test("with retry.attempts 0 the first stream that cannot be opened is the last", async () => {
+    test("with retry.maxRetries 0 the first stream that cannot be opened is the last", async () => {
       const api = await start({
         "stream-run": () => failure(500, "internal_error"),
       });
       const error = await rejection(
         collect(
-          make({ baseUrl: api.url, retry: { attempts: 0 } }).subscribe(RUN_ID)
+          make({ apiUrl: api.url, retry: { maxRetries: 0 } }).subscribe(RUN_ID)
         )
       );
       expect(error.status).toBe(500);
       expect(api.seen).toHaveLength(1);
     });
 
-    test("a stream that sends no headers is given up after timeoutMs", async () => {
+    test("a stream that sends no headers is given up after timeout", async () => {
       const api = await start({ "stream-run": () => hang() });
       const error = await rejection(
         collect(
           make({
-            baseUrl: api.url,
-            retry: { attempts: 0 },
-            timeoutMs: 50,
+            apiUrl: api.url,
+            retry: { maxRetries: 0 },
+            timeout: 50,
           }).subscribe(RUN_ID)
         )
       );
@@ -570,7 +570,7 @@ for (const [flavor, make] of FLAVORS) {
       ] satisfies Readonly<Record<string, Handler>>[]) {
         // biome-ignore lint/performance/noAwaitInLoops: one server after the other
         const api = await start(handlers);
-        const messages = make({ baseUrl: api.url })
+        const messages = make({ apiUrl: api.url })
           .subscribe(RUN_ID)
           [Symbol.asyncIterator]();
         const next = messages.next();
@@ -590,7 +590,7 @@ for (const [flavor, make] of FLAVORS) {
         "stream-run": () => failure(404, "not_found"),
       });
       const error = await rejection(
-        collect(make({ baseUrl: api.url }).subscribe(RUN_ID))
+        collect(make({ apiUrl: api.url }).subscribe(RUN_ID))
       );
       expect(error).toMatchObject({ code: "strait.http_status", status: 404 });
       expect(error.message).toContain("The stream of run run_1 answered 404");
@@ -602,7 +602,7 @@ for (const [flavor, make] of FLAVORS) {
         "get-run": () => failure(403, "forbidden"),
       });
       const error = await rejection(
-        collect(make({ baseUrl: api.url }).subscribe(RUN_ID))
+        collect(make({ apiUrl: api.url }).subscribe(RUN_ID))
       );
       expect(error).toMatchObject({ code: "forbidden", status: 403 });
     });
@@ -616,9 +616,7 @@ for (const [flavor, make] of FLAVORS) {
             await writer.write(status("running"));
           }),
       });
-      for await (const message of make({ baseUrl: api.url }).subscribe(
-        RUN_ID
-      )) {
+      for await (const message of make({ apiUrl: api.url }).subscribe(RUN_ID)) {
         expect(message.status).toBe("running");
         break;
       }
@@ -652,9 +650,9 @@ describe("subscribe while the API is away", () => {
         })
       );
       const client = yield* makeClient({
-        baseUrl: "https://api.test",
+        apiUrl: "https://api.test",
         apiKey: API_KEY,
-        retry: { maxDelayMs: 1 },
+        retry: { maxDelay: 1 },
       }).pipe(Effect.provideService(HttpClient.HttpClient, http));
       const fiber = yield* Effect.forkChild(
         Effect.exit(Stream.runDrain(client.subscribe(RUN_ID)))
@@ -704,7 +702,7 @@ describe("paginate of the Promise client", () => {
   test("an error of the caller's own list function is a StraitError with its text", async () => {
     const { createClient } = await import("../../src/client/promise");
     const strait = createClient({
-      baseUrl: "http://127.0.0.1:1",
+      apiUrl: "http://127.0.0.1:1",
       apiKey: API_KEY,
     });
     const error = await rejection(
@@ -721,7 +719,7 @@ describe("paginate of the Promise client", () => {
       "list-runs": (_, count) => (count === 0 ? drop : page(["r1"])),
     });
     const [[, make]] = FLAVORS;
-    const runs = await collect(make({ baseUrl: api.url }).allRuns());
+    const runs = await collect(make({ apiUrl: api.url }).allRuns());
     expect(runs.map((each) => each.id)).toEqual(["r1"]);
   });
 });

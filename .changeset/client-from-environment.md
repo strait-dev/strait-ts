@@ -7,7 +7,7 @@ A client without setup, tools without the worker, and typed errors in React.
 
 - `createClient()` takes no arguments when `STRAIT_API_KEY` is set. It reads `STRAIT_API_URL` too, else it calls `https://api.strait.dev`. An option wins over its variable. Without a key it throws `strait.invalid_config`, which names the option and the variable. `makeClient()` and `clientLayer()` of `@strait/ts/effect` do the same.
 - **`createClient({ apiKey })` throws in a browser**, where every visitor can read the key. Call a route of your server that adds the key, and pass the session of the visitor in `headers`.
-- `defineTool` is in `@strait/ts`, so a package with only tools needs no gRPC package. `@strait/ts/worker` still has it.
+- `defineTool` is in `@strait/ts`, so a package with only tools needs no gRPC package.
 - The output of a tool is checked as you wrote it: `{ state: "open" }` fits an output of `"open" | "shut"`, and a wrong literal does not compile.
 - An app with `declaration: true` can export a function that returns an answer of the client. The new entry `@strait/ts/api` gives the types their names.
 - `@strait/react`: every hook gives its error as `StraitError | null` with `code`, `status` and `message`. It was `unknown`, and `undefined` when there was none. A stream address that answers no 2xx gives `strait.http_status`.

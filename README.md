@@ -13,8 +13,9 @@
 > TypeScript; run them behind HTTPS with `serve()` or on a long-lived worker.
 >
 > Using it from a coding agent? Point the agent at [`AGENTS.md`](./AGENTS.md).
-> 0.7.0 and later need a Strait v2 server; moving from an earlier version, read
-> [`docs/migrate-0.7.md`](./docs/migrate-0.7.md).
+> 0.7.0 and later need a Strait v2 server. Moving from 0.7? Read
+> [`docs/migrate-0.8.md`](./docs/migrate-0.8.md). From an earlier version? Read
+> [`docs/migrate-0.7.md`](./docs/migrate-0.7.md) first.
 
 [Website](https://strait.dev) · [Docs](https://docs.strait.dev) · [API reference](https://docs.strait.dev/api) · [npm](https://www.npmjs.com/package/@strait/ts) · [Platform](https://github.com/strait-dev/strait)
 
@@ -150,7 +151,7 @@ if (run.id !== undefined) {
 `subscribe` opens the stream again after a drop. The pause before it is at most 0.5 seconds, doubles up to 30 seconds,
 starts again after a message, and is never shorter than the server's `Retry-After`. Strait replays no message, so the
 run is read after each reopen, and its status comes as a `status_change` message when it changed. The loop throws after
-10 tries in a row that failed (the first one with `retry: { attempts: 0 }`), and at once for 401, 403 or 404. Leaving
+10 tries in a row that failed (the first one with `retry: { maxRetries: 0 }`), and at once for 401, 403 or 404. Leaving
 the loop closes the connection.
 
 ---
@@ -159,16 +160,16 @@ the loop closes the connection.
 
 | Option | Variable read when the option is not given | Default | Description |
 | -- | -- | -- | -- |
-| `baseUrl` | `STRAIT_API_URL` (or `STRAIT_BASE_URL`) | `https://api.strait.dev` | The Strait API. In a browser there is no default: pass the address of your own server. |
+| `apiUrl` | `STRAIT_API_URL` (or `STRAIT_BASE_URL`) | `https://api.strait.dev` | The Strait API. In a browser there is no default: pass the address of your own server. |
 | `apiKey` | `STRAIT_API_KEY` | none | Required, except in a browser, which refuses it. Sent as a bearer token and never printed. |
-| `timeoutMs` | inline | `30000` | How long one attempt may take, its body included. |
-| `retry` | inline | `{ attempts: 3, maxDelayMs: 30000 }` | Retries after the first request. 429 is always retried; 503 and network errors only for reads and calls with an idempotency key. |
+| `timeout` | inline | `"30s"` | How long one attempt may take, its body included: milliseconds, or a duration such as `"30s"`. |
+| `retry` | inline | `{ maxRetries: 3, maxDelay: "30s" }` | Retries after the first request: `maxRetries: 3` sends at most 4 requests. 429 is always retried; 503 and network errors only for reads and calls with an idempotency key. |
 | `headers` | inline | none | Extra headers on every request. |
 | `fetch` | inline | `globalThis.fetch` | Custom `FetchLike` for tests, mocks, proxies. |
 
 An option wins over its variable, and an empty variable counts as not set. A runtime without `process.env`, such as a
-Cloudflare Worker without `nodejs_compat`, gets the options as arguments. `createClientFromEnv()` from `@strait/ts/node`
-reads `STRAIT_TIMEOUT_MS` as well, and `readStraitEnv()` gives every variable of the SDK.
+Cloudflare Worker without `nodejs_compat`, gets the options as arguments. `readStraitEnv()` from `@strait/ts/node`
+gives every variable of the SDK, `STRAIT_TIMEOUT_MS` too, which `createClient()` does not read.
 
 An API key must never be in a page: a browser shows it to every visitor. `createClient({ apiKey })` throws there. Send
 the calls through a route of your server that adds the key, and pass the session of the visitor in `headers`:
@@ -178,7 +179,7 @@ import { createClient } from "@strait/ts";
 
 export const clientOf = (session: string) =>
   createClient({
-    baseUrl: "https://app.example.com/api/strait",
+    apiUrl: "https://app.example.com/api/strait",
     headers: { authorization: `Bearer ${session}` },
   });
 ```
@@ -255,7 +256,7 @@ says the fix. The request and response types are in the `Api` namespace.
 | -- | -- |
 | `@strait/ts` | Root: `createClient`, `defineJob`, `defineWorkflow`, `defineTool`, `serve`, registration, errors, branded ID types. |
 | `@strait/ts/api` | The types of the REST API by name, such as `Run`. The root has them as `Api.Run`. |
-| `@strait/ts/node` | `writeBundle`, `resolveCodeVersion`, `readStraitEnv`, `createClientFromEnv`, `registerFromEnv`, `createRecordingFetch`, `createReplayFetch`. Webhooks are verified with `verifyRequest` from `@strait/ts/serve`. |
+| `@strait/ts/node` | `writeBundle`, `resolveCodeVersion`, `readStraitEnv`, `registerFromEnv`, `createRecordingFetch`, `createReplayFetch`. Webhooks are verified with `verifyRequest` from `@strait/ts/serve`. |
 | `@strait/ts/ai` | AI SDK middleware (`withStrait`, `createStraitProvider`). |
 | `@strait/ts/otel` | OpenTelemetry trace exporter helpers. |
 | `@strait/ts/serve` | `serve()`, a Web handler for job calls, and `verifyRequest`. |
@@ -329,9 +330,9 @@ Contributing: see [`CONTRIBUTING.md`](./CONTRIBUTING.md). Using the SDK from a c
 | A job's `ctx.data` or checkpoints fail with `strait.missing_run_token` | A proxy or host in front of `serve()` dropped `X-Run-Token`. | Forward every `X-*` and `Strait-*` header to `serve()` unchanged. |
 | `Cannot find module '@bufbuild/protobuf'` when starting a worker | The worker's gRPC packages are optional peers. | `bun add @bufbuild/protobuf @connectrpc/connect @connectrpc/connect-node`. |
 | Worker stops with `WorkerError` `upgrade_required` or `auth_failed` | The gateway refused the protocol version or the API key. | Upgrade `@strait/ts`; check `STRAIT_API_KEY` has the `workers:connect` scope. |
-| `serve()` throws `strait.missing_secret` at start | No `STRAIT_SIGNING_SECRET` outside `NODE_ENV=development`. | Set it to the endpoint signing secret shown in Strait, or pass `serve({ secret })`. |
+| `serve()` throws `strait.missing_secret` at start | No `STRAIT_SIGNING_SECRET` outside `NODE_ENV=development`. | Set it to the endpoint signing secret shown in Strait, or pass `serve({ signingSecret })`. |
 | A workflow run ends `dead_letter` with `code_changed` | The code changed the steps a run already saved. | Wrap the change in `step.patched(id)`, or deploy it as a new code version. See [docs/workflows.md](./docs/workflows.md). |
-| A call fails with `strait.transport` | The message says why: the connection was refused, the host was not found, the certificate was not accepted, or the connection timed out. | Check `baseUrl` and the network. `error.cause` is the error of the runtime. |
+| A call fails with `strait.transport` | The message says why: the connection was refused, the host was not found, the certificate was not accepted, or the connection timed out. | Check `apiUrl` and the network. `error.cause` is the error of the runtime. |
 | Generated types stale | OpenAPI changed; `_generated/` is out of date. | `bun run generate:contracts` then `bun run typecheck`. |
 
 ---

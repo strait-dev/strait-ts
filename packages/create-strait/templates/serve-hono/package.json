@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "bun run --watch src/main.ts",
+    "register": "bun run scripts/register.ts",
     "start": "bun run src/main.ts",
-    "typecheck": "tsc --noEmit",
-    "register": "bun run scripts/register.ts"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@strait/ts": "^0.7.0",

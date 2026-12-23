@@ -48,7 +48,7 @@ interface Memory {
 
 const messageOf = (run: Run, runId: RunId): RunStreamMessage => ({
   type: "status_change",
-  run_id: runId,
+  runId,
   status: run.status,
   ...(run.attempt === undefined ? {} : { attempt: run.attempt }),
   ...(run.error === undefined ? {} : { error: run.error }),
@@ -72,7 +72,7 @@ export const subscribeEffect = (
   }) => Effect.Effect<Run, StraitError>,
   runId: RunId
 ): Stream.Stream<RunStreamMessage, StraitError, HttpClient.HttpClient> => {
-  const limit = settings.attempts === 0 ? 1 : MAX_FAILURES;
+  const limit = settings.maxRetries === 0 ? 1 : MAX_FAILURES;
 
   const follow = (memory: Memory) => {
     const pause = Effect.gen(function* () {

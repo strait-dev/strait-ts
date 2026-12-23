@@ -84,7 +84,7 @@ const logOf = async (flow: AnyWorkflow): Promise<LogEntry | undefined> => {
   const entries: LogEntry[] = [];
   const handler = serve({
     workflows: [flow],
-    secret: WORKFLOW_SECRET,
+    signingSecret: WORKFLOW_SECRET,
     codeVersion: baseCall.code_version,
     apiUrl: "http://127.0.0.1:1",
     logger: (entry) => entries.push(entry),

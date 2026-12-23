@@ -4,6 +4,8 @@
 server is v1. Move the server and the SDK together. This guide compares with 0.6, the last v1 code. 0.1.x on npm
 has the same job, workflow and client shapes, and no `serve()` or worker.
 
+This guide shows the names of 0.7. Some have another name since 0.8: go on with [`migrate-0.8.md`](./migrate-0.8.md).
+
 The short version:
 
 - `defineJob({ slug, input }, handler)` replaces `defineJob({ name, slug, projectId, executionMode, schema, run })`.
@@ -184,7 +186,7 @@ for await (const event of client.subscribeToRun(runId)) console.log(event.type);
 
 After:
 
-```ts
+```ts fragment
 import { createClient, JobId } from "@strait/ts";
 
 const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: process.env.STRAIT_API_KEY ?? "" });

@@ -7,8 +7,10 @@ import { type } from "arktype";
 import { Schema } from "effect";
 import * as v from "valibot";
 import { z } from "zod";
-import type { AnyTool, WorkerHandle, WorkerOptions } from "../src/worker";
-import { createWorker, defineTool } from "../src/worker";
+import type { AnyTool } from "../src/tools/define";
+import { defineTool } from "../src/tools/define";
+import type { WorkerHandle, WorkerOptions } from "../src/worker";
+import { createWorker } from "../src/worker";
 import type { TaskAssignment } from "../src/worker/_generated/worker/v1/worker_pb";
 import {
   FailureReason,
@@ -30,9 +32,9 @@ const start = (
     apiKey: "sk_test_worker",
     transport: gateway.transport,
     workerId: "worker-1",
-    heartbeatIntervalMs: 60_000,
+    heartbeatInterval: 60_000,
     apiUrl: "http://127.0.0.1:1",
-    reconnect: { initialDelayMs: 5, maxDelayMs: 20, jitter: 0 },
+    reconnect: { initialDelay: 5, maxDelay: 20, jitter: 0 },
     ...options,
   });
   workers.push(worker);
@@ -168,11 +170,11 @@ const refundOrder = (
   defineTool(
     {
       name: exampleTool.name,
-      describe: exampleTool.description,
+      description: exampleTool.description,
       input,
       output: RefundOutput,
       hiddenFields: exampleTool.hidden_fields,
-      timeoutMs: exampleTool.timeout_ms,
+      timeout: exampleTool.timeout_ms,
     },
     run as never
   );
@@ -302,7 +304,7 @@ describe("SDK-121 to SDK-124: a tool call", () => {
         name: "slow_refund",
         input: refundInputs.zod,
         output: RefundOutput,
-        timeoutMs: 30,
+        timeout: "30ms",
       },
       async (_input, ctx) => {
         ctx.signal.addEventListener("abort", () => aborted.push("timeout"));
@@ -406,7 +408,7 @@ describe("SDK-125: the catalog is checked at start", () => {
       })
     ).toContain('"/card/cvv"');
     expect(
-      await refused({ tools: [tool("refund_order", { timeoutMs: 0 })] })
+      await refused({ tools: [tool("refund_order", { timeout: 0 })] })
     ).toContain("timeout");
   });
 

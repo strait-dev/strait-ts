@@ -28,7 +28,7 @@ for (const [flavor, make] of FLAVORS) {
   describe(`the ${flavor} client`, () => {
     test("refuses it in every parameter of every operation, and sends nothing", async () => {
       await withApi({}, async (api) => {
-        const client = make({ baseUrl: api.url });
+        const client = make({ apiUrl: api.url });
         let checked = 0;
         for (const operation of Object.values(operations)) {
           const names = [...operation.path.matchAll(PARAMETER)].map(
@@ -60,7 +60,7 @@ for (const [flavor, make] of FLAVORS) {
 
     test("subscribe and waitForRun refuse it", async () => {
       await withApi({}, async (api) => {
-        const client = make({ baseUrl: api.url });
+        const client = make({ apiUrl: api.url });
         for (const wrong of WRONG) {
           for (const call of [
             collect(client.subscribe(RunId(wrong))),

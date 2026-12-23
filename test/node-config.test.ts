@@ -3,9 +3,8 @@
  * is no config file.
  */
 import { describe, expect, test } from "bun:test";
-import { RunId } from "../src/client/ids";
 import type { FetchLike } from "../src/client/promise";
-import { createClientFromEnv, readStraitEnv } from "../src/node/index";
+import { readStraitEnv, registerFromEnv } from "../src/node/index";
 
 describe("the Strait environment", () => {
   test("readStraitEnv reads STRAIT_API_URL, STRAIT_API_KEY, STRAIT_WORKER_ADDR, STRAIT_SIGNING_SECRET and STRAIT_CODE_VERSION", () => {
@@ -48,37 +47,50 @@ describe("the Strait environment", () => {
     );
   });
 
-  test("createClientFromEnv without STRAIT_API_KEY throws with the fix", () => {
-    expect(() => createClientFromEnv({ env: {} })).toThrow(
-      "STRAIT_API_KEY is not set"
-    );
+  test("registerFromEnv without STRAIT_API_KEY rejects with the fix", async () => {
+    const error = await registerFromEnv({
+      url: "http://localhost:3000/api/strait",
+      env: {},
+    }).catch((thrown: unknown) => thrown);
+    expect(String(error)).toContain("STRAIT_API_KEY is not set");
   });
 
-  test("createClientFromEnv makes a v2 client on STRAIT_API_URL with the key", async () => {
-    let url = "";
-    let authorization = "";
-    const fetch: FetchLike = (input, init) => {
-      url = input instanceof Request ? input.url : String(input);
-      authorization =
-        new Headers(
-          input instanceof Request ? input.headers : init?.headers
-        ).get("authorization") ?? "";
-      return Promise.resolve(
-        new Response(JSON.stringify({ status: "ok" }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        })
-      );
+  test("registerFromEnv uses the URL, the key and the timeout of its own environment", async () => {
+    const seen: { url: string; authorization: string | null }[] = [];
+    const answer: FetchLike = (input, init) => {
+      const request = new Request(input, init);
+      seen.push({
+        url: request.url,
+        authorization: request.headers.get("authorization"),
+      });
+      return Promise.resolve(Response.json({ data: [], has_more: false }));
     };
-    const client = createClientFromEnv({
-      env: { STRAIT_API_URL: "https://strait.dev/", STRAIT_API_KEY: "rt_123" },
-      fetch,
+    const register = (over: Record<string, string>, fetch: FetchLike) =>
+      registerFromEnv({
+        url: "http://localhost:3000/api/strait",
+        jobs: [{ slug: "send-email" }],
+        env: {
+          STRAIT_API_URL: "https://strait.dev/",
+          STRAIT_API_KEY: "strait_env",
+          ...over,
+        },
+        fetch,
+      }).catch((thrown: unknown) => thrown);
+    await register({}, answer);
+    expect(seen[0]).toEqual({
+      url: "https://strait.dev/v2/jobs?slug=send-email",
+      authorization: "Bearer strait_env",
     });
-    const response = await client.sdk.heartbeat({
-      path: { run_id: RunId("run-1") },
-    });
-    expect(response).toEqual({ status: "ok" });
-    expect(url).toBe("https://strait.dev/v2/sdk/runs/run-1/heartbeat");
-    expect(authorization).toBe("Bearer rt_123");
+    const late = await register(
+      { STRAIT_TIMEOUT_MS: "1" },
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(new Error("aborted"))
+          );
+        })
+    );
+    expect(late).toMatchObject({ code: "strait.timeout" });
+    expect(String(late)).toContain("within 1 ms");
   });
 });

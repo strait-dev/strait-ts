@@ -38,6 +38,6 @@ const mount = async (options: ServeOptions): Promise<HostSend> => {
 };
 
 hostSuite("Express", { call: "SDK-007", refused: "SDK-025" }, (jobs, secret) =>
-  mount({ jobs, secret })
+  mount({ jobs, signingSecret: secret })
 );
 workflowHostSuite("Express", "SDK-016", mount);

@@ -109,11 +109,11 @@ TS2322: Type 'number' is not assignable to type 'boolean | undefined'.
 ## a misspelled option of the client
 
 ```ts
-export const wrongUrl = createClient({ baseURL: "https://api.strait.dev" });
+export const wrongUrl = createClient({ apiURL: "https://api.strait.dev" });
 ```
 
 ```text
-TS2561: Object literal may only specify known properties, but 'baseURL' does not exist in type 'CreateClientOptions'. Did you mean to write 'baseUrl'?
+TS2561: Object literal may only specify known properties, but 'apiURL' does not exist in type 'CreateClientOptions'. Did you mean to write 'apiUrl'?
 ```
 
 ## a workflow in the list of jobs

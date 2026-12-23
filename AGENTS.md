@@ -90,7 +90,7 @@ import { toCloudflareHandler } from "@strait/ts/serve/cloudflare";
 import { sendWelcomeEmail } from "./jobs";
 
 type Env = { readonly STRAIT_SIGNING_SECRET: string };
-export default toCloudflareHandler((env: Env) => ({ jobs: [sendWelcomeEmail], secret: env.STRAIT_SIGNING_SECRET }));
+export default toCloudflareHandler((env: Env) => ({ jobs: [sendWelcomeEmail], signingSecret: env.STRAIT_SIGNING_SECRET }));
 ```
 
 Express: mount the route before `express.json()`; the signature covers the raw bytes. See `docs/serve.md` for every
@@ -282,7 +282,7 @@ Never print or commit `STRAIT_API_KEY` or `STRAIT_SIGNING_SECRET`.
 
 | You see | Do |
 |---|---|
-| `strait.missing_secret` at start | Set `STRAIT_SIGNING_SECRET`, or `serve({ secret })`. |
+| `strait.missing_secret` at start | Set `STRAIT_SIGNING_SECRET`, or `serve({ signingSecret })`. |
 | 401 `strait.bad_signature` | The secret is not the endpoint's; or a body parser changed the body. |
 | 500 `strait.raw_body_missing` | Mount Strait's route before the JSON body parser. |
 | `strait.not_json` | The output holds a BigInt, NaN, Infinity, a cycle, a Map or a Set: the message says where. |
@@ -294,5 +294,5 @@ Never print or commit `STRAIT_API_KEY` or `STRAIT_SIGNING_SECRET`.
 | `code_changed` | The message names the steps that differ. Move clocks and random values into `step.run`, use `step.patched()` for a change, or deploy it as a new code version. |
 | `Cannot find module '@bufbuild/protobuf'` | Install the worker's peers (see Imports). |
 
-Each error code has a page at `https://docs.strait.dev/errors/<code>`. Moving from an earlier version? Read `docs/migrate-0.8.md`, and
-`docs/migrate-0.7.md` before it when you come from 0.6 or earlier.
+Each error code has a page at `https://docs.strait.dev/errors/<code>`. Moving from 0.7? Read `docs/migrate-0.8.md`.
+From an earlier version? Read `docs/migrate-0.7.md` first.

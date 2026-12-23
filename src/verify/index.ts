@@ -64,7 +64,7 @@ const fixes: Record<
   missing_secret: {
     code: "strait.missing_secret",
     message:
-      "No endpoint signing secret is set. Pass `secret` to serve(), or set STRAIT_SIGNING_SECRET to the secret shown for the endpoint in Strait.",
+      "No endpoint signing secret is set. Pass `signingSecret` to serve(), or set STRAIT_SIGNING_SECRET to the secret shown for the endpoint in Strait.",
   },
   missing_header: {
     code: "strait.missing_signature",
@@ -83,7 +83,7 @@ const fixes: Record<
   bad_signature: {
     code: "strait.bad_signature",
     message:
-      "The signature does not match. Check that `secret` is the endpoint signing secret shown in Strait (during a rotation pass both secrets), and that the body reaches the handler as raw bytes, not parsed and serialized again.",
+      "The signature does not match. Check that the signing secret is the one shown for the endpoint in Strait (during a rotation pass both secrets), and that the body reaches the handler as raw bytes, not parsed and serialized again.",
   },
 };
 

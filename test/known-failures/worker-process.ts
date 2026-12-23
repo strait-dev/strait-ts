@@ -13,7 +13,7 @@ import { goldenServer, makeFakeGateway, server } from "../worker/fake-gateway";
 const noGateway = async () => {
   const worker = createWorker({
     address: "127.0.0.1:1",
-    reconnect: { initialDelayMs: 20, maxDelayMs: 20, jitter: 0 },
+    reconnect: { initialDelay: 20, maxDelay: 20, jitter: 0 },
   });
   worker.start().catch(() => undefined);
   await sleep(400);

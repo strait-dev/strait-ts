@@ -50,7 +50,7 @@ export type FetchLike = (
  * ```ts
  * import { createClient, type CreateClientOptions } from "@strait/ts";
  *
- * const options: CreateClientOptions = { baseUrl: "https://api.strait.dev", apiKey: "strait_..." };
+ * const options: CreateClientOptions = { apiUrl: "https://api.strait.dev", apiKey: "strait_..." };
  * const client = createClient(options);
  * ```
  */
@@ -67,7 +67,7 @@ export interface CreateClientOptions extends ClientOptions {
  * ```ts
  * import { createClient, type StraitClient } from "@strait/ts";
  *
- * const client: StraitClient = createClient({ baseUrl: "https://api.strait.dev", apiKey: "strait_..." });
+ * const client: StraitClient = createClient({ apiUrl: "https://api.strait.dev", apiKey: "strait_..." });
  * const page = await client.runs.list({ query: { status: "failed" } });
  * ```
  */
@@ -93,7 +93,7 @@ export interface StraitClient extends PromiseDomains {
    * most, doubled each time up to 30 seconds, never less than the server's `Retry-After`, and 0.5 seconds again after
    * a message. Messages are not replayed, so the run is read after each reopen and its status is given as a
    * `status_change` message when it changed. It rejects when 10 tries in a row fail, at the first one with
-   * `retry.attempts: 0`, and at once for an error that a new try does not fix, such as 401, 403 or 404.
+   * `retry.maxRetries: 0`, and at once for an error that a new try does not fix, such as 401, 403 or 404.
    *
    * @example
    * ```ts
@@ -120,7 +120,7 @@ export interface StraitClient extends PromiseDomains {
    *
    * @example
    * ```ts
-   * const run = await client.waitForRun(runId, { timeoutMs: 60_000 });
+   * const run = await client.waitForRun(runId, { timeout: "1m" });
    * ```
    */
   readonly waitForRun: (runId: RunId, options?: WaitOptions) => Promise<Run>;
@@ -188,7 +188,7 @@ const fromPromise = <A>(
 /**
  * Creates a client of the Strait REST API. Without options it reads `STRAIT_API_KEY` and `STRAIT_API_URL`. It checks
  * the options at once and throws a {@link StraitError} with code `strait.invalid_config` when one is wrong, or when there
- * is no API key. In a browser it takes no API key: pass `baseUrl`, a route of your server that adds the key.
+ * is no API key. In a browser it takes no API key: pass `apiUrl`, a route of your server that adds the key.
  *
  * @example
  * ```ts

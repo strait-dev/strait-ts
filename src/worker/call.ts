@@ -17,6 +17,7 @@ import {
   Schema,
 } from "effect";
 
+import { durationToMs } from "../duration";
 import type { RunContext } from "../job/promise";
 import type { NotJson } from "../json-output";
 import { jsonOutput, notJsonText } from "../json-output";
@@ -501,9 +502,11 @@ const callTool = Effect.fn("callTool")(function* (
     },
     catch: (error) => failedThrown(error, secretsNow(assignment, deps)),
   });
-  const budgets = [callBudgetMs(assignment, startedMs), tool.timeoutMs].filter(
-    (budget): budget is number => budget !== undefined
-  );
+  // The catalog checked the timeout when the worker started.
+  const budgets = [
+    callBudgetMs(assignment, startedMs),
+    durationToMs(tool.timeout),
+  ].filter((budget): budget is number => budget !== undefined);
   const output = yield* within(
     handler,
     budgets.length === 0 ? undefined : Math.min(...budgets),

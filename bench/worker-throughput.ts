@@ -20,7 +20,7 @@ const worker = createWorker({
   apiKey: "sk_bench",
   transport: gateway.transport,
   slots: SLOTS,
-  heartbeatIntervalMs: 60_000,
+  heartbeatInterval: 60_000,
   jobs: [{ slug: "echo", run: (input: unknown) => input }],
 });
 const starting = worker.start();
