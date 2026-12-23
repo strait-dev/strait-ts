@@ -12,6 +12,11 @@ import { paginateEffect } from "../composition/paginate";
 import { subscribeEffect } from "../composition/subscribe";
 import { triggerAndWaitEffect } from "../composition/trigger-and-wait";
 import { waitForRunEffect } from "../composition/wait";
+import type { AnyApp } from "../definition/app";
+import type { Calls } from "../trigger/calls";
+import { makeApp, makeCalls, targetOf } from "../trigger/calls";
+import type { EffectTypedCalls } from "../trigger/effect-types";
+import type { JobTriggerOptions } from "../trigger/types";
 import type { EffectDomains } from "./_generated/effect-domains";
 import { operations } from "./_generated/operations";
 import type { Operations, Run } from "./_generated/types";
@@ -82,7 +87,10 @@ export interface EffectHelpers {
  * });
  * ```
  */
-export interface EffectClient extends EffectDomains, EffectHelpers {}
+export interface EffectClient<A extends AnyApp | undefined = undefined>
+  extends EffectDomains,
+    EffectHelpers,
+    EffectTypedCalls<A> {}
 
 type AnyMethod = (input?: CallInput) => Effect.Effect<unknown, StraitError>;
 
@@ -102,6 +110,38 @@ export const buildDomains = (
     }
   }
   return domains;
+};
+
+/** The typed calls as the Effect client has them. Their types say what the definitions say. */
+const typedCalls = (calls: Calls): EffectTypedCalls<undefined> => {
+  const typed = {
+    app: makeApp((target) => ({
+      run: (id: RunId) => calls.run(target, id),
+      trigger: (input: unknown, options?: JobTriggerOptions) =>
+        calls.trigger(target, input, options),
+    })),
+    run: (definition: unknown, id: RunId) => {
+      const handle = Effect.map(targetOf(definition, "client.run"), (target) =>
+        calls.run(target, id)
+      );
+      return {
+        id,
+        messages: Stream.unwrap(Effect.map(handle, ({ messages }) => messages)),
+        output: (options?: WaitOptions) =>
+          Effect.flatMap(handle, ({ output }) => output(options)),
+      };
+    },
+    sendEvent: calls.sendEvent,
+    trigger: (
+      definition: unknown,
+      input: unknown,
+      options?: JobTriggerOptions
+    ) =>
+      Effect.flatMap(targetOf(definition, "client.trigger"), (target) =>
+        calls.trigger(target, input, options)
+      ),
+  };
+  return typed as unknown as EffectTypedCalls<undefined>;
 };
 
 /** Builds the Effect client from settings that were checked, on an `HttpClient`. */
@@ -128,7 +168,8 @@ export const clientFromSettings = (
         Stream.provideService(HttpClient.HttpClient, http)
       ),
   };
-  return { ...domains, ...helpers };
+  const rest = { ...domains, ...helpers };
+  return { ...rest, ...typedCalls(makeCalls(rest)) };
 };
 
 /**
@@ -148,11 +189,12 @@ export const clientFromSettings = (
  * }).pipe(Effect.provide([FetchHttpClient.layer, SecureRandom.layerWebCrypto]));
  * ```
  */
-export const makeClient = Effect.fn("makeClient")(function* (
-  options: ClientOptions = {}
-) {
+export const makeClient = Effect.fn("makeClient")(function* <
+  A extends AnyApp | undefined = undefined,
+>(options: ClientOptions = {}) {
   const settings = yield* resolveSettings(options);
   const http = yield* HttpClient.HttpClient;
   const random = yield* SecureRandom.SecureRandom;
-  return clientFromSettings(settings, http, random);
+  // The app is a type only: a client is the same whatever it is.
+  return clientFromSettings(settings, http, random) as EffectClient<A>;
 });

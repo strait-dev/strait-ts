@@ -114,4 +114,19 @@ export {
   type ToolOptions,
 } from "./tools/define";
 export type { ToolSchema } from "./tools/types";
+export type {
+  JobTriggerOptions,
+  RemoteApp,
+  RemoteDefinition,
+  RemoteError,
+  RunHandle,
+  RunMessage,
+  RunResult,
+  SendEventOptions,
+  SentEvent,
+  StartedRun,
+  Triggered,
+  TriggerOptions,
+  WaitingTrigger,
+} from "./trigger/types";
 export * from "./workflow/index";

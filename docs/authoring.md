@@ -79,6 +79,7 @@ export type App = typeof app;
 export const POST = serve({ jobs: app.jobs, workflows: app.workflows });
 ```
 
+`createClient<App>()` triggers by slug with that type alone: see [Trigger runs](./client.md#with-only-the-type-of-the-app).
 [Events](./workflows.md#events) says what `defineEvent` gives.
 
 ## The run context

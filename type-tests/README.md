@@ -13,7 +13,7 @@
 | T5 | A wrong value from the network gives a typed error | `test/wire-values.test.ts` |
 | T6 | No cast, `any` or `@ts-` comment in the guides, templates, examples and agent tasks | `scripts/types/files.ts` |
 | T7 | Every entry compiles in strict projects with `skipLibCheck: false` and `declaration: true`, on the oldest and the newest TypeScript | `entries/`, `examples/shop` |
-| T8 | 300 jobs in one app typecheck in 1 second, and 12 common mistakes give a short error | `scripts/types/speed.ts`, `messages/` |
+| T8 | 300 jobs in one app typecheck in 1 second, and 15 common mistakes give a short error | `scripts/types/speed.ts`, `messages/` |
 
 T4 and T5 at run time are part of `bun test`.
 

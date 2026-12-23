@@ -1,5 +1,5 @@
 /**
- * T8: 12 mistakes a customer makes often. `bun run check:types --write` saves what the compiler says of each in
+ * T8: 15 mistakes a customer makes often. `bun run check:types --write` saves what the compiler says of each in
  * `saved.md`, and the check fails when a text changes or is too long to read.
  */
 import { CardDeclined, checkout, reserveStock, sendReceipt } from "@shop/jobs";
@@ -46,5 +46,14 @@ export const wrongUrl = createClient({ baseURL: "https://api.strait.dev" });
 
 //# a workflow in the list of jobs
 export const wrongList = serve({ jobs: [checkout] });
+
+//# a slug given to trigger in place of a job
+export const slugOfAJob = createClient().trigger("send-receipt", { orderId: "o_1", email: "a@example.com" });
+
+//# a job option in the trigger of a workflow
+export const jobOption = createClient().trigger(reserveStock, { orderId: "o_1", items: [] }, { tags: { from: "web" } });
+
+//# a client that was given a job in place of the type of an app
+export const jobAsApp = createClient<typeof sendReceipt>();
 
 export const used = [ctx, defineWorkflow];

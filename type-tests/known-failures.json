@@ -12,24 +12,6 @@
     "until": "phase 2"
   },
   {
-    "id": "client.trigger-and-wait",
-    "state": "not-exact",
-    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
-    "id": "client.wait-for-run",
-    "state": "not-exact",
-    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
-    "id": "client.subscribe",
-    "state": "not-exact",
-    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
     "id": "test-job.error.data",
     "state": "not-exact",
     "why": "The test helpers do not carry the declared errors, the outputs of children and the payloads of events.",
@@ -42,55 +24,7 @@
     "until": "phase 2"
   },
   {
-    "id": "effect.client.trigger.wrong-input",
-    "state": "accepted",
-    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
-    "id": "effect.client.send-event.wrong-payload",
-    "state": "accepted",
-    "why": "An event has no definition: its key is any string and its payload `unknown`.",
-    "until": "phase 2"
-  },
-  {
     "id": "promise.test-workflow.wrong-event-payload",
-    "state": "accepted",
-    "why": "An event has no definition: its key is any string and its payload `unknown`.",
-    "until": "phase 2"
-  },
-  {
-    "id": "promise.client.trigger.unknown-slug",
-    "state": "accepted",
-    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
-    "id": "promise.client.trigger.wrong-input",
-    "state": "accepted",
-    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
-    "id": "promise.client.trigger-and-wait.misspelled-output-field",
-    "state": "twin-refused",
-    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
-    "id": "promise.client.workflow-trigger.wrong-input",
-    "state": "accepted",
-    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
-    "id": "promise.client.send-event.misspelled-event",
-    "state": "accepted",
-    "why": "An event has no definition: its key is any string and its payload `unknown`.",
-    "until": "phase 2"
-  },
-  {
-    "id": "promise.client.send-event.wrong-payload",
     "state": "accepted",
     "why": "An event has no definition: its key is any string and its payload `unknown`.",
     "until": "phase 2"
@@ -117,12 +51,6 @@
     "id": "react.use-run-status.misspelled-output-field",
     "state": "twin-refused",
     "why": "The hooks take no app type: any id, any payload, an `unknown` result.",
-    "until": "phase 2"
-  },
-  {
-    "id": "public.unknown.RunStreamMessage.result",
-    "state": "public",
-    "why": "The REST client knows no job: it takes any id and payload and gives an `unknown` result.",
     "until": "phase 2"
   },
   {

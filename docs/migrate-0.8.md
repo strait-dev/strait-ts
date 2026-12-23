@@ -82,8 +82,26 @@ passed the wait. If you send events without a payload, make the schema take `nul
   and `ErrorOf`, or take any one as `AnyJob` or `AnyWorkflow`.
 - `JobTarget` and `TargetErrors` are gone.
 
+## The client
+
+The REST calls are as they were. For your own jobs, workflows and events there are typed calls:
+
+```ts fragment
+// 0.7
+const run = await client.triggerAndWait({ path: { job_id: JobId("job_01HX8BQNP4") }, body: { payload: input } });
+const output = Receipt.parse(run.result);
+await client.events.send({ body: { key: `order.${orderId}.approved`, payload: { by } } });
+
+// 0.8
+const output = await (await client.trigger(sendReceipt, input)).output();
+await client.sendEvent(approved({ orderId }), { by });
+```
+
+They need no id: the client finds the job by its slug. See [Trigger runs](./client.md).
+
 ## New
 
+- [`createClient<App>()`](./client.md#with-only-the-type-of-the-app) triggers by slug, with only the type of an app.
 - [`defineApp`](./authoring.md#one-value-for-the-whole-service) puts the jobs, workflows and events of a service in one
   value, and refuses two of one slug.
 - An error about a step, such as `strait.invalid_step`, shows your line first in its stack.

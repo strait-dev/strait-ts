@@ -6,6 +6,7 @@
 
 - [AGENTS.md](./AGENTS.md): How to do the common tasks right the first time. Read it first.
 - [docs/authoring.md](./docs/authoring.md): Define jobs: slug, input schema, handler, the run context, declared errors.
+- [docs/client.md](./docs/client.md): Trigger jobs and workflows, read their runs and send events, all typed.
 - [docs/serve.md](./docs/serve.md): Serve jobs and workflows over HTTPS on every host, and verify signed requests.
 - [docs/worker.md](./docs/worker.md): Run jobs and workflows from a long-lived worker over a gRPC stream.
 - [docs/workflows.md](./docs/workflows.md): Durable workflows: steps, sleeps, events, child runs, parallel branches.
@@ -112,6 +113,13 @@ Strait runs your code on your infrastructure. Two modes:
   - `drain()` stops new calls, waits for running ones up to `drainTimeoutMs` and waits for `drain_confirmed`.
 - `defineTool({ name, input, output, describe?, hiddenFields?, timeoutMs? }, (input, ctx) => output)` (import from `@strait/ts`): a typed tool; `input` and `output` take any Standard Schema library or an Effect `Schema`. Pass tools to `createWorker({ tools, codeVersion? })`: the worker checks them at start (`tool_catalog_invalid` for a repeated name, a name a model provider refuses, an input that is not an object, a hidden field the input lacks, or a size over the limits) and sends the catalog, with the input's JSON Schema from Standard JSON Schema, after `connected`.
   - A call whose job slug is a tool's name runs the tool: the input is checked first (`NON_RETRYABLE`, with field paths), the output after (`strait.tool_output_invalid`, no output sent); a throw is `JOB_ERROR`; `ctx.signal` aborts at the tool's timeout and on cancel; `ctx.idempotencyKey` is the same on every attempt.
+
+## Typed Calls
+
+- `client.trigger(definition, input, options?)`: starts a run of a job or a workflow. Gives `{ started: true, id, output(), result(), messages() }`; with `debounceKey` or `batchKey` it may be `{ started: false, waitsFor }`
+- `client.run(definition, runId)`: the same run handle for a run that exists
+- `client.sendEvent(event(params), payload, { dedupeKey? })`: sends an event of `defineEvent`
+- `createClient<App>().app.jobs[slug]` and `.app.workflows[slug]`: `trigger(input, options?)` and `run(runId)`, for code that has only the type of `defineApp`
 
 ## Composition Helpers
 

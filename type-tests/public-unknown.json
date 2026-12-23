@@ -94,8 +94,9 @@
     ]
   },
   {
-    "reason": "The raw wire of the run API, the journal and the recorder, below the typed layer.",
+    "reason": "The raw wire of the REST client and the run API, the journal and the recorder, below the typed layer.",
     "paths": [
+      "RunStreamMessage.result",
       "RunApiShape.complete.result",
       "RunApiShape.setData.value",
       "RunApiShape.setMemory.value",
@@ -131,6 +132,12 @@
     "paths": [
       "UseSSEOptions.onMessage.data",
       "useSSE"
+    ]
+  },
+  {
+    "reason": "The data of a declared error for a reader with only the type of the app. Its schema is not there to check it.",
+    "paths": [
+      "RemoteError.data"
     ]
   },
   {

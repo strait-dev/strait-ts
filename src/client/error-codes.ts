@@ -72,6 +72,9 @@ export const SDK_ERROR_CODES = [
   "strait.http_status",
   "strait.already_finished",
   "strait.missing_run_token",
+  "strait.run_failed",
+  "strait.trigger_waits",
+  "strait.invalid_output",
   "strait.replay_exhausted",
   "strait.replay_mismatch",
 ] as const;
@@ -145,6 +148,12 @@ const FIXES: Readonly<Record<string, string>> = {
     "complete() or fail() was already called for this attempt. Call one of them once.",
   "strait.missing_run_token":
     "Forward every X-* and Strait-* header of the call to serve() unchanged: check the proxy, load balancer or host in front of it.",
+  "strait.run_failed":
+    "Read the run with client.runs.get or in the dashboard. To get the error of the code typed, declare it with defineError and list it in errors.",
+  "strait.trigger_waits":
+    "Do not trigger again: the run starts when the window ends. Pass debounceKey or batchKey, so the types say that there may be no run yet.",
+  "strait.invalid_output":
+    "The code that ran has another output schema than the one that reads it. Deploy both with the same definition.",
   "strait.replay_exhausted":
     "The code under test sends more requests than the recording has. Record it again with createRecordingFetch.",
   "strait.replay_mismatch":

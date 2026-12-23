@@ -7,6 +7,15 @@
 import { Cause, ConfigProvider, Effect, Exit, Layer } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { FetchHttpClient, HttpClient } from "effect/http";
+import type { AnyApp } from "../definition/app";
+import type { AnyHandle, AnyTriggered, Calls } from "../trigger/calls";
+import { makeApp, makeCalls, targetOf } from "../trigger/calls";
+import type {
+  JobTriggerOptions,
+  RunHandle,
+  TypedCalls,
+} from "../trigger/types";
+import { WorkflowError } from "../workflow/authoring/workflow-error";
 import type { PromiseDomains } from "./_generated/domains";
 import type { Operations, Run } from "./_generated/types";
 import { callerOf } from "./caller";
@@ -71,7 +80,9 @@ export interface CreateClientOptions extends ClientOptions {
  * const page = await client.runs.list({ query: { status: "failed" } });
  * ```
  */
-export interface StraitClient extends PromiseDomains {
+export interface StraitClient<A extends AnyApp | undefined = undefined>
+  extends PromiseDomains,
+    TypedCalls<A> {
   /**
    * Every item of a list operation, page after page.
    *
@@ -185,6 +196,73 @@ const fromPromise = <A>(
           }),
   });
 
+/** A run of the Promise API. `result` gives the error of the run as a value; one of reading it rejects. */
+const handleOf = (run: AnyHandle): RunHandle<unknown, WorkflowError> => {
+  const handle: RunHandle<unknown, WorkflowError> = {
+    id: run.id,
+    messages: () => iterate(run.messages, callerOf(handle.messages)),
+    output: (options) =>
+      runPromise(run.output(options), callerOf(handle.output)),
+    result: (options) =>
+      runPromise(
+        run.output(options).pipe(
+          Effect.map((output) => ({ ok: true, output }) as const),
+          Effect.catch((error) =>
+            error instanceof WorkflowError || error.code === "strait.run_failed"
+              ? Effect.succeed({ ok: false, error } as const)
+              : Effect.fail(error)
+          )
+        ),
+        callerOf(handle.result)
+      ),
+  };
+  return handle;
+};
+
+const triggeredOf = (triggered: AnyTriggered) =>
+  triggered.started
+    ? { ...handleOf(triggered), started: true as const }
+    : triggered;
+
+/** The typed calls of the Promise client. Their types say what the definitions say. */
+const typedCalls = (calls: Calls): TypedCalls<undefined> => {
+  const typed = {
+    app: makeApp((target) => {
+      const remote = {
+        run: (id: RunId) => handleOf(calls.run(target, id)),
+        trigger: (input: unknown, options?: JobTriggerOptions) =>
+          runPromise(
+            Effect.map(calls.trigger(target, input, options), triggeredOf),
+            callerOf(remote.trigger)
+          ),
+      };
+      return remote;
+    }),
+    run: (definition: unknown, id: RunId) =>
+      handleOf(
+        calls.run(
+          runSync(targetOf(definition, "strait.run"), callerOf(typed.run)),
+          id
+        )
+      ),
+    sendEvent: (...sent: Parameters<Calls["sendEvent"]>) =>
+      runPromise(calls.sendEvent(...sent), callerOf(typed.sendEvent)),
+    trigger: (
+      definition: unknown,
+      input: unknown,
+      options?: JobTriggerOptions
+    ) =>
+      runPromise(
+        targetOf(definition, "strait.trigger").pipe(
+          Effect.flatMap((target) => calls.trigger(target, input, options)),
+          Effect.map(triggeredOf)
+        ),
+        callerOf(typed.trigger)
+      ),
+  };
+  return typed as unknown as TypedCalls<undefined>;
+};
+
 /**
  * Creates a client of the Strait REST API. Without options it reads `STRAIT_API_KEY` and `STRAIT_API_URL`. It checks
  * the options at once and throws a {@link StraitError} with code `strait.invalid_config` when one is wrong, or when there
@@ -198,9 +276,9 @@ const fromPromise = <A>(
  * const run = await client.runs.get({ path: { run_id: runId } });
  * ```
  */
-export const createClient = (
+export const createClient = <A extends AnyApp | undefined = undefined>(
   options: CreateClientOptions = {}
-): StraitClient => {
+): StraitClient<A> => {
   const settings = runSync(
     resolveSettings(options).pipe(
       // The environment as it is now, not as it was when the process first read it.
@@ -213,7 +291,10 @@ export const createClient = (
   );
   const [http, random] = services(options.fetch);
   const client = clientFromSettings(settings, http, random);
-  const helpers: Omit<StraitClient, keyof PromiseDomains> = {
+  const helpers: Omit<
+    StraitClient,
+    keyof PromiseDomains | keyof TypedCalls<A>
+  > = {
     paginate: (list, input) =>
       iterate(
         client.paginate((page) => fromPromise(() => list(page)), input),
@@ -232,5 +313,9 @@ export const createClient = (
     subscribe: (runId) =>
       iterate(client.subscribe(runId), callerOf(helpers.subscribe)),
   };
-  return { ...toPromiseDomains(client), ...helpers };
+  return {
+    ...toPromiseDomains(client),
+    ...helpers,
+    ...typedCalls(makeCalls(client)),
+  } as StraitClient<A>;
 };

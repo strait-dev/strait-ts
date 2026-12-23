@@ -133,6 +133,22 @@ export type {
   StandardSchemaV1,
 } from "../standard-schema";
 export { inputJsonSchema } from "../tools/schema";
+export type {
+  EffectRemoteApp as RemoteApp,
+  EffectRemoteDefinition as RemoteDefinition,
+  EffectRunHandle as RunHandle,
+  EffectStartedRun as StartedRun,
+  EffectTriggered as Triggered,
+} from "../trigger/effect-types";
+export type {
+  JobTriggerOptions,
+  RemoteError,
+  RunMessage,
+  SendEventOptions,
+  SentEvent,
+  TriggerOptions,
+  WaitingTrigger,
+} from "../trigger/types";
 export {
   type AnyDeclaredError,
   type DeclaredErrorArgs,

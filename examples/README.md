@@ -36,10 +36,10 @@ Snippets for capabilities that aren't tied to a host. The `serve-express` exampl
 import { createClient } from "@strait/ts";
 
 const client = createClient();
-const run = await client.jobs.trigger({ path: { job_id: jobId }, body: { payload: { sku: "ABC" } } });
+const run = await client.trigger(reserveStock, { sku: "ABC" });
 
-for await (const message of client.subscribe(run.id)) {
-  console.log(message.type, message.status);
+for await (const message of run.messages()) {
+  console.log(message.status, message.output);
 }
 ```
 

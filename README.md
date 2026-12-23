@@ -123,31 +123,32 @@ curl -X POST https://api.strait.dev/v2/jobs/$JOB_ID/trigger \
   -d '{"payload":{"text":"long article text"}}'
 ```
 
-Or programmatically:
+Or from code, with the job itself:
 
 ```ts
-import { createClient, JobId } from "@strait/ts";
+import { createClient } from "@strait/ts";
+import { summarize } from "./jobs";
 
-const client = createClient(); // reads STRAIT_API_KEY and STRAIT_API_URL
-const jobId = JobId("job_01HX8BQNP4");
-const body = { payload: { text: "long article text" } };
-const run = await client.jobs.trigger({ path: { job_id: jobId }, body });
-const ended = await client.triggerAndWait({ path: { job_id: jobId }, body });
+const strait = createClient(); // reads STRAIT_API_KEY and STRAIT_API_URL
+const run = await strait.trigger(summarize, { text: "long article text" });
+const { summary } = await run.output();
 ```
 
-A call to an operation that takes an `Idempotency-Key` gets one when you give
-none, and keeps it on every retry, so a retry never runs a job twice. Stream a run until it ends:
+The input and the output have the types of the job. `strait.trigger` takes a workflow too, `strait.sendEvent` sends an event,
+and `createClient<App>().app.jobs.summarize.trigger(...)` needs only the type of your app. See
+[`docs/client.md`](./docs/client.md).
+
+Every operation of the REST API is a method as well, such as `strait.runs.list()`. A call to an operation that takes an
+`Idempotency-Key` gets one when you give none, and keeps it on every retry, so a retry never runs a job twice. Follow a
+run until it ends:
 
 ```ts fragment
-// A debounced or batched trigger starts no run yet, so `run.id` can be missing.
-if (run.id !== undefined) {
-  for await (const message of client.subscribe(run.id)) {
-    console.log(message.type, message.status);
-  }
+for await (const message of run.messages()) {
+  console.log(message.status, message.output);
 }
 ```
 
-`subscribe` opens the stream again after a drop. The pause before it is at most 0.5 seconds, doubles up to 30 seconds,
+`messages`, and `strait.subscribe(runId)` below it, open the stream again after a drop. The pause before it is at most 0.5 seconds, doubles up to 30 seconds,
 starts again after a message, and is never shorter than the server's `Retry-After`. Strait replays no message, so the
 run is read after each reopen, and its status comes as a `status_change` message when it changed. The loop throws after
 10 tries in a row that failed (the first one with `retry: { attempts: 0 }`), and at once for 401, 403 or 404. Leaving
