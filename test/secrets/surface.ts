@@ -18,6 +18,7 @@ import {
   createClient,
   defineError,
   defineJob,
+  defineTool,
   defineWorkflow,
 } from "../../src/index";
 import { serve } from "../../src/serve/index";
@@ -27,7 +28,7 @@ import {
   ErrorCode,
   TaskAssignmentSchema,
 } from "../../src/worker/_generated/worker/v1/worker_pb";
-import { createWorker, defineTool } from "../../src/worker/index";
+import { createWorker } from "../../src/worker/index";
 import type * as Wire from "../../src/workflow/protocol/wire";
 import type { CallOptions } from "../serve/harness";
 import { signedRequest } from "../serve/harness";
@@ -184,7 +185,7 @@ const worker = async (hearsNotices: boolean): Promise<void> => {
     workerId: "worker-1",
     hostname: "test",
     metadata: { team: header },
-    reconnect: { initialDelayMs: 1, maxDelayMs: 2, jitter: 0, maxAttempts: 2 },
+    reconnect: { initialDelay: 1, maxDelay: 2, jitter: 0, maxAttempts: 2 },
     // Left out, a notice goes where the SDK sends it by itself.
     onNotice: hearsNotices
       ? (notice: unknown) => {
@@ -328,7 +329,7 @@ const serveSurface = async (): Promise<void> => {
     header,
   ];
   const options = {
-    secret: PLANTED["signing secret"],
+    signingSecret: PLANTED["signing secret"],
     apiUrl,
     env: { STRAIT_API_KEY: PLANTED["API key"] },
     jobs: jobsWith(known),
@@ -383,10 +384,14 @@ const serveSurface = async (): Promise<void> => {
   await send(
     "development without a secret",
     { job: "throws", signature: null },
-    serve({ ...options, secret: undefined, env: { NODE_ENV: "development" } })
+    serve({
+      ...options,
+      signingSecret: undefined,
+      env: { NODE_ENV: "development" },
+    })
   );
   await doing("no secret in production", () =>
-    serve({ ...options, secret: undefined, env: {} })
+    serve({ ...options, signingSecret: undefined, env: {} })
   );
   // A JSON parser took the raw body: the one place where serve() writes to the console itself.
   await toNextPagesHandler(options)(
@@ -435,10 +440,10 @@ const client = async (): Promise<void> => {
     };
   for (const [what, answer] of Object.entries(answers)) {
     const options = {
-      baseUrl: "https://api.strait.test",
+      apiUrl: "https://api.strait.test",
       apiKey: PLANTED["API key"],
       headers: { "x-custom": header },
-      retry: { attempts: 1, maxDelayMs: 1 },
+      retry: { maxRetries: 1, maxDelay: 1 },
     };
     const fetch = async () => answer();
     const promises = createClient({ ...options, fetch });
@@ -448,7 +453,7 @@ const client = async (): Promise<void> => {
     );
     await doing(`get: ${what}`, () => promises.runs.get({ path: run }));
     // Without retries, or it would try a stream that fails for a minute and more.
-    const once = createClient({ ...options, retry: { attempts: 0 }, fetch });
+    const once = createClient({ ...options, retry: { maxRetries: 0 }, fetch });
     await doing(`subscribe: ${what}`, async () => {
       for await (const message of once.subscribe(run.run_id)) {
         ran.push(typeof message);
@@ -475,7 +480,7 @@ const client = async (): Promise<void> => {
     await doing(`trigger in Effect: ${what}`, () => Effect.runPromise(program));
   }
   const usable = createClient({
-    baseUrl: apiUrl,
+    apiUrl,
     apiKey: PLANTED["API key"],
     headers: { "x-custom": header },
   });
@@ -486,7 +491,7 @@ const client = async (): Promise<void> => {
     })
   );
   await doing("a base URL that cannot be read", () =>
-    createClient({ baseUrl: "not a url", apiKey: PLANTED["API key"] })
+    createClient({ apiUrl: "not a url", apiKey: PLANTED["API key"] })
   );
 };
 
@@ -560,7 +565,7 @@ const ai = async (): Promise<void> => {
   for (const fails of [false, true]) {
     const handler = serve({
       jobs: [job(fails)],
-      secret: PLANTED["signing secret"],
+      signingSecret: PLANTED["signing secret"],
       apiUrl,
       env: {},
     });

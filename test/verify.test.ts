@@ -257,7 +257,7 @@ describe("the verifier rows", () => {
 
   test("SDK-058: the same signed job call sent twice runs twice and the handler gets the same idempotency key", async () => {
     const { job, calls } = recordingJob("j", () => "ok");
-    const handler = serve({ jobs: [job], secret: HARNESS_SECRET });
+    const handler = serve({ jobs: [job], signingSecret: HARNESS_SECRET });
     const call = await signedCall({ job: "j" });
     for (let i = 0; i < 2; i += 1) {
       // biome-ignore lint/performance/noAwaitInLoops: sequential by design
@@ -302,7 +302,7 @@ describe("the verifier rows", () => {
 
   test("SDK-059: serve() takes a call whose new signature it cannot check yet by its X-Strait-Signature-Previous", async () => {
     const { job, calls } = recordingJob("j", () => "ok");
-    const handler = serve({ jobs: [job], secret: HARNESS_SECRET });
+    const handler = serve({ jobs: [job], signingSecret: HARNESS_SECRET });
     const call = await signedCall({ job: "j", secret: "whsec_brand_new" });
     const send = (headers: Record<string, string>) =>
       handler(

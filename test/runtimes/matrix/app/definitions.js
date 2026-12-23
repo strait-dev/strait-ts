@@ -27,7 +27,7 @@ export const workflows = [
 export const optionsFrom = (env) => ({
   jobs,
   workflows,
-  secret: env.STRAIT_SIGNING_SECRET,
+  signingSecret: env.STRAIT_SIGNING_SECRET,
   apiUrl: env.STRAIT_API_URL,
   codeVersion: env.STRAIT_CODE_VERSION,
 });

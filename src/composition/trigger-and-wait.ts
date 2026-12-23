@@ -9,7 +9,7 @@ import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import type { RunId } from "../client/ids";
 import type { WaitOptions } from "../client/types";
-import { waitForRunEffect } from "./wait";
+import { waitForRunWithin, waitTimes } from "./wait";
 
 /** Triggers a job, then reads its run until it ends. A trigger that is held in a window or a batch has no run to wait for. */
 export const triggerAndWaitEffect = Effect.fn("triggerAndWait")(function* <R>(
@@ -22,6 +22,8 @@ export const triggerAndWaitEffect = Effect.fn("triggerAndWait")(function* <R>(
   input: Operations["trigger-job"]["input"],
   options?: WaitOptions
 ) {
+  // Before the trigger: a wrong option starts no run.
+  const times = yield* waitTimes(options);
   const triggered = yield* trigger(input);
   if (triggered.id === undefined || triggered.id === "") {
     return yield* straitError(
@@ -30,5 +32,5 @@ export const triggerAndWaitEffect = Effect.fn("triggerAndWait")(function* <R>(
       { field: "body" }
     );
   }
-  return yield* waitForRunEffect(getRun, triggered.id, options);
+  return yield* waitForRunWithin(getRun, triggered.id, times);
 });

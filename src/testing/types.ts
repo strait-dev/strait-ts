@@ -3,6 +3,7 @@
  *
  * @module
  */
+import type { Duration } from "../duration";
 import type { WorkflowRetry } from "../register/request";
 import type { AnyWorkflow, Jsonified } from "../workflow/authoring/types";
 
@@ -337,7 +338,7 @@ export interface TestRun<Output> {
    * run waits for when left out. Sleeps whose time came end, event waits whose timeout came give `null`, failed
    * tries and calls whose time came are tried again, and the run goes on.
    */
-  readonly advance: (by?: number | string) => Promise<TestOutcome<Output>>;
+  readonly advance: (by?: Duration) => Promise<TestOutcome<Output>>;
   /**
    * Arms a crash of the next call, as a process that dies at that point. Strait counts the call as failed, and the
    * next call goes on from what was saved.

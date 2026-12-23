@@ -4,11 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev",
     "build": "next build",
+    "dev": "next dev",
+    "register": "bun run scripts/register.ts",
     "start": "next start",
-    "typecheck": "tsc --noEmit",
-    "register": "bun run scripts/register.ts"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@strait/ts": "^0.7.0",

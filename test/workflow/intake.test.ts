@@ -30,7 +30,7 @@ describe("serve() and a workflow call it must not run", () => {
           return 1;
         }),
       ],
-      secret: WORKFLOW_SECRET,
+      signingSecret: WORKFLOW_SECRET,
       apiUrl: STRAIT_API,
       codeVersion: baseCall.code_version,
     });

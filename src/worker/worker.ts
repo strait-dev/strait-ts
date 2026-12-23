@@ -79,18 +79,8 @@ import type {
 } from "./workflow";
 import { WorkflowCalls } from "./workflow";
 
-/**
- * The reconnect curve: exponential from `initialDelayMs` to `maxDelayMs`, with symmetric jitter.
- *
- * @example
- * ```ts
- * import { createWorker, type ReconnectConfig } from "@strait/ts/worker";
- *
- * const reconnect: ReconnectConfig = { initialDelayMs: 500, maxDelayMs: 60_000, jitter: 0.25, maxAttempts: 20 };
- * const worker = createWorker({ jobs: [], reconnect });
- * ```
- */
-export interface ReconnectConfig {
+/** The reconnect curve, in milliseconds: exponential from `initialDelayMs` to `maxDelayMs`, with symmetric jitter. */
+export interface ReconnectCurve {
   readonly initialDelayMs: number;
   /** 0.25 spreads each delay by up to 25% both ways. */
   readonly jitter: number;
@@ -100,7 +90,7 @@ export interface ReconnectConfig {
 }
 
 /** The default reconnect curve: 250 ms, 500 ms, 1 s, ... up to 30 s, jitter 25%. */
-export const DEFAULT_RECONNECT: ReconnectConfig = {
+export const DEFAULT_RECONNECT: ReconnectCurve = {
   initialDelayMs: 250,
   maxDelayMs: 30_000,
   jitter: 0.25,
@@ -110,7 +100,7 @@ export const DEFAULT_RECONNECT: ReconnectConfig = {
 /** The delay before reconnect attempt `attempt` (0 first), for a random value in [0, 1). */
 export const reconnectDelayMs = (
   attempt: number,
-  config: ReconnectConfig,
+  config: ReconnectCurve,
   random: number
 ): number => {
   const raw = config.initialDelayMs * 2 ** Math.max(0, attempt);
@@ -172,7 +162,7 @@ export interface WorkerConfig {
   /** Told when the gateway asks for an upgrade or refuses a message. */
   readonly onNotice: (notice: WorkerNotice) => void;
   readonly queues: readonly string[];
-  readonly reconnect: ReconnectConfig;
+  readonly reconnect: ReconnectCurve;
   readonly runContext: JobCallDeps["runContext"];
   readonly sdkVersion: string;
   readonly secrets: JobCallDeps["secrets"];
@@ -1151,7 +1141,7 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
           log({
             level: "warn",
             event: "notice",
-            message: `The drain took longer than drainTimeoutMs (${config.drainTimeoutMs} ms): the worker stopped ${late} of its calls, and Strait gives them to another attempt`,
+            message: `The drain took longer than drainTimeout (${config.drainTimeoutMs} ms): the worker stopped ${late} of its calls, and Strait gives them to another attempt`,
           });
         }
         return FiberMap.clear(callFibers);

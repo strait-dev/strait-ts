@@ -6,15 +6,48 @@
  */
 import { Effect } from "effect";
 
+import type { Duration, DurationRange } from "../duration";
+import { LONGEST_TIMER_MS, readDuration } from "../duration";
+import { renamedOption } from "../renamed";
 import type { WorkerError } from "./errors";
 import { configError } from "./errors";
-import type { ReconnectConfig } from "./worker";
+import type { ReconnectCurve } from "./worker";
 import { DEFAULT_RECONNECT } from "./worker";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const HEADER_TEXT = /^[\u0021-\u007e]+$/u;
-/** The longest delay of a timer in JavaScript. */
-const LONGEST_TIMER_MS = 2_147_483_647;
+
+/**
+ * When a worker connects again: after a delay that doubles from `initialDelay` to `maxDelay`, with symmetric jitter.
+ *
+ * @example
+ * ```ts
+ * import { createWorker, type ReconnectConfig } from "@strait/ts/worker";
+ *
+ * const reconnect: ReconnectConfig = { initialDelay: "500ms", maxDelay: "1m", jitter: 0.25, maxAttempts: 20 };
+ * const worker = createWorker({ jobs: [], reconnect });
+ * ```
+ */
+export interface ReconnectConfig {
+  /** The first delay. Default: `"250ms"`. */
+  readonly initialDelay?: Duration | undefined;
+  /** 0.25, the default, spreads each delay by up to 25% both ways. */
+  readonly jitter?: number | undefined;
+  /** Stop with `reconnects_exhausted` after this many failed streams in a row. Left out, it tries for ever. */
+  readonly maxAttempts?: number | undefined;
+  /** The longest delay. Default: `"30s"`. */
+  readonly maxDelay?: Duration | undefined;
+}
+
+/** Refuses the names the options had before 0.8.0, which would be ignored in silence. */
+export const checkRenamed = (
+  options: object
+): Effect.Effect<void, WorkerError> => {
+  const renamed = renamedOption("worker", options, "The worker");
+  return renamed === undefined
+    ? Effect.void
+    : Effect.fail(configError(renamed.what, renamed.fix));
+};
 
 /** Checks that the API key can go in a header, which a line break or a space at its end cannot. */
 export const checkApiKey = (
@@ -85,36 +118,31 @@ export const checkQueues = (
       )
     : Effect.succeed(queues);
 
-const numberIn = (
+const durationIn = (
   name: string,
-  value: number,
-  least: number,
-  most: number,
-  unit = "a number of milliseconds"
-): Effect.Effect<number, WorkerError> =>
-  value >= least && value <= most
-    ? Effect.succeed(value)
-    : Effect.fail(
-        configError(
-          `${name} is ${value}`,
-          `Pass ${name} as ${unit} from ${least}${Number.isFinite(most) ? ` to ${most}` : ""}`
-        )
-      );
+  value: Duration,
+  range: DurationRange
+): Effect.Effect<number, WorkerError> => {
+  const read = readDuration(name, value, range);
+  return typeof read === "number"
+    ? Effect.succeed(read)
+    : Effect.fail(configError(read.what, read.fix));
+};
 
-export const heartbeatOf = (value: number) =>
-  numberIn("heartbeatIntervalMs", value, 1, LONGEST_TIMER_MS);
+export const heartbeatOf = (value: Duration) =>
+  durationIn("heartbeatInterval", value, { least: 1, most: LONGEST_TIMER_MS });
 
-export const drainTimeoutOf = (value: number) =>
-  numberIn("drainTimeoutMs", value, 0, Number.POSITIVE_INFINITY);
+export const drainTimeoutOf = (value: Duration) =>
+  durationIn("drainTimeout", value, { most: Number.POSITIVE_INFINITY });
 
 /** The reconnect curve: the given fields, and the default of each field left out or `undefined`. */
 export const reconnectOf = (
-  given: Partial<ReconnectConfig>
-): Effect.Effect<ReconnectConfig, WorkerError> =>
+  given: ReconnectConfig
+): Effect.Effect<ReconnectCurve, WorkerError> =>
   Effect.gen(function* () {
     const {
-      initialDelayMs = DEFAULT_RECONNECT.initialDelayMs,
-      maxDelayMs = DEFAULT_RECONNECT.maxDelayMs,
+      initialDelay = DEFAULT_RECONNECT.initialDelayMs,
+      maxDelay = DEFAULT_RECONNECT.maxDelayMs,
       jitter = DEFAULT_RECONNECT.jitter,
       maxAttempts,
     } = given;
@@ -124,20 +152,21 @@ export const reconnectOf = (
         "Pass reconnect.maxAttempts as a whole number, or leave it out to try for ever"
       );
     }
+    if (!(jitter >= 0 && jitter <= 1)) {
+      return yield* configError(
+        `reconnect.jitter is ${jitter}`,
+        "Pass reconnect.jitter as a number from 0 to 1"
+      );
+    }
+    const most = LONGEST_TIMER_MS;
     return {
-      initialDelayMs: yield* numberIn(
-        "reconnect.initialDelayMs",
-        initialDelayMs,
-        0,
-        LONGEST_TIMER_MS
+      initialDelayMs: yield* durationIn(
+        "reconnect.initialDelay",
+        initialDelay,
+        { most }
       ),
-      maxDelayMs: yield* numberIn(
-        "reconnect.maxDelayMs",
-        maxDelayMs,
-        0,
-        LONGEST_TIMER_MS
-      ),
-      jitter: yield* numberIn("reconnect.jitter", jitter, 0, 1, "a number"),
+      maxDelayMs: yield* durationIn("reconnect.maxDelay", maxDelay, { most }),
+      jitter,
       maxAttempts,
     };
   });

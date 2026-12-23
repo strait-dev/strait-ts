@@ -17,7 +17,6 @@ import {
   ENDED_RUN_STATUSES,
   EnvironmentId,
   EventSourceId,
-  errorLink,
   isRunEnded,
   PipelineId,
   ProjectId,
@@ -66,17 +65,16 @@ describe("isRunEnded", () => {
   });
 });
 
-describe("errorLink", () => {
-  test("drops the SDK prefix, keeps a code of the server, and is the link in the message", () => {
-    expect(errorLink("strait.timeout")).toBe(
-      "https://docs.strait.dev/errors/timeout"
-    );
-    expect(errorLink("rate_limited")).toBe(
-      "https://docs.strait.dev/errors/rate_limited"
-    );
+describe("the link of an error", () => {
+  test("drops the SDK prefix, keeps a code of the server, at the end of the message", () => {
     const error = straitError("strait.timeout", "It took too long");
     expect(error).toBeInstanceOf(StraitError);
-    expect(error.message).toContain(errorLink("strait.timeout"));
+    expect(error.message).toEndWith(
+      "See https://docs.strait.dev/errors/timeout"
+    );
+    expect(straitError("rate_limited", "Too many").message).toEndWith(
+      "See https://docs.strait.dev/errors/rate_limited"
+    );
   });
 });
 

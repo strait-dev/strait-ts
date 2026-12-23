@@ -14,7 +14,6 @@ export {
   makeClient,
 } from "../client/client";
 export {
-  errorLink,
   SDK_ERROR_CODES,
   SERVER_ERROR_CODES,
   StraitError,
@@ -76,7 +75,6 @@ export type {
   MemorySetOptions,
   OutputOptions,
   ProgressOptions,
-  RunMeta,
   SpawnOptions,
   TraceContext,
   WaitForEventOptions,
@@ -89,17 +87,17 @@ export {
   type PipelineStep,
 } from "../pipeline/index";
 export {
-  jobEndpointUrl,
-  type RegisteredJobLike,
-  type WorkflowRegistration,
-  type WorkflowRetry,
-} from "../register/request";
-export {
   register,
   registerWorkflows,
   resolveCodeVersion,
   syncJobs,
 } from "../register/effect";
+export {
+  jobEndpointUrl,
+  type RegisteredJobLike,
+  type WorkflowRegistration,
+  type WorkflowRetry,
+} from "../register/request";
 export type {
   RegisterOptions,
   RegisterResult,

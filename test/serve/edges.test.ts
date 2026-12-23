@@ -54,7 +54,10 @@ describe("SDK-028: Express with a JSON body parser before the handler", () => {
     const { job, calls } = recordingJob("j", () => "ran");
     const app = express();
     app.use(express.json());
-    app.post("/api/strait", toExpressHandler({ jobs: [job], secret: SECRET }));
+    app.post(
+      "/api/strait",
+      toExpressHandler({ jobs: [job], signingSecret: SECRET })
+    );
     const errors = spyOn(console, "error").mockImplementation(() => undefined);
     const base = await new Promise<string>((resolve) => {
       const server = app.listen(0, () =>
@@ -81,7 +84,7 @@ describe("SDK-028: Express with a JSON body parser before the handler", () => {
     app.post(
       "/api/strait",
       express.raw({ type: "*/*" }),
-      toExpressHandler({ jobs: [job], secret: SECRET })
+      toExpressHandler({ jobs: [job], signingSecret: SECRET })
     );
     const base = await new Promise<string>((resolve) => {
       const server = app.listen(0, () =>
@@ -103,7 +106,7 @@ describe("SDK-029: AWS Lambda event shapes", () => {
     const call = await signedCall({ body, job: "j" });
     const url = new URL(call.url);
     const { job, calls } = recordingJob("j", (input) => input);
-    const handler = toLambdaHandler({ jobs: [job], secret: SECRET });
+    const handler = toLambdaHandler({ jobs: [job], signingSecret: SECRET });
     const base64 = Buffer.from(body, "utf8").toString("base64");
     const multi = Object.fromEntries(
       Object.entries(call.headers).map(([name, value]) => [name, [value]])
@@ -184,7 +187,7 @@ describe("SDK-030 and SDK-037: Strait-Deadline", () => {
   test("SDK-030: a job longer than the host's limit ends by the deadline header with a retryable outcome", async () => {
     const { job, aborted } = slowJob();
     const started = performance.now();
-    const response = await serve({ jobs: [job], secret: SECRET })(
+    const response = await serve({ jobs: [job], signingSecret: SECRET })(
       await signedRequest({ job: "slow", deadline: new Date(Date.now() + 300) })
     );
     const elapsed = performance.now() - started;
@@ -202,7 +205,7 @@ describe("SDK-030 and SDK-037: Strait-Deadline", () => {
 
   test("SDK-037: a deadline already past runs no job code and reports a timeout", async () => {
     const { job, calls } = slowJob();
-    const response = await serve({ jobs: [job], secret: SECRET })(
+    const response = await serve({ jobs: [job], signingSecret: SECRET })(
       await signedRequest({
         job: "slow",
         deadline: new Date(Date.now() - 1000),
@@ -215,7 +218,7 @@ describe("SDK-030 and SDK-037: Strait-Deadline", () => {
 
   test("SDK-037: a deadline soon aborts the work at the deadline", async () => {
     const { job, aborted, calls } = slowJob();
-    const response = await serve({ jobs: [job], secret: SECRET })(
+    const response = await serve({ jobs: [job], signingSecret: SECRET })(
       await signedRequest({ job: "slow", deadline: new Date(Date.now() + 150) })
     );
     expect(calls.length).toBe(1);
@@ -230,7 +233,9 @@ describe("SDK-030 and SDK-037: Strait-Deadline", () => {
       job: "slow",
       headers: { "strait-deadline": "tomorrow" },
     });
-    const response = await serve({ jobs: [job], secret: SECRET })(request);
+    const response = await serve({ jobs: [job], signingSecret: SECRET })(
+      request
+    );
     expect(response.status).toBe(400);
     expect(calls.length).toBe(0);
   });
@@ -270,7 +275,7 @@ describe("SDK-032: Netlify functions with the Request and Response signature", (
       throw error;
     });
     const netlify: (request: Request, context: unknown) => Promise<Response> =
-      serve({ jobs: [job], secret: SECRET });
+      serve({ jobs: [job], signingSecret: SECRET });
     const response = await netlify(await signedRequest({ job: "j" }), {
       site: { id: "s" },
     });
@@ -286,7 +291,7 @@ describe("SDK-032: Netlify functions with the Request and Response signature", (
 describe("SDK-033: Next.js App Router and Pages", () => {
   test("SDK-033: App Router mounts serve() with one export", async () => {
     const { job, calls } = recordingJob("j", () => ({ ok: true }));
-    const POST = serve({ jobs: [job], secret: SECRET });
+    const POST = serve({ jobs: [job], signingSecret: SECRET });
     const response = await POST(await signedRequest({ job: "j" }));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true });
@@ -295,7 +300,7 @@ describe("SDK-033: Next.js App Router and Pages", () => {
 
   test("SDK-033: Pages mounts toNextPagesHandler with bodyParser off, and refuses a parsed body with the fix", async () => {
     const { job, calls } = recordingJob("j", () => ({ ok: true }));
-    const handler = toNextPagesHandler({ jobs: [job], secret: SECRET });
+    const handler = toNextPagesHandler({ jobs: [job], signingSecret: SECRET });
     // bodyParser: false: Next hands the unread request to the route.
     const raw = await listen((req, res) => void handler(req, res));
     const ok = await answerOf(
@@ -332,7 +337,7 @@ describe("SDK-033: Next.js App Router and Pages", () => {
 describe("SDK-034 and SDK-035: native servers and frameworks", () => {
   test("SDK-034: the handler works with Bun.serve and with a framework in front", async () => {
     const { job, calls } = recordingJob("j", () => "ok");
-    const handler = serve({ jobs: [job], secret: SECRET });
+    const handler = serve({ jobs: [job], signingSecret: SECRET });
     const native = bunServe({ port: 0, fetch: handler });
     const app = new Hono();
     app.post("/api/strait", (c) => handler(c.req.raw));
@@ -357,7 +362,10 @@ describe("SDK-034 and SDK-035: native servers and frameworks", () => {
   test("SDK-035: Hono's mount (app.mount in Hono 4, the mount middleware in Hono 5) works on Bun", async () => {
     const { job, calls } = recordingJob("j", () => "mounted");
     const app = new Hono();
-    app.all("/api/strait", mount(serve({ jobs: [job], secret: SECRET })));
+    app.all(
+      "/api/strait",
+      mount(serve({ jobs: [job], signingSecret: SECRET }))
+    );
     const server = bunServe({ port: 0, fetch: app.fetch });
     stops.push(() => server.stop(true));
     const answer = await answerOf(
@@ -401,8 +409,12 @@ describe("SDK-036: serve() with no signing secret", () => {
     expect((thrown as ServeConfigError).message).toContain(
       "STRAIT_SIGNING_SECRET"
     );
-    expect(() => serve({ jobs: [], secret: "" })).toThrow(ServeConfigError);
-    expect(() => serve({ jobs: [], secret: [] })).toThrow(ServeConfigError);
+    expect(() => serve({ jobs: [], signingSecret: "" })).toThrow(
+      ServeConfigError
+    );
+    expect(() => serve({ jobs: [], signingSecret: [] })).toThrow(
+      ServeConfigError
+    );
   });
 
   test("SDK-036: in development serve() logs a loud warning and skips verification", async () => {
@@ -495,9 +507,11 @@ describe("SDK-039: large values", () => {
   test("SDK-039: an output over the 1 MiB answer limit is uploaded and answered as a value reference", async () => {
     const big = { blob: "x".repeat(1_200_000) };
     const { job } = recordingJob("j", () => big);
-    const response = await serve({ jobs: [job], secret: SECRET, apiUrl })(
-      await signedRequest({ job: "j" })
-    );
+    const response = await serve({
+      jobs: [job],
+      signingSecret: SECRET,
+      apiUrl,
+    })(await signedRequest({ job: "j" }));
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe(
       "application/vnd.strait.value-ref+json"
@@ -519,9 +533,11 @@ describe("SDK-039: large values", () => {
   test("SDK-039: an output over the 10 MiB cap fails with the declared error strait.value_too_large, not retried", async () => {
     const { job } = recordingJob("j", () => "y".repeat(10 * 1024 * 1024 + 1));
     const before = values.size;
-    const response = await serve({ jobs: [job], secret: SECRET, apiUrl })(
-      await signedRequest({ job: "j" })
-    );
+    const response = await serve({
+      jobs: [job],
+      signingSecret: SECRET,
+      apiUrl,
+    })(await signedRequest({ job: "j" }));
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({
       type: "strait.value_too_large",
@@ -544,7 +560,7 @@ describe("SDK-039: large values", () => {
       "j",
       (input) => (input as { rows: number[] }).rows.length
     );
-    const handler = serve({ jobs: [job], secret: SECRET, apiUrl });
+    const handler = serve({ jobs: [job], signingSecret: SECRET, apiUrl });
     const response = await handler(
       await signedRequest({
         job: "j",

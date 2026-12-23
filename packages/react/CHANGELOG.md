@@ -5,7 +5,6 @@
 ### Minor changes
 
 - `@strait/react` moves to the v2 client of `@strait/ts` 0.7.
-
   - Data hooks call the v2 domains: `useJobs` and `useRuns` give one page as the v2 envelope
     (`{ data, has_more, next_cursor }`), `useRun`, `useTriggerJob` (`POST /v2/jobs/{job_id}/trigger`, with an
     optional `Idempotency-Key`) and `useCancelRun` (`POST /v2/runs/{run_id}/cancel`).

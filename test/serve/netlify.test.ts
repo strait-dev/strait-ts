@@ -15,6 +15,6 @@ const mount = (options: ServeOptions): HostSend => {
 };
 
 hostSuite("Netlify", { call: "SDK-004", refused: "SDK-022" }, (jobs, secret) =>
-  mount({ jobs, secret })
+  mount({ jobs, signingSecret: secret })
 );
 workflowHostSuite("Netlify", "SDK-013", mount);

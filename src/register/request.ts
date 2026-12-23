@@ -12,15 +12,22 @@ import type {
   RegisterWorkflowsWorkflow,
 } from "../client/_generated/types";
 import type { StraitError } from "../client/errors";
-import type { EnvironmentId } from "../client/ids";
 import { straitError } from "../client/errors";
+import type { EnvironmentId } from "../client/ids";
+import type { Duration, DurationRange } from "../duration";
+import { readDuration } from "../duration";
 import type { JsonSchemaLike, SchemaInput } from "../job/schema";
 import { jsonSchemaOf } from "../job/schema";
+import { renamedOption } from "../renamed";
 import { WORKFLOW_PROTOCOL } from "../serve/protocol-version";
 import type { AnyWorkflow } from "../workflow/authoring/types";
 
 /** The most workflows of one registration (`register_workflows` in `limits.json`). */
 const MAX_WORKFLOWS = 100;
+
+/** What the server takes for the times of a workflow (`register-request.json`). */
+const CALL_TIME: DurationRange = { least: 1000, most: 86_400_000 };
+const RUN_TIME: DurationRange = { least: 1000, most: 2_592_000_000 };
 
 /** A code version, as `definitions.json` gives it. */
 const CODE_VERSION = /^[A-Za-z0-9][A-Za-z0-9._:+/@-]{0,127}$/u;
@@ -91,18 +98,24 @@ export interface WorkflowRetry {
  * ```
  */
 export interface WorkflowRegistration {
-  /** How long one call may start new steps, from 1 second to 1 day. */
-  readonly budgetMs?: number | undefined;
+  /**
+   * The time budget of a call: how long one call may start new steps, `"1s"` to `"1d"`. It stops nothing: the step that
+   * runs goes on, and then the call hands the run back and Strait calls again.
+   */
+  readonly budget?: Duration | undefined;
+  /**
+   * How long one call may take, `"1s"` to `"1d"`. Then the call is stopped, with the step that runs, and Strait calls
+   * again. The run goes on.
+   */
+  readonly callTimeout?: Duration | undefined;
   readonly description?: string | undefined;
   /** The schema of the input, sent as `input_schema` when it has a JSON Schema form. */
   readonly input?: SchemaInput<unknown> | undefined;
   readonly name?: string | undefined;
   readonly retry?: WorkflowRetry | undefined;
-  /** How long a whole run may take, from 1 second to 30 days. */
-  readonly runTimeoutMs?: number | undefined;
+  /** How long a whole run may take, its waits included, `"1s"` to `"30d"`. Then the run ends. */
+  readonly runTimeout?: Duration | undefined;
   readonly slug: string;
-  /** How long one call may take, from 1 second to 1 day. */
-  readonly timeoutMs?: number | undefined;
   /**
    * What happens to a run when no deploy has its code version any more: `move_on` pins it to the version that
    * answers, `hold` pauses it until the version is back. Default on the server: `move_on`.
@@ -264,6 +277,26 @@ const retryBody = (retry: WorkflowRetry): Record<string, unknown> => {
   return body;
 };
 
+/** A duration of a workflow in whole milliseconds, or `undefined` when it is left out. */
+const workflowTime = (
+  workflow: WorkflowRegistration,
+  name: "budget" | "callTimeout" | "runTimeout",
+  range: DurationRange
+): number | undefined => {
+  const value = workflow[name];
+  if (value === undefined) {
+    return;
+  }
+  const read = readDuration(name, value, range);
+  if (typeof read === "number") {
+    return read;
+  }
+  throw invalid(
+    "workflows",
+    `In the workflow "${workflow.slug}", ${read.what}. ${read.fix}`
+  );
+};
+
 /** The body of one workflow in a registration, checked. */
 export const workflowBody = (
   workflow: WorkflowRegistration
@@ -274,6 +307,17 @@ export const workflowBody = (
       `The workflow slug "${workflow.slug}" is not valid. Start it with a letter or a digit and use only letters, digits, ".", "_" and "-"`
     );
   }
+  const renamed = renamedOption(
+    "workflow",
+    workflow,
+    `The workflow "${workflow.slug}"`
+  );
+  if (renamed !== undefined) {
+    throw invalid("workflows", `${renamed.what}. ${renamed.fix}`);
+  }
+  const budget = workflowTime(workflow, "budget", CALL_TIME);
+  const callTimeout = workflowTime(workflow, "callTimeout", CALL_TIME);
+  const runTimeout = workflowTime(workflow, "runTimeout", RUN_TIME);
   const input = jsonSchemaOf(workflow.input, "input");
   return {
     slug: workflow.slug,
@@ -285,15 +329,9 @@ export const workflowBody = (
     ...(workflow.retry === undefined
       ? {}
       : { retry: retryBody(workflow.retry) }),
-    ...(workflow.budgetMs === undefined
-      ? {}
-      : { budget_ms: workflow.budgetMs }),
-    ...(workflow.timeoutMs === undefined
-      ? {}
-      : { timeout_ms: workflow.timeoutMs }),
-    ...(workflow.runTimeoutMs === undefined
-      ? {}
-      : { run_timeout_ms: workflow.runTimeoutMs }),
+    ...(budget === undefined ? {} : { budget_ms: budget }),
+    ...(callTimeout === undefined ? {} : { timeout_ms: callTimeout }),
+    ...(runTimeout === undefined ? {} : { run_timeout_ms: runTimeout }),
     ...(workflow.versionGonePolicy === undefined
       ? {}
       : { version_gone_policy: workflow.versionGonePolicy }),

@@ -4,6 +4,7 @@
  *
  * @module
  */
+import type { Duration } from "../duration";
 import type { RunId } from "./ids";
 
 /**
@@ -11,16 +12,16 @@ import type { RunId } from "./ids";
  *
  * @example
  * ```ts
- * import { createClient, type ClientOptions } from "@strait/ts";
+ * import { clientLayer, type ClientOptions } from "@strait/ts/effect";
  *
  * const options: ClientOptions = {
- *   baseUrl: "https://api.strait.dev",
+ *   apiUrl: "https://api.strait.dev",
  *   apiKey: "strait_...",
- *   timeoutMs: 10_000,
- *   // Retries after the first request: attempts: 2 sends up to 3 requests.
- *   retry: { attempts: 2 },
+ *   timeout: "10s",
+ *   // Retries after the first request: this client sends up to 3 requests.
+ *   retry: { maxRetries: 2 },
  * };
- * const client = createClient(options);
+ * const live = clientLayer(options);
  * ```
  */
 export interface ClientOptions {
@@ -34,23 +35,23 @@ export interface ClientOptions {
    * `STRAIT_BASE_URL`, then `https://api.strait.dev`. In a browser, the URL of a route of your server that checks the
    * user and adds the API key.
    */
-  readonly baseUrl?: string | undefined;
+  readonly apiUrl?: string | undefined;
   /** Headers sent with every request, such as the session token your route checks when the client runs in a browser. */
   readonly headers?: Readonly<Record<string, string>> | undefined;
   /** Retries of `429`, `503` and network failures. */
   readonly retry?:
     | {
         /**
-         * How many times a call is retried after its first request: `attempts: 2` sends up to 3 requests.
+         * How many times a call is sent again after its first request: `maxRetries: 2` sends up to 3 requests.
          * Default 3; 0 turns retries off.
          */
-        readonly attempts?: number | undefined;
-        /** The longest wait before a retry, in milliseconds. A longer `Retry-After` is not waited for. Default 30000. */
-        readonly maxDelayMs?: number | undefined;
+        readonly maxRetries?: number | undefined;
+        /** The longest wait before a retry. A longer `Retry-After` is not waited for. Default `"30s"`. */
+        readonly maxDelay?: Duration | undefined;
       }
     | undefined;
-  /** How long one attempt of a call may take, its body included, in milliseconds. Default 30000. */
-  readonly timeoutMs?: number | undefined;
+  /** How long one attempt of a call may take, its body included, 1 ms or more. Default `"30s"`. */
+  readonly timeout?: Duration | undefined;
 }
 
 /**
@@ -69,11 +70,11 @@ export interface RunStreamMessage {
   /** The error of the run, when it failed. */
   readonly error?: string | undefined;
   /** The public id of the event (`evt_...`). */
-  readonly event_id?: string | undefined;
+  readonly eventId?: string | undefined;
   /** The result of the run, when it completed. */
   readonly result?: unknown;
   /** The run the message is about. */
-  readonly run_id?: RunId | undefined;
+  readonly runId?: RunId | undefined;
   /** The order of the message among those of the run. */
   readonly seq?: number | undefined;
   /** The status of the run now. */
@@ -121,12 +122,12 @@ export interface PagedInput {
  * ```ts
  * import type { WaitOptions } from "@strait/ts";
  *
- * const options: WaitOptions = { intervalMs: 500, timeoutMs: 60_000 };
+ * const options: WaitOptions = { pollInterval: "500ms", timeout: "1m" };
  * ```
  */
 export interface WaitOptions {
-  /** The time between two reads, in milliseconds. Default 1000. */
-  readonly intervalMs?: number | undefined;
-  /** How long to wait in all, in milliseconds. Default 300000. */
-  readonly timeoutMs?: number | undefined;
+  /** The time between two reads of the run. Default `"1s"`. */
+  readonly pollInterval?: Duration | undefined;
+  /** How long to wait in all. Then the call fails with `strait.timeout`; the run goes on. Default `"5m"`. */
+  readonly timeout?: Duration | undefined;
 }

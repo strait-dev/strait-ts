@@ -3,7 +3,9 @@
  * `type-tests/README.md`.
  */
 import { CardDeclined, checkout, orderApproved, reserveStock, sendReceipt } from "@shop/jobs";
-import { createClient, defineJob, defineTool, defineWorkflow, JobId, type RunContext, type Step, type StraitClient, WorkflowId } from "@strait/ts";
+import { createClient, defineJob, defineTool, defineWorkflow, JobId, register, type RunContext, RunId, type Step, serve, type StraitClient, WorkflowId } from "@strait/ts";
+import { createWorker } from "@strait/ts/worker";
+import { toCloudflareHandler } from "@strait/ts/serve/cloudflare";
 import { testJob, testWorkflow } from "@strait/ts/testing";
 import { Schema } from "effect";
 import { z } from "zod";
@@ -144,9 +146,9 @@ export const cases = async () => {
   defineTool({ name: "a", input: Order, output: State }, (input) => ({ state: input.orderId === "" ? "open" : "shut" }));
 
   //! [promise.client.misspelled-option] TS2561
-  createClient({ /*!*/baseURL: "https://api.example.com" });
+  createClient({ /*!*/apiURL: "https://api.example.com" });
   //= twin
-  createClient({ baseUrl: "https://api.example.com" });
+  createClient({ apiUrl: "https://api.example.com" });
 
   //! [promise.job.literal-output] TS2322
   defineJob({ slug: "a", input: Order, output: State }, (input) => ({ /*!*/state: input.orderId === "" ? "opened" : "shut" }));
@@ -222,4 +224,74 @@ export const cases = async () => {
   await client.events.send({ body: { key: orderApproved("o_1"), payload: { /*!*/by: 1 } } });
   //= twin
   await client.events.send({ body: { key: orderApproved("o_1"), payload: { by: "ana" } } });
+
+  //! [promise.client.old-api-url] TS2353
+  createClient({ /*!*/baseUrl: "https://api.example.com" });
+  //= twin
+  createClient({ apiUrl: "https://api.example.com" });
+
+  //! [promise.client.old-timeout] TS2561
+  createClient({ /*!*/timeoutMs: 1000 });
+  //= twin
+  createClient({ timeout: 1000 });
+
+  //! [promise.client.wrong-duration] TS2322
+  createClient({ /*!*/timeout: "30 seconds" });
+  //= twin
+  createClient({ timeout: "30s" });
+
+  //! [promise.client.old-attempts] TS2353
+  createClient({ retry: { /*!*/attempts: 3 } });
+  //= twin
+  createClient({ retry: { maxRetries: 3 } });
+
+  //! [promise.client.wait-for-run.old-interval] TS2353
+  await client.waitForRun(RunId("run_1"), { /*!*/intervalMs: 1000 });
+  //= twin
+  await client.waitForRun(RunId("run_1"), { pollInterval: "1s" });
+
+  //! [promise.client.wait-for-run.wrong-duration] TS2322
+  await client.waitForRun(RunId("run_1"), { /*!*/timeout: "5min" });
+  //= twin
+  await client.waitForRun(RunId("run_1"), { timeout: "5m" });
+
+  //! [promise.client.subscribe.rest-name] TS2551
+  for await (const message of client.subscribe(RunId("run_1"))) message./*!*/run_id;
+  //= twin
+  for await (const message of client.subscribe(RunId("run_1"))) message.runId;
+
+  //! [promise.serve.old-secret] TS2353
+  serve({ jobs: [], /*!*/secret: "whsec_1" });
+  //= twin
+  serve({ jobs: [], signingSecret: "whsec_1" });
+
+  //! [promise.worker.old-heartbeat] TS2561
+  createWorker({ jobs: [], /*!*/heartbeatIntervalMs: 1000 });
+  //= twin
+  createWorker({ jobs: [], heartbeatInterval: "1s" });
+
+  //! [promise.worker.old-reconnect-delay] TS2561
+  createWorker({ jobs: [], reconnect: { /*!*/maxDelayMs: 1000 } });
+  //= twin
+  createWorker({ jobs: [], reconnect: { maxDelay: "1s" } });
+
+  //! [promise.register.old-call-timeout] TS2353
+  await register(client, { url: "https://a.example.com", workflows: [{ slug: "a", /*!*/timeoutMs: 1000 }] });
+  //= twin
+  await register(client, { url: "https://a.example.com", workflows: [{ slug: "a", callTimeout: "1s" }] });
+
+  //! [promise.register.wrong-duration] TS2322
+  await register(client, { url: "https://a.example.com", workflows: [{ slug: "a", /*!*/runTimeout: "1 day" }] });
+  //= twin
+  await register(client, { url: "https://a.example.com", workflows: [{ slug: "a", runTimeout: "1d" }] });
+
+  //! [promise.tool.old-describe] TS2353
+  defineTool({ name: "a", input: Order, output: Order, /*!*/describe: "Finds an order." }, (input) => input);
+  //= twin
+  defineTool({ name: "a", input: Order, output: Order, description: "Finds an order." }, (input) => input);
+
+  //! [promise.serve.cloudflare.old-secret] TS2345
+  toCloudflareHandler(/*!*/(env: { readonly SECRET: string }) => ({ jobs: [], secret: env.SECRET }));
+  //= twin
+  toCloudflareHandler((env: { readonly SECRET: string }) => ({ jobs: [], signingSecret: env.SECRET }));
 };

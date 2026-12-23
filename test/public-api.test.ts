@@ -26,10 +26,8 @@ const SURFACE: Record<
       "RunId",
       "SDK_ERROR_CODES",
       "SERVER_ERROR_CODES",
-      "SIGNATURE_TOLERANCE_SECONDS",
       "ScheduleId",
       "ServeConfigError",
-      "SignatureRefusal",
       "StraitError",
       "WorkerId",
       "WorkflowError",
@@ -41,7 +39,6 @@ const SURFACE: Record<
       "definePipeline",
       "defineTool",
       "defineWorkflow",
-      "errorLink",
       "isRunEnded",
       "jobEndpointUrl",
       "register",
@@ -49,7 +46,6 @@ const SURFACE: Record<
       "registerWorkflows",
       "serve",
       "syncJobs",
-      "verifyRequest",
     ],
   },
   "@strait/ts/effect": {
@@ -81,7 +77,6 @@ const SURFACE: Record<
       "definePipeline",
       "defineWorkflow",
       "effectSchema",
-      "errorLink",
       "executeAttempt",
       "httpRunApiLayer",
       "inputJsonSchema",
@@ -102,7 +97,6 @@ const SURFACE: Record<
   "@strait/ts/node": {
     path: "../src/node/index.ts",
     exports: [
-      "createClientFromEnv",
       "createRecordingFetch",
       "createReplayFetch",
       "readStraitEnv",
@@ -153,7 +147,6 @@ const SURFACE: Record<
       "PROTOCOL_VERSION",
       "WorkerError",
       "createWorker",
-      "defineTool",
     ],
   },
   "@strait/ts/testing": {

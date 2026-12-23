@@ -6,7 +6,7 @@ import { z } from "zod";
 export const findOrder = defineTool(
   {
     name: "find_order",
-    describe: "Finds an order by its id.",
+    description: "Finds an order by its id.",
     input: z.object({ orderId: z.string() }),
     output: z.object({ found: z.boolean() }),
   },
@@ -20,7 +20,7 @@ export const findOrder = defineTool(
 export const refundOrder = defineTool(
   {
     name: "refund_order",
-    describe: "Refunds a part of an order.",
+    description: "Refunds a part of an order.",
     input: Schema.Struct({ orderId: Schema.String, amount: Schema.NumberFromString }),
     output: Schema.Struct({ refunded: Schema.NumberFromString }),
   },

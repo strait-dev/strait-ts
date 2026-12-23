@@ -18,10 +18,10 @@ import { collect } from "./flavors";
 
 const RUN_ID = RunId("run_1");
 const client = createClient({
-  baseUrl: "https://api.test",
+  apiUrl: "https://api.test",
   apiKey: "k",
   fetch: () => Promise.reject(new Error("no network")),
-  retry: { attempts: 0 },
+  retry: { maxRetries: 0 },
 });
 
 const TRIGGER = { path: { job_id: JobId("job_1") }, body: {} };
@@ -47,7 +47,7 @@ const CALLS: Readonly<Record<string, () => Promise<unknown>>> = {
     await collect(runs);
   },
   createClient: async function userCode() {
-    const wrong = createClient({ baseUrl: "nowhere", apiKey: "k" });
+    const wrong = createClient({ apiUrl: "nowhere", apiKey: "k" });
     await wrong.runs.list();
   },
   registerWorkflows: async function userCode() {

@@ -20,12 +20,12 @@ import { JobId, RunId } from "../src/client/ids";
 import { createClient } from "../src/client/promise";
 import { isStraitError } from "../src/job/context";
 import { defineJob } from "../src/job/define";
+import { readStraitEnv, registerFromEnv, writeBundle } from "../src/node/index";
 import {
   createPipelineRequest,
   definePipeline,
   registerPipeline,
 } from "../src/pipeline/index";
-import { readStraitEnv, registerFromEnv, writeBundle } from "../src/node/index";
 import {
   HOST_COMMIT_VARIABLES,
   HOST_URL_VARIABLES,
@@ -55,15 +55,15 @@ const KEY = "strait_live_k3y_never_print_me";
 
 const client = (
   route: Route,
-  retry?: { attempts?: number; maxDelayMs?: number }
+  retry?: { maxRetries?: number; maxDelay?: number }
 ) => {
   const api = fakeApi(route);
   return {
     client: createClient({
-      baseUrl: BASE_URL,
+      apiUrl: BASE_URL,
       apiKey: KEY,
       fetch: api.fetch,
-      retry: retry ?? { maxDelayMs: 5 },
+      retry: retry ?? { maxDelay: 5 },
     }),
     seen: api.seen,
   };
@@ -131,7 +131,7 @@ describe("retries (SDK-156)", () => {
               headers: { "Retry-After": "0.05" },
             })
           : json(201, { id: "run_9", idempotency_hit: false }),
-      { maxDelayMs: 1000 }
+      { maxDelay: 1000 }
     );
 
     const started = performance.now();
@@ -187,7 +187,7 @@ describe("retries (SDK-156)", () => {
         apiError(429, "rate_limited", "slow down", {
           headers: { "Retry-After": "0" },
         }),
-      { attempts: 2, maxDelayMs: 5 }
+      { maxRetries: 2, maxDelay: 5 }
     );
 
     const error = await rejection(strait.jobs.trigger(trigger));
@@ -196,16 +196,16 @@ describe("retries (SDK-156)", () => {
     expect(error.code).toBe("rate_limited");
     expect(error.status).toBe(429);
     expect(error.requestId).toBe("req_test_1");
-    expect(error.message).toContain("retry.attempts");
+    expect(error.message).toContain("retry.maxRetries");
   });
 
-  test("SDK-156: a Retry-After longer than maxDelayMs is not waited for", async () => {
+  test("SDK-156: a Retry-After longer than maxDelay is not waited for", async () => {
     const { client: strait, seen } = client(
       () =>
         apiError(429, "rate_limited", "slow down", {
           headers: { "Retry-After": "120" },
         }),
-      { maxDelayMs: 1000 }
+      { maxDelay: 1000 }
     );
 
     const started = performance.now();
@@ -239,18 +239,18 @@ describe("credentials (SDK-157)", () => {
 
   test("SDK-157: options that are not valid name the problem without printing the key", () => {
     const insecure = thrown(() =>
-      createClient({ baseUrl: "http://api.strait.dev", apiKey: KEY })
+      createClient({ apiUrl: "http://api.strait.dev", apiKey: KEY })
     );
     expect(insecure.code).toBe("strait.invalid_config");
-    expect(insecure.message).toContain("baseUrl");
+    expect(insecure.message).toContain("apiUrl");
     expect(everythingSaid(insecure)).not.toContain(KEY);
 
-    const empty = thrown(() => createClient({ baseUrl: BASE_URL, apiKey: "" }));
+    const empty = thrown(() => createClient({ apiUrl: BASE_URL, apiKey: "" }));
     expect(empty.code).toBe("strait.invalid_config");
     expect(empty.message).toContain("apiKey");
 
     const negative = thrown(() =>
-      createClient({ baseUrl: BASE_URL, apiKey: KEY, retry: { attempts: -1 } })
+      createClient({ apiUrl: BASE_URL, apiKey: KEY, retry: { maxRetries: -1 } })
     );
     expect(negative.code).toBe("strait.invalid_config");
     expect(everythingSaid(negative)).not.toContain(KEY);
@@ -258,9 +258,9 @@ describe("credentials (SDK-157)", () => {
 
   test("SDK-157: a network failure names the host and not the key", async () => {
     const strait = createClient({
-      baseUrl: BASE_URL,
+      apiUrl: BASE_URL,
       apiKey: KEY,
-      retry: { attempts: 0 },
+      retry: { maxRetries: 0 },
       fetch: () =>
         Promise.reject(new TypeError(`connect ECONNREFUSED with ${KEY}`)),
     });
@@ -483,10 +483,10 @@ const fakeStrait = () => {
     ...api,
     jobs,
     client: createClient({
-      baseUrl: BASE_URL,
+      apiUrl: BASE_URL,
       apiKey: KEY,
       fetch: api.fetch,
-      retry: { maxDelayMs: 5 },
+      retry: { maxDelay: 5 },
     }),
   };
 };
@@ -724,7 +724,7 @@ describe("handler registration with an API key (DISP-153)", () => {
   test("DISP-153: an invalid key is refused with authentication_required, registers nothing and never prints the key", async () => {
     const strait = fakeStrait();
     const wrong = createClient({
-      baseUrl: BASE_URL,
+      apiUrl: BASE_URL,
       apiKey: "strait_wrong_key",
       fetch: strait.fetch,
     });
@@ -747,7 +747,7 @@ describe("handler registration with an API key (DISP-153)", () => {
     const strait = fakeStrait();
     const program = Effect.gen(function* () {
       const effectClient = yield* makeClient({
-        baseUrl: BASE_URL,
+        apiUrl: BASE_URL,
         apiKey: KEY,
       });
       return yield* registerEffect(effectClient, {
@@ -1105,13 +1105,13 @@ describe("the code version of the running code (SDK-152)", () => {
   test("SDK-152: serve() reports the same version as the worker and resolveCodeVersion for the same definitions", async () => {
     const definitions = { jobs: [sendEmail], workflows: [checkout] };
     const expected = await resolveCodeVersion({ ...definitions, env: {} });
-    const handler = serve({ ...definitions, secret: SECRET, env: {} });
+    const handler = serve({ ...definitions, signingSecret: SECRET, env: {} });
     const gone = await handler(await workflowCallFor("sha256:0011"));
     expect(gone.status).toBe(410);
     expect((await gone.json()).code_version).toBe(expected);
     const hosted = serve({
       ...definitions,
-      secret: SECRET,
+      signingSecret: SECRET,
       env: { CF_PAGES_COMMIT_SHA: "5e6f7a8" },
     });
     const refused = await hosted(await workflowCallFor("sha256:0011"));
@@ -1121,7 +1121,7 @@ describe("the code version of the running code (SDK-152)", () => {
   test("SDK-152: register sends the version serve() reports when no codeVersion is given", async () => {
     const strait = fakeStrait();
     const api = createClient({
-      baseUrl: BASE_URL,
+      apiUrl: BASE_URL,
       apiKey: KEY,
       fetch: strait.fetch,
     });
@@ -1175,7 +1175,7 @@ describe("the code version of workflows with schemas (SDK-152)", () => {
   test("SDK-152: register sends the version serve() reports for a workflow of defineWorkflow with schemas", async () => {
     const charge = chargeWith(Schema.Struct({ charged: Schema.Boolean }));
     const definitions = { jobs: [sendEmail], workflows: [charge] };
-    const handler = serve({ ...definitions, secret: SECRET, env: {} });
+    const handler = serve({ ...definitions, signingSecret: SECRET, env: {} });
     const described = await handler(
       await signedRequest({
         runId: "dsc_01JF8Z3V6Q7RX2K9M4N5P6Q7R8",
@@ -1192,7 +1192,7 @@ describe("the code version of workflows with schemas (SDK-152)", () => {
     );
     const strait = fakeStrait();
     const api = createClient({
-      baseUrl: BASE_URL,
+      apiUrl: BASE_URL,
       apiKey: KEY,
       fetch: strait.fetch,
     });
@@ -1259,7 +1259,7 @@ describe("a code version that is gone (SDK-152)", () => {
   test("SDK-152: serve() refuses a call for another code version as version_gone (410) with the version it runs", async () => {
     const handler = serve({
       jobs: [],
-      secret: SECRET,
+      signingSecret: SECRET,
       codeVersion: "sha256:ff66",
     });
     const response = await handler(await workflowCall("sha256:0011"));
@@ -1293,7 +1293,7 @@ describe("a code version that is gone (SDK-152)", () => {
   test("SDK-152: serve() reads STRAIT_CODE_VERSION; a call for its own version is unknown_workflow, not version_gone", async () => {
     process.env.STRAIT_CODE_VERSION = "sha256:ff66";
     try {
-      const handler = serve({ jobs: [], secret: SECRET });
+      const handler = serve({ jobs: [], signingSecret: SECRET });
       const gone = await handler(await workflowCall("sha256:0011"));
       expect(gone.headers.get("strait-refusal")).toBe("version_gone");
       const same = await handler(await workflowCall("sha256:ff66"));
@@ -1306,7 +1306,7 @@ describe("a code version that is gone (SDK-152)", () => {
 
   test("SDK-152: serve() with a code version the protocol refuses does not start", () => {
     expect(() =>
-      serve({ jobs: [], secret: SECRET, codeVersion: "v 1" })
+      serve({ jobs: [], signingSecret: SECRET, codeVersion: "v 1" })
     ).toThrow("not valid");
   });
 });

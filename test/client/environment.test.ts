@@ -116,7 +116,7 @@ for (const [flavor, send] of FLAVORS) {
     test("an option wins over its variable", async () => {
       const env = { STRAIT_API_KEY: KEY, STRAIT_API_URL: "https://env.dev" };
       expect(
-        await urlWith(env, { apiKey: "given", baseUrl: "https://given.dev" })
+        await urlWith(env, { apiKey: "given", apiUrl: "https://given.dev" })
       ).toEqual({
         url: "https://given.dev/v2/runs",
         authorization: "Bearer given",
@@ -149,7 +149,7 @@ for (const [flavor, send] of FLAVORS) {
       );
       expect(error).toMatchObject({
         code: "strait.invalid_config",
-        field: "baseUrl",
+        field: "apiUrl",
       });
       expect(String(error)).toContain("STRAIT_API_URL");
       expect(String(error)).not.toContain(KEY);
@@ -240,8 +240,8 @@ test("an environment that cannot be read is a wrong configuration, and the optio
     field: "apiKey",
     message: expect.stringContaining("no permission"),
   });
-  const given = { apiKey: "given", baseUrl: "https://given.dev" };
-  expect((await settingsOf(given)).baseUrl).toBe("https://given.dev");
+  const given = { apiKey: "given", apiUrl: "https://given.dev" };
+  expect((await settingsOf(given)).apiUrl).toBe("https://given.dev");
 });
 
 describe("a browser", () => {
@@ -249,7 +249,7 @@ describe("a browser", () => {
 
   test("refuses an API key, and does not repeat it", async () => {
     const error = await runWithoutProcess(
-      'createClient({ apiKey: "strait_leaked", baseUrl: "https://app.dev/api" })',
+      'createClient({ apiKey: "strait_leaked", apiUrl: "https://app.dev/api" })',
       { document }
     );
     expect(error).toMatchObject({
@@ -267,14 +267,14 @@ describe("a browser", () => {
     });
     expect(error).toMatchObject({
       code: "strait.invalid_config",
-      field: "baseUrl",
+      field: "apiUrl",
     });
   });
 
   test("sends the headers of the page to the route, and no key", async () => {
     const { fetch, sent } = makeFetch();
     await runWithoutProcess(
-      'createClient({ baseUrl: "https://app.dev/api", headers: { authorization: "Bearer session" }, fetch }).runs.list()',
+      'createClient({ apiUrl: "https://app.dev/api", headers: { authorization: "Bearer session" }, fetch }).runs.list()',
       { document, fetch }
     );
     expect(sent).toEqual([

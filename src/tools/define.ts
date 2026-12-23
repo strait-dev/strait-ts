@@ -4,6 +4,9 @@
  *
  * @module
  */
+import { straitError } from "../client/errors";
+import type { Duration } from "../duration";
+import { renamedOption } from "../renamed";
 import type { SchemaInput, SchemaOutput, ToolSchema } from "./types";
 
 /**
@@ -40,14 +43,14 @@ export interface ToolContext {
  * import { defineTool } from "@strait/ts";
  *
  * export const lookupOrder = defineTool(
- *   { name: "lookup_order", describe: "Finds an order by id", input: Schema.Struct({ orderId: Schema.String }), output: Schema.Unknown, timeoutMs: 10_000 },
+ *   { name: "lookup_order", description: "Finds an order by id", input: Schema.Struct({ orderId: Schema.String }), output: Schema.Unknown, timeout: "10s" },
  *   async (input) => ({ id: input.orderId }),
  * );
  * ```
  */
 export interface ToolOptions<I extends ToolSchema, O extends ToolSchema> {
   /** A plain sentence about what the tool does, at most 4 KiB. */
-  readonly describe?: string | undefined;
+  readonly description?: string | undefined;
   /** Input fields that never reach logs, events or the Record, as JSON Pointers such as `/card/number`; `*` stands for every item of a list. */
   readonly hiddenFields?: readonly string[] | undefined;
   /** The input: a Standard Schema of an object, or an Effect `Schema`. Its JSON Schema goes in the catalog. */
@@ -56,8 +59,8 @@ export interface ToolOptions<I extends ToolSchema, O extends ToolSchema> {
   readonly name: string;
   /** The output the function must return. */
   readonly output: O;
-  /** How long one call may take, at most 24 hours. Unset: the server's default. */
-  readonly timeoutMs?: number | undefined;
+  /** How long one call may take, 1 ms to 24 hours. Unset: the server's default. */
+  readonly timeout?: Duration | undefined;
 }
 
 /**
@@ -123,10 +126,10 @@ export interface AnyTool extends ToolOptions<ToolSchema, ToolSchema> {
  * const refundOrder = defineTool(
  *   {
  *     name: "refund_order",
- *     describe: "Refund an order.",
+ *     description: "Refund an order.",
  *     input: Schema.Struct({ orderId: Schema.String }),
  *     output: Schema.Struct({ refundId: Schema.String }),
- *     timeoutMs: 30_000,
+ *     timeout: "30s",
  *   },
  *   async ({ orderId }, ctx) => ({ refundId: `${orderId}-${ctx.idempotencyKey}` })
  * );
@@ -137,8 +140,14 @@ export interface AnyTool extends ToolOptions<ToolSchema, ToolSchema> {
 export const defineTool = <I extends ToolSchema, O extends ToolSchema>(
   options: ToolOptions<I, O>,
   run: ToolRun<I, O>
-): Tool<I, O> => ({
-  ...options,
-  _tag: "Tool",
-  run: run as Tool<I, O>["run"],
-});
+): Tool<I, O> => {
+  const renamed = renamedOption("tool", options, `The tool "${options.name}"`);
+  if (renamed !== undefined) {
+    throw straitError(
+      "strait.invalid_config",
+      `${renamed.what}. ${renamed.fix}`,
+      { field: renamed.old }
+    );
+  }
+  return { ...options, _tag: "Tool", run: run as Tool<I, O>["run"] };
+};

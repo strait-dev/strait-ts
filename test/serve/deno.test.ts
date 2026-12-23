@@ -22,6 +22,6 @@ const mount = (options: ServeOptions): HostSend => {
 };
 
 hostSuite("Deno", { call: "SDK-009", refused: "SDK-027" }, (jobs, secret) =>
-  mount({ jobs, secret })
+  mount({ jobs, signingSecret: secret })
 );
 workflowHostSuite("Deno", "SDK-018", mount);

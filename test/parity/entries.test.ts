@@ -144,7 +144,7 @@ describe("SDK-117: Async API users never need to import Effect", () => {
     >();
 
     const client = createClient({
-      baseUrl: "https://api.strait.invalid",
+      apiUrl: "https://api.strait.invalid",
       apiKey: "strait_test",
       fetch: () =>
         Promise.resolve(

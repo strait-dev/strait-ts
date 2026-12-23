@@ -7,7 +7,7 @@
  * retried when the call is safe to send again: a `GET`, `HEAD`, `PUT` or `DELETE`, or a call with an idempotency key.
  * An operation that takes an idempotency key gets one when the caller gives none, and every retry sends the same key.
  * The wait is the server's `Retry-After` when it sends one, else an exponential backoff with full jitter. Retries stop
- * after `retry.attempts`, and a `Retry-After` longer than `retry.maxDelayMs` is not waited for.
+ * after `retry.maxRetries`, and a `Retry-After` longer than `retry.maxDelay` is not waited for.
  *
  * @module
  */
@@ -36,10 +36,11 @@ export type Operation = (typeof operations)[keyof typeof operations];
 
 /** The settings of a client, after its options were checked. */
 export interface ClientSettings {
-  readonly attempts: number;
-  readonly baseUrl: string;
+  readonly apiUrl: string;
   readonly headers: Readonly<Record<string, string>>;
   readonly maxDelayMs: number;
+  /** How often a call is sent again after its first request. */
+  readonly maxRetries: number;
   readonly timeoutMs: number;
   /** The API key. `undefined` in a browser, where the route of the user's server adds it. */
   readonly token: Redacted.Redacted<string> | undefined;
@@ -139,7 +140,7 @@ const buildUrl = (
       )
     );
   }
-  const url = new URL(`${settings.baseUrl}${pathname}`);
+  const url = new URL(`${settings.apiUrl}${pathname}`);
   for (const [key, value] of Object.entries(query)) {
     const text = queryValue(value);
     if (text !== undefined) {
@@ -417,7 +418,7 @@ export const call = Effect.fn("strait.call")(function* (
   const attempt = (retry: number): Effect.Effect<unknown, StraitError> =>
     once.pipe(
       Effect.catchTag("StraitError", (error) => {
-        if (retry >= settings.attempts || !isRetryable(error, safe)) {
+        if (retry >= settings.maxRetries || !isRetryable(error, safe)) {
           return Effect.fail(error);
         }
         return backoff(settings, retry, error).pipe(

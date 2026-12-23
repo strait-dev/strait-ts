@@ -144,7 +144,7 @@ const cases: readonly {
       let url = "";
       const client = createClient({
         apiKey: "strait_runtime_suite",
-        baseUrl: "https://api.example.com",
+        apiUrl: "https://api.example.com",
         fetch: (input) => {
           url = input instanceof Request ? input.url : String(input);
           return Promise.resolve(Response.json({ data: [], has_more: false }));
@@ -302,7 +302,7 @@ const cases: readonly {
     name: "serve: a signed job call runs the job once and answers its output; an unsigned call gets 401 and runs nothing",
     run: async () => {
       const seen: Seen[] = [];
-      const handler = serve({ jobs: [echoJob(seen)], secret: SECRET });
+      const handler = serve({ jobs: [echoJob(seen)], signingSecret: SECRET });
       const answer = await handler(await signedCall('{"sku":"abc"}'));
       check(answer.status === 200, `status ${answer.status}`);
       check(
@@ -321,7 +321,7 @@ const cases: readonly {
     name: "serve: the same signed call sent twice runs twice with the same idempotency key",
     run: async () => {
       const seen: Seen[] = [];
-      const handler = serve({ jobs: [echoJob(seen)], secret: SECRET });
+      const handler = serve({ jobs: [echoJob(seen)], signingSecret: SECRET });
       const call = await signedCall('{"n":1}', { idempotencyKey: "idem_same" });
       const first = await handler(call.clone());
       const second = await handler(call);
@@ -351,7 +351,7 @@ const cases: readonly {
           return null;
         },
       };
-      const handler = serve({ jobs: [job], secret: SECRET });
+      const handler = serve({ jobs: [job], signingSecret: SECRET });
       const good = await handler(
         await signedCall('{"sku":"abc","quantity":2}')
       );
@@ -379,7 +379,7 @@ const cases: readonly {
       const plain = serve({
         jobs: [echoJob([])],
         workflows: [{ slug: "checkout" }],
-        secret: SECRET,
+        signingSecret: SECRET,
         env: {},
       });
       const answer = (await (await plain(await describeCall())).json()) as {
@@ -396,7 +396,7 @@ const cases: readonly {
         `code_version ${answer.code_version}, want ${expected}`
       );
       check(answer.url === null, `url ${String(answer.url)}`);
-      const typed = serve({ jobs: [order], secret: SECRET, env: {} });
+      const typed = serve({ jobs: [order], signingSecret: SECRET, env: {} });
       const described = (await (await typed(await describeCall())).json()) as {
         readonly jobs: readonly { readonly input_schema: { type?: string } }[];
       };

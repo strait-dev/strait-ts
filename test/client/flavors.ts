@@ -31,13 +31,13 @@ export interface TestClient
 
 type AnyDomains = Record<string, Record<string, (input: unknown) => unknown>>;
 
-export type Options = Partial<ClientOptions> & { readonly baseUrl: string };
+export type Options = Partial<ClientOptions> & { readonly apiUrl: string };
 
 const settings = (options: Options): ClientOptions => ({
   apiKey: API_KEY,
-  timeoutMs: 2000,
+  timeout: 2000,
   // The backoff is at most this, so a test of a retry takes no time.
-  retry: { maxDelayMs: 1 },
+  retry: { maxDelay: 1 },
   ...options,
 });
 

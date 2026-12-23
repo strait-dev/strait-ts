@@ -95,7 +95,7 @@ const registerApp = async (config: Config) => {
     return;
   }
   const client = createClient({
-    baseUrl: required(config.apiUrl, "STRAIT_API_URL"),
+    apiUrl: required(config.apiUrl, "STRAIT_API_URL"),
     apiKey: required(config.apiKey, "STRAIT_API_KEY"),
   });
   const result = await register(client, {

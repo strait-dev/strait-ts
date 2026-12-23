@@ -28,7 +28,7 @@ const withContext = <T>(
       ...handlers,
     },
     (api) => {
-      const client = createClient({ baseUrl: api.url, apiKey: "rt_test" });
+      const client = createClient({ apiUrl: api.url, apiKey: "rt_test" });
       return use(
         createRunContextFromClient(client, RUN_ID, { attempt: 1 }),
         api

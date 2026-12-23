@@ -14,7 +14,7 @@ afterAll(() => app.close());
 
 test("Fastify: the plugin reads the raw bytes inside its prefix while the app keeps its JSON parser", async () => {
   const { job, calls } = recordingJob("j", (input) => ({ got: input }));
-  await app.register(toFastifyPlugin({ jobs: [job], secret: SECRET }), {
+  await app.register(toFastifyPlugin({ jobs: [job], signingSecret: SECRET }), {
     prefix: "/api/strait",
   });
   app.post("/other", (incoming) => ({ parsed: incoming.body }));
@@ -62,7 +62,7 @@ for (const [given, sizes] of [
     const { job } = recordingJob("j", () => "ok");
     const limited = Fastify(given === undefined ? {} : { bodyLimit: given });
     await limited.register(
-      toFastifyPlugin({ jobs: [job], secret: SECRET, logger: false }),
+      toFastifyPlugin({ jobs: [job], signingSecret: SECRET, logger: false }),
       { prefix: "/api/strait" }
     );
     const base = await limited.listen({ port: 0, host: "127.0.0.1" });

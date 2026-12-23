@@ -1,6 +1,7 @@
 /** What the test engine and `testJob` do at their edges: waits in a select, crashes, retry policies and wrong options. */
 import { describe, expect, test } from "bun:test";
 import { Schema } from "effect";
+import type { Duration } from "../../src/duration";
 import { defineJob } from "../../src/job/define";
 import type { JournalRow, TestWorkflowOptions } from "../../src/testing/index";
 import {
@@ -326,7 +327,7 @@ describe("options the engine cannot use", () => {
     await run.drive();
     for (const by of ["soon", -1, Number.NaN]) {
       // biome-ignore lint/performance/noAwaitInLoops: one refusal after the other
-      expect(codeOf(await rejection(run.advance(by)))).toBe(
+      expect(codeOf(await rejection(run.advance(by as Duration)))).toBe(
         "strait.test_invalid_option"
       );
     }

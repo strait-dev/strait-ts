@@ -30,12 +30,7 @@ export interface TraceContext {
 /**
  * What the server says about the attempt, given to the run context.
  *
- * @example
- * ```ts
- * import { RunId, type RunMeta } from "@strait/ts";
- *
- * const meta: RunMeta = { runId: RunId("run_1"), attempt: 1 };
- * ```
+ * @internal
  */
 export interface RunMeta {
   /** The attempt, from 1. */

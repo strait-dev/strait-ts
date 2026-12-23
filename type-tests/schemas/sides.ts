@@ -2,8 +2,7 @@
  * T4: the three types of a schema that changes the value, with each library: what the caller sends, what the code
  * gets or gives, and what the reader gets. `test/schema-sides.test.ts` checks the same definitions at run time.
  */
-import { defineJob, defineWorkflow, type InputOf, type OutputOf, type Step } from "@strait/ts";
-import { defineTool } from "@strait/ts/worker";
+import { defineJob, defineTool, defineWorkflow, type InputOf, type OutputOf, type Step } from "@strait/ts";
 import { type } from "arktype";
 import { Schema } from "effect";
 import { pipe, object, string, transform } from "valibot";

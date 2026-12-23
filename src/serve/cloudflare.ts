@@ -20,11 +20,12 @@ import { serve } from "./index";
  *
  * type Env = { readonly STRAIT_SIGNING_SECRET: string };
  *
- * export default toCloudflareHandler((env: Env) => ({ jobs: [sendEmail], secret: env.STRAIT_SIGNING_SECRET }));
+ * export default toCloudflareHandler((env: Env) => ({ jobs: [sendEmail], signingSecret: env.STRAIT_SIGNING_SECRET }));
  * ```
  */
 export const toCloudflareHandler = <Env>(
-  options: (env: Env) => ServeOptions
+  // TypeScript does not look for unknown names in what an arrow function returns, so the old name is refused here.
+  options: (env: Env) => ServeOptions & { readonly secret?: never }
 ): { readonly fetch: (request: Request, env: Env) => Promise<Response> } => {
   let built:
     | {

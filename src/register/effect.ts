@@ -11,13 +11,13 @@ import type { StraitError } from "../client/errors";
 import type { EnvironmentId } from "../client/ids";
 import { codeVersionFor, environmentOf } from "./code-version";
 import type { RegistrationApi } from "./core";
-import { withDigest } from "./digest";
 import {
   pickJob,
   registerWith,
   registerWorkflowsWith,
   syncJobsWith,
 } from "./core";
+import { withDigest } from "./digest";
 import type {
   RegisterOptions,
   RegisterResult,
@@ -53,7 +53,7 @@ const apiOf = (
  * import { jobs } from "./jobs";
  *
  * const program = Effect.gen(function* () {
- *   const client = yield* makeClient({ baseUrl: "https://api.strait.dev", apiKey: "strait_..." });
+ *   const client = yield* makeClient({ apiUrl: "https://api.strait.dev", apiKey: "strait_..." });
  *   return yield* syncJobs(client, { url: "https://shop.example.com/api/strait", jobs });
  * });
  * ```
@@ -73,7 +73,7 @@ export const syncJobs = (
  * import { makeClient, registerWorkflows } from "@strait/ts/effect";
  *
  * const program = Effect.gen(function* () {
- *   const client = yield* makeClient({ baseUrl: "https://api.strait.dev", apiKey: "strait_..." });
+ *   const client = yield* makeClient({ apiUrl: "https://api.strait.dev", apiKey: "strait_..." });
  *   return yield* registerWorkflows(client, {
  *     url: "https://shop.example.com/api/strait",
  *     codeVersion: "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
@@ -98,7 +98,7 @@ export const registerWorkflows = (
  * import { jobs } from "./jobs";
  *
  * const program = Effect.gen(function* () {
- *   const client = yield* makeClient({ baseUrl: "https://api.strait.dev", apiKey: "strait_..." });
+ *   const client = yield* makeClient({ apiUrl: "https://api.strait.dev", apiKey: "strait_..." });
  *   return yield* register(client, { url: "https://shop.example.com/api/strait", jobs });
  * });
  * ```
