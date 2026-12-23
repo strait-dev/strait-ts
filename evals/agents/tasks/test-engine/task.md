@@ -4,6 +4,6 @@ This project uses Strait, through `@strait/ts` (already installed). Read its doc
 
 1. When the card works (`cardOk: true`), the workflow returns `{ status: "renewed" }`.
 2. When the card is refused on all three tries (`cardOk: false`), the workflow returns `{ status: "cancelled" }`, after waiting a day between tries.
-3. When the event `subscription.cancelled` for that subscription arrives while it waits between tries, the workflow returns `{ status: "cancelled_by_user" }`.
+3. When the event `subscriptionCancelled` of that subscription arrives while it waits between tries, the workflow returns `{ status: "cancelled_by_user" }`.
 
 Do not change `src/workflows.ts`. Make sure `bun test` and `bunx tsc --noEmit -p .` pass.

@@ -154,7 +154,7 @@ test("the run of last week still fits", async () => {
 
 test("a run from a file still fits", async () => {
   const run = await testWorkflow.fromRun(onboardUser, {
-    input: { userId: "u_1" },
+    input: { userId: "u_1", email: "ada@example.com" },
     journal: [{ name: "create-account", type: "run", state: "completed", result: { accountId: "acc_1" } }],
   });
   expect(run).toMatchObject({ result: "ok" });

@@ -9,19 +9,17 @@
  *   bun evals/agents/run.ts --yes                      # 3 rounds of every task
  *   bun evals/agents/run.ts --yes --rounds 1 add-job   # one round of one task
  *
- * The agents cost money, so none starts without `--yes`.
+ * The agents cost money, so none starts without `--yes`. To check the tasks at no cost, run `prove.ts`: this file is
+ * the only one that starts an agent.
  *
  * With ANTHROPIC_API_KEY set, Claude Code runs with `--bare`, so no setting, hook, plugin or CLAUDE.md of this
  * machine reaches the agent. Without it, it runs with project settings only and no MCP server.
  */
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { readArgs } from "./args";
+import { grade, makeProject, OUT, pack, run, TASKS } from "./project";
 
-const ROOT = resolve(import.meta.dir, "../..");
-const HERE = import.meta.dir;
-const OUT = join(HERE, ".out");
 const MIN_PASSING = 7;
 
 interface TaskResult {
@@ -36,8 +34,7 @@ interface TaskResult {
   readonly log: string;
 }
 
-const all = (await readdir(join(HERE, "tasks"))).sort();
-const asked = readArgs(process.argv.slice(2), all);
+const asked = readArgs(process.argv.slice(2), TASKS);
 if (asked.kind === "help") {
   console.log(asked.text);
   process.exit(0);
@@ -46,45 +43,7 @@ if (asked.kind === "refused") {
   console.error(asked.text);
   process.exit(2);
 }
-const { keep, model, reference, rounds, tarball: givenTarball, tasks } = asked;
-
-const run = async (
-  cmd: readonly string[],
-  cwd: string,
-  env: Record<string, string | undefined> = {}
-): Promise<{ readonly code: number; readonly out: string }> => {
-  const proc = Bun.spawn([...cmd], {
-    cwd,
-    env: { ...process.env, ...env },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [out, err] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-  ]);
-  return { code: await proc.exited, out: `${out}${err}` };
-};
-
-const pack = async (): Promise<string> => {
-  if (givenTarball !== undefined) {
-    return resolve(givenTarball);
-  }
-  await mkdir(OUT, { recursive: true });
-  const built = await run(["bun", "run", "build"], ROOT);
-  if (built.code !== 0) {
-    throw new Error(`bun run build failed:\n${built.out}`);
-  }
-  const packed = await run(["bun", "pm", "pack", "--destination", OUT, "--quiet"], ROOT);
-  if (packed.code !== 0) {
-    throw new Error(`bun pm pack failed:\n${packed.out}`);
-  }
-  const name = packed.out.match(/[\w.@-]+\.tgz/u)?.[0];
-  if (name === undefined) {
-    throw new Error(`bun pm pack named no tarball:\n${packed.out}`);
-  }
-  return resolve(OUT, name);
-};
+const { keep, model, rounds, tarball: givenTarball, tasks } = asked;
 
 const agentCommand = (prompt: string): string[] => {
   const base = [
@@ -106,33 +65,10 @@ const agentCommand = (prompt: string): string[] => {
     : [...base, "--setting-sources", "project", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}'];
 };
 
-/** Copies a task's reference answer in, and adds the packages its `.deps` file lists, as an agent would. */
-const placeReference = async (taskDir: string, dir: string): Promise<{ readonly code: number; readonly out: string }> => {
-  await cp(join(taskDir, "reference"), dir, { recursive: true });
-  const deps = await readFile(join(dir, ".deps"), "utf8").catch(() => "");
-  const names = deps.split(/\s+/u).filter((name) => name !== "");
-  if (names.length === 0) {
-    return { code: 0, out: "reference" };
-  }
-  await rm(join(dir, ".deps"));
-  return run(["bun", "add", ...names], dir);
-};
-
 const runTask = async (task: string, round: number, tarball: string): Promise<TaskResult> => {
-  const taskDir = join(HERE, "tasks", task);
-  const dir = await mkdtemp(join(tmpdir(), `strait-eval-${task}-`));
-  await cp(join(HERE, "start"), dir, { recursive: true });
-  await cp(join(taskDir, "start"), dir, { recursive: true }).catch(() => undefined);
-  const manifest = await readFile(join(dir, "package.json"), "utf8");
-  await writeFile(join(dir, "package.json"), manifest.replace("__TARBALL__", tarball));
-  const installed = await run(["bun", "install"], dir);
-  if (installed.code !== 0) {
-    throw new Error(`bun install failed in ${dir}:\n${installed.out}`);
-  }
-  await run(["git", "init", "-q"], dir);
-
-  const prompt = await readFile(join(taskDir, "task.md"), "utf8");
-  const agent = reference ? await placeReference(taskDir, dir) : await run(agentCommand(prompt), dir);
+  const dir = await makeProject(task, tarball);
+  const prompt = await readFile(join(import.meta.dir, "tasks", task, "task.md"), "utf8");
+  const agent = await run(agentCommand(prompt), dir);
   let costUsd: number | undefined;
   try {
     costUsd = (JSON.parse(agent.out) as { total_cost_usd?: number }).total_cost_usd;
@@ -140,12 +76,7 @@ const runTask = async (task: string, round: number, tarball: string): Promise<Ta
     costUsd = undefined;
   }
 
-  // The hidden tests arrive only after the agent stops, so it cannot read or change them.
-  await rm(join(dir, ".strait-eval"), { recursive: true, force: true });
-  await cp(join(taskDir, "check"), join(dir, ".strait-eval"), { recursive: true });
-  await cp(join(HERE, "shared"), join(dir, ".strait-eval", "shared"), { recursive: true });
-  const typecheck = await run(["bunx", "tsc", "--noEmit", "-p", "."], dir);
-  const tests = await run(["bun", "test", "./.strait-eval"], dir, { STRAIT_TEST: "1" });
+  const { typecheck, tests } = await grade(task, dir);
   const log = join(OUT, `${task}.round${round}.log`);
   await writeFile(
     log,
@@ -177,7 +108,8 @@ const runTask = async (task: string, round: number, tarball: string): Promise<Ta
 };
 
 const main = async () => {
-  const tarball = await pack();
+  await mkdir(OUT, { recursive: true });
+  const tarball = await pack(givenTarball);
   console.log(`Tarball: ${tarball}\nTasks: ${tasks.join(", ")}\nRounds: ${rounds}, model: ${model}`);
 
   const results: TaskResult[] = [];
@@ -195,7 +127,7 @@ const main = async () => {
   }
   await writeFile(join(OUT, "results.json"), `${JSON.stringify(results, null, 2)}\n`);
 
-  const full = tasks.length === all.length;
+  const full = tasks.length === TASKS.length;
   const gate = Array.from({ length: rounds }, (_, index) =>
     results.filter((result) => result.round === index + 1 && result.passed).length
   ).every((passing) => passing >= Math.min(MIN_PASSING, tasks.length));

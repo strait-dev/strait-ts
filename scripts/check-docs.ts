@@ -388,7 +388,7 @@ export {};
 `;
 
 const JOBS = `import { Schema } from "effect";
-import { defineJob } from "@strait/ts";
+import { defineError, defineJob } from "@strait/ts";
 
 const Order = Schema.Struct({ orderId: Schema.String });
 export const chargeOrder = defineJob({ slug: "charge-order", input: Order }, async () => ({ charged: true }));
@@ -398,9 +398,15 @@ export const sendEmail = defineJob(
   { slug: "send-email", input: Schema.Struct({ to: Schema.String }) },
   async (input) => ({ sent: input.to }),
 );
+export const InvalidEmail = defineError("invalid_email", { retry: false });
 export const sendWelcomeEmail = defineJob(
-  { slug: "send-welcome-email", input: Schema.Struct({ userId: Schema.String, email: Schema.String }) },
-  async (input) => ({ sent: true, email: input.email }),
+  {
+    slug: "send-welcome-email",
+    input: Schema.Struct({ userId: Schema.String, email: Schema.String }),
+    output: Schema.Struct({ sent: Schema.Boolean }),
+    errors: [InvalidEmail],
+  },
+  async () => ({ sent: true }),
 );
 export const transcodeVideo = defineJob(
   { slug: "transcode-video", input: Schema.Struct({ videoId: Schema.String }) },
@@ -418,7 +424,7 @@ const WORKFLOWS = `import { Schema } from "effect";
 import { defineEvent, defineWorkflow } from "@strait/ts";
 
 export const verified = defineEvent("user.{userId}.verified", Schema.Struct({ at: Schema.String }));
-export const onboardUser = defineWorkflow({ slug: "onboard-user" }, async (input: { userId: string }, step) => {
+export const onboardUser = defineWorkflow({ slug: "onboard-user" }, async (input: { userId: string; email: string }, step) => {
   const { accountId } = await step.run("create-account", () => ({ accountId: \`acc_\${input.userId}\` }));
   await step.sleep("wait-a-day", "1d");
   const answer = await step.waitForEvent("verified", verified({ userId: input.userId }), { timeout: "3d" });

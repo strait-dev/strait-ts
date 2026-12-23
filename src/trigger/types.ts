@@ -216,10 +216,10 @@ export type RunResult<Output, Failure> =
  * @example
  * ```ts
  * import { createClient, type RunHandle, type RunId } from "@strait/ts";
- * import { sendWelcomeEmail } from "./jobs";
+ * import { chargeOrder } from "./jobs";
  *
- * const handleOf = (id: RunId): RunHandle<{ sent: boolean; email: string }, never> =>
- *   createClient().run(sendWelcomeEmail, id);
+ * const handleOf = (id: RunId): RunHandle<{ charged: boolean }, never> =>
+ *   createClient().run(chargeOrder, id);
  * ```
  */
 export interface RunHandle<Output, Failure> {
