@@ -152,7 +152,13 @@ const SURFACE: Record<
   },
   "@strait/ts/testing": {
     path: "../src/testing/index.ts",
-    exports: ["TestEngineError", "testJob", "testWorkflow"],
+    exports: [
+      "TestEngineError",
+      "testJob",
+      "testTool",
+      "testWorker",
+      "testWorkflow",
+    ],
   },
 
   "@strait/ts/ai": {

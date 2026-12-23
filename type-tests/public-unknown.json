@@ -64,7 +64,13 @@
       "EffectRunContext.lastCheckpoint",
       "EffectRunContext.log.data",
       "EffectRunContext.saveOutput.value",
-      "TestJobOptions.lastCheckpoint"
+      "TestJobOptions.lastCheckpoint",
+      "MemoryRunApiOptions.data",
+      "MemoryRunApiOptions.memory",
+      "TestJobOptions.data",
+      "TestJobOptions.memory",
+      "TestWorkerRunOptions.data",
+      "TestWorkerRunOptions.memory"
     ]
   },
   {
@@ -103,7 +109,13 @@
       "TestWait.input",
       "TestJobCall.input",
       "RecordedInteraction.request.body",
-      "RecordedInteraction.response.body"
+      "RecordedInteraction.response.body",
+      "MemoryRunApi.data",
+      "MemoryRunApi.memory",
+      "TestLogLine.data",
+      "TestJobRecord.data",
+      "TestJobRecord.memory",
+      "TestJobRecord.spawned.input"
     ]
   },
   {

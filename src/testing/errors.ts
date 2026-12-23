@@ -18,6 +18,10 @@ import { Data } from "effect";
  * - `strait.test_invalid_option`: an option of `testWorkflow`, or an argument of a method, that cannot be read.
  * - `strait.test_not_a_workflow`: a value that `defineWorkflow` did not make, or a workflow of another name.
  * - `strait.test_runaway`: the run took 1,000 calls without waiting or ending.
+ * - `strait.test_invalid_tool`: `testTool` got a tool that no worker takes: the message says why.
+ * - `strait.test_not_on_worker`: a job or a tool that the test worker was not given.
+ * - `strait.test_worker_stopped`: the test worker stopped before the call ended, or before it began.
+ * - `strait.test_missing_package`: `testWorker` and `testTool` need the packages of a worker, and one is not installed.
  *
  * @example
  * ```ts
@@ -35,7 +39,11 @@ export type TestEngineErrorCode =
   | "strait.test_invalid_journal"
   | "strait.test_invalid_option"
   | "strait.test_not_a_workflow"
-  | "strait.test_runaway";
+  | "strait.test_runaway"
+  | "strait.test_invalid_tool"
+  | "strait.test_not_on_worker"
+  | "strait.test_worker_stopped"
+  | "strait.test_missing_package";
 
 /** The class behind {@link TestEngineError}, for the code of the engine. @internal */
 export class TestEngineErrorClass extends Data.TaggedError("TestEngineError")<{

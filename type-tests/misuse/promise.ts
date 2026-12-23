@@ -5,7 +5,7 @@
 import { type App, CardDeclined, chargeCard, checkout, orderApproved, reserveStock, sendReceipt } from "@shop/jobs";
 import { createClient, defineApp, defineEvent, defineJob, defineTool, defineWorkflow, register, type RunContext, RunId, type Step, type StraitClient } from "@strait/ts";
 import { toCloudflareHandler } from "@strait/ts/serve/cloudflare";
-import { testJob, testWorkflow } from "@strait/ts/testing";
+import { testJob, testTool, testWorker, testWorkflow } from "@strait/ts/testing";
 import { serve } from "@strait/ts/serve";
 import { createWorker } from "@strait/ts/worker";
 import { Schema } from "effect";
@@ -212,6 +212,39 @@ export const cases = async () => {
   await testJob(remind, { /*!*/minutes: 5 });
   //= twin
   await testJob(remind, { minutes: "5" });
+
+  //! [promise.test-job.workflow] TS2345
+  await testJob(reserveStock, /*!*/{ orderId: "1", items: [] });
+  //= twin
+  await testJob(sendReceipt, { orderId: "1", email: "a@example.com" });
+
+  //! [promise.test-tool.wrong-input] TS2322
+  await testTool(lookUp, { /*!*/orderId: 1 });
+  //= twin
+  await testTool(lookUp, { orderId: "1" });
+
+  //! [promise.test-worker.workflow-in-jobs] TS2353
+  await testWorker({ /*!*/jobs: [reserveStock] });
+  //= twin
+  const testing = await testWorker({ jobs: [sendReceipt], tools: [lookUp] });
+
+  //! [promise.test-worker.run.workflow] TS2345
+  await testing.run(reserveStock, /*!*/{ orderId: "1", items: [] });
+  //= twin
+  await testing.run(sendReceipt, { orderId: "1", email: "a@example.com" });
+
+  //! [promise.test-worker.run.wrong-input] TS2322
+  await testing.run(sendReceipt, { /*!*/orderId: 1, email: "a@example.com" });
+  //= twin
+  await testing.run(sendReceipt, { orderId: "1", email: "a@example.com" });
+
+  const looked = await testing.call(lookUp, { orderId: "1" });
+  if (looked.status === "completed") {
+    //! [promise.test-worker.call.misspelled-output] TS2551
+    String(looked.output./*!*/receiptIdd);
+    //= twin
+    String(looked.output.receiptId);
+  }
 
   //! [promise.test-workflow.missing-input] TS2554
   /*!*/testWorkflow(reserveStock);

@@ -247,7 +247,7 @@ The route of a customer's server that the hooks of a page call. It holds the API
 _Avoid_: Proxy, token endpoint
 
 **Test engine**:
-An in-memory Strait that runs a workflow or a job by the same rules as the server.
+An in-memory Strait that runs a workflow, a job, a tool or a worker by the same rules as the server.
 _Avoid_: Mock, test client, simulator
 
 ## Only in TypeScript

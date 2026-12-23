@@ -143,6 +143,11 @@ export const pack = defineWorkflow(
 To start a run that this one does not wait for, do the same with `strait.trigger` and `idempotencyKey`. To wait for its
 output, use `step.invoke`.
 
+### Text, logs and costs of a step
+
+A step has no `chunk`, no `log` and no `reportCost`: Strait takes these from a job. Put work that streams or that has a
+cost, such as a call of a model, in a job, and start it with `step.invoke`. [`agents.md`](./agents.md) shows an agent.
+
 ### A loop that is long or never ends
 
 A run has a limit of steps: 1,000 by default, and up to 10,000 for a project. A loop that may pass it goes on in a new
@@ -382,6 +387,7 @@ replay rules as the server, with a clock that moves only when the test says so. 
 
 ## See also
 
+- [`agents.md`](./agents.md): an agent that streams, calls tools and waits for a person.
 - [`testing.md`](./testing.md): the test engine.
 - [`serve.md`](./serve.md): the HTTPS side.
 - [`worker.md`](./worker.md): the gRPC side.

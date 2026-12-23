@@ -47,9 +47,9 @@ import type { WorkerError } from "./errors";
 import { configError } from "./errors";
 import { GatewayLink } from "./link";
 import { Limits } from "./protocol";
+import type { ReconnectConfig } from "./reconnect";
 import { runWorker } from "./run";
 import { runContextFor } from "./run-context";
-import type { ReconnectConfig } from "./settings";
 import {
   checkApiKey,
   checkApiUrl,

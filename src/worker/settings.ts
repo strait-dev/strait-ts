@@ -11,33 +11,12 @@ import { LONGEST_TIMER_MS, readDuration } from "../duration";
 import { renamedOption } from "../renamed";
 import type { WorkerError } from "./errors";
 import { configError } from "./errors";
+import type { ReconnectConfig } from "./reconnect";
 import type { ReconnectCurve } from "./worker";
 import { DEFAULT_RECONNECT } from "./worker";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const HEADER_TEXT = /^[\u0021-\u007e]+$/u;
-
-/**
- * When a worker connects again: after a delay that doubles from `initialDelay` to `maxDelay`, with symmetric jitter.
- *
- * @example
- * ```ts
- * import { createWorker, type ReconnectConfig } from "@strait/ts/worker";
- *
- * const reconnect: ReconnectConfig = { initialDelay: "500ms", maxDelay: "1m", jitter: 0.25, maxAttempts: 20 };
- * const worker = createWorker({ jobs: [], reconnect });
- * ```
- */
-export interface ReconnectConfig {
-  /** The first delay. Default: `"250ms"`. */
-  readonly initialDelay?: Duration | undefined;
-  /** 0.25, the default, spreads each delay by up to 25% both ways. */
-  readonly jitter?: number | undefined;
-  /** Stop with `reconnects_exhausted` after this many failed streams in a row. Left out, it tries for ever. */
-  readonly maxAttempts?: number | undefined;
-  /** The longest delay. Default: `"30s"`. */
-  readonly maxDelay?: Duration | undefined;
-}
 
 /** Refuses the names the options had before 0.8.0, which would be ignored in silence. */
 export const checkRenamed = (
