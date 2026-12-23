@@ -12,7 +12,7 @@ export const APIError: Schema.Codec<T.APIError, unknown> = Schema.Struct({
   /**
    * Canonical Strait error code
    */
-  code: Schema.Literals(["bad_request", "authentication_required", "forbidden", "not_found", "conflict", "invalid_run_status", "not_supported_for_kind", "gone", "length_required", "payload_too_large", "validation_failed", "rate_limited", "limit_exceeded", "enqueue_throttled", "internal_error", "not_implemented", "service_unavailable", "service_degraded", "method_not_allowed", "gateway_timeout", "analytics_not_configured", "analytics_unavailable", "analytics_timeout", "code_version_conflict", "url_not_allowed", "too_large", "upgrade_required", "server_older", "claim_lost", "code_changed", "too_many_steps", "run_ended", "value_missing", "unsupported_step_type", "run_cost_cap_exceeded", "result_schema_validation_failed"]),
+  code: Schema.Literals(["bad_request", "authentication_required", "forbidden", "not_found", "conflict", "invalid_run_status", "not_supported_for_kind", "gone", "length_required", "payload_too_large", "validation_failed", "rate_limited", "limit_exceeded", "enqueue_throttled", "internal_error", "not_implemented", "service_unavailable", "service_degraded", "method_not_allowed", "gateway_timeout", "analytics_not_configured", "analytics_unavailable", "analytics_timeout", "code_version_conflict", "url_not_allowed", "too_large", "upgrade_required", "server_older", "claim_lost", "code_changed", "too_many_steps", "run_ended", "value_missing", "unsupported_step_type", "run_cost_cap_exceeded", "result_schema_validation_failed", "environment_not_found", "ssrf_blocked", "endpoint_unreachable", "describe_signature_invalid", "describe_invalid", "signing_secret_required"]),
   /**
    * The amount used when the call was refused
    */
@@ -21,6 +21,10 @@ export const APIError: Schema.Codec<T.APIError, unknown> = Schema.Struct({
    * Optional supplemental error details (e.g. per-field validation messages)
    */
   details: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+  /**
+   * The field of the request the error is about, when it is about one
+   */
+  field: Schema.optional(Schema.String),
   /**
    * The limit that was reached, such as runs_per_month or jobs
    */
@@ -981,6 +985,14 @@ export const CheckedPipeline: Schema.Codec<T.CheckedPipeline, unknown> = Schema.
 });
 
 /**
+ * The schema of {@link T.ChildRun}.
+ */
+export const ChildRun: Schema.Codec<T.ChildRun, unknown> = Schema.Struct({
+  run_id: Ids.RunId,
+  state: Schema.optional(Schema.String),
+});
+
+/**
  * The schema of {@link T.CloneJobRequest}.
  */
 export const CloneJobRequest: Schema.Codec<T.CloneJobRequest, unknown> = Schema.Struct({
@@ -1124,6 +1136,9 @@ export const CostTrendPoint: Schema.Codec<T.CostTrendPoint, unknown> = Schema.St
  */
 export const CreateAPIKeyRequest: Schema.Codec<T.CreateAPIKeyRequest, unknown> = Schema.Struct({
   environment_id: Schema.optional(Ids.EnvironmentId),
+  /**
+   * Days until the key ends, 1 to 36500. Required unless the project sets max_key_lifetime_days, which then gives a key that names none that lifetime.
+   */
   expires_in_days: Schema.optional(Schema.Int),
   name: Schema.String,
   organization_id: Schema.optional(Schema.String),
@@ -1133,7 +1148,10 @@ export const CreateAPIKeyRequest: Schema.Codec<T.CreateAPIKeyRequest, unknown> =
   project_id: Schema.optional(Ids.ProjectId),
   rotation_interval_days: Schema.optional(Schema.Int),
   rotation_webhook_url: Schema.optional(Schema.String),
-  scopes: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+  /**
+   * The permissions of the key, at least one
+   */
+  scopes: Schema.NullOr(Schema.Array(Schema.String)),
 });
 
 /**
@@ -2497,6 +2515,32 @@ export const HealthCheckOutputBody: Schema.Codec<T.HealthCheckOutputBody, unknow
 });
 
 /**
+ * The schema of {@link T.HealthOutputBody}.
+ */
+export const HealthOutputBody: Schema.Codec<T.HealthOutputBody, unknown> = Schema.Struct({
+  /**
+   * The version of the HTTP API, major.minor.patch. A client that knows another major version does not know this API.
+   */
+  api_version: Schema.String,
+  /**
+   * The oldest Strait CLI that works with this server, major.minor.patch
+   */
+  min_cli_version: Schema.String,
+  /**
+   * Service health status
+   */
+  status: Schema.String,
+  /**
+   * The time of the answer, RFC 3339 in UTC
+   */
+  timestamp: Schema.String,
+  /**
+   * The build of the server
+   */
+  version: Schema.String,
+});
+
+/**
  * The schema of {@link T.HealthSummary}.
  */
 export const HealthSummary: Schema.Codec<T.HealthSummary, unknown> = Schema.Struct({
@@ -2657,6 +2701,72 @@ export const JobVersion: Schema.Codec<T.JobVersion, unknown> = Schema.Struct({
   version: Schema.Int,
   version_id: Schema.optional(Schema.String),
   webhook_url: Schema.optional(Schema.String),
+});
+
+/**
+ * The schema of {@link T.StepError}.
+ */
+export const StepError: Schema.Codec<T.StepError, unknown> = Schema.Struct({
+  cut: Schema.optional(Schema.Boolean),
+  data: Schema.optional(Schema.Unknown),
+  message: Schema.String,
+  reason: Schema.optional(Schema.String),
+  retry: Schema.optional(Schema.Boolean),
+  retry_after_ms: Schema.optional(Schema.Int),
+  type: Schema.optional(Schema.String),
+});
+
+/**
+ * The schema of {@link T.JournalStep}.
+ */
+export const JournalStep: Schema.Codec<T.JournalStep, unknown> = Schema.Struct({
+  /**
+   * The tries that were saved
+   */
+  attempt: Schema.optional(Schema.Int),
+  /**
+   * The parallel branch the step is in
+   */
+  branch: Schema.optional(Schema.String),
+  /**
+   * The run that an invoke started
+   */
+  child: Schema.optional(ChildRun),
+  /**
+   * Tells the steps of one name apart. Absent for the first
+   */
+  counter: Schema.optional(Schema.Int),
+  /**
+   * The branch or wait that decided a race or a select
+   */
+  decided_by: Schema.optional(Schema.String),
+  error: Schema.optional(StepError),
+  name: Schema.String,
+  /**
+   * The place of a defer among the defers of the run
+   */
+  order: Schema.optional(Schema.Int),
+  /**
+   * What the step returned. Absent together with result_ref when it returned nothing, which is not null
+   */
+  result: Schema.optional(Schema.Unknown),
+  /**
+   * In place of result for a value that is kept in object storage
+   */
+  result_ref: Schema.optional(ValueRef),
+  /**
+   * For a running step: how long until its next try, counted from this answer
+   */
+  retry_in_ms: Schema.optional(Schema.Int),
+  /**
+   * running is a failed step with tries left. waiting is an open wait
+   */
+  state: Schema.Literals(["running", "waiting", "completed", "failed"]),
+  timed_out: Schema.optional(Schema.Boolean),
+  /**
+   * What the step is
+   */
+  type: Schema.Literals(["run", "sleep", "sleep_until", "wait_for_event", "invoke", "select", "race", "all", "patched", "defer", "cleanup"]),
 });
 
 /**
@@ -3471,7 +3581,15 @@ export const RunWorkflowStep: Schema.Codec<T.RunWorkflowStep, unknown> = Schema.
    * What the step is, such as run, sleep or wait.
    */
   kind: Schema.String,
+  /**
+   * When a failed step with tries left runs again.
+   */
+  next_try_at: Schema.optional(Schema.String),
   timed_out: Schema.Boolean,
+  /**
+   * When an open sleep ends, or an open wait times out.
+   */
+  wait_until: Schema.optional(Schema.String),
 });
 
 /**
@@ -3480,10 +3598,13 @@ export const RunWorkflowStep: Schema.Codec<T.RunWorkflowStep, unknown> = Schema.
 export const RunStep: Schema.Codec<T.RunStep, unknown> = Schema.Struct({
   attempt: Schema.Int,
   /**
-   * The steps of a workflow run have no times yet.
+   * Absent for a step of a workflow run, which is saved once it has started.
    */
   created_at: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
+  /**
+   * When the step completed or failed for good. Absent for a step that has not ended, and for one that waited for parallel branches.
+   */
   finished_at: Schema.optional(Schema.String),
   /**
    * The id of the step of a pipeline run, or the key of the step of a workflow run.
@@ -3499,6 +3620,9 @@ export const RunStep: Schema.Codec<T.RunStep, unknown> = Schema.Struct({
    */
   pipeline: Schema.optional(RunPipelineStep),
   run_id: Ids.RunId,
+  /**
+   * When the first try of the step began, or when its wait opened.
+   */
   started_at: Schema.optional(Schema.String),
   status: Schema.String,
   /**
@@ -5211,6 +5335,20 @@ export const RunGraph: Schema.Codec<T.RunGraph, unknown> = Schema.Struct({
 });
 
 /**
+ * The schema of {@link T.RunJournal}.
+ */
+export const RunJournal: Schema.Codec<T.RunJournal, unknown> = Schema.Struct({
+  /**
+   * The key after which the next page starts. Absent on the last page
+   */
+  next: Schema.optional(Schema.String),
+  /**
+   * The saved steps, in the order of their keys, which is not the order they ran in
+   */
+  steps: Schema.NullOr(Schema.Array(JournalStep)),
+});
+
+/**
  * The schema of {@link T.RunSummary}.
  */
 export const RunSummary: Schema.Codec<T.RunSummary, unknown> = Schema.Struct({
@@ -5218,6 +5356,7 @@ export const RunSummary: Schema.Codec<T.RunSummary, unknown> = Schema.Struct({
   completed: Schema.Int,
   failed: Schema.Int,
   p95_duration_ms: Schema.Finite,
+  p99_duration_ms: Schema.Finite,
   success_rate: Schema.Finite,
   timed_out: Schema.Int,
   total: Schema.Int,
@@ -5703,6 +5842,69 @@ export const SuiteResult: Schema.Codec<T.SuiteResult, unknown> = Schema.Struct({
   passed: Schema.Boolean,
   results: Schema.NullOr(Schema.Array(TestResult)),
   tests: Schema.Int,
+});
+
+/**
+ * The schema of {@link T.SyncEndpointRequest}.
+ */
+export const SyncEndpointRequest: Schema.Codec<T.SyncEndpointRequest, unknown> = Schema.Struct({
+  /**
+   * The slug of the environment of the project that receives the code.
+   */
+  environment: Schema.String,
+  /**
+   * The signing secret of the endpoint, 32 to 4096 bytes. Needed when the endpoint is new to Strait or its secret changed. Setting it needs secrets:write.
+   */
+  signing_secret: Schema.optional(Schema.String),
+  /**
+   * Where serve() answers, such as https://app.example.com/api/strait. It must pass the SSRF guard.
+   */
+  url: Schema.String,
+});
+
+/**
+ * The schema of {@link T.SyncedItem}.
+ */
+export const SyncedItem: Schema.Codec<T.SyncedItem, unknown> = Schema.Struct({
+  slug: Schema.String,
+  /**
+   * created: a new code version or job. updated: a known code version made current again or moved, or a job whose address, schemas or secret changed. unchanged: nothing.
+   */
+  status: Schema.Literals(["created", "updated", "unchanged"]),
+});
+
+/**
+ * The schema of {@link T.SyncEndpointResponse}.
+ */
+export const SyncEndpointResponse: Schema.Codec<T.SyncEndpointResponse, unknown> = Schema.Struct({
+  /**
+   * The code version the endpoint reported.
+   */
+  code_version: Schema.String,
+  /**
+   * One entry for each job the endpoint answered with.
+   */
+  jobs: Schema.NullOr(Schema.Array(SyncedItem)),
+  /**
+   * The workflows of the environment the endpoint no longer answers with. They stay.
+   */
+  missing_workflows: Schema.NullOr(Schema.Array(Schema.String)),
+  /**
+   * The address of this one build, which the code version and the jobs are registered at. Absent when the host of the endpoint gives none.
+   */
+  per_build_url: Schema.optional(Schema.String),
+  /**
+   * created when a code version is new for the environment, updated when the sync changed something else, unchanged when it changed nothing.
+   */
+  status: Schema.Literals(["created", "updated", "unchanged"]),
+  /**
+   * The address the sync called.
+   */
+  url: Schema.String,
+  /**
+   * One entry for each workflow the endpoint answered with.
+   */
+  workflows: Schema.NullOr(Schema.Array(SyncedItem)),
 });
 
 /**
