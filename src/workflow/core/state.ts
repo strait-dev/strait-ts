@@ -3,7 +3,7 @@ import { Clock, Deferred, Effect } from "effect";
 import { Digest } from "effect/crypto";
 import { Hex } from "effect/encoding";
 import type { WorkflowFailure } from "../errors";
-import { clientError, errorFromBody } from "../errors";
+import { clientError, errorFromBody, SdkErrorType } from "../errors";
 import type { LinkError } from "../ports/link-error";
 import type { StepsQuery } from "../ports/run-link";
 import { RunLink } from "../ports/run-link";
@@ -34,10 +34,34 @@ export interface Worker {
   working: boolean;
 }
 
+/**
+ * One use of a step by the code of a branch, from its call to its end. `awaited` is whether the code asked for its
+ * result, as far as the API flavor can see.
+ *
+ * @internal
+ */
+export interface StepUse {
+  awaited: boolean;
+  readonly branch: { readonly canceled: boolean };
+  readonly kind: string;
+  readonly name: string;
+  state: "running" | "worked" | "failed";
+}
+
+/** A new step that waits for the check before new work. @internal */
+export interface NewStep {
+  readonly id: StepId;
+  readonly type: string;
+}
+
 interface Sleeper {
   readonly branch: Worker;
   readonly id: string | undefined;
   readonly signal: Deferred.Deferred<Wake>;
+}
+
+interface GateWaiter extends Sleeper {
+  readonly step: NewStep;
 }
 
 /** The id of a row. @internal */
@@ -53,6 +77,42 @@ export const rowId = (row: {
 
 const isFinal = (row: Row): boolean =>
   row.state === "completed" || row.state === "failed";
+
+/** How many steps a message names. */
+const NAMED_STEPS = 3;
+/** The most code points of a name in a list of a message, so the message stays within its limit. */
+const NAMED_CHARACTERS = 60;
+
+const cutName = (name: string): string => {
+  const points = [...name];
+  return points.length > NAMED_CHARACTERS
+    ? `${points.slice(0, NAMED_CHARACTERS).join("")}...`
+    : name;
+};
+
+/** The first few texts of a list, and how many more there are. */
+const firstFew = (texts: readonly string[]): string => {
+  const more = texts.length - NAMED_STEPS;
+  const named = texts.slice(0, NAMED_STEPS).join(", ");
+  return more > 0 ? `${named} and ${more} more` : named;
+};
+
+/** A step as a message names it: its name, its number when the name repeats, and its branch. */
+const placeText = (id: StepId): string => {
+  const number =
+    id.counter === 0 ? "" : ` (number ${id.counter + 1} of that name)`;
+  const branch =
+    id.branch === "" ? "" : ` in the branch "${cutName(id.branch)}"`;
+  return `"${cutName(id.name)}"${number}${branch}`;
+};
+
+/** A step as a list of a message names it, after its type. */
+const stepText = (id: StepId, type: string): string =>
+  `${type} ${placeText(id)}`;
+
+/** The fix of a run whose code no longer meets its saved steps. */
+const CODE_CHANGED_FIX =
+  "Read clocks and random values inside step.run, and put a change of the steps behind step.patched.";
 
 /** A cleanup that the code registered: the key of its defer row, its order, and its code. @internal */
 export interface Deferral {
@@ -87,7 +147,7 @@ export class CallState {
   journalSize: number;
   readonly met = new Set<string>();
   decided: boolean;
-  private gateWaiters: Sleeper[] = [];
+  private gateWaiters: GateWaiter[] = [];
   working: number;
   quiet: boolean;
   readonly blocked = new Map<string, { readonly id: StepId; count: number }>();
@@ -101,6 +161,10 @@ export class CallState {
   readonly fibers = new Set<Fiber.Fiber<unknown, unknown>>();
   /** The cleanups the code registered, in the order it met them. */
   readonly defers: Deferral[] = [];
+  /** The steps the code called and is not known to have waited for. */
+  private readonly uses = new Set<StepUse>();
+  /** The steps nobody awaited, once the code returned: no new work starts then, and the run fails. */
+  notAwaited: readonly string[] = [];
 
   seen: number;
 
@@ -186,10 +250,9 @@ export class CallState {
         return;
       }
       if (row.type !== type) {
-        const hex = yield* stepKey(id);
         state.endWith(
           codeChanged(
-            `the step ${hex} is a ${row.type} in the journal and a ${type} in the code`
+            `the step ${placeText(id)} is a ${row.type} in the journal and a ${type} in the code. ${CODE_CHANGED_FIX}`
           )
         );
         return yield* ended;
@@ -223,6 +286,65 @@ export class CallState {
     return false;
   }
 
+  // The steps nobody awaited.
+
+  /** Follows a step from its call, so the end of the code can tell whether its result was lost. */
+  use(
+    branch: StepUse["branch"],
+    kind: string,
+    name: string,
+    awaited: boolean
+  ): StepUse {
+    const use: StepUse = { branch, kind, name, awaited, state: "running" };
+    this.uses.add(use);
+    return use;
+  }
+
+  /** The end of a step. One the code waited for is forgotten. */
+  usedStep(use: StepUse, state: "worked" | "failed"): void {
+    use.state = state;
+    if (use.awaited) {
+      this.uses.delete(use);
+    }
+  }
+
+  /**
+   * The code of the workflow returned a value. A step that still runs, or that ended without anybody asking for its
+   * result, is lost. These are not: a step of a branch that was canceled, and a cleanup, which gives no result, unless
+   * it could not be registered.
+   */
+  codeReturned(): void {
+    if (this.cleanupRun) {
+      return;
+    }
+    const lost: string[] = [];
+    for (const { awaited: seen, branch, kind, name, state } of this.uses) {
+      const isLost =
+        kind === "defer"
+          ? state === "failed" && !seen
+          : state === "running" || !seen;
+      if (isLost && !branch.canceled) {
+        lost.push(`step.${kind}("${cutName(String(name))}")`);
+      }
+    }
+    this.notAwaited = lost;
+  }
+
+  /** The error of a run whose code returned with steps nobody awaited, or `undefined`. */
+  notAwaitedError(): WorkflowFailure | undefined {
+    if (this.notAwaited.length === 0) {
+      return;
+    }
+    const steps =
+      this.notAwaited.length === 1
+        ? "a step that nobody awaited"
+        : `${this.notAwaited.length} steps that nobody awaited`;
+    return clientError(
+      SdkErrorType.stepNotAwaited,
+      `The workflow ended with ${steps}: ${firstFew(this.notAwaited)}. Such a step may not have run, and its result or error is lost. Await each step (yield* it in Effect code), or give steps that run at the same time to step.all.`
+    );
+  }
+
   // The branches that work.
 
   /** A branch runs code from now on. */
@@ -253,11 +375,7 @@ export class CallState {
     if (!(this.decided || this.cleanupRun)) {
       this.decided = true;
       if (this.met.size !== this.journalSize) {
-        this.endWith(
-          codeChanged(
-            `the code met ${this.met.size} of the ${this.journalSize} rows of the journal`
-          )
-        );
+        this.endWith(codeChanged(this.changedText()));
         return;
       }
       const waiting = this.gateWaiters;
@@ -279,6 +397,24 @@ export class CallState {
         this.wake(sleeper, { _tag: "Quiet" });
       }
     }
+  }
+
+  /** Which saved steps the code did not meet, and the new steps it met in their place. */
+  private changedText(): string {
+    const unmet: string[] = [];
+    for (const [key, row] of this.rows) {
+      if (!this.met.has(key)) {
+        unmet.push(stepText(rowId(row), row.type));
+      }
+    }
+    const fresh = this.gateWaiters.map(({ step }) =>
+      stepText(step.id, step.type)
+    );
+    const instead =
+      fresh.length === 0
+        ? "It met no new step."
+        : `New steps it met in their place: ${firstFew(fresh)}.`;
+    return `the code met ${this.met.size} of the ${this.journalSize} rows of the journal. Saved steps it did not meet: ${firstFew(unmet)}. ${instead} ${CODE_CHANGED_FIX}`;
   }
 
   private wake(sleeper: Sleeper, wake: Wake): void {
@@ -329,7 +465,10 @@ export class CallState {
    * The check before a branch's first new work. Until every branch has walked over the journal it waits; then the
    * numbers are compared once, and new work starts or the call ends with `code_changed`.
    */
-  readonly passGate = (branch: Worker): Effect.Effect<void, Control> => {
+  readonly passGate = (
+    branch: Worker,
+    step: NewStep
+  ): Effect.Effect<void, Control> => {
     if (this.end !== undefined) {
       return Effect.fail(ended);
     }
@@ -339,9 +478,10 @@ export class CallState {
     if (this.cleanupRun) {
       return Effect.fail(suspend);
     }
-    const sleeper: Sleeper = {
+    const sleeper: GateWaiter = {
       id: undefined,
       branch,
+      step,
       signal: Deferred.makeUnsafe<Wake>(),
     };
     this.gateWaiters.push(sleeper);
@@ -353,17 +493,22 @@ export class CallState {
     );
   };
 
-  /** The check before a new step: not after the end, not in a branch that lost, and not after the budget or a pause. */
-  readonly mayStart = (branch: {
-    readonly aborted: boolean;
-  }): Effect.Effect<void, Control> => {
+  /**
+   * The check before a new step: not after the end, not in a branch that lost, and not after the budget or a pause.
+   * Once the code returned with steps nobody awaited the run fails, so only a cleanup is still saved, for the cleanup
+   * run to find.
+   */
+  readonly mayStart = (
+    branch: { readonly aborted: boolean },
+    type: string
+  ): Effect.Effect<void, Control> => {
     const state = this;
     return Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
       if (state.end !== undefined) {
         return yield* ended;
       }
-      if (branch.aborted) {
+      if (branch.aborted || (state.notAwaited.length > 0 && type !== "defer")) {
         return yield* aborted;
       }
       if (state.pause || now >= state.budgetEnd) {

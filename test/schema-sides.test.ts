@@ -158,8 +158,7 @@ describe("the reader gets the decoded output", () => {
     return run.resolveInvoke("child", { output: { size: "3" } });
   };
 
-  // Phase 2: `step.invoke` says `size` is a number, and gives the string of the wire.
-  test.failing("Effect Schema, in a parent workflow", async () => {
+  test("Effect Schema, in a parent workflow", async () => {
     expect(await readInParent()).toMatchObject({
       status: "completed",
       output: { type: "number" },

@@ -161,12 +161,14 @@ The rules that matter:
 
    `Promise.all([step.run(...), step.run(...)])` throws `strait.invalid_step`, and so does using the outer `step`
    inside a branch.
-4. **Declared errors cross runs.** A child that throws `CardDeclined` makes `step.invoke` in the parent throw
+4. **Await every step.** A run that ends with a step nobody awaited fails with `strait.step_not_awaited`, also when
+   the step worked. `step.defer` and the losers of `step.race` are fine.
+5. **Declared errors cross runs.** A child that throws `CardDeclined` makes `step.invoke` in the parent throw
    `CardDeclined`; catch it with `instanceof`. In Effect code, `Effect.catchTag("card_declined", ...)`.
-5. **Values are JSON.** A step's value is what JSON makes of it: a `Date` comes back as a string unless you pass
+6. **Values are JSON.** A step's value is what JSON makes of it: a `Date` comes back as a string unless you pass
    `options.schema`.
-6. `waitForEvent` gives `null` on timeout. Its `filter` is `{ eq: [["path", "value"]], ne: [...], has: ["path"] }`.
-7. Names: 1 to 255 characters. A workflow's `name` is its slug in Strait, like a job's `slug`.
+7. `waitForEvent` gives `null` on timeout. Its `filter` is `{ eq: [["path", "value"]], ne: [...], has: ["path"] }`.
+8. Names: 1 to 255 characters. A workflow's `name` is its slug in Strait, like a job's `slug`.
 
 Every step: `docs/workflows.md`.
 
@@ -259,7 +261,9 @@ Never print or commit `STRAIT_API_KEY` or `STRAIT_SIGNING_SECRET`.
 | 500 `strait.raw_body_missing` | Mount Strait's route before the JSON body parser. |
 | `strait.missing_run_token` | A proxy dropped `X-Run-Token`: forward headers unchanged. |
 | `strait.invalid_step` | Two steps at once on one branch, the outer `step` in a branch, or a bad name or duration. |
-| `code_changed` | Use `step.patched()` for the change, or deploy it as a new code version. |
+| `strait.step_not_awaited` | `await` the step the message names, or give parallel steps to `step.all`. |
+| `strait.invalid_result` | A saved result, an event payload or the output of a child does not fit its schema. The message names the step and the field. |
+| `code_changed` | The message names the steps that differ. Move clocks and random values into `step.run`, use `step.patched()` for a change, or deploy it as a new code version. |
 | `Cannot find module '@bufbuild/protobuf'` | Install the worker's peers (see Imports). |
 
 Each error code has a page at `https://docs.strait.dev/errors/<code>`. Moving from an earlier version? Read `docs/migrate-0.7.md`.

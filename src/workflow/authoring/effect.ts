@@ -8,7 +8,7 @@
  * @module
  */
 import type { Context } from "effect";
-import { Effect, Option } from "effect";
+import { Effect, Exit, Option } from "effect";
 import type {
   Branch,
   CodeFailure,
@@ -85,9 +85,24 @@ const makeEffectStep = (
    * own types add.
    */
   const forCode = <A, F>(
+    kind: string,
+    name: string,
     effect: Effect.Effect<A, EngineError, CoreServices>
   ): Effect.Effect<A, UndeclaredError | F> =>
-    effect.pipe(
+    Effect.suspend(() => {
+      // A step that runs is waited for by its fiber: it is lost only when the code ends before that fiber.
+      const use = branch.state.use(branch, kind, name, true);
+      return effect.pipe(
+        Effect.onExit((exit) =>
+          Effect.sync(() =>
+            branch.state.usedStep(
+              use,
+              Exit.isSuccess(exit) ? "worked" : "failed"
+            )
+          )
+        )
+      );
+    }).pipe(
       Effect.provideContext(core),
       Effect.catchTag("StraitThrown", (thrown) =>
         Effect.fail(thrown.thrown as F)
@@ -116,6 +131,8 @@ const makeEffectStep = (
       Effect.gen(function* () {
         const context = yield* Effect.context<never>();
         return yield* forCode<unknown, never>(
+          "all",
+          name,
           engine.all(name, branchesOf(branches, context), options)
         );
       }) as never,
@@ -123,18 +140,24 @@ const makeEffectStep = (
       Effect.gen(function* () {
         const context = yield* Effect.context<R>();
         return yield* forCode<void, never>(
+          "defer",
+          name,
           engine.defer(name, stepCodeOf(cleanup, context))
         );
       }),
     invoke: (name, target, input, options) =>
       forCode<unknown, never>(
+        "invoke",
+        name,
         engine.invoke(name, target, input, options)
       ) as never,
-    patched: (id) => forCode<boolean, never>(engine.patched(id)),
+    patched: (id) => forCode<boolean, never>("patched", id, engine.patched(id)),
     race: (name, branches) =>
       Effect.gen(function* () {
         const context = yield* Effect.context<never>();
         return yield* forCode<unknown, never>(
+          "race",
+          name,
           engine.race(name, branchesOf(branches, context))
         );
       }) as never,
@@ -146,20 +169,30 @@ const makeEffectStep = (
       Effect.gen(function* () {
         const context = yield* Effect.context<R>();
         return yield* forCode<unknown, never>(
+          "run",
+          name,
           engine.run(name, stepCodeOf(code, context), options)
         );
       })) as EffectStep["run"],
     select: (name, waits) =>
-      forCode<unknown, never>(engine.select(name, waits)) as never,
+      forCode<unknown, never>(
+        "select",
+        name,
+        engine.select(name, waits)
+      ) as never,
     sleep: (name, duration) =>
-      forCode<void, never>(engine.sleep(name, duration)),
+      forCode<void, never>("sleep", name, engine.sleep(name, duration)),
     sleepUntil: (name, time) =>
-      forCode<void, never>(engine.sleepUntil(name, time)),
+      forCode<void, never>("sleepUntil", name, engine.sleepUntil(name, time)),
     waitForEvent: ((
       name: string,
       wait: Parameters<typeof engine.waitForEvent>[1]
     ) =>
-      forCode<unknown, never>(engine.waitForEvent(name, wait)).pipe(
+      forCode<unknown, never>(
+        "waitForEvent",
+        name,
+        engine.waitForEvent(name, wait)
+      ).pipe(
         Effect.map((payload) => Option.fromNullishOr(payload))
       )) as EffectStep["waitForEvent"],
   };

@@ -19,8 +19,9 @@ import type {
 import type { Thrown } from "../thrown";
 import { isThrown } from "../thrown";
 import type { Control } from "./control";
+import { aborted } from "./control";
 import type { Saver } from "./saver";
-import type { CallState, Worker } from "./state";
+import type { CallState, NewStep, Worker } from "./state";
 
 /** The services of the code of a call. @internal */
 export type CoreServices = RunLink | ValueStore | Digest.Digest;
@@ -61,7 +62,10 @@ export class Branch implements Worker {
   readonly path: string;
   readonly slots: readonly BranchSlot[];
   working: boolean;
+  /** Told to stop, because another branch decided its group. */
   aborted: boolean;
+  /** The code of the branch ended. */
+  ended: boolean;
   /** The step that runs now on this branch. */
   busy: string | undefined;
   /** The group of this branch that is open now. */
@@ -72,15 +76,20 @@ export class Branch implements Worker {
   private readonly counters = new Map<string, number>();
   /** The ids that `step.patched` used in this branch: each one is a step key with counter 0. */
   private readonly patchIds = new Set<string>();
+  /** The branch whose group this one is in; none for the root. */
+  private readonly parent: Branch | undefined;
 
   constructor(
     state: CallState,
     saver: Saver,
     path: string,
-    slots: readonly BranchSlot[]
+    slots: readonly BranchSlot[],
+    parent?: Branch
   ) {
     this.working = false;
     this.aborted = false;
+    this.ended = false;
+    this.parent = parent;
     this.state = state;
     this.saver = saver;
     this.path = path;
@@ -111,6 +120,11 @@ export class Branch implements Worker {
     if (!counted) {
       this.patchIds.add(name);
     }
+  }
+
+  /** Whether this branch, or one it is in, lost to another branch. */
+  get canceled(): boolean {
+    return this.aborted || this.parent?.canceled === true;
   }
 
   /** Whether the branch was told to stop. */
@@ -299,16 +313,19 @@ const isFinal = (row: Row): boolean =>
 const triesOf = (row: Row): number => row.attempt ?? 1;
 
 /** passGate, then mayStart, then a place in each group with a limit, then mayStart again. @internal */
-export const newWork = (branch: Branch): Effect.Effect<void, Control> =>
+export const newWork = (
+  branch: Branch,
+  step: NewStep
+): Effect.Effect<void, Control> =>
   Effect.gen(function* () {
     const { state } = branch;
-    yield* state.passGate(branch);
-    yield* state.mayStart(branch);
+    yield* state.passGate(branch, step);
+    yield* state.mayStart(branch, step.type);
     if (branch.slots.length > 0) {
       for (const slot of branch.slots) {
         yield* slot.take(branch);
       }
-      yield* state.mayStart(branch);
+      yield* state.mayStart(branch, step.type);
     }
   });
 
@@ -342,13 +359,13 @@ export const runStep = (
     if (row !== undefined && isFinal(row)) {
       return row;
     }
-    yield* newWork(branch);
+    yield* newWork(branch, { id, type });
     while (true) {
       let attempt = 1;
       if (row !== undefined) {
         attempt = triesOf(row) + 1;
         yield* state.waitRetry(branch, id);
-        yield* state.mayStart(branch);
+        yield* state.mayStart(branch, type);
       }
       const write = yield* runOnce(branch, id, type, code, attempt, options);
       row = yield* branch.saver.save(write);
@@ -371,6 +388,10 @@ const runOnce = (
     const { state } = branch;
     const telemetry = yield* Telemetry;
     const info = yield* infoOf(branch, id, attempt);
+    if (state.notAwaited.length > 0) {
+      // The code returned while the key was made, and did not wait for this step.
+      return yield* aborted;
+    }
     yield* telemetry.emit({
       kind: "step_ran",
       name: id.name,

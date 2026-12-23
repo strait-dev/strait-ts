@@ -115,7 +115,10 @@ export interface RunContext {
     message: string,
     options?: ProgressOptions
   ) => Promise<void>;
-  /** Adds to the cost of the run, in millionths of a US dollar. */
+  /**
+   * Adds to the cost of this execution, in millionths of a US dollar. The context keeps the sum and sends the total. A
+   * cost whose report failed stays in the sum and goes with the next report, so do not report it again.
+   */
   readonly reportCost: (costMicrousd: number) => Promise<void>;
   /** The run. */
   readonly runId: RunId;

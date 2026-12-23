@@ -10,6 +10,7 @@ import { Data } from "effect";
  *
  * - `strait.test_no_wait`: `resolveInvoke` found no open invoke of that step.
  * - `strait.test_not_json`: an input, a payload or an output that is not JSON.
+ * - `strait.test_invalid_output`: `resolveInvoke` got an output that the output schema of the child refuses.
  * - `strait.test_invalid_journal`: a row of `options.journal` breaks the rules of the protocol.
  * - `strait.test_invalid_option`: an option of `testWorkflow` or a duration of `advance` that cannot be read.
  * - `strait.test_not_a_workflow`: a value that `defineWorkflow` did not make, or a workflow of another name.
@@ -25,6 +26,7 @@ import { Data } from "effect";
 export type TestEngineErrorCode =
   | "strait.test_no_wait"
   | "strait.test_not_json"
+  | "strait.test_invalid_output"
   | "strait.test_invalid_journal"
   | "strait.test_invalid_option"
   | "strait.test_not_a_workflow"

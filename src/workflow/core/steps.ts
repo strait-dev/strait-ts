@@ -177,7 +177,7 @@ export const openStep = (
     const { state } = branch;
     let row = yield* state.lookup(id, type);
     if (row === undefined) {
-      yield* newWork(branch);
+      yield* newWork(branch, { id, type });
       const opened = yield* fields;
       row = yield* branch.saver.save({
         ...idFields(id),
@@ -293,7 +293,7 @@ export const patchedStep = (
       if (state.unmetUnder(branch.path)) {
         answer = false;
       } else {
-        yield* newWork(branch);
+        yield* newWork(branch, { id, type: "patched" });
         yield* branch.saver.save({
           ...idFields(id),
           type: "patched",
@@ -320,7 +320,7 @@ export const deferStep = (
     const { state } = branch;
     let row = yield* state.lookup(id, "defer");
     if (row === undefined) {
-      yield* newWork(branch);
+      yield* newWork(branch, { id, type: "defer" });
       row = yield* branch.saver.save({
         ...idFields(id),
         type: "defer",

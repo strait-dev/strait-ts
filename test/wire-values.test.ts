@@ -94,20 +94,19 @@ describe("a wrong value from the network gives a typed error", () => {
       }
     }));
 
-  // Phase 1: the error is "the call named a failed step that the journal does not hold", with no type and no field.
-  test.failing("the payload of an event says which field is wrong", async () => {
+  test("the payload of an event says which field is wrong", async () => {
     const { error } = await waiting({ receiptId: 1 });
     expect(error?.type).toStartWith("strait.");
+    expect(error?.message).toContain('step.waitForEvent("paid")');
     expect(error?.message).toContain("receiptId");
   });
 
-  // Phase 1: the schema is not asked, and `null` also means that the wait timed out.
+  // Phase 2: the schema is not asked, and `null` also means that the wait timed out.
   test.failing("the payload null of an event is not a timeout", async () => {
     expect((await waiting(null)).status).toBe("dead_letter");
   });
 
-  // Phase 2: `step.invoke` has the schema of the child, and gives the value without a check.
-  test.failing("the output of a child run", () =>
+  test("the output of a child run", () =>
     forEach(async (value) => {
       const child = defineJob(
         { slug: "child", input: Schema.Struct({}), output: Receipt },
@@ -117,12 +116,15 @@ describe("a wrong value from the network gives a typed error", () => {
         await step.invoke("child", child, {});
         return "ran";
       });
-      const run = testWorkflow(workflow, {
+      // The child of a real run may be of another version; `resolveInvoke` refuses such an output.
+      const { status, error } = await testWorkflow(workflow, {
         input: undefined,
-        retry: { maxAttempts: 1 },
-      });
-      await run.drive();
-      const outcome = await run.resolveInvoke("child", { output: value });
-      expect(outcome.status).toBe("dead_letter");
+        journal: [
+          { name: "child", type: "invoke", state: "completed", result: value },
+        ],
+      }).drive();
+      expect(status).toBe("dead_letter");
+      expect(error?.type).toBe("strait.invalid_result");
+      expect(error?.message).toContain('step.invoke("child")');
     }));
 });
