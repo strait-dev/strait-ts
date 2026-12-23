@@ -69,7 +69,7 @@ fails the check.
 
 Two places may step outside the rules, and both are named in `tsconfig.json`, not in comments: the Promise API adapter
 (it calls `Effect.runPromise` at the edge: `client/promise.ts`, `client/run-promise.ts`, `job/promise.ts`,
-`job/bridge.ts`, `job/define.ts`, `job/serve-call.ts`, `browser-route/index.ts`), the host adapters in `src/serve/<host>.ts`, and
+`job/bridge.ts`, `job/define.ts`, `job/serve-call.ts`, `browser-route/index.ts`), the host adapters in `src/serve/<host>.ts`, `src/worker/run.ts`, which hears the signals of a worker's process and ends it, and
 `src/node/node-fs.ts`, the Node edge that provides `FileSystem` and `Path` on `node:fs/promises` (the SDK depends on no
 Effect platform package).
 

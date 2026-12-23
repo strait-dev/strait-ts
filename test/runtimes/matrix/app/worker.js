@@ -1,6 +1,6 @@
 /**
  * The worker of the runtime matrix, as a customer runs one: a process with `createWorker`, configured by the
- * environment, that drains on SIGTERM. The same file runs on Node, Bun and Deno. It prints one `APP <word> <run id>`
+ * environment, that `run()` drains on SIGTERM. The same file runs on Node, Bun and Deno. It prints one `APP <word> <run id>`
  * line per event, which the test waits for.
  */
 import { readFileSync } from "node:fs";
@@ -72,17 +72,8 @@ const worker = createWorker({
   ],
 });
 
-worker.closed.then(
-  () => log("closed"),
-  (error) => {
-    log("failed", error.code, error.message);
-    process.exitCode = 1;
-  }
-);
-process.on("SIGTERM", () => {
-  log("sigterm");
-  worker.drain();
-});
-
+const running = worker.run();
 await worker.start();
 log("connected");
+await running;
+log("closed");

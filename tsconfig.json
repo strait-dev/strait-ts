@@ -214,6 +214,7 @@
             // request object and may use its Promise API, and the Promise API of workflows
             // is where customer Promises meet the Effect core. src/node/node-fs.ts is the
             // Node edge of FileSystem: the SDK depends on no Effect platform package.
+            // src/worker/run.ts is the process edge of a worker: its signals and its end.
             "include": [
               "src/node/node-fs.ts",
               "src/workflow/authoring/declared.ts",
@@ -225,7 +226,8 @@
               "src/serve/lambda.ts",
               "src/serve/next-pages.ts",
               "src/serve/node-http.ts",
-              "src/serve/sveltekit.ts"
+              "src/serve/sveltekit.ts",
+              "src/worker/run.ts"
             ],
             "options": {
               "diagnosticSeverity": {

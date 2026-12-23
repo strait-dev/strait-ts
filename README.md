@@ -83,9 +83,8 @@ const charge = defineJob(
 // bun add @bufbuild/protobuf @connectrpc/connect @connectrpc/connect-node
 const worker = createWorker({ jobs: [charge], queues: ["billing"], slots: 4 });
 
-await worker.start();
-process.on("SIGTERM", () => void worker.drain());
-await worker.closed;
+// Drains on SIGTERM and SIGINT, then resolves.
+await worker.run();
 ```
 
 The worker speaks worker protocol 1.0: it registers, sends heartbeats and

@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { Effect, Option, Ref } from "effect";
+import { Effect, Option, Ref, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { HttpClient } from "effect/http";
 import type { EffectDomains } from "../client/_generated/effect-domains";
@@ -270,6 +270,10 @@ export interface MemoryRunApi {
   readonly api: RunApiShape;
   /** Every call so far, in order. */
   readonly calls: Effect.Effect<readonly RunApiCall[]>;
+  /** The run data as it is now, by key. */
+  readonly data: Effect.Effect<Readonly<Record<string, unknown>>>;
+  /** The job memory as it is now, by key. */
+  readonly memory: Effect.Effect<Readonly<Record<string, unknown>>>;
 }
 
 /**
@@ -286,10 +290,14 @@ export interface MemoryRunApi {
  * ```
  */
 export interface MemoryRunApiOptions {
+  /** The run data before the first call, by key. */
+  readonly data?: Readonly<Record<string, unknown>> | undefined;
   /** Makes a call fail: return an error to fail it, or nothing to let it through. */
   readonly failWith?:
     | ((call: RunApiCall) => StraitError | undefined)
     | undefined;
+  /** The job memory before the first call, by key: what earlier runs of the job kept. */
+  readonly memory?: Readonly<Record<string, unknown>> | undefined;
   /** The run. Default `run_test`. */
   readonly runId?: RunId | undefined;
 }
@@ -311,6 +319,23 @@ const withPathKey = <A>(
         )
       );
 };
+
+const JsonText = Schema.fromJsonString(Schema.Unknown);
+const encodeJson = Schema.encodeUnknownEffect(JsonText);
+const decodeJson = Schema.decodeUnknownEffect(JsonText);
+
+/** A value as Strait gives it back: through JSON, so a `Date` is its text. */
+const stored = (value: unknown): Effect.Effect<unknown, StraitError> =>
+  encodeJson(value ?? null).pipe(
+    Effect.flatMap(decodeJson),
+    Effect.mapError((error) =>
+      straitError(
+        "strait.invalid_input",
+        `The value cannot be stored as JSON: ${error.message}`,
+        { field: "body" }
+      )
+    )
+  );
 
 const EPOCH = "1970-01-01T00:00:00.000Z";
 const now = () => EPOCH;
@@ -335,9 +360,18 @@ export const makeMemoryRunApi = Effect.fn("makeMemoryRunApi")(function* (
 ) {
   const runId = options.runId ?? ("run_test" as RunId);
   const calls = yield* Ref.make<readonly RunApiCall[]>([]);
-  const data = yield* Ref.make<ReadonlyMap<string, unknown>>(new Map());
-  const memory = yield* Ref.make<ReadonlyMap<string, unknown>>(new Map());
+  const mapOf = (values: Readonly<Record<string, unknown>> = {}) =>
+    Effect.forEach(Object.entries(values), ([key, value]) =>
+      Effect.map(stored(value), (json) => [key, json] as const)
+    ).pipe(
+      Effect.flatMap((entries) =>
+        Ref.make<ReadonlyMap<string, unknown>>(new Map(entries))
+      )
+    );
+  const data = yield* mapOf(options.data);
+  const memory = yield* mapOf(options.memory);
   const checkpoints = yield* Ref.make(0);
+  const spawned = yield* Ref.make<readonly string[]>([]);
 
   const record = <A>(
     name: RunApiCall["name"],
@@ -358,7 +392,10 @@ export const makeMemoryRunApi = Effect.fn("makeMemoryRunApi")(function* (
     ref: Ref.Ref<ReadonlyMap<string, unknown>>,
     key: string,
     value: unknown
-  ) => Ref.update(ref, (map) => new Map([...map, [key, value]]));
+  ) =>
+    Effect.flatMap(stored(value), (json) =>
+      Ref.update(ref, (map) => new Map([...map, [key, json]]))
+    );
   const remove = (ref: Ref.Ref<ReadonlyMap<string, unknown>>, key: string) =>
     Ref.update(ref, (map) => new Map([...map].filter(([k]) => k !== key)));
   const state = (key: string, value: unknown): RunState => ({
@@ -472,14 +509,19 @@ export const makeMemoryRunApi = Effect.fn("makeMemoryRunApi")(function* (
       record(
         "spawn",
         body,
-        Effect.succeed({
-          id: `run_child_${body.job_slug}` as RunId,
-          job_id: "job_child",
-          parent_run_id: runId,
-          project_id: "proj_test",
-          status: "queued",
-          triggered_by: "sdk",
-        } as SpawnedRun)
+        Ref.updateAndGet(spawned, (all) => [...all, body.job_slug]).pipe(
+          Effect.map((all) => {
+            const nth = all.filter((slug) => slug === body.job_slug).length;
+            return {
+              id: `run_child_${body.job_slug}${nth === 1 ? "" : `_${nth}`}` as RunId,
+              job_id: "job_child",
+              parent_run_id: runId,
+              project_id: "proj_test",
+              status: "queued",
+              triggered_by: "sdk",
+            } as SpawnedRun;
+          })
+        )
       ),
     continue: (body) =>
       record(
@@ -498,6 +540,11 @@ export const makeMemoryRunApi = Effect.fn("makeMemoryRunApi")(function* (
     complete: (result) => record("complete", result, Effect.void),
     fail: (error) => record("fail", error, Effect.void),
   };
-  const made: MemoryRunApi = { api, calls: Ref.get(calls) };
+  const made: MemoryRunApi = {
+    api,
+    calls: Ref.get(calls),
+    data: Effect.map(Ref.get(data), Object.fromEntries),
+    memory: Effect.map(Ref.get(memory), Object.fromEntries),
+  };
   return made;
 });

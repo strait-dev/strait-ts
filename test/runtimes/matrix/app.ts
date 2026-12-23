@@ -154,7 +154,7 @@ const environment = (extra: Readonly<Record<string, string>>) => ({
 
 /** Starts a file of the app on a runtime. */
 export const startProcess = (
-  app: MatrixApp,
+  app: Pick<MatrixApp, "folder">,
   command: readonly string[],
   env: Readonly<Record<string, string>>
 ): AppProcess => {
