@@ -3,6 +3,8 @@ import { create, toJson } from "@bufbuild/protobuf";
 import { timestampFromMs, timestampMs } from "@bufbuild/protobuf/wkt";
 import { Code } from "@connectrpc/connect";
 import { CryptoHasher, serve } from "bun";
+import { Schema } from "effect";
+import { defineJob } from "../../src/job/define";
 import { DeclaredErrorTypeId } from "../../src/serve/protocol";
 import type { WorkerHandle, WorkerJob, WorkerOptions } from "../../src/worker";
 import { createWorker } from "../../src/worker";
@@ -883,7 +885,11 @@ describe("SDK-081: cancel", () => {
   });
 
   /** A worker with one slot whose first call runs on until `release` opens; its signal is not followed. */
-  const stubborn = async (timeoutMs?: number) => {
+  const stubborn = async (
+    timeoutMs?: number,
+    jobOf: (run: (runId: string) => unknown) => WorkerJob = (run) =>
+      sendReceipt((_input, ctx) => run(ctx.runId))
+  ) => {
     const gateway = makeFakeGateway();
     const release = gate();
     const started: string[] = [];
@@ -892,15 +898,16 @@ describe("SDK-081: cancel", () => {
     const { stream, worker } = await connected(gateway, {
       slots: 1,
       jobs: [
-        sendReceipt(async (_input, ctx) => {
-          started.push(ctx.assignmentId);
+        jobOf(async (runId) => {
+          const assignmentId = runId.replace("run_", "a-");
+          started.push(assignmentId);
           now += 1;
           most = Math.max(most, now);
-          if (ctx.assignmentId === "a-1") {
+          if (assignmentId === "a-1") {
             await release.opened;
           }
           now -= 1;
-          return { ok: ctx.assignmentId };
+          return { ok: assignmentId };
         }),
       ],
     });
@@ -946,6 +953,37 @@ describe("SDK-081: cancel", () => {
     release.open();
     expect((await stream.next("taskResult")).assignmentId).toBe("a-2");
     expect(most()).toBe(1);
+  });
+
+  test("SDK-081: a call of a defineJob job keeps its slot until its handler returns, canceled or out of time", async () => {
+    const defined = (run: (runId: string) => unknown): WorkerJob =>
+      defineJob(
+        { slug: "send-receipt", input: Schema.Unknown },
+        async (_input, ctx) => {
+          await run(ctx.runId);
+        }
+      );
+    for (const timeoutMs of [undefined, 40]) {
+      // biome-ignore lint/performance/noAwaitInLoops: one worker after the other
+      const { most, release, started, stream } = await stubborn(
+        timeoutMs,
+        defined
+      );
+      if (timeoutMs === undefined) {
+        stream.send(cancelOf("a-1", "run_1"));
+      } else {
+        expect((await stream.next("taskResult")).status).toBe("failed");
+      }
+      stream.send(assignment({ assignmentId: "a-2", runId: "run_2" }));
+      await sleep(60);
+      expect(started).toEqual(["a-1"]);
+      expect(stream.all("heartbeat").at(-1)?.slotsAvailable).toBe(0);
+      release.open();
+      expect((await stream.next("taskResult")).assignmentId).toBe("a-2");
+      expect(most()).toBe(1);
+      await sleep(60);
+      expect(stream.all("heartbeat").at(-1)?.slotsAvailable).toBe(1);
+    }
   });
 
   test("SDK-081: a call canceled while it waits for a slot never starts and takes no slot", async () => {
