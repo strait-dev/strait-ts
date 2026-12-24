@@ -139,9 +139,17 @@ It looks up each job by its slug, creates it or sends only what differs, sends t
 brings the schedules in line. The same code a second time writes nothing. `registerFromEnv(app, { url })` of
 `@strait/ts/node` does the same with `STRAIT_API_KEY`, `STRAIT_API_URL` and `STRAIT_SIGNING_SECRET`.
 
-The key needs `jobs:read` and `jobs:write` for jobs, `workflows:read` and `workflows:write` for workflows, and
-`schedules:read` and `schedules:write` for schedules. A schedule starts runs, so to write one the key also needs
-`jobs:trigger` or `workflows:trigger`, for what it starts.
+The key needs these permissions:
+
+| For | Permissions |
+| -- | -- |
+| Jobs | `jobs:read`, `jobs:write` |
+| Workflows | `workflows:read`, and `workflows:write` for those behind `serve()` |
+| Every app, with or without schedules | `schedules:read`, to find the ones that left the code |
+| An app that has schedules, or had them | `schedules:write`, and `jobs:trigger` or `workflows:trigger` for what they start |
+
+The first `register` of a new app does not read the schedules, so a key without `schedules:read` fails only at the second one,
+with `forbidden`.
 
 | Option | What it does |
 | -- | -- |

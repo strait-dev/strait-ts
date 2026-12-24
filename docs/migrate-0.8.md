@@ -243,6 +243,9 @@ await register(client, app, { url, signingSecret: process.env.STRAIT_SIGNING_SEC
 - Workflows are sent only when something differs. With the code version that is current, a new `signingSecret` alone is
   not sent: pass `activate: true` once to rotate it.
 - An app on a worker is registered with `register(client, app, { worker: true })`, which creates its jobs.
+- **`register` reads the schedules now, also of an app without any.** Before you deploy, give its API key `schedules:read`, and
+  `schedules:write` with `jobs:trigger` or `workflows:trigger` when the code has schedules. Without it, `register` fails with
+  `forbidden`. [All permissions](./register.md#register-an-app).
 - A job that you gave a debounce window or a batch in the dashboard keeps it. Write it as `debounce` or `batch` too: then
   the types of a trigger say that it may give no run yet. With `batch` the handler gets a list of inputs, so change the
   handler in the same step.
