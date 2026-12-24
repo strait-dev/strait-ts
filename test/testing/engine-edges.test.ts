@@ -340,6 +340,27 @@ describe("the tries of a cleanup", () => {
       error: { type: "strait.cleanup_failed" },
     });
   });
+
+  test("WFL-150: a try that would start after the 5 minutes of the cleanup run is not made, and the next cleanup runs", async () => {
+    const triesWith = async (initialDelay: Duration) => {
+      const seen: string[] = [];
+      const run = await start(cleanups(9, seen), {
+        retry: { maxAttempts: 9, backoff: "fixed", initialDelay },
+      });
+      const { cleanup } = await run.drive();
+      expect(cleanup?.status).toBe("failed");
+      return seen;
+    };
+    expect(await triesWith("5m")).toEqual(["undo 1", "release"]);
+    expect(await triesWith("299s")).toEqual(["undo 1", "undo 2", "release"]);
+    // The waits of all tries count together.
+    expect(await triesWith("2m")).toEqual([
+      "undo 1",
+      "undo 2",
+      "undo 3",
+      "release",
+    ]);
+  });
 });
 
 describe("a run that starts from a journal", () => {

@@ -63,6 +63,12 @@ export const AREAS: readonly Area[] = [
         replace: "if (state.sleepers.delete(sleeper)) {",
       },
       {
+        file: "src/testing/engine.ts",
+        what: "the waits of a cleanup do not count for the timeout of its run",
+        find: "waited += delay;",
+        replace: "",
+      },
+      {
         file: "src/testing/rules.ts",
         what: "the test engine does not try a cleanup again",
         find: ' || step.type === "cleanup"',

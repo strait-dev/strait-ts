@@ -231,7 +231,7 @@ export type TestWait =
 /**
  * The cleanup run that Strait starts when a run with `defer` steps ends (in any way but `code_changed`): it runs the
  * cleanups from the highest order down. A cleanup that fails is tried again by the retry policy of the workflow; the
- * test does not wait between its tries.
+ * test does not wait between its tries. A try that would start more than 5 minutes after the cleanup run is not made.
  *
  * @example
  * ```ts
