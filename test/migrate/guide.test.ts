@@ -63,7 +63,8 @@ describe("docs/migrate-0.8.md", () => {
     });
     expect(gone.length).toBeGreaterThan(50);
     expect(gone.filter((name) => !words.has(name))).toEqual([]);
-  });
+    // It reads the types of two versions, which takes seconds on a busy machine.
+  }, 60_000);
 
   test("the moved definitions keep the code version, with the settings of register in the code", async () => {
     expect(

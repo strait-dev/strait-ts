@@ -19,7 +19,7 @@ sh test/conformance-app/pack.sh
 To test a tarball made elsewhere (the release candidate), name it:
 
 ```sh
-STRAIT_TS_TARBALL=/path/to/strait-ts-0.7.0.tgz sh test/conformance-app/pack.sh
+STRAIT_TS_TARBALL=/path/to/strait-ts-0.8.0.tgz sh test/conformance-app/pack.sh
 ```
 
 Either way the tarball ends up as `test/conformance-app/strait-ts.tgz`, and `bun install` puts it, `effect` and the

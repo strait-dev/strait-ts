@@ -57,6 +57,8 @@ npm deprecate @strait/ts@"<0.7.0" "Needs a v1 server. For a v2 server use 0.7.0 
 
 ## Versioning policy
 
+While the version starts with 0, a breaking change raises the minor version.
+
 - **Major (X.0.0)** — breaking changes to public types, `createClient`
   options, the authoring DSL surface, or the worker / serve handler
   shape. Always paired with a migration note in the changeset.
