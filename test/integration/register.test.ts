@@ -589,4 +589,37 @@ describe.skipIf(!live)("register against a real server", () => {
     expect(refused).toMatchObject({ code: "conflict", field: "slug" });
     expect(await jobOf("live-bound")).toEqual(job);
   }, 40_000);
+
+  test("a key without schedules:read passes the first register and is refused at the second", async () => {
+    const keyOf = async (name: string, scopes: string[]) => {
+      const { key } = await client.apiKeys.create({
+        body: { name, expires_in_days: 1, scopes },
+      });
+      return createClient({ apiUrl: API_URL, apiKey: key });
+    };
+    const base = [
+      "jobs:read",
+      "jobs:write",
+      "workflows:read",
+      "workflows:write",
+    ];
+    const narrow = await keyOf("live-narrow", base);
+    const enough = await keyOf("live-enough", [...base, "schedules:read"]);
+    const own = defineApp({
+      jobs: [defineJob({ slug: "live-narrow", input: Order }, () => null)],
+      workflows: [
+        defineWorkflow({ slug: "live-narrow-flow", input: Order }, () => null),
+      ],
+    });
+
+    expect(statuses(await register(narrow, own, options))).toEqual(["created"]);
+    const refused = await register(narrow, own, options).then(
+      () => undefined,
+      (cause: unknown) => cause
+    );
+    expect(refused).toMatchObject({ code: "forbidden", status: 403 });
+    expect(statuses(await register(enough, own, options))).toEqual([
+      "unchanged",
+    ]);
+  }, 40_000);
 });
