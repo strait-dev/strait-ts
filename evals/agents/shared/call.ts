@@ -18,11 +18,16 @@ export const sign = async (secret: string, timestamp: string, runId: string, bod
   return `v1=${hex(await crypto.subtle.sign("HMAC", key, encoder.encode(`${timestamp}.${runId}.${body}`)))}`;
 };
 
-/** A signed call of the job `slug` with `input`, as a Web `Request`. `secret: null` sends it unsigned. */
+const RUN_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJydW4iOiJydW5fZXZhbCJ9.c2ln";
+
+/**
+ * A signed call of the job `slug` with `input`, as a Web `Request`. `secret: null` sends it unsigned. It has a run token,
+ * as every call of Strait: a job that logs must pass, so point `STRAIT_API_URL` at {@link startFakeRunApi}.
+ */
 export const jobCall = async (
   slug: string,
   input: unknown,
-  options: { readonly secret?: string | null; readonly endpoint?: string; readonly runToken?: string } = {}
+  options: { readonly secret?: string | null; readonly endpoint?: string } = {}
 ): Promise<Request> => {
   const body = JSON.stringify(input);
   const runId = `run_eval${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`;
@@ -31,12 +36,10 @@ export const jobCall = async (
     "content-type": "application/json",
     "x-run-id": runId,
     "x-attempt": "1",
+    "x-run-token": RUN_TOKEN,
     "x-strait-timestamp": timestamp,
     "strait-idempotency-key": `idem_${crypto.randomUUID()}`,
   };
-  if (options.runToken !== undefined) {
-    headers["x-run-token"] = options.runToken;
-  }
   const secret = options.secret === undefined ? SECRET : options.secret;
   if (secret !== null) {
     headers["x-strait-signature"] = await sign(secret, timestamp, runId, body);

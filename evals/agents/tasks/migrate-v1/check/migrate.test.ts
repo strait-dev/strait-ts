@@ -7,7 +7,6 @@ let fetch: (request: Request) => Promise<Response> | Response;
 const root = join(import.meta.dir, "..");
 
 const runApi = startFakeRunApi();
-const RUN_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJydW4iOiJydW5fZXZhbCJ9.c2ln";
 
 beforeAll(async () => {
   process.env.STRAIT_API_URL = runApi.url;
@@ -18,7 +17,7 @@ beforeAll(async () => {
 });
 
 test("summarize keeps its slug, input and output on 0.8", async () => {
-  const response = await fetch(await jobCall("summarize", { text: "hello world" }, { runToken: RUN_TOKEN }));
+  const response = await fetch(await jobCall("summarize", { text: "hello world" }));
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ summary: "hello" });
   // The heartbeat of 0.6 is kept, and reaches the run API with the run token.
@@ -26,7 +25,7 @@ test("summarize keeps its slug, input and output on 0.8", async () => {
 });
 
 test("tag-post keeps its slug, input and output on 0.8", async () => {
-  const response = await fetch(await jobCall("tag-post", { postId: "p_1", tags: ["a", "b"] }, { runToken: RUN_TOKEN }));
+  const response = await fetch(await jobCall("tag-post", { postId: "p_1", tags: ["a", "b"] }));
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ postId: "p_1", count: 2 });
 });

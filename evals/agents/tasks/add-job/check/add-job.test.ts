@@ -1,9 +1,12 @@
 import { beforeAll, expect, test } from "bun:test";
-import { jobCall, SECRET } from "./shared/call";
+import { jobCall, SECRET, startFakeRunApi } from "./shared/call";
 
 let fetch: (request: Request) => Promise<Response> | Response;
 
+const runApi = startFakeRunApi();
+
 beforeAll(async () => {
+  process.env.STRAIT_API_URL = runApi.url;
   process.env.STRAIT_SIGNING_SECRET = SECRET;
   process.env.NODE_ENV = "production";
   const { default: server } = await import("../src/server");
