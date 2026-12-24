@@ -637,10 +637,24 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
   });
 
   /**
+   * Tells the gateway of the free slots at once when a held slot changes them, and not at the next heartbeat. The
+   * gateway takes the messages in order and compares the number with the calls it knows, so this goes after the
+   * answer of the call.
+   */
+  const tellSlots = Effect.suspend(() =>
+    current?.registered ? heartbeat(current) : Effect.void
+  );
+  /** For a new stream, whose registration does not name the held slots. */
+  const tellHeldSlots = Effect.suspend(() =>
+    held > 0 ? tellSlots : Effect.void
+  );
+
+  /**
    * Runs a call in a slot. A call that is canceled or out of time is over at once, but its slot is free only when its
    * code has returned: code that does not follow its signal goes on, and must not run next to more calls than `slots`.
+   * `onHeld` hears of a call that is over and keeps its slot.
    */
-  const inSlot = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+  const inSlot = <A, E, R>(work: Effect.Effect<A, E, R>, onHeld: () => void) =>
     Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
         yield* restore(permits.take(1));
@@ -659,6 +673,7 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
         running -= 1;
         if (code.size > 0) {
           held += 1;
+          onHeld();
           yield* Effect.promise(() => Promise.allSettled(code)).pipe(
             Effect.andThen(
               Effect.suspend(() => {
@@ -666,6 +681,7 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
                 return permits.release(1);
               })
             ),
+            Effect.andThen(tellSlots),
             Effect.forkIn(workerScope)
           );
         } else {
@@ -701,8 +717,14 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
       scope === undefined
         ? runJobCall(assignment, deps)
         : runWorkflowCall(scope);
-    const call = inSlot(work).pipe(
+    let holdsSlot = false;
+    const call = inSlot(work, () => {
+      holdsSlot = true;
+    }).pipe(
       Effect.flatMap((answer) => deliver(assignment.assignmentId, answer)),
+      Effect.andThen(
+        Effect.suspend(() => (holdsSlot ? tellSlots : Effect.void))
+      ),
       Effect.onInterrupt(() =>
         Effect.sync(() => calls.delete(assignment.assignmentId))
       ),
@@ -721,8 +743,12 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
   });
 
   const dropCall = Effect.fn("dropCall")(function* (assignmentId: string) {
+    const before = held;
     calls.delete(assignmentId);
     yield* FiberMap.remove(callFibers, assignmentId);
+    if (held > before) {
+      yield* tellSlots;
+    }
   });
 
   const cancelCalls = Effect.fn("cancelCalls")(function* (
@@ -891,6 +917,7 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
         tokenRefresher(session, token.token, token.refreshAfterMs)
       );
     }
+    yield* tellHeldSlots;
     yield* Effect.forkScoped(
       heartbeat(session).pipe(
         Effect.repeat(

@@ -271,6 +271,18 @@ export const AREAS: readonly Area[] = [
     tests: ["test/worker"],
     faults: [
       {
+        file: WORKER,
+        what: "a slot held after a timeout is not told at once",
+        find: "holdsSlot ? tellSlots : Effect.void",
+        replace: "Effect.void",
+      },
+      {
+        file: WORKER,
+        what: "a new stream does not hear of a held slot",
+        find: "held > 0 ? tellSlots : Effect.void",
+        replace: "Effect.void",
+      },
+      {
         file: "src/job/define.ts",
         what: "a slot is free while the handler of a defineJob job still runs",
         find: "running.track(code);",

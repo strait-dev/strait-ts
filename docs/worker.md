@@ -58,7 +58,7 @@ end early.
 | `workerId` | `<hostname>-<random>` | Stable id of this process, at most 128 bytes. |
 | `queues` | `["default"]` | The queues this worker takes calls from. |
 | `slots` | `8` | Calls run at once, 1 to 1024. A call that was canceled or ran out of time counts until its code returns. |
-| `heartbeatInterval` | `"10s"` | How often the worker reports its free slots. |
+| `heartbeatInterval` | `"10s"` | How often the worker reports its free slots. It also reports them at once when a [held slot](#results) changes them. |
 | `drainTimeout` | `"30s"` | How long a drain waits for running calls. |
 | `reconnect` | `{ initialDelay: "250ms", maxDelay: "30s", jitter: 0.25 }`, no limit | Reconnect backoff. |
 | `logger` | the console, from `"info"` | Where the worker logs: a level, a function that gets each entry, or `false`. See [the log](#the-log). |
@@ -172,9 +172,9 @@ Each `WorkerError` has a stable `code` and a message that says the fix.
   and when the gateway cancels the call. A canceled call sends no result.
 - **Follow the signal.** It only asks your code to stop. A call that was canceled or ran out of
   time keeps its slot until its code returns, so that no more than `slots` calls run at once. Code
-  that never returns holds the slot until the process ends. Strait does not see a
-  held slot: it can send this worker a call that waits for it, even when another
-  worker is free, and the timeout of that call runs while it waits. Pass the signal on (`fetch(url, { signal: ctx.signal })`)
+  that never returns holds the slot until the process ends. The worker tells Strait of a held slot
+  at once, and Strait sends it that many calls less until the slot is free. A call that was on its way
+  already waits in the worker, and its timeout runs while it waits. Pass the signal on (`fetch(url, { signal: ctx.signal })`)
   and check `ctx.signal.aborted` in long loops. In a workflow, `step.run` gives
   its function the same signal: `step.run("export", ({ signal }) => ...)`. A drain
   does not wait for such a call. A handler of `@strait/ts/effect` returns when its effect is
