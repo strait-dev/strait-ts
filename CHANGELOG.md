@@ -1,5 +1,12 @@
 # @strait/ts
 
+## 0.8.1
+
+Two fixes for a worker whose code does not follow `ctx.signal`. Nothing to change in your code.
+
+- A worker counts the handler of a `defineJob` job until it returns. After a cancel or a timeout its slot was free at once, so such code could run next to more calls than `slots`. A job written as `{ slug, run }`, a tool and `step.run` already kept their slot.
+- A worker tells Strait at once when a call that was canceled or ran out of time keeps its slot, when that slot is free again, and after a reconnect. It waited for the next heartbeat, up to 10 seconds, and Strait could send it calls that had to wait.
+
 ## 0.8.0
 
 Your types go with a run from the trigger to the handler, the child, the event, the output and the React page. The

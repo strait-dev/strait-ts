@@ -11,6 +11,7 @@ whose version the server no longer accepts stops with `upgrade_required` and the
 <!-- compatibility:start -->
 | @strait/ts | Worker protocol | Workflow protocol | Server contracts (strait commit) |
 |---|---|---|---|
+| 0.8.1 | 1.0 | 1.0 | `fad40ec836c6` |
 | 0.8.0 | 1.0 | 1.0 | `fad40ec836c6` |
 | 0.7.2 | 1.0 | 1.0 | `59240787e6ab` |
 | 0.7.1 | 1.0 | 1.0 | `59240787e6ab` |
