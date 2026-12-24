@@ -139,6 +139,10 @@ It looks up each job by its slug, creates it or sends only what differs, sends t
 brings the schedules in line. The same code a second time writes nothing. `registerFromEnv(app, { url })` of
 `@strait/ts/node` does the same with `STRAIT_API_KEY`, `STRAIT_API_URL` and `STRAIT_SIGNING_SECRET`.
 
+The key needs `jobs:read` and `jobs:write` for jobs, `workflows:read` and `workflows:write` for workflows, and
+`schedules:read` and `schedules:write` for schedules. A schedule starts runs, so to write one the key also needs
+`jobs:trigger` or `workflows:trigger`, for what it starts.
+
 | Option | What it does |
 | -- | -- |
 | `url` | The public URL of the `serve()` handler. |

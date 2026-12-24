@@ -315,7 +315,7 @@ const applyJob = Effect.fn("strait.register.job")(function* (
               ? Effect.fail(
                   straitError(
                     "conflict",
-                    `The job "${slug}" was not created, and this API key does not reach a job with that slug. One of another environment may have it: ${error.message}`,
+                    `The job "${slug}" was not created, and this API key does not reach a job with that slug. A slug is unique in a project, and a job of another environment may have this one: use another slug here`,
                     { status: 409, field: "slug", cause: error }
                   )
                 )

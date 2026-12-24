@@ -28,6 +28,17 @@ const API_URL = process.env.STRAIT_API_URL ?? "http://localhost:8080";
 const ADDRESS = process.env.STRAIT_WORKER_ADDR ?? "http://localhost:50051";
 const live = process.env.STRAIT_TEST_INTEGRATION === "1" && API_KEY !== "";
 const SECRET = "whsec_the_secret_of_the_live_register_test";
+/** What a key needs for `register`. */
+const SCOPES = [
+  "jobs:read",
+  "jobs:write",
+  "workflows:read",
+  "workflows:write",
+  "schedules:read",
+  "schedules:write",
+  "jobs:trigger",
+  "workflows:trigger",
+];
 
 /** What `register` sent that is not a read, as `POST /v2/jobs`. */
 const writes: string[] = [];
@@ -509,5 +520,73 @@ describe.skipIf(!live)("register against a real server", () => {
       await running.drain();
       await running.closed;
     }
+  }, 40_000);
+
+  test("a key of one environment writes there, and never touches the job of another one", async () => {
+    const clientOf = async (slug: string) => {
+      const environment = await client.environments.create({
+        body: { name: slug, slug },
+      });
+      const { key } = await client.apiKeys.create({
+        body: {
+          name: slug,
+          environment_id: environment.id,
+          expires_in_days: 1,
+          scopes: SCOPES,
+        },
+      });
+      return {
+        environment,
+        client: createClient({ apiUrl: API_URL, apiKey: key }),
+      };
+    };
+    const staging = await clientOf("live-staging");
+    const production = await clientOf("live-production");
+    const bound = (slug: string) =>
+      defineApp({
+        jobs: [
+          defineJob(
+            {
+              slug: "live-bound",
+              input: Order,
+              attemptTimeout: slug === "live-staging" ? "1m" : "2m",
+              schedules: { nightly },
+            },
+            () => null
+          ),
+        ],
+        workflows: [
+          defineWorkflow({ slug: "live-bound-flow", input: Order }, () => null),
+        ],
+      });
+
+    const first = await register(
+      staging.client,
+      bound("live-staging"),
+      options
+    );
+    expect(statuses(first)).toEqual(["created"]);
+    const job = await jobOf("live-bound");
+    expect(job).toMatchObject({
+      environment_id: staging.environment.id,
+      timeout_secs: 60,
+    });
+    const again = await register(
+      staging.client,
+      bound("live-staging"),
+      options
+    );
+    expect(statuses(again)).toEqual(["unchanged"]);
+
+    const refused = await register(
+      production.client,
+      bound("live-production"),
+      options
+    ).then(
+      () => undefined,
+      (cause: unknown) => cause
+    );
+    expect(refused).toMatchObject({ code: "conflict", field: "slug" });
+    expect(await jobOf("live-bound")).toEqual(job);
   }, 40_000);
 });

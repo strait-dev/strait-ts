@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the Strait server, starts it with its Postgres and Redis, and runs the live tests of this folder against it:
-# the worker of the packed SDK on Node 22, Node 26, Bun and Deno, over the real gateway, checkDeploy on runs that wait
+# the worker of the packed SDK on Node 22, 24 and 26, Bun and Deno, over the real gateway, checkDeploy on runs that wait
 # there, and `register` with every setting of a job and a workflow.
 #
 # For Linux, with bun, go, docker, git, curl and jq. It puts Node and Deno in $WORK when they are missing. Nothing is
@@ -64,6 +64,7 @@ install_node() {
 
 say "runtimes"
 install_node 22
+install_node 24
 install_node 26
 if [ -z "${STRAIT_DENO:-}" ]; then
   [ -x "$work/deno/bin/deno" ] ||
