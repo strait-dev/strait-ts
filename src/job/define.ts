@@ -23,6 +23,7 @@ import type {
   StartsWith,
 } from "../definition/settings";
 import type { Duration } from "../duration";
+import { RunningCode } from "../running-code";
 import type { AnyDeclaredError } from "../workflow/authoring/declared";
 import { toPromiseContext } from "./bridge";
 import { HandlerFailed, makeJob } from "./job";
@@ -80,17 +81,23 @@ export const defineJob = <
   makeJob(
     options,
     (input, ctx) =>
-      Effect.tryPromise({
-        try: (signal) =>
-          new Promise<unknown>((resolve) =>
-            resolve(
-              handler(
-                input as HandlerInput<Handled<In>, Batch>,
-                toPromiseContext(ctx, signal)
+      Effect.flatMap(RunningCode, (running) =>
+        Effect.tryPromise({
+          try: (signal) => {
+            const code = new Promise<unknown>((resolve) =>
+              resolve(
+                handler(
+                  input as HandlerInput<Handled<In>, Batch>,
+                  toPromiseContext(ctx, signal)
+                )
               )
-            )
-          ),
-        catch: (cause) => new HandlerFailed({ cause }),
-      }),
+            );
+            // This effect ends when it is interrupted. The code of the handler may go on.
+            running.track(code);
+            return code;
+          },
+          catch: (cause) => new HandlerFailed({ cause }),
+        })
+      ),
     serveCall
   );

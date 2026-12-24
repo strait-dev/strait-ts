@@ -177,7 +177,8 @@ Each `WorkerError` has a stable `code` and a message that says the fix.
   worker is free, and the timeout of that call runs while it waits. Pass the signal on (`fetch(url, { signal: ctx.signal })`)
   and check `ctx.signal.aborted` in long loops. In a workflow, `step.run` gives
   its function the same signal: `step.run("export", ({ signal }) => ...)`. A drain
-  does not wait for such a call.
+  does not wait for such a call. A handler of `@strait/ts/effect` returns when its effect is
+  interrupted: a promise inside it that ignores its signal goes on and holds no slot.
 
 ## Typed tools
 

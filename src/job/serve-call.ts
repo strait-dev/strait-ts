@@ -9,6 +9,7 @@ import { FetchHttpClient } from "effect/http";
 import type { StraitError } from "../client/errors";
 import { straitError } from "../client/errors";
 import { RunId } from "../client/ids";
+import { RunningCode, runningCodeOf } from "../running-code";
 import type { CallContext } from "../serve/job-call";
 import { callAccessOf } from "../serve/job-call";
 import { DeclaredErrorTypeId } from "../serve/protocol";
@@ -102,7 +103,7 @@ export const serveCall = async (
   const outcome = await Effect.runPromise(
     Effect.flatMap(attempt, ({ api, meta }) =>
       executeAttempt(job, input, api, meta)
-    ),
+    ).pipe(Effect.provideService(RunningCode, runningCodeOf(ctx))),
     { signal: ctx.signal }
   );
   switch (outcome.kind) {

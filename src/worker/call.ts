@@ -28,7 +28,7 @@ import type { Log } from "../log/logger";
 import { cutSecrets } from "../log/secrets";
 import { keepThrown, schemaPaths, thrownText } from "../log/thrown";
 import { pastDeadline } from "../past-deadline";
-import { RunningCode } from "../running-code";
+import { RunningCode, withRunningCode } from "../running-code";
 import { declaredErrorOf as serveDeclaredErrorOf } from "../serve/protocol";
 import type { AnyTool, ToolContext } from "../tools/define";
 import type { SchemaProblem } from "../tools/schema";
@@ -412,6 +412,7 @@ const callJob = Effect.fn("callJob")(function* (
       const code = Promise.resolve(
         run(input, {
           ...deps.runContext(assignment, signal, deadline),
+          ...withRunningCode(running),
           assignmentId: assignment.assignmentId,
         })
       );

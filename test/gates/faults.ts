@@ -271,6 +271,12 @@ export const AREAS: readonly Area[] = [
     tests: ["test/worker"],
     faults: [
       {
+        file: "src/job/define.ts",
+        what: "a slot is free while the handler of a defineJob job still runs",
+        find: "running.track(code);",
+        replace: "",
+      },
+      {
         file: WORKER,
         what: "a call sent again runs a second time",
         find: "if (calls.has(assignment.assignmentId)) {",
