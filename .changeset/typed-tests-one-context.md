@@ -7,6 +7,7 @@ Tests that know your types, one retry policy and one run context. The table with
 
 - **`run.sendEvent` of `testWorkflow` takes an event of `defineEvent`**, or `{ event, schema }` for a wait with a plain key. A payload that the schema refuses does not compile, and fails with `strait.test_invalid_payload`.
 - **`run.resolveInvoke(step, child, result)` takes the definition of the child**, and its output or one of its declared errors. An error that the child does not declare fails with `strait.test_invalid_error`.
+- **`testWorkflow(workflow, input, options)`** takes the input second, as `strait.trigger` and `testJob` do. It was a field of the options.
 - `error.data` of `testJob` and `testWorkflow` has the type of the declared errors. The data of another error is in `undeclaredData`.
 - **One `RetryPolicy` for `step.run`, `register` and `testWorkflow`**: `maxAttempts`, `initialDelay`, `maxDelay`, `delays`, `giveUpAfter`, `jitterPct` and `retryOn`, with durations. **A number of a delay was seconds and is now milliseconds**, so write the unit. An old name is refused, and so is a value that Strait does not take.
 - `ctx.memory.set` takes `ttl` and `ctx.progress` takes `eta`, for `ttlSecs` and `etaSecs`.

@@ -21,7 +21,7 @@ const checkout = defineWorkflow({ slug: "checkout" }, async (input: { orderId: s
 });
 
 test("a paid order ships after the cool-off", async () => {
-  const run = testWorkflow(checkout, { input: { orderId: "ord_1" } });
+  const run = testWorkflow(checkout, { orderId: "ord_1" });
   expect(await run.drive()).toMatchObject({ status: "waiting" });
   await run.sendEvent(paid({ orderId: "ord_1" }), { amount: 30 });
   expect(await run.advance("10m")).toMatchObject({ status: "completed", output: { shipped: true } });
@@ -31,7 +31,7 @@ test("a paid order ships after the cool-off", async () => {
 
 ## The run under test
 
-`testWorkflow(workflow, options)` starts a run and gives a handle. Nothing runs until the test calls a method. Each
+`testWorkflow(workflow, input, options)` starts a run and gives a handle. The input is required when the workflow takes one. Nothing runs until the test calls a method. Each
 method that changes the run sends the calls Strait would send, one after the other, until the run ends or waits, and
 gives the outcome.
 
@@ -47,7 +47,7 @@ gives the outcome.
 | `journal()`                    | The rows Strait holds, with the field names of the protocol.                                                     |
 | `outcome()`                    | Where the run stands, without sending a call.                                                                    |
 
-The options are `input` (required when the workflow takes one), `journal` (rows saved before the first call, as a run
+The options are `journal` (rows saved before the first call, as a run
 that ran before), `now` (the time the run starts, a `Date`, an ISO string or epoch milliseconds), `codeVersion`
 (default `test`), `retry` and `runTimeout` (in place of those of the workflow; `runTimeout` is how long the whole run may
 take, waits included, from `"1s"` to `"30d"`).
@@ -78,14 +78,14 @@ const pay = defineWorkflow(
 );
 
 test("a card that works", async () => {
-  const run = testWorkflow(pay, { input: { orderId: "ord_1" } });
+  const run = testWorkflow(pay, { orderId: "ord_1" });
   await run.drive();
   const { output } = await run.resolveInvoke("charge", chargeCard, { output: { chargeId: "ch_1" } });
   expect(output?.chargeId).toBe("ch_1");
 });
 
 test("a declined card ends the run", async () => {
-  const run = testWorkflow(pay, { input: { orderId: "ord_1" } });
+  const run = testWorkflow(pay, { orderId: "ord_1" });
   await run.drive();
   const { error } = await run.resolveInvoke("charge", chargeCard, { error: new CardDeclined({ last4: "4242" }) });
   expect(error?.data?.last4).toBe("4242");

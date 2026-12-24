@@ -750,6 +750,18 @@ export const AREAS: readonly Area[] = [
     tests: ["test/register-app.test.ts"],
     faults: [
       {
+        file: "src/register/diff.ts",
+        what: "a field that left a schedule in the code stays",
+        find: "payload: wanted.payload ?? null",
+        replace: "payload: wanted.payload ?? schedule.payload",
+      },
+      {
+        file: "src/register/diff.ts",
+        what: "an empty input of a schedule is taken for none",
+        find: '(key === "payload" ? wanted === null : isEmpty(wanted))',
+        replace: "isEmpty(wanted)",
+      },
+      {
         file: "src/register/core.ts",
         what: "a job of another environment is updated",
         find: "environmentId === undefined || each.environment_id === environmentId",

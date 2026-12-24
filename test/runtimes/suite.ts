@@ -426,7 +426,7 @@ const cases: readonly {
           return { fee };
         }
       );
-      const run = testWorkflow(flow, { input: { total: "41" } });
+      const run = testWorkflow(flow, { total: "41" });
       const first = await run.drive();
       check(first.status === "waiting", `first call ${first.status}`);
       const early = await run.advance("9m");
@@ -437,8 +437,8 @@ const cases: readonly {
         `after 10m ${done.status} ${JSON.stringify(done.output)}`
       );
       check(ran === 1, `the step ran ${ran} times`);
-      const bad = await testWorkflow(flow, {
-        input: { total: 41 } as unknown as { readonly total: string },
+      const bad = await testWorkflow(flow, { total: 41 } as unknown as {
+        readonly total: string;
       }).drive();
       check(
         bad.status === "dead_letter" &&

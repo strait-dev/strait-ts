@@ -25,8 +25,7 @@ const seenBy = async (child: InvokeTarget, result: unknown) => {
       .invoke("child", child as never, {} as never)
       .catch((error: unknown) => error);
   });
-  await testWorkflow(parent, {
-    input: null,
+  await testWorkflow(parent, null, {
     journal: [{ name: "child", type: "invoke", state: "completed", result }],
   }).drive();
   return seen;
@@ -104,7 +103,7 @@ describe("in a select", () => {
     })
   );
   const start = async () => {
-    const run = testWorkflow(parent, { input: null });
+    const run = testWorkflow(parent, null);
     await run.drive();
     return run;
   };
@@ -151,8 +150,8 @@ describe("code_changed", () => {
           Array.from({ length: 5 }, () => (branch) => branch.run(name, () => 1))
         )
       ),
+      null,
       {
-        input: null,
         journal: Array.from({ length: 5 }, (_, counter) => ({
           name: `old ${name}`.slice(0, 255),
           counter,

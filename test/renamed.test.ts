@@ -193,6 +193,7 @@ const CALLERS: readonly Caller[] = [
     run: (old) =>
       testWorkflow(
         defineWorkflow({ slug: "flow" }, async () => 1),
+        undefined,
         old
       ).drive(),
   },
@@ -207,7 +208,7 @@ const CALLERS: readonly Caller[] = [
           defineWorkflow({ slug: "flow" }, (_: null, step) =>
             step.run("charge", () => 1, old).catch(fail)
           ),
-          { input: null }
+          null
         ).drive()
       ),
   },

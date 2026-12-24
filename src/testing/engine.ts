@@ -390,11 +390,12 @@ export class TestEngine {
   /** A run of a workflow, before its first call. It fails on an option it cannot read. */
   static readonly make = (
     workflow: object,
-    options: TestWorkflowOptions<unknown>
+    given: unknown,
+    options: TestWorkflowOptions
   ): Effect.Effect<TestEngine, TestEngineErrorClass> =>
     Effect.gen(function* () {
       const code = yield* codeOf(workflow);
-      const input = toJson(options.input);
+      const input = toJson(given);
       if (Result.isFailure(input)) {
         return yield* fail(
           "strait.test_not_json",

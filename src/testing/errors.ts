@@ -67,7 +67,7 @@ export class TestEngineErrorClass extends Data.TaggedError("TestEngineError")<{
  *   return { shipped: true };
  * });
  *
- * const run = testWorkflow(checkout, { input: { orderId: "ord_1" } });
+ * const run = testWorkflow(checkout, { orderId: "ord_1" });
  * await run.drive();
  * await run.resolveInvoke("send-receipt", sendEmail, { error: { message: "it bounced" } }).catch((error: unknown) => {
  *   if (error instanceof TestEngineError && error.code === "strait.test_no_wait") console.log(error.message);

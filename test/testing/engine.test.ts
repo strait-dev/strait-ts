@@ -123,7 +123,7 @@ describe("SDK-158: the test engine", () => {
         });
       }
     );
-    const run = testWorkflow(flow, { input: { orderId: "1" }, now: T0 });
+    const run = testWorkflow(flow, { orderId: "1" }, { now: T0 });
     expect(await run.drive()).toEqual({
       status: "waiting",
       calls: 1,
@@ -179,7 +179,7 @@ describe("SDK-158: the test engine", () => {
         result: { id: "ch_saved" },
       },
     ];
-    const run = testWorkflow(flow, { journal, now: T0 });
+    const run = testWorkflow(flow, undefined, { journal, now: T0 });
     expect(await run.drive()).toMatchObject({
       status: "completed",
       output: { shipped: "ch_saved" },
@@ -197,7 +197,7 @@ describe("SDK-158: the test engine", () => {
         return "done";
       }
     );
-    const run = testWorkflow(flow, { now: T0 });
+    const run = testWorkflow(flow, undefined, { now: T0 });
     await run.drive();
     expect(await run.advance(30 * MINUTE - 1)).toMatchObject({
       status: "waiting",
@@ -227,7 +227,7 @@ describe("SDK-158: the test engine", () => {
         return { paid };
       }
     );
-    const run = testWorkflow(flow, { now: T0 });
+    const run = testWorkflow(flow, undefined, { now: T0 });
     expect(await run.drive()).toMatchObject({
       status: "waiting",
       waits: [
@@ -271,7 +271,7 @@ describe("SDK-158: the test engine", () => {
         return { paid, shipped };
       }
     );
-    const run = testWorkflow(flow, { now: T0 });
+    const run = testWorkflow(flow, undefined, { now: T0 });
     // Sent before the run starts: kept, and taken when the wait opens.
     expect(
       await run.sendEvent({ event: "order.paid" }, { amount: 30 })
@@ -325,7 +325,7 @@ describe("SDK-158: the test engine", () => {
           return tries;
         })
     );
-    const run = testWorkflow(flow, { now: T0 });
+    const run = testWorkflow(flow, undefined, { now: T0 });
     expect(await run.drive()).toMatchObject({
       status: "queued",
       waits: [{ kind: "retry", step: "flaky", attempt: 2, at: at(SECOND) }],
@@ -353,7 +353,7 @@ describe("SDK-158: the test engine", () => {
           throw new Error("the card network is down");
         })
     );
-    const run = testWorkflow(flow, {
+    const run = testWorkflow(flow, undefined, {
       now: T0,
       retry: { maxAttempts: 2, backoff: "fixed", initialDelay: "10s" },
     });
@@ -386,7 +386,7 @@ describe("SDK-158: the test engine", () => {
           throw new CardDeclined({ code: "fraud" }, "the card was declined");
         })
     );
-    const run = testWorkflow(flow, { now: T0 });
+    const run = testWorkflow(flow, undefined, { now: T0 });
     expect(await run.drive()).toMatchObject({
       status: "failed",
       reason: "non_retryable",
@@ -417,11 +417,12 @@ describe("SDK-158: the test engine", () => {
         return { charged };
       }
     );
-    const bad = testWorkflow(charge, {
+    const bad = testWorkflow(
+      charge,
       // @ts-expect-error: the input has the type of the input schema
-      input: { orderId: "1", total: "21" },
-      now: T0,
-    });
+      { orderId: "1", total: "21" },
+      { now: T0 }
+    );
     expect(await bad.drive()).toMatchObject({
       status: "dead_letter",
       reason: "job_error",
@@ -433,10 +434,7 @@ describe("SDK-158: the test engine", () => {
     });
     expect(bad.journal()).toEqual([]);
     expect(ran.get("charge")).toBe(0);
-    const good = testWorkflow(charge, {
-      input: { orderId: "1", total: 21 },
-      now: T0,
-    });
+    const good = testWorkflow(charge, { orderId: "1", total: 21 }, { now: T0 });
     expect(await good.drive()).toMatchObject({
       status: "completed",
       output: { charged: 21 },
@@ -466,7 +464,7 @@ describe("SDK-158: the test engine", () => {
         }
       }
     );
-    const run = testWorkflow(flow, { now: T0 });
+    const run = testWorkflow(flow, undefined, { now: T0 });
     expect(await run.drive()).toMatchObject({
       status: "waiting",
       waits: [
@@ -526,7 +524,7 @@ describe("SDK-158: the test engine", () => {
         return a + b;
       }
     );
-    const run = testWorkflow(flow, { now: T0 });
+    const run = testWorkflow(flow, undefined, { now: T0 });
     run.crash({ step: "a" });
     expect(await run.drive()).toMatchObject({
       status: "completed",
@@ -547,7 +545,7 @@ describe("SDK-158: the test engine", () => {
           return ran.get("a");
         })
     );
-    const run = testWorkflow(flow, { now: T0 });
+    const run = testWorkflow(flow, undefined, { now: T0 });
     run.crash({ step: "a", when: "before_save" });
     expect(await run.drive()).toMatchObject({
       status: "queued",
@@ -578,7 +576,7 @@ describe("SDK-158: the test engine", () => {
         return "done";
       }
     );
-    const run = testWorkflow(flow, { now: T0 });
+    const run = testWorkflow(flow, undefined, { now: T0 });
     const outcome = await run.drive();
     expect(outcome).toMatchObject({ status: "completed", output: "done" });
     expect(outcome.cleanup).toMatchObject({ status: "completed" });
@@ -594,7 +592,7 @@ describe("SDK-158: the test engine", () => {
       }
     );
     const other = defineWorkflow({ slug: "other" }, async () => 1);
-    const run = testWorkflow(flow, { now: T0 });
+    const run = testWorkflow(flow, undefined, { now: T0 });
     await run.drive();
     const error = await rejection(
       run.resolveInvoke("email", other, { output: 1 })
@@ -610,15 +608,15 @@ describe("SDK-158: the test engine", () => {
       "strait.test_invalid_option"
     );
     expect(
-      codeOf(thrown(() => testWorkflow(flow, { now: "not a time" })))
+      codeOf(thrown(() => testWorkflow(flow, undefined, { now: "not a time" })))
     ).toBe("strait.test_invalid_option");
     expect(
-      codeOf(thrown(() => testWorkflow(flow, { input: { at: 1n } as unknown })))
+      codeOf(thrown(() => testWorkflow(flow, { at: 1n } as unknown)))
     ).toBe("strait.test_not_json");
     expect(
       codeOf(
         thrown(() =>
-          testWorkflow(flow, {
+          testWorkflow(flow, undefined, {
             journal: [{ name: "a", type: "run" } as unknown as JournalRow],
           })
         )
@@ -649,7 +647,7 @@ describe("SDK-158: the test engine", () => {
       // @ts-expect-error: the workflow takes an input, so the options must carry it
       testWorkflow(typed);
       // @ts-expect-error: the input has the type of the workflow
-      testWorkflow(typed, { input: { orderId: 1 } });
+      testWorkflow(typed, { orderId: 1 });
       // @ts-expect-error: a job is not a workflow: test it with testJob
       testWorkflow(job);
       // @ts-expect-error: the input of a job is checked by its schema type
@@ -796,7 +794,7 @@ describe("WFL-233: the test engine follows the replay and mismatch rules of the 
   for (const vector of replayFile.cases) {
     test(`WFL-233: ${vector.name}`, async () => {
       const ran = new Counter();
-      const run = testWorkflow(replayCode(vector.code, ran), {
+      const run = testWorkflow(replayCode(vector.code, ran), undefined, {
         journal: vector.journal as readonly JournalRow[],
         now: T0,
       });
@@ -863,7 +861,7 @@ describe("WFL-233: the test engine follows the replay and mismatch rules of the 
         return step.run("ship", () => 2);
       }
     );
-    const run = testWorkflow(before, { now: T0 });
+    const run = testWorkflow(before, undefined, { now: T0 });
     expect(await run.drive()).toMatchObject({ status: "waiting" });
     run.replaceCode(after);
     const outcome = await run.advance("1h");
@@ -897,7 +895,7 @@ describe("WFL-233: the test engine follows the replay and mismatch rules of the 
         return step.run("ship", () => ({ shipped: charge.id, fixed: true }));
       }
     );
-    const run = testWorkflow(before, { now: T0 });
+    const run = testWorkflow(before, undefined, { now: T0 });
     await run.drive();
     run.replaceCode(after);
     expect(await run.advance("1h")).toMatchObject({
@@ -915,7 +913,7 @@ describe("WFL-233: the test engine follows the replay and mismatch rules of the 
         return 1;
       }
     );
-    const run = testWorkflow(flow, {
+    const run = testWorkflow(flow, undefined, {
       journal: [{ name: "charge", type: "run", state: "completed", result: 1 }],
       now: T0,
     });

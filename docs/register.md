@@ -88,8 +88,9 @@ schedule follows the time zone of the project.
 In Strait the name of a schedule made by code starts with `code:`. `register` creates, updates and deletes only those. One
 that you made in the dashboard or by the API is never touched, so do not start its name with `code:`.
 
-The rule of settings holds for the fields of a schedule too: a `timezone`, `overlapPolicy` or `input` that you delete from
-the code stays at its last value. To start a schedule afresh, give it another name.
+The code owns the whole schedule. So, unlike a setting of a job, a field that you delete from the code goes back to its
+default: `timezone` to the one of the project, `overlapPolicy` to `"allow"`, and `input` to none. A change of one of
+these in the dashboard lasts until the next `register`.
 
 ## The settings of a workflow
 

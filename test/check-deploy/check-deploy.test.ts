@@ -266,7 +266,7 @@ describe("steps that changed", () => {
         },
       })
     );
-    const run = testWorkflow(before, { input: null });
+    const run = testWorkflow(before, null);
     await run.drive();
     expect(await checkOne({ journal: run.journal() }, before)).toMatchObject({
       result: "ok",

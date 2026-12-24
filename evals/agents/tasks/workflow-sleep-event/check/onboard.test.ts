@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { testWorkflow } from "@strait/ts/testing";
 import { onboardUser, verified } from "../src/workflows";
 
-const start = () => testWorkflow(onboardUser, { input: { userId: "u_1" } });
+const start = () => testWorkflow(onboardUser, { userId: "u_1" });
 
 test("the workflow has the slug onboard-user", () => {
   expect(onboardUser.slug).toBe("onboard-user");

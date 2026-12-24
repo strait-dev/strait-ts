@@ -32,10 +32,11 @@ test("a declined card fails the job with its declared error", async () => {
 });
 
 test("a sold-out item fails the reservation", async () => {
-  const outcome = await testWorkflow(reserveStock, {
-    input: { orderId: "o_1", items: [{ sku: "tea", quantity: 101 }] },
-    retry: { maxAttempts: 1 },
-  }).drive();
+  const outcome = await testWorkflow(
+    reserveStock,
+    { orderId: "o_1", items: [{ sku: "tea", quantity: 101 }] },
+    { retry: { maxAttempts: 1 } }
+  ).drive();
   expect(outcome.status).toBe("dead_letter");
   const data = outcome.error?.data;
   //=> [test-workflow.error.data] data: { readonly sku: string; readonly left: number } | undefined
@@ -43,7 +44,7 @@ test("a sold-out item fails the reservation", async () => {
 });
 
 test("a large order ships after a person approves it", async () => {
-  const run = testWorkflow(checkout, { input: order });
+  const run = testWorkflow(checkout, order);
   await run.drive();
   await run.resolveInvoke("reserve", reserveStock, { output: { reservationId: "res_1" } });
   await run.sendEvent(orderApproved({ orderId: "o_1" }), { by: "ana" });
@@ -57,7 +58,7 @@ test("a large order ships after a person approves it", async () => {
 });
 
 test("an order whose card is declined ends as declined", async () => {
-  const run = testWorkflow(checkout, { input: { ...order, total: 5 } });
+  const run = testWorkflow(checkout, { ...order, total: 5 });
   await run.drive();
   await run.resolveInvoke("reserve", reserveStock, { output: { reservationId: "res_1" } });
   const { output } = await run.resolveInvoke("charge", chargeCard, { error: new CardDeclined({ last4: "4242" }) });

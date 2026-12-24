@@ -254,14 +254,14 @@ export const cases = async () => {
   //! [promise.test-workflow.missing-input] TS2554
   /*!*/testWorkflow(reserveStock);
   //= twin
-  testWorkflow(reserveStock, { input: { orderId: "1", items: [] } });
+  testWorkflow(reserveStock, { orderId: "1", items: [] });
 
   //! [promise.test-workflow.wrong-input] TS2322
-  testWorkflow(reserveStock, { input: { /*!*/orderId: 1, items: [] } });
+  testWorkflow(reserveStock, { /*!*/orderId: 1, items: [] });
   //= twin
-  testWorkflow(reserveStock, { input: { orderId: "1", items: [] } });
+  testWorkflow(reserveStock, { orderId: "1", items: [] });
 
-  const test = testWorkflow(checkout, { input: { orderId: "1", email: "a@example.com", last4: "4242", total: 5, items: [] } });
+  const test = testWorkflow(checkout, { orderId: "1", email: "a@example.com", last4: "4242", total: 5, items: [] });
 
   //! [promise.step.retry.old-name] TS2769
   await step.run("a", () => 1, { retry: { /*!*/max_attempts: 5 } });
@@ -333,7 +333,7 @@ export const cases = async () => {
   //= twin
   await test.resolveInvoke("receipt", sendReceipt, { output: { receiptId: "r_1" } });
 
-  const stocked = await testWorkflow(reserveStock, { input: { orderId: "1", items: [] } }).drive();
+  const stocked = await testWorkflow(reserveStock, { orderId: "1", items: [] }).drive();
   //! [promise.test-workflow.misspelled-error-field] TS2551
   String(stocked.error?.data?./*!*/skuu);
   //= twin
