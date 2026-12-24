@@ -1,5 +1,271 @@
 # @strait/ts
 
+## 0.8.0
+
+Your types go with a run from the trigger to the handler, the child, the event, the output and the React page. The
+settings of a job are in its code. Many names changed: follow [`docs/migrate-0.8.md`](./docs/migrate-0.8.md), a list of steps
+in the order to do them. A Strait v2 server is needed, as for 0.7.
+
+Runs that started on 0.7.2 go on: the step keys, the journal and the wire protocol did not change. Two changes can end a run
+that passed before, so look for them first: a step that nobody awaits, and a number of seconds in a retry delay, which is
+now milliseconds.
+
+### Types from end to end
+
+Jobs, workflows and events carry their types. `docs/migrate-0.8.md` says how to move.
+
+- **`defineWorkflow({ name })` is now `defineWorkflow({ slug })`**, as for a job. `name` is now an optional text for people.
+- A definition carries its slug, input, output and declared errors. `InputOf`, `OutputOf`, `OutputJsonOf` and `ErrorOf` read them. A handler that returns a wrong or missing output field does not compile, and neither does Effect code that fails with an error it did not declare.
+- `defineEvent("order.{orderId}.approved", schema)` defines an event once. `step.waitForEvent` and `step.select` take `approved({ orderId })` and check the payload with its schema.
+- `defineApp({ jobs, workflows, events })` puts a service in one value. Two definitions of one slug do not compile, there and in `serve()` and `createWorker()`, and a workflow in the place of a job is named as such.
+- **A job has no waits.** `ctx.waitForEvent` is gone, and so is the wait of `ctx.spawn`: neither waited, the job started again from the top. Use a workflow, with `step.waitForEvent` and `step.invoke`. The REST calls stay.
+- **`ctx.spawn` takes the definition of the job, not its slug**, checks the input, and does not wait for the child.
+- **`ctx.continue` is `ctx.continueAsNew`**, and checks its input. **`ctx.output` is `ctx.saveOutput`**, and `OutputOptions` is `SaveOutputOptions`.
+- `makeHttpRunApi` and `httpRunApiLayer` of `@strait/ts/effect` take `apiUrl` and `timeout`, for `baseUrl` and `timeoutMs`.
+- `defineJob` takes `errors`; `step.invoke` and `step.select` give them as their classes.
+- A Zod `z.codec` works as an output; it was refused by mistake. A parent gets the decoded output of a job and of a workflow, such as a `Date`. **An output schema that does not take the JSON of what it gives does not compile, or ends the run with `strait.invalid_output`.** Use `z.codec`, or `Schema.DateFromString` for `Schema.Date`.
+- **An event payload that is `null` goes through the schema of the wait.** Before, it looked like a timeout. In the Effect API it is `Option.some(null)`.
+- An error about a step, such as `strait.invalid_step`, starts its stack at your line.
+- The types `JobTarget`, `TargetErrors`, `SpawnOptions` and `WaitForEventOptions` are gone.
+
+### A typed client
+
+Trigger jobs and workflows with their types. `docs/client.md` is the guide.
+
+- `strait.trigger(job, input, options?)` starts a run of a job or a workflow. It checks the input before it sends it, and needs no id: it finds the slug itself. The run has `output()`, `result()` with the declared errors as typed values, and `messages()`.
+- With `debounceKey` or `batchKey` the result says that there may be no run yet: check `started`.
+- `strait.run(job, runId)` gives a run again from its id, with its types.
+- `strait.sendEvent(approved({ orderId }), payload)` sends an event of `defineEvent`, after a check of its payload.
+- `createClient<typeof app>()` gives `strait.app.jobs["send-email"].trigger(input)` and the same for workflows, to code that has only the type of the app.
+- `makeClient` of `@strait/ts/effect` has the same calls as Effects and Streams.
+- New error codes: `strait.run_failed`, `strait.trigger_buffered` and `strait.invalid_output`.
+
+### One name and one form for every option
+
+**Breaking.** The old names do not compile, and at run time an error says the new one. The table with every name is in `docs/migrate-0.8.md`.
+
+- Every length of time takes milliseconds or a duration such as `"30s"`, `"5m"` or `"7d"`, and its name has no `Ms`: `timeout`, `pollInterval`, `maxDelay`, `heartbeatInterval`, `drainTimeout`, `initialDelay`.
+- `createClient`: `baseUrl` is `apiUrl`, and `retry.attempts` is `retry.maxRetries`.
+- `serve({ secret })` is `serve({ signingSecret })`, as on the worker.
+- A workflow of `register`: `budgetMs`, `timeoutMs` and `runTimeoutMs` are `budget`, `callTimeout` and `runTimeout`. A value the server refuses is refused before the call.
+- `defineTool`: `describe` is `description`. `defineTool` and its types are only in `@strait/ts`.
+- The messages of `client.subscribe` have `runId` and `eventId`.
+- `createClientFromEnv` is gone: `createClient()` reads the environment.
+- `verifyRequest`, its types and `SIGNATURE_TOLERANCE_SECONDS` are only in `@strait/ts/serve`. `errorLink`, `RunMeta` and the `ClientOptions` of the root are gone.
+- `@strait/react`: `useStraitConnection({ intervalMs })` is `useStraitConnection({ pollInterval })`.
+
+What is sent to Strait, the step keys and the code version do not change.
+
+### A client from the environment, tools without the worker
+
+A client without setup, tools without the worker, and typed errors in React.
+
+- `createClient()` takes no arguments when `STRAIT_API_KEY` is set. It reads `STRAIT_API_URL` too, else it calls `https://api.strait.dev`. An option wins over its variable. Without a key it throws `strait.invalid_config`, which names the option and the variable. `makeClient()` and `clientLayer()` of `@strait/ts/effect` do the same.
+- **`createClient({ apiKey })` throws in a browser**, where every visitor can read the key. Call a route of your server that adds the key, and pass the session of the visitor in `headers`.
+- `defineTool` is in `@strait/ts`, so a package with only tools needs no gRPC package.
+- The output of a tool is checked as you wrote it: `{ state: "open" }` fits an output of `"open" | "shut"`, and a wrong literal does not compile.
+- An app with `declaration: true` can export a function that returns an answer of the client. The new entry `@strait/ts/api` gives the types their names.
+- `@strait/react`: every hook gives its error as `StraitError | null` with `code`, `status` and `message`. It was `unknown`, and `undefined` when there was none. A stream address that answers no 2xx gives `strait.http_status`.
+- `@strait/react`: the types of `useTriggerJob` and `useCancelRun` are right; they were `any` in a project with `skipLibCheck`.
+
+Names that left the root entry:
+
+| Before | Now |
+| -- | -- |
+| `zodSchema(schema)`, `valibotSchema(schema)`, `standardSchema(schema)` | `schema`, as it is |
+| `isStandardSchema`, `StandardSchemaValidationError`, `ZodSchemaLike` | gone; a value that does not fit is a `StraitError` of code `strait.invalid_input` |
+| `straitError(code, message)` | `new StraitError({ code, message })` |
+| `detachedRunContext` | `testJob` of `@strait/ts/testing` |
+| `createRunContextFromClient` | gone; the handler gets its `ctx` |
+| `createPipelineRequest` | `registerPipeline`, or `createPipelineRequest` of `@strait/ts/effect` |
+| `resolveCodeVersion` | `resolveCodeVersion` of `@strait/ts/node` |
+
+A job whose `input` had a wrapper sent no JSON Schema of it. Without the wrapper it does. When neither your app nor its host sets a code version, that version is a hash of the definitions and changes with it: see `docs/schema-adapters.md`.
+
+### Settings and schedules in code, and one `register`
+
+Everything about a job or a workflow is written next to its handler, and one `register` after a deploy brings Strait in line.
+
+- `defineJob` takes `retry`, `attemptTimeout`, `runTimeout`, `ttl`, `queue`, `concurrency`, `rateLimit`, `debounce`, `batch` and `schedules`. `defineWorkflow` takes `retry`, `budget`, `callTimeout`, `runTimeout`, `versionGonePolicy`, `schedules` and `description`. The input of a schedule has the type that a trigger sends. A wrong setting does not compile, or throws `strait.invalid_config` with its name in `field`.
+- **`register(client, app, options)`** takes the app of `defineApp` and `{ url }`, or `{ worker: true }` for an app on a worker. It creates or updates jobs, workflows and schedules, sends only what differs, and never sends what the code leaves out. It deletes a schedule that left the code, and never touches one made by hand. A field that you delete from a schedule in the code goes back to its default. `dryRun: true` writes nothing and says what would change.
+- `syncJobs` and `registerWorkflows` are gone: use `register`. `registerFromEnv` takes the app first.
+- The handler of a job with a `batch` gets a list of inputs, and a trigger of a job with a `debounce` or a `batch` says with `started` whether there is a run.
+- A new job, or a new URL of workflows, without a `signingSecret` is refused, because Strait would make a secret that the handler does not know.
+- A schedule for a workflow of a worker that never connected gives `strait.workflow_not_registered`.
+- A setting changes the code version hash only when the code sets it. Settings that you move from `register` to `defineWorkflow` keep it.
+
+`strait sync` does not apply the settings of jobs or schedules yet. `register` does. See `docs/register.md` and `docs/migrate-0.8.md`.
+
+### Runs that you can cancel, replay and start many of
+
+A run can be canceled and replayed from its handle, many runs start with one call, and a workflow knows its run.
+
+- The run of `trigger`, `run` and `app` has `status()`, `cancel(reason?)` and `replay()`, which gives the new run with the same types. In `@strait/ts/effect`, `status` and `replay` are Effects.
+- `client.triggerMany(definition, inputs, options)` starts a run for each input, in order. All inputs are checked before the first is sent, and each has an idempotency key of its own: `idempotencyKeys`, or a new one. When only some inputs get through it fails with the new code `strait.trigger_many_failed`, and `items` of the error say for each input whether it has a run.
+- The function of a workflow gets a third argument, `ctx`, with `runId` and `idempotencyKey`. Step keys and code versions do not change.
+- **A workflow refuses the options of a job** (`startAt`, `tags`, `maxAttempts`, `batchKey`, `debounceKey`) with `strait.invalid_input`. The types did; plain JavaScript ignored them in silence.
+- `client.jobs.bulkTrigger` is retried after a `503` or a network error when each item has an `idempotency_key`.
+- `docs/workflows.md` shows how to write a loop that is longer than the step limit, and how to send an event from a step.
+
+### Steps, child outputs and AI reports that no longer fail in silence
+
+Workflows, child outputs and AI reports no longer fail in silence.
+
+- **A run that ends with a step nobody awaited now fails** with `strait.step_not_awaited`, also when the step worked. The error names the step. Before, the run completed and the result or error of the step was lost. Add the missing `await` before or together with this upgrade: it changes no step key, so runs in flight go on. See "Await every step" in `docs/workflows.md`.
+- `code_changed` names the saved steps the code did not meet and the new steps it met in their place.
+- `step.invoke`, and an `invoke` of `step.select`, check the output of the child with its output schema. An output that does not fit gives `strait.invalid_result`, which names the step. A job with an Effect Schema gives the decoded value as JSON, as the types say: a `Schema.NumberFromString` field is now a number, and fields the schema does not name are left out.
+- An event payload or a saved result that does not fit its schema ends the run with `strait.invalid_result` and the field. Before, the run was tried again and ended with an error without a type.
+- `ctx.reportCost` keeps the sum of the execution and sends the total, as the API asks. Before, each report replaced the one before, so a run kept only its last cost.
+- `@strait/ts/ai`: the text of a stream arrives in order with the last chunk last, and a streamed call reports its usage and cost. A report that fails is logged once and never breaks the call of the model.
+- `@strait/ts/testing`: `resolveInvoke` refuses an output that the output schema of the child refuses, with `strait.test_invalid_output`.
+- `@strait/ts/ai` logs the name of each tool call and the size of its input. The input itself, which may hold personal data, is logged only with `logToolInputs: true`. Before, it always was.
+
+### Tests that know your types, one retry policy, one run context
+
+Tests that know your types, one retry policy and one run context. The table with every name is in `docs/migrate-0.8.md`.
+
+- **`run.sendEvent` of `testWorkflow` takes an event of `defineEvent`**, or `{ event, schema }` for a wait with a plain key. A payload that the schema refuses does not compile, and fails with `strait.test_invalid_payload`.
+- **`run.resolveInvoke(step, child, result)` takes the definition of the child**, and its output or one of its declared errors. An error that the child does not declare fails with `strait.test_invalid_error`.
+- **`testWorkflow(workflow, input, options)`** takes the input second, as `strait.trigger` and `testJob` do. It was a field of the options.
+- `error.data` of `testJob` and `testWorkflow` has the type of the declared errors. The data of another error is in `undeclaredData`.
+- **One `RetryPolicy` for `step.run`, `register` and `testWorkflow`**: `maxAttempts`, `initialDelay`, `maxDelay`, `delays`, `giveUpAfter`, `jitterPct` and `retryOn`, with durations. **A number of a delay was seconds and is now milliseconds**, so write the unit. An old name is refused, and so is a value that Strait does not take.
+- `ctx.memory.set` takes `ttl` and `ctx.progress` takes `eta`, for `ttlSecs` and `etaSecs`.
+- `ctx` of a job has `idempotencyKey` and `deadline`, in `serve()`, on a worker and in `testJob`. On a worker the deadline is the timeout of the call when that comes first.
+- `JobContext` is gone: a plain `{ slug, run }` job of `serve()` gets the values of `RunContext`, without the run token. Use `defineJob` for the calls of the run.
+- `DeclaredErrorTypeId` and `DeclaredError` are gone: throw an error of `defineError`.
+- `SchemaInput<A>` is `AnySchema<A>`.
+- `@strait/ts/effect`: the types have no prefix `Effect`, such as `Step`, `Branches`, `StepInfo` and `Client`.
+
+What is sent to Strait, the step keys and the code version do not change.
+
+### `worker.run()`, `testWorker` and `testTool`
+
+A worker that runs with one line, test helpers for a job, a tool and a worker, and an agent in the docs.
+
+- **`await worker.run()`** runs a worker as the whole process. It starts, drains on SIGTERM and SIGINT within `drainTimeout`, and sets the exit code: 0 after a drain, 1 after an error, which is in the log. A second signal ends the process at once. `start()`, `drain()` and `stop()` stay for a worker inside another process.
+- **`testWorker({ jobs, tools })`** starts the real core of the worker against a gateway in memory: slots, drain, reconnect and cancel are the real ones. `worker.dropConnection()` breaks its connection. `testTool(tool, input)` calls one tool, with both of its schemas.
+- `testJob` takes `data` and `memory` that earlier attempts and runs kept, `signal` to cancel the run and `timeout`. Its result has `data`, `memory`, `logs`, `spawned` and `streamed`, and a new status, `canceled`.
+- **`testJob` sends the input and the output through JSON**, as Strait does. An output that is not JSON fails with `strait.not_json`, and an input that is not rejects with `strait.test_not_json`. Before, both passed in the test and failed in production.
+- `testWorkflow` takes `runTimeout` and ends the run `timed_out` when its clock passes it. `run.dropConnection()` loses the answer of a save, or the save.
+- `@strait/ts/ai`: a streamed model call logs its tool calls, as one without a stream does: the name and the size of the input, and the input only with `logToolInputs: true`. Before, it logged none.
+- `docs/agents.md` shows an agent that streams, calls a tool and waits for a person, and says what a step of a workflow cannot send.
+
+### A check before a deploy
+
+`checkDeploy` says before a deploy which open workflow runs the new code would break, and at which step.
+
+- `checkDeploy(client, app, options?)` of `@strait/ts` and `@strait/ts/effect` reads the saved steps of every open run and runs your code over them, in the engine that runs it in production. Each run is `ok`, `breaks` with the step and the kind of mismatch, or `not_checked` with the reason. The answer is `ok` only when every run was checked and fits.
+- It starts no step, writes nothing and gives no input or result of a run. A key with `runs:read` and `workflows:read` is enough. The code between the steps does run.
+- `runCheckDeploy(client, app, options?)` of `@strait/ts/node` is the form for CI: it prints the runs that are not `ok` and sets the exit code. A run that could not be checked gives 1, or only a line with `unchecked: "warn"`.
+- `testWorkflow.fromRun(workflow, { client, runId })` checks one real run in a test, and `{ journal, input }` one from a file.
+
+See `docs/check-deploy.md`.
+
+`client.runs.list({ query: { statuses } })` works with more than one status. Before, the server refused it with `bad_request`.
+
+### React: hooks with the types of your app
+
+React hooks with the types of your app, and the route of your server that they call. `docs/react.md` is the guide.
+
+- `createHooks<typeof app>()` of `@strait/react` gives `useTrigger(slug)`, `useRunStatus(slug, runId)`, `useLLMStream(slug, runId)` and `useTriggerJob()`. A wrong slug, a wrong input and a misspelled field of an output do not compile. Only the type of the app comes into the page.
+- `createBrowserRoute({ allow, authorize })` of the new entry `@strait/ts/browser-route` is the route they call. It holds the API key, takes only the jobs and workflows you list, and asks your function on every trigger and every read. It refuses requests of other sites and checks inputs and outputs with your schemas.
+
+**Breaking** in `@strait/react`. `docs/migrate-0.8.md` has every name.
+
+- `useRealtimeTrigger(jobId)` is `useTrigger(slug)`, and `useRunStatus` and `useTriggerJob` come from `createHooks`. `mutate` takes `{ job, input }`.
+- The error of a run is `run.error`, and its output `run.output`.
+- `isStreaming`, `isConnected` and `connectionState` are one value, `connection`. `useStraitConnection` keeps `isConnected`.
+- `initialRetryDelay` and `maxRetryDelay` of `useSSE` take a duration, and `streams` of `StraitProvider` is `{ url, headers }`.
+
+### Streams that connect again
+
+Streams that connect again, and errors that say why.
+
+`@strait/ts`:
+
+- `client.subscribe(runId)` goes on after a dropped connection. The pause before each new try grows from 0.5 to 30 seconds and starts again after a message, and `Retry-After` is honoured. After each reopen the run is read, so a status that changed meanwhile still arrives. It fails after 10 tries in a row, and at once for 401, 403 or 404.
+- An error of the network says why in plain words (refused, host not found, certificate, timeout) with the host, and keeps the error of the runtime as `cause`.
+- The stack of an error of the client starts at your line, not inside the SDK, and `console.error` prints the stack and the cause.
+- `timeout` covers the body of an answer too: a body that stalls ends with `strait.timeout`.
+- Ids are checked before they go into a path: a wrong one is `strait.invalid_input` with the name of the field.
+
+`@strait/react`:
+
+- The stream hooks read every form of a server-sent event: data over several lines, CRLF lines, and `data:` without a space.
+- A stream that the server ended is opened again, and shows `closed` when the run has ended. 401, 403 and 404 are not tried again.
+- An `onMessage` that throws gets each message once. The error is printed and the stream goes on.
+
+### A worker and a `serve()` that say what goes wrong
+
+The worker and `serve()` say what goes wrong.
+
+- Each failed attempt of a job, a workflow call, a step or a tool is logged with its run id, slug, attempt, code,
+  message and stack. Known secrets, inputs, outputs and headers are cut out of every line. `logger` on `createWorker`
+  and `serve` takes a level, a function or `false`; the default is the console, as text on a terminal and as JSON
+  lines elsewhere.
+- A worker says when it is connected, why it cannot connect and when it tries again. `reconnects_exhausted` names the
+  address and the last reason. A gateway that does not answer a registration for 30 s is a failed try.
+- A worker with no signing secret warns once that it runs unsigned calls. An empty `signingSecret` is refused.
+- `start()` rejects with `worker_stopped` when `stop()` or `drain()` came before the worker was connected; it resolved
+  before. `drain()` without a connection ends.
+- `apiUrl`, `address`, `apiKey` and the times of a worker are checked at `start()`, with the name of the option and of
+  the environment variable. A plain `http` API URL is refused, but for localhost.
+- The output of a job is the same JSON on a worker as in `serve()`: a `Date`, an `undefined` field and `toJSON` work.
+  A BigInt, NaN, Infinity, a cycle, a Map, a Set, a Promise and bytes are refused in both, with the place of the value.
+  `serve()` sent NaN as `null` and a Map as `{}` before.
+- A thrown value that is no `Error` reaches Strait as readable text and not as `[object Object]`.
+- The Fastify plugin reads calls up to 4 MiB.
+
+### A worker that holds up over days
+
+The worker holds up better over days.
+
+- A worker forgets a result one minute after it sent it. Before, it kept every input and result until its connection ended, so its memory grew.
+- A call that ran out of time keeps its slot until its code returns, as a canceled call does. Before, a job that ignored `ctx.signal` could run next to more calls than `slots`.
+- A connection that died without a word is noticed within about 30 seconds, and the worker connects again.
+
+### Safer retries
+
+Safer retries, and answers that were missing.
+
+- `register` compares a job with the one of the environment of the API key when you give no `environmentId`, and creates it there. A slug that a job of another environment has is a `conflict` that names both environments, and nothing is written.
+- An empty or blank `idempotencyKey`, `dedupeKey` or key of a REST call is `strait.invalid_input`. Before, a request that was sent again could start a second run.
+- One 500, 502 or 504 no longer ends `run.output()` or any other read, or a call with an idempotency key: it is sent again, as after a 503. A write without a key is never sent twice after such an answer or an error of the network, also not a `PUT` or a `DELETE`.
+- `run.output({ timeout })`, `run.result()` and `client.waitForRun` use the whole timeout and read the run once more at its end. Before, they gave up as much as one `pollInterval` early.
+- `run.messages()` and `client.subscribe` of a run that has ended give its end. Before, they gave nothing. The run hooks of `@strait/react` show it too.
+- `testWorkflow` tries a cleanup that fails again, by the retry policy of the workflow.
+- An error says that the request was sent again only when it was, and how often.
+
+### Stricter limits and fewer secrets
+
+Stricter limits and fewer secrets in files and answers.
+
+- `serve()` and its adapters stop keeping a body when it passes the size of a call, also when the caller gives no length.
+- A blank signing secret counts as none: `serve()` does not start with it, and `verifyRequest` refuses.
+- A field with the name `__proto__` in a value of a step, an input or an event stays a field.
+- `createRecordingFetch` writes the API key, cookies, run tokens and signing secrets as `[secret]`.
+- The message of an error that a job throws reaches Strait without the secrets the SDK knows.
+- `createClient({ apiKey })` throws in a Web Worker of a page too.
+
+### Lint rules, a faster import and a skill for coding agents
+
+A faster import, lint rules for workflows, and a skill for coding agents.
+
+- **`import "@strait/ts"` loads about a third faster on Node**: it loads each module of Effect that it uses, and no longer all of them. The same holds for `/testing`, `/serve` and `/effect`; `/worker` gains about a quarter.
+- **Lint rules for workflow code**, for ESLint and for Biome. One finds a clock or a random value outside `step.run`, the other a step that nobody awaits. ESLint: `import strait from "@strait/ts/eslint"` and add `strait.configs.workflows`. Biome 2.6 or later: `"plugins": ["@strait/ts/presets/workflows"]`. See `docs/lint.md`.
+- **A skill for coding agents**: `npx skills add strait-dev/strait-ts`. It sends the agent to the `AGENTS.md` of the installed version, so it never goes out of date.
+- `AGENTS.md` is shorter, and its examples run with npm, pnpm and Bun. `llms.txt` is now only the index of the guides.
+- `docs/migrate-0.8.md` is a list of steps in the order to do them, tried on an app that used 0.7.2.
+
+### Fixes and REST calls
+
+- A declared error of a job is sent with the JSON side of its data, by the schema of the error, as a workflow does. Data with a `z.codec` or an Effect Schema that converts was sent as the code had it, so a caller could not read it back. Data that does not fit its schema makes the error undeclared, and the message says why.
+- `client.runs.downloadPayload`, `client.runs.downloadResult` and `client.sdk.readValue` give the stored bytes as a `Uint8Array`. Before, they were typed as a string and failed with `strait.decode` for almost every value. Read JSON with `JSON.parse(new TextDecoder().decode(bytes))`. When the server sends the hash of a value, the bytes are checked with it.
+- The `format` of an export takes only the values the API has, such as `"csv"`, and `client.usage.export` gives a `string`.
+- `client.export.runs`, `client.export.jobs`, `client.export.pipelines`, `client.usage.export` and `client.audit.exportEvents` give the text of a CSV or NDJSON export. Before, only a JSON export worked and the others failed with `strait.decode`.
+- New REST calls of the server: the journal of a workflow run, the bytes of a value of a run, and the sync of an endpoint.
+- `run.replay()`, `client.runs.replay` and `client.bundles.apply` send an idempotency key, and are sent again with the same key after a `503` or a network error. One call never starts two runs. `triggerMany` sends smaller requests to a server that takes fewer than 500 items.
+
 ## 0.7.2
 
 ### Patch changes

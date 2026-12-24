@@ -1,6 +1,8 @@
----
-"create-strait": minor
----
+# create-strait
+
+## 0.2.0
+
+### Minor changes
 
 New projects start on `@strait/ts` 0.8, and go from nothing to a passing test and an answer without a secret.
 
@@ -11,3 +13,4 @@ New projects start on `@strait/ts` 0.8, and go from nothing to a passing test an
 - **Each template has a test, and each handler has `npm run call`**, which calls a job of the local server the way Strait does. `npm run dev` needs no secret; production does.
 - The settings of a job are in its code, and `npm run register` sends them to Strait, now for the worker too.
 - A Worker gets the name of the project. Before, every project of the Cloudflare template had the same name and would replace the one before it.
+- `npm run dev` of the Bun and Hono templates listens on this machine only.

@@ -69,7 +69,7 @@
     },
     "packages/create-strait": {
       "name": "create-strait",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "bin": {
         "create-strait": "./dist/index.js",
       },
@@ -86,7 +86,7 @@
     },
     "packages/react": {
       "name": "@strait/react",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "devDependencies": {
         "@happy-dom/global-registrator": "^20.9.0",
         "@strait/ts": "workspace:*",
