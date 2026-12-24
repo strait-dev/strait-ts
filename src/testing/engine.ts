@@ -55,7 +55,13 @@ import type { TestEngineErrorCode } from "./errors";
 import { TestEngineErrorClass } from "./errors";
 import type { GivenError } from "./failure";
 import { childErrorOf, testErrorOf } from "./failure";
-import { DEFAULT_ATTEMPTS, fits, nextTry, retryDelay } from "./rules";
+import {
+  CLEANUP_TIMEOUT,
+  DEFAULT_ATTEMPTS,
+  fits,
+  nextTry,
+  retryDelay,
+} from "./rules";
 import type {
   CrashPoint,
   JournalRow,
@@ -1270,10 +1276,18 @@ export class TestEngine {
   ): Effect.Effect<void, never, Digest.Digest> {
     const engine = this;
     return Effect.gen(function* () {
+      let waited = 0;
       const strait = new InMemoryStrait({}, [], {
-        // The run has ended and its clock stands, so the next try of a cleanup does not wait.
-        retry: (step, attempt) =>
-          nextTry(step, attempt, engine.policy) === undefined ? undefined : 0,
+        // The run has ended and its clock stands, so the next try of a cleanup does not wait. The waits still count:
+        // Strait makes no try that would start after the timeout of the cleanup run.
+        retry: (step, attempt) => {
+          const delay = nextTry(step, attempt, engine.policy);
+          if (delay === undefined || waited + delay >= CLEANUP_TIMEOUT) {
+            return;
+          }
+          waited += delay;
+          return 0;
+        },
       });
       const call: Wire.Call = {
         ...(yield* engine.callOf()),

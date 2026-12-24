@@ -103,6 +103,8 @@ export const fits = (
 export const DEFAULT_ATTEMPTS = 3;
 
 const SECOND = 1000;
+/** How long a cleanup run may take with the waits between its tries, unless the project sets another time. */
+export const CLEANUP_TIMEOUT = 300_000;
 const DEFAULT_DELAY_CAP = 3_600_000;
 const MAX_CUSTOM_DELAY = 2_592_000_000;
 
