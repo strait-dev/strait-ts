@@ -28,21 +28,17 @@ describe("runTimeout", () => {
       { slug: "own-timeout", runTimeout: "1h" },
       (_input, step) => step.sleep("wait", "2h")
     );
-    const run = testWorkflow(own, {});
+    const run = testWorkflow(own);
     await run.drive();
     expect(await run.advance("3h")).toMatchObject({ status: "timed_out" });
-    const longer = testWorkflow(own, { runTimeout: "5h" });
+    const longer = testWorkflow(own, undefined, { runTimeout: "5h" });
     await longer.drive();
     expect(await longer.advance("3h")).toMatchObject({ status: "completed" });
   });
 
   test("a run that waits ends timed_out at its deadline, and its cleanup runs", async () => {
     const ran: string[] = [];
-    const run = testWorkflow(waiting(ran), {
-      input: null,
-      now: 0,
-      runTimeout: "1h",
-    });
+    const run = testWorkflow(waiting(ran), null, { now: 0, runTimeout: "1h" });
     expect(await run.advance("59m")).toMatchObject({ status: "waiting" });
     const outcome = await run.advance("1m");
     expect(outcome).toMatchObject({
@@ -60,7 +56,7 @@ describe("runTimeout", () => {
   });
 
   test("a run that ends before its deadline is not touched by it", async () => {
-    const run = testWorkflow(waiting([]), { input: null, runTimeout: "1h" });
+    const run = testWorkflow(waiting([]), null, { runTimeout: "1h" });
     await run.drive();
     await run.sendEvent(paid({ id: "1" }), { amount: 1 });
     expect(await run.advance("2h")).toMatchObject({
@@ -75,7 +71,7 @@ describe("runTimeout", () => {
         retry: { maxAttempts: 5, initialDelay: "1h" },
       });
     });
-    const run = testWorkflow(flow, { input: null, runTimeout: "30m" });
+    const run = testWorkflow(flow, null, { runTimeout: "30m" });
     expect(await run.drive()).toMatchObject({ waits: [{ kind: "retry" }] });
     expect(await run.advance("30m")).toMatchObject({ status: "timed_out" });
   });
@@ -93,17 +89,17 @@ describe("runTimeout", () => {
           })
       );
     });
-    const run = testWorkflow(flow, { input: null, runTimeout: "1s" });
+    const run = testWorkflow(flow, null, { runTimeout: "1s" });
     expect(await run.drive()).toMatchObject({ status: "timed_out" });
     expect(aborted).toBe(true);
   });
 
   test("a timeout that Strait does not take is refused", () => {
+    expect(() => testWorkflow(waiting([]), null, { runTimeout: 10 })).toThrow(
+      "runTimeout"
+    );
     expect(() =>
-      testWorkflow(waiting([]), { input: null, runTimeout: 10 })
-    ).toThrow("runTimeout");
-    expect(() =>
-      testWorkflow(waiting([]), { input: null, runTimeout: "31d" })
+      testWorkflow(waiting([]), null, { runTimeout: "31d" })
     ).toThrow("runTimeout");
   });
 });
@@ -120,7 +116,7 @@ describe("dropConnection", () => {
         });
         return step.run("ship", () => first + 1);
       });
-      const run = testWorkflow(flow, { input: null });
+      const run = testWorkflow(flow, null);
       run.dropConnection({ when });
       expect(await run.drive()).toMatchObject({
         status: "completed",

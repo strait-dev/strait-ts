@@ -760,7 +760,7 @@ describe("side effects outside steps (SDK-107)", () => {
         return { done: true };
       }
     );
-    const run = testWorkflow(flow, {});
+    const run = testWorkflow(flow);
     await run.drive();
     await run.advance("1h");
     const outcome = await run.advance("1h");

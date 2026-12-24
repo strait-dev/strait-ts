@@ -96,7 +96,7 @@ above. A short one whose text nobody follows can be a `step.run`.
 the place of the real one, such as `MockLanguageModelV4` from `ai/test`: a test never needs a paid model.
 
 ```ts fragment
-const run = testWorkflow(support, { input: { question: "I want my money back for ord_1." } });
+const run = testWorkflow(support, { question: "I want my money back for ord_1." });
 await run.drive();
 const first = await testJob(turn, { messages: [{ role: "user", content: "I want my money back for ord_1." }] });
 if (first.status === "completed") {

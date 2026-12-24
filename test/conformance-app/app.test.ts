@@ -371,10 +371,11 @@ const childOf = (flavor: Flavor) =>
 
 /** What the child workflow and the job give for the order, from their own runs. */
 const childOutputs = async (flavor: Flavor) => {
-  const child = await testWorkflow(childOf(flavor), {
-    input: { orderId: ORDER },
-    now: T0,
-  }).drive();
+  const child = await testWorkflow(
+    childOf(flavor),
+    { orderId: ORDER },
+    { now: T0 }
+  ).drive();
   expect(child).toMatchObject({
     status: "completed",
     output: { child: ORDER },
@@ -391,8 +392,7 @@ const driveFlow = async (
   options: { readonly event?: JsonValue; readonly input?: FlowInput } = {}
 ) => {
   const outputs = await childOutputs(flavor);
-  const run = testWorkflow(flow, {
-    input: options.input ?? { orderId: ORDER },
+  const run = testWorkflow(flow, options.input ?? { orderId: ORDER }, {
     now: T0,
   });
   expect(await run.drive()).toMatchObject({
@@ -504,11 +504,11 @@ for (const flavor of ["promise", "effect"] as const) {
       const done = await driveFlow(flowOf(flavor, "v1"), flavor, {
         event: { carrier: "conformance" },
       });
-      const retraced = testWorkflow(flowOf(flavor, "v2"), {
-        input: { orderId: ORDER },
-        journal: done.run.journal(),
-        now: T0,
-      });
+      const retraced = testWorkflow(
+        flowOf(flavor, "v2"),
+        { orderId: ORDER },
+        { journal: done.run.journal(), now: T0 }
+      );
       const outcome = await retraced.drive();
       expect(outcome).toMatchObject({
         status: "completed",
@@ -517,10 +517,11 @@ for (const flavor of ["promise", "effect"] as const) {
       expect(retraced.journal()).toEqual(done.run.journal());
 
       const outputs = await childOutputs(flavor);
-      const moved = testWorkflow(flowOf(flavor, "v1"), {
-        input: { orderId: ORDER },
-        now: T0,
-      });
+      const moved = testWorkflow(
+        flowOf(flavor, "v1"),
+        { orderId: ORDER },
+        { now: T0 }
+      );
       await moved.drive();
       await moved.advance("2s");
       moved.replaceCode(flowOf(flavor, "v2"));
@@ -562,7 +563,8 @@ for (const flavor of ["promise", "effect"] as const) {
           "v1",
           crashSwitch("charge", (step) => fired.push(step))
         ),
-        { input: { orderId: ORDER }, now: T0 }
+        { orderId: ORDER },
+        { now: T0 }
       );
       // The engine's crash ends the call right at the save, as the process exit does: the next call replays the
       // saved step, which neither runs it again nor fires the switch.
@@ -583,10 +585,11 @@ for (const flavor of ["promise", "effect"] as const) {
 test("conformance app: the child workflows end with their output on their own", async () => {
   for (const child of [childFlow, childFlowEffect]) {
     // biome-ignore lint/performance/noAwaitInLoops: one flavor after the other
-    const outcome = await testWorkflow(child, {
-      input: { orderId: ORDER },
-      now: T0,
-    }).drive();
+    const outcome = await testWorkflow(
+      child,
+      { orderId: ORDER },
+      { now: T0 }
+    ).drive();
     expect(outcome).toMatchObject({
       status: "completed",
       output: { child: ORDER },

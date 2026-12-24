@@ -83,7 +83,7 @@ export const noTestInput = testWorkflow(checkout);
 ```
 
 ```text
-TS2554: Expected 2 arguments, but got 1.
+TS2554: Expected 2-3 arguments, but got 1.
 ```
 
 ## an error thrown without its data

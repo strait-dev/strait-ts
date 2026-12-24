@@ -58,7 +58,7 @@ const CAST = /\bas (?!it\b)|\bany\b|@ts-/u;
 
 /** Runs the first turn of the agent, up to its wait for a person. */
 const untilApproval = async () => {
-  const run = testWorkflow(support, { input: { question } });
+  const run = testWorkflow(support, { question });
   await run.drive();
   const first = await testJob(turn, { messages: asked });
   if (first.status !== "completed") {

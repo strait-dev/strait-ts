@@ -175,12 +175,11 @@ test("testWorkflow takes the retry policy of the workflow", async () => {
       })
   );
   const now = "2030-01-01T00:00:00.000Z";
-  const own = await testWorkflow(flow, { input: null, now }).drive();
+  const own = await testWorkflow(flow, null, { now }).drive();
   expect(own.waits).toMatchObject([
     { kind: "retry", at: "2030-01-01T00:10:00.000Z" },
   ]);
-  const given = await testWorkflow(flow, {
-    input: null,
+  const given = await testWorkflow(flow, null, {
     now,
     retry: { initialDelay: "1m" },
   }).drive();

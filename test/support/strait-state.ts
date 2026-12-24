@@ -309,7 +309,7 @@ export const startStrait = async (
       const schedule = sample("ScheduleResponse", {
         project_id: PROJECT,
         environment_id: ENVIRONMENT,
-        timezone: "UTC",
+        timezone: "",
         overlap_policy: "allow",
         paused_at: null,
         ...body,

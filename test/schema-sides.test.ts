@@ -17,7 +17,7 @@ import { testJob, testWorkflow } from "../src/testing/index";
 const send = (job: AnyJob, input: unknown) => testJob(job, input as never);
 
 const start = (workflow: AnyWorkflow, input: unknown) =>
-  testWorkflow(workflow, { input: input as never }).drive();
+  testWorkflow(workflow, input as never).drive();
 
 const AT = "2026-01-02T00:00:00.000Z";
 const toDate = (text: string) => new Date(text);
@@ -151,7 +151,7 @@ describe("the reader gets the decoded output", () => {
       const read = await step.invoke("child", child, {});
       return { type: typeof read.size };
     });
-    const run = testWorkflow(parent, { input: undefined });
+    const run = testWorkflow(parent, undefined);
     await run.drive();
     return run.resolveInvoke("child", child, { output: { size: "3" } });
   };

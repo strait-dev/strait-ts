@@ -191,7 +191,7 @@ import { onboardUser, verified } from "../src/workflows";
 const input = { userId: "u_1", email: "ada@example.com" };
 
 test("a user who verifies", async () => {
-  const run = testWorkflow(onboardUser, { input });
+  const run = testWorkflow(onboardUser, input);
   expect(await run.drive()).toMatchObject({ status: "waiting" });
   await run.resolveInvoke("welcome", sendWelcomeEmail, { output: { sent: true } });
   expect(await run.sendEvent(verified({ userId: "u_1" }), { at: "2026-01-02" })).toMatchObject({
@@ -201,7 +201,7 @@ test("a user who verifies", async () => {
 });
 
 test("a user who never verifies gets a reminder", async () => {
-  const run = testWorkflow(onboardUser, { input });
+  const run = testWorkflow(onboardUser, input);
   await run.drive();
   await run.resolveInvoke("welcome", sendWelcomeEmail, { output: { sent: true } });
   await run.advance("3d");
@@ -210,7 +210,7 @@ test("a user who never verifies gets a reminder", async () => {
 });
 
 test("a welcome email that cannot be sent", async () => {
-  const run = testWorkflow(onboardUser, { input });
+  const run = testWorkflow(onboardUser, input);
   await run.drive();
   expect(await run.resolveInvoke("welcome", sendWelcomeEmail, { error: new InvalidEmail() })).toMatchObject({
     status: "failed",

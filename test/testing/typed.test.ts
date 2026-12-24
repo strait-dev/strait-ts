@@ -44,7 +44,7 @@ const parent = defineWorkflow(
 );
 
 const start = async () => {
-  const run = testWorkflow(parent, { input: null });
+  const run = testWorkflow(parent, null);
   await run.drive();
   return run;
 };
@@ -68,7 +68,7 @@ describe("the error of a run", () => {
         });
       }
     );
-    const { error, status } = await testWorkflow(flow, { input: null }).drive();
+    const { error, status } = await testWorkflow(flow, null).drive();
     expect(status).toBe("failed");
     expect(error).toEqual({
       type: "late",
@@ -86,8 +86,7 @@ describe("the error of a run", () => {
     const flow = defineWorkflow({ slug: "flow" }, async (_: null, step) =>
       step.run("check", thrown)
     );
-    const outcome = await testWorkflow(flow, {
-      input: null,
+    const outcome = await testWorkflow(flow, null, {
       retry: { maxAttempts: 1 },
     }).drive();
     expect(outcome.error).toEqual({
@@ -137,7 +136,7 @@ describe("the error of a run", () => {
         await step.sleep("nap", "1h");
         throw new Late({ since: new Date(AT) });
       });
-    const run = testWorkflow(flow([]), { input: null });
+    const run = testWorkflow(flow([]), null);
     await run.drive();
     run.replaceCode(flow([Late]));
     expect((await run.advance("1h")).error?.data).toEqual({
@@ -167,14 +166,14 @@ describe("resolveInvoke", () => {
     ];
     const outputs = await Promise.all(
       ends.map(async (error) => {
-        const run = testWorkflow(catching, { input: null });
+        const run = testWorkflow(catching, null);
         await run.drive();
         return (await run.resolveInvoke("child", child, { error })).output;
       })
     );
     expect(outputs).toEqual([Date.parse(AT), Date.parse(AT)]);
 
-    const gone = testWorkflow(catching, { input: null });
+    const gone = testWorkflow(catching, null);
     await gone.drive();
     const outcome = await gone.resolveInvoke("child", child, {
       error: new Gone("it left"),
@@ -253,7 +252,7 @@ describe("resolveInvoke", () => {
     const flow = defineWorkflow({ slug: "flow" }, async (_: null, step) =>
       step.invoke("big", job, {})
     );
-    const run = testWorkflow(flow, { input: null });
+    const run = testWorkflow(flow, null);
     await run.drive();
     expect(
       (

@@ -18,7 +18,7 @@ const withLostStep = async (code: () => unknown) => {
     await sleep(20);
     return "done";
   });
-  const run = testWorkflow(flow, { input: 1, now: NOW });
+  const run = testWorkflow(flow, 1, { now: NOW });
   await run.drive();
   // A failed try waits for the next one, which the code does not know.
   return { ...(await run.advance("1h")), journal: run.journal() };
@@ -62,7 +62,7 @@ test("[workflow-code-changed-names] code_changed names the steps of the journal 
     await step.sleep("nap", "1h");
     return "done";
   });
-  const run = testWorkflow(flow, { input: 1, now: NOW });
+  const run = testWorkflow(flow, 1, { now: NOW });
   await run.drive();
   name = "take-payment";
   const seen = await run.advance("2h");
@@ -85,7 +85,7 @@ test("[testing-invoke-output] resolveInvoke refuses an output the schema of the 
   const parent = defineWorkflow({ slug: "order" }, (_: number, step) =>
     step.invoke("send", child, "ada")
   );
-  const run = testWorkflow(parent, { input: 1, now: NOW });
+  const run = testWorkflow(parent, 1, { now: NOW });
   await run.drive();
   const refused = await run
     .resolveInvoke("send", child, {

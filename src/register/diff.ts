@@ -64,12 +64,15 @@ const isEmpty = (value: unknown): boolean =>
   value === null ||
   (Array.isArray(value) && value.length === 0);
 
-/** Whether Strait has the value of the code. The jitter is read back as it is: 0 is not the default of it. */
+/**
+ * Whether Strait has the value of the code. The jitter is read back as it is: 0 is not the default of it. A payload is a
+ * value of the user, so an empty one is not the same as none.
+ */
 const holds = (key: string, current: unknown, wanted: unknown): boolean =>
   sameJson(current, wanted) ||
   ((current === undefined || current === null) &&
     key !== "jitter_pct" &&
-    isEmpty(wanted));
+    (key === "payload" ? wanted === null : isEmpty(wanted)));
 
 const seconds = (value: unknown): unknown =>
   typeof value === "number" ? inWords(value * 1000) : value;
@@ -289,19 +292,26 @@ const SCHEDULE: Readonly<Record<string, Shown>> = {
   cron: { name: "cron" },
   overlap_policy: { name: "overlapPolicy" },
   payload: { name: "input" },
-  timezone: { name: "timezone" },
+  timezone: { name: "timezone", show: (zone) => zone || null },
 };
 
-/** What the code says of a schedule and Strait does not have. */
+/**
+ * What the code says of a schedule and Strait does not have. The code owns the whole schedule, so a field that left the
+ * code goes back to its default: the time zone of the project, `allow` and no input.
+ */
 export const scheduleDifference = (
   schedule: ScheduleResponse,
   wanted: ScheduleBody
 ): Difference<UpdateScheduleRequest> => {
-  const differs = changesOf(SCHEDULE, fieldsOf(schedule), fieldsOf(wanted));
+  const whole: Values = {
+    ...wanted,
+    overlap_policy: wanted.overlap_policy ?? "allow",
+    payload: wanted.payload ?? null,
+    timezone: wanted.timezone ?? "",
+  };
+  const differs = changesOf(SCHEDULE, fieldsOf(schedule), whole);
   return {
-    body: Object.fromEntries(
-      differs.map(([key]) => [key, fieldsOf(wanted)[key]])
-    ),
+    body: Object.fromEntries(differs.map(([key]) => [key, whole[key]])),
     changes: differs.map(([, shown]) => shown),
   };
 };

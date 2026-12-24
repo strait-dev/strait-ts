@@ -27,10 +27,11 @@ const HOUR = 3_600_000;
 
 const start = (
   code: (step: Step) => unknown,
-  options: Partial<TestWorkflowOptions<unknown>> = {}
+  options: Partial<TestWorkflowOptions> = {}
 ) =>
   testWorkflow(
     defineWorkflow({ slug: "flow" }, (_input: unknown, step) => code(step)),
+    undefined,
     { now: T0, ...options }
   );
 
@@ -221,7 +222,8 @@ describe("large values in the test engine", () => {
       defineWorkflow({ slug: "flow" }, (input: { text: string }) => ({
         back: input.text,
       })),
-      { now: T0, input: { text } }
+      { text },
+      { now: T0 }
     );
     expect((await (await run).drive()).output).toEqual({ back: text });
   });
@@ -365,10 +367,9 @@ describe("a run that starts from a journal", () => {
 describe("options the engine cannot use", () => {
   const cases: readonly (readonly [
     string,
-    Partial<TestWorkflowOptions<unknown>>,
+    Partial<TestWorkflowOptions>,
     string,
   ])[] = [
-    ["an input that is not JSON", { input: { n: 1n } }, "strait.test_not_json"],
     ["a time that is none", { now: "yesterday" }, "strait.test_invalid_option"],
     ["a code version", { codeVersion: " v1" }, "strait.test_invalid_option"],
     [
@@ -383,6 +384,17 @@ describe("options the engine cannot use", () => {
       expect(codeOf(await rejection(made()))).toBe(code);
     });
   }
+
+  test("an input that is not JSON fails with strait.test_not_json", () => {
+    const flow = defineWorkflow({ slug: "flow" }, (_input: unknown) => 1);
+    let error: unknown;
+    try {
+      testWorkflow(flow, { n: 1n });
+    } catch (thrown) {
+      error = thrown;
+    }
+    expect(codeOf(error)).toBe("strait.test_not_json");
+  });
 
   test("a duration, an event and new code it cannot use fail, and the run is unharmed", async () => {
     const run = await start((step) => step.sleep("nap", "90s"));

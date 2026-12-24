@@ -67,9 +67,7 @@ describe("a wrong value from the network gives a typed error", () => {
         { slug: "a", input: Receipt },
         async () => "ran"
       );
-      const outcome = await testWorkflow(workflow, {
-        input: value as never,
-      }).drive();
+      const outcome = await testWorkflow(workflow, value as never).drive();
       expect(outcome.error?.type).toBe("strait.invalid_input");
     }));
 
@@ -78,8 +76,7 @@ describe("a wrong value from the network gives a typed error", () => {
       await step.waitForEvent("paid", { event: "paid", schema: Receipt });
       return "ran";
     });
-    const run = testWorkflow(workflow, {
-      input: undefined,
+    const run = testWorkflow(workflow, undefined, {
       retry: { maxAttempts: 1 },
     });
     await run.drive();
@@ -113,8 +110,7 @@ describe("a wrong value from the network gives a typed error", () => {
         return "ran";
       });
       // The child of a real run may be of another version; `resolveInvoke` refuses such an output.
-      const { status, error } = await testWorkflow(workflow, {
-        input: undefined,
+      const { status, error } = await testWorkflow(workflow, undefined, {
         journal: [
           { name: "child", type: "invoke", state: "completed", result: value },
         ],

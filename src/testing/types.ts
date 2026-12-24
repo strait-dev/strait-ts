@@ -262,7 +262,7 @@ export interface TestCleanup {
  *   return { shipped: true };
  * });
  *
- * const outcome: TestOutcome<{ shipped: boolean }> = await testWorkflow(checkout, { input: { orderId: "ord_1" } }).drive();
+ * const outcome: TestOutcome<{ shipped: boolean }> = await testWorkflow(checkout, { orderId: "ord_1" }).drive();
  * console.log(outcome.status, outcome.waits);
  * ```
  */
@@ -398,18 +398,15 @@ export interface CrashPoint {
  * ```ts
  * import type { TestWorkflowOptions } from "@strait/ts/testing";
  *
- * const options: TestWorkflowOptions<{ orderId: string }> = {
- *   input: { orderId: "ord_1" },
+ * const options: TestWorkflowOptions = {
  *   journal: [{ name: "charge", type: "run", state: "completed", result: { id: "ch_1" } }],
  *   now: "2026-01-01T00:00:00.000Z",
  * };
  * ```
  */
-export interface TestWorkflowOptions<Input> {
+export interface TestWorkflowOptions {
   /** The code version the run was started on. Default `test`. */
   readonly codeVersion?: string;
-  /** The input of the run. */
-  readonly input?: Input;
   /** The rows saved before the first call: a run that ran before, as Strait would send it. */
   readonly journal?: readonly JournalRow[];
   /** The time of the engine when the run starts. Default: the time of the machine. */
@@ -445,7 +442,7 @@ export interface TestWorkflowOptions<Input> {
  *   return { shipped: true };
  * });
  *
- * const run = testWorkflow(checkout, { input: { orderId: "ord_1" } });
+ * const run = testWorkflow(checkout, { orderId: "ord_1" });
  * await run.drive();
  * await run.sendEvent(paid({ orderId: "ord_1" }), { amount: 30 });
  * const outcome = await run.advance("1d");

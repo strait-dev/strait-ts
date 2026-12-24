@@ -11,7 +11,7 @@ const order = {
 };
 
 test("a paid order is charged and gets a receipt", async () => {
-  const run = testWorkflow(checkout, { input: order });
+  const run = testWorkflow(checkout, order);
   expect((await run.drive()).status).toBe("waiting");
   await run.resolveInvoke("charge", chargeCard, {
     output: { chargeId: "ch_1" },
@@ -27,7 +27,7 @@ test("a paid order is charged and gets a receipt", async () => {
 });
 
 test("a large order waits for an approval", async () => {
-  const run = testWorkflow(checkout, { input: { ...order, cents: 200_000 } });
+  const run = testWorkflow(checkout, { ...order, cents: 200_000 });
   await run.drive();
   const outcome = await run.sendEvent(approved({ orderId: "o_1" }), {
     by: "ana",
@@ -36,7 +36,7 @@ test("a large order waits for an approval", async () => {
 });
 
 test("a large order that nobody approves expires", async () => {
-  const run = testWorkflow(checkout, { input: { ...order, cents: 200_000 } });
+  const run = testWorkflow(checkout, { ...order, cents: 200_000 });
   await run.drive();
   expect(await run.advance("3d")).toMatchObject({
     status: "completed",
@@ -45,7 +45,7 @@ test("a large order that nobody approves expires", async () => {
 });
 
 test("a declined card ends the checkout", async () => {
-  const run = testWorkflow(checkout, { input: order });
+  const run = testWorkflow(checkout, order);
   await run.drive();
   const outcome = await run.resolveInvoke("charge", chargeCard, {
     error: new CardDeclined({ last4: "0000" }),

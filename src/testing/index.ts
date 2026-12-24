@@ -70,23 +70,19 @@ export type {
   ValueRef,
 } from "./types";
 
-/** The options argument: required when the workflow takes an input, so a test cannot forget it. */
-type OptionsArgs<W extends AnyDefinition> =
+/** The arguments after the workflow: its input is required when it takes one, so a test cannot forget it. */
+type RunArgs<W extends AnyDefinition> =
   undefined extends InputOf<W>
-    ? [options?: TestWorkflowOptions<InputOf<W>>]
-    : [
-        options: TestWorkflowOptions<InputOf<W>> & {
-          readonly input: InputOf<W>;
-        },
-      ];
+    ? [input?: InputOf<W>, options?: TestWorkflowOptions]
+    : [input: InputOf<W>, options?: TestWorkflowOptions];
 
 /** Starts a run of a workflow on the test engine. The doc is on {@link testWorkflow}. */
 const startRun = <W extends AnyWorkflow>(
   workflow: W,
-  ...[options]: OptionsArgs<W>
+  ...[input, options]: RunArgs<W>
 ): TestRun<OutputJsonOf<W>, ErrorOf<W>> => {
   const engine = runSyncOrThrow(
-    TestEngine.make(workflow, (options ?? {}) as TestWorkflowOptions<unknown>)
+    TestEngine.make(workflow, input, options ?? {})
   );
   let queue: Promise<unknown> = Promise.resolve();
   /** Runs one step of the test after the one before it, and gives where the run stands then. */
@@ -222,7 +218,7 @@ export const testWorker = <
  * });
  *
  * test("a paid order ships after the cool-off", async () => {
- *   const run = testWorkflow(checkout, { input: { orderId: "ord_1" } });
+ *   const run = testWorkflow(checkout, { orderId: "ord_1" });
  *   expect(await run.drive()).toMatchObject({ status: "waiting" });
  *   await run.sendEvent(paid({ orderId: "ord_1" }), { amount: 30 });
  *   expect(await run.advance("10m")).toMatchObject({ status: "completed", output: { shipped: true } });

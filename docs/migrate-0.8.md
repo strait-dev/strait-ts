@@ -296,6 +296,9 @@ await run.resolveInvoke("charge", chargeCard, { error: new CardDeclined({ last4:
   schema. The data of an error that it does not declare is in `error.undeclaredData`.
 - `testJob` sends the input and the output through JSON now: an output that is not JSON fails with `strait.not_json`, as it
   does in Strait.
+- `testWorkflow` takes the input second and the options third, as `testJob` does:
+  `testWorkflow(checkout, { input: order, now })` is now `testWorkflow(checkout, order, { now })`. A workflow without an
+  input takes `undefined` before the options. The compiler finds the old form when the workflow has an input type.
 - `testWorkflow` takes the `retry` and the `runTimeout` of the workflow when the test gives none.
 
 ## 8. React
@@ -369,6 +372,7 @@ every visitor can read the key: give it only `apiUrl`, the route of your proxy. 
 | | `retry: { maxDelaySecs: 300 }` | `retry: { maxDelay: "5m" }` |
 | | `retry: { delaysSecs: [1, 10] }` | `retry: { delays: ["1s", "10s"] }` |
 | | `retry: { giveUpAfterSecs: 3600 }` | `retry: { giveUpAfter: "1h" }` |
+| `testWorkflow` | `testWorkflow(checkout, { input, now })` | `testWorkflow(checkout, input, { now })` |
 | `ctx.memory.set` | `ttlSecs: 3600` | `ttl: "1h"` |
 | `ctx.progress` | `etaSecs: 30` | `eta: "30s"` |
 | `makeHttpRunApi`, `httpRunApiLayer` of `@strait/ts/effect` | `baseUrl: "https://..."` | `apiUrl: "https://..."` |

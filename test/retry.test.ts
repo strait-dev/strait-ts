@@ -127,7 +127,7 @@ describe("a policy that Strait would not follow", () => {
         { retry: { initialDelay: 10 } }
       )
     );
-    const { error } = await testWorkflow(flow, { input: null }).drive();
+    const { error } = await testWorkflow(flow, null).drive();
     expect(error).toMatchObject({ type: "strait.invalid_step" });
     expect(error?.message).toContain('In the step "pay", retry.initialDelay');
     expect(ran).toBe(0);
@@ -141,7 +141,7 @@ describe("a policy that Strait would not follow", () => {
     );
     const at = "2030-01-01T00:00:00.000Z";
     const run = (retry: RetryPolicy) =>
-      testWorkflow(flow, { input: null, now: at, retry }).drive();
+      testWorkflow(flow, null, { now: at, retry }).drive();
     expect((await run({ initialDelay: "1m" })).waits).toMatchObject([
       { kind: "retry", at: "2030-01-01T00:01:00.000Z" },
     ]);

@@ -86,6 +86,31 @@ const namesIn = (types: readonly ts.Type[]): readonly string[] =>
 const argumentName = ({ name }: ts.Symbol): string =>
   name.startsWith("__") ? "options" : name;
 
+/** The names of the last arguments of a function that takes them as one tuple, whose type is a condition on the first. */
+const labelsOf = (parameter: ts.Symbol): readonly string[] => {
+  const given = checker.getTypeOfSymbol(parameter);
+  const type = checker.getBaseConstraintOfType(given) ?? given;
+  const labels = (type.isUnion() ? type.types : [type]).map((each) =>
+    checker.isTupleType(each)
+      ? (
+          (each as ts.TypeReference).target as ts.TupleType
+        ).labeledElementDeclarations?.flatMap((label) =>
+          label === undefined ? [] : [label.name.getText()]
+        )
+      : undefined
+  );
+  return labels.reduce<readonly string[]>(
+    (longest, each = []) => (each.length > longest.length ? each : longest),
+    []
+  );
+};
+
+/** The names of the arguments of a signature. */
+const argumentNames = (parameter: ts.Symbol): readonly string[] => {
+  const labels = parameter.name.startsWith("__") ? labelsOf(parameter) : [];
+  return labels.length > 0 ? labels : [argumentName(parameter)];
+};
+
 /** Whether an argument takes anything: `options` of type `undefined` are there for another use of the same type. */
 const isTaken = (parameter: ts.Symbol): boolean =>
   argumentName(parameter) !== "options" ||
@@ -113,7 +138,7 @@ const nameOf = (type: ts.Type, optionsType?: ts.Type): Name => {
     each.getCallSignatures()
   );
   return {
-    arguments: longest.parameters.filter(isTaken).map(argumentName),
+    arguments: longest.parameters.filter(isTaken).flatMap(argumentNames),
     ...(options.length === 0 ? {} : { options }),
     ...(handler === undefined
       ? {}

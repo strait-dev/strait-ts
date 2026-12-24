@@ -5,7 +5,7 @@ import { chargeCard, checkout, reserveStock } from "../src/workflows";
 
 /** Starts a checkout. It must wait for both children at once: an answer comes only from this test. */
 const start = async (orderId: string, last4: string) => {
-  const run = testWorkflow(checkout, { input: { orderId, last4 } });
+  const run = testWorkflow(checkout, { orderId, last4 });
   const outcome = await run.drive();
   const invokes = outcome.waits.filter((wait) => wait.kind === "invoke");
   const stepOf = (slug: string) => {
@@ -23,7 +23,7 @@ test("the workflows have their slugs", () => {
 });
 
 test("card_declined is a declared error that is not retried", async () => {
-  const outcome = await testWorkflow(chargeCard, { input: { orderId: "o_1", last4: "0000" } }).drive();
+  const outcome = await testWorkflow(chargeCard, { orderId: "o_1", last4: "0000" }).drive();
   expect(outcome).toMatchObject({
     status: "failed",
     error: { type: "card_declined", retry: false, data: { last4: "0000" } },
@@ -32,11 +32,11 @@ test("card_declined is a declared error that is not retried", async () => {
 });
 
 test("the children give their outputs", async () => {
-  expect(await testWorkflow(chargeCard, { input: { orderId: "o_1", last4: "4242" } }).drive()).toMatchObject({
+  expect(await testWorkflow(chargeCard, { orderId: "o_1", last4: "4242" }).drive()).toMatchObject({
     status: "completed",
     output: { chargeId: "ch_o_1" },
   });
-  expect(await testWorkflow(reserveStock, { input: { orderId: "o_1" } }).drive()).toMatchObject({
+  expect(await testWorkflow(reserveStock, { orderId: "o_1" }).drive()).toMatchObject({
     status: "completed",
     output: { reserved: true },
   });

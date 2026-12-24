@@ -536,6 +536,68 @@ describe("register: schedules", () => {
     });
   });
 
+  test("a field that left the code goes back to its default, and one that a person set there too", async () => {
+    await withStrait(async (strait) => {
+      const whole = {
+        cron: "@daily",
+        timezone: "Europe/Lisbon",
+        overlapPolicy: "skip",
+        input: { full: true },
+      };
+      const nightlyApp = (nightly: object) =>
+        jobsOnly(
+          defineJob(
+            {
+              slug: "sync",
+              input: Schema.UndefinedOr(Full),
+              schedules: { nightly },
+            } as never,
+            () => null
+          )
+        );
+      await go(strait, nightlyApp(whole), SERVE);
+      const result = await go(strait, nightlyApp({ cron: "@daily" }), SERVE);
+      expect(result.schedules[0]?.changes).toEqual([
+        { field: "overlapPolicy", from: "skip", to: "allow" },
+        { field: "input", from: { full: true }, to: null },
+        { field: "timezone", from: "Europe/Lisbon", to: null },
+      ]);
+      expect(written(strait, "update-schedule")).toEqual([
+        { overlap_policy: "allow", payload: null, timezone: "" },
+      ]);
+      const again = await go(strait, nightlyApp({ cron: "@daily" }), SERVE);
+      expect(again.schedules[0]).toMatchObject({
+        status: "unchanged",
+        changes: [],
+      });
+      const [[id, made] = ["", {}]] = [...strait.schedules.entries()];
+      strait.schedules.set(id, { ...made, timezone: "Asia/Tokyo" });
+      const back = await go(strait, nightlyApp({ cron: "@daily" }), SERVE);
+      expect(back.schedules[0]?.changes).toEqual([
+        { field: "timezone", from: "Asia/Tokyo", to: null },
+      ]);
+    });
+  });
+
+  test("an empty input that the code adds is sent: it is not the same as none", async () => {
+    await withStrait(async (strait) => {
+      const nightlyApp = (nightly: object) =>
+        jobsOnly(
+          defineJob(
+            {
+              slug: "sync",
+              input: Schema.UndefinedOr(Schema.Array(Schema.String)),
+              schedules: { nightly },
+            } as never,
+            () => null
+          )
+        );
+      await go(strait, nightlyApp({ cron: "@daily" }), SERVE);
+      await go(strait, nightlyApp({ cron: "@daily", input: [] }), SERVE);
+      expect(written(strait, "update-schedule")).toEqual([{ payload: [] }]);
+    });
+  });
+
   test("an app that has no schedules any more deletes those it made", async () => {
     await withStrait(async (strait) => {
       await go(strait, jobsOnly(sync), SERVE);

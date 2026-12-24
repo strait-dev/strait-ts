@@ -221,7 +221,7 @@ describe("a step nobody awaited fails the run", () => {
         });
         step.run("charge", () => 1);
       }),
-      { input: undefined }
+      undefined
     );
     expect(await run.drive()).toMatchObject({
       status: "dead_letter",
