@@ -888,7 +888,8 @@ describe("SDK-081: cancel", () => {
   const stubborn = async (
     timeoutMs?: number,
     jobOf: (run: (runId: string) => unknown) => WorkerJob = (run) =>
-      sendReceipt((_input, ctx) => run(ctx.runId))
+      sendReceipt((_input, ctx) => run(ctx.runId)),
+    options: Partial<WorkerOptions> = {}
   ) => {
     const gateway = makeFakeGateway();
     const release = gate();
@@ -897,6 +898,7 @@ describe("SDK-081: cancel", () => {
     let most = 0;
     const { stream, worker } = await connected(gateway, {
       slots: 1,
+      ...options,
       jobs: [
         jobOf(async (runId) => {
           const assignmentId = runId.replace("run_", "a-");
@@ -984,6 +986,62 @@ describe("SDK-081: cancel", () => {
       await sleep(60);
       expect(stream.all("heartbeat").at(-1)?.slotsAvailable).toBe(1);
     }
+  });
+
+  /** What the stream says of the free slots and the answers, in its order. */
+  const slotNews = (stream: FakeStream) =>
+    stream.received.flatMap(({ payload }): (number | string)[] => {
+      if (payload.case === "heartbeat") {
+        return [payload.value.slotsAvailable];
+      }
+      return payload.case === "taskResult" ? ["result"] : [];
+    });
+  const quiet = { heartbeatInterval: "1m" } as const;
+
+  test("SDK-081: a held slot is told at once, after the result of the call, and again when its code returns", async () => {
+    const { release, stream } = await stubborn(40, undefined, quiet);
+    await stream.next("taskResult");
+    await sleep(20);
+    expect(slotNews(stream)).toEqual(["result", 0]);
+    release.open();
+    await sleep(20);
+    expect(slotNews(stream)).toEqual(["result", 0, 1]);
+  });
+
+  test("SDK-081: a slot that a canceled call holds is told at once, and a call that ends in time tells nothing", async () => {
+    const { release, stream } = await stubborn(undefined, undefined, quiet);
+    stream.send(cancelOf("a-1", "run_1"));
+    await sleep(20);
+    expect(slotNews(stream)).toEqual([0]);
+    release.open();
+    await sleep(20);
+    expect(slotNews(stream)).toEqual([0, 1]);
+    stream.send(assignment({ assignmentId: "a-2", runId: "run_2" }));
+    await stream.next("taskResult");
+    await sleep(20);
+    expect(slotNews(stream)).toEqual([0, 1, "result"]);
+  });
+
+  test("SDK-081: a new connection hears at once of a slot that is held", async () => {
+    const { gateway, release, stream } = await stubborn(
+      undefined,
+      undefined,
+      quiet
+    );
+    stream.send(cancelOf("a-1", "run_1"));
+    await sleep(20);
+    stream.end({
+      code: Code.Unavailable,
+      detail: { code: ErrorCode.UNAVAILABLE },
+    });
+    const second = await gateway.nextStream();
+    await second.next("registration");
+    second.connect();
+    await sleep(20);
+    expect(slotNews(second)).toEqual([0]);
+    release.open();
+    await sleep(20);
+    expect(slotNews(second)).toEqual([0, 1]);
   });
 
   test("SDK-081: a call canceled while it waits for a slot never starts and takes no slot", async () => {
