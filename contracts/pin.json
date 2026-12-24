@@ -1,7 +1,7 @@
 {
   "$comment": "Written by bun run sync:contracts --update <sha>. Never edit by hand; bun run check:contracts verifies it.",
   "repository": "strait-dev/strait",
-  "commit": "e9ebfa21b087ce3c8802b393d236492094653ed0",
+  "commit": "fad40ec836c6f381d81aeff432ffe5804727260a",
   "files": [
     {
       "path": "openapi.json",
@@ -171,7 +171,7 @@
     {
       "path": "protocol/workflow/v1/testdata/vectors/flows.json",
       "upstream": "apps/strait/protocol/workflow/v1/testdata/vectors/flows.json",
-      "sha256": "5181d62c7668cc2fd43b068c1ba3587cc2788dfe55c7111afba67f29269d447e"
+      "sha256": "a040f8397fe5ee24f2bdea6bc86fe24e5d0568aef4f6bd6053ba15c2cd19f52c"
     },
     {
       "path": "protocol/workflow/v1/testdata/vectors/messages.json",

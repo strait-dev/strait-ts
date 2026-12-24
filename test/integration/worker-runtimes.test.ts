@@ -1,6 +1,6 @@
 /**
- * SDK-066 against the real gateway: the worker of the packed SDK in a process of its own on Node 22, Node 26, Bun and
- * Deno. The server starts the runs. Opt-in, against an empty v2 server; `test/integration/gateway.sh` starts one and
+ * SDK-066 against the real gateway: the worker of the packed SDK in a process of its own on Node 22, 24 and
+ * 26, Bun and Deno. The server starts the runs. Opt-in, against an empty v2 server; `test/integration/gateway.sh` starts one and
  * runs this file:
  *
  *   STRAIT_TEST_INTEGRATION=1 STRAIT_API_URL=http://localhost:8080 STRAIT_WORKER_ADDR=http://localhost:50051 \
@@ -21,7 +21,7 @@ const ADDRESS = process.env.STRAIT_WORKER_ADDR ?? "http://localhost:50051";
 const live = process.env.STRAIT_TEST_INTEGRATION === "1" && API_KEY !== "";
 
 const client = createClient({ apiUrl: API_URL, apiKey: API_KEY || "unset" });
-const RUNTIMES = [...nodes.filter(({ name }) => name !== "Node 24"), bun, deno];
+const RUNTIMES = [...nodes, bun, deno];
 const JOBS = ["echo", "slow", "until-canceled"] as const;
 
 type Job = (typeof JOBS)[number];
@@ -117,6 +117,33 @@ describe.skipIf(!live)("SDK-066: a worker against the real gateway", () => {
         expect(run.result).toEqual({ doubled: 42 });
         expect(worker.output()).toContain("APP step double");
       }, 40_000);
+
+      test(`WFL-149 on ${runtime.name}: a cleanup that fails is tried again, before the next cleanup`, async () => {
+        const { data } = await client.workflows.list();
+        const workflow = data?.find(({ slug }) => slug === "refund-order");
+        if (workflow === undefined) {
+          throw new Error("the worker registered no workflow refund-order");
+        }
+        const started = await client.workflows.trigger({
+          path: { workflow_id: workflow.id },
+          body: {},
+        });
+        const run = await ended(started.id);
+        expect(run.status).toBe("completed");
+        expect(run.result).toBe("ordered");
+        await worker.printed(`APP release ${started.id}`, 30_000);
+        const cleanups = worker
+          .output()
+          .split("\n")
+          .filter(
+            (line) => line.startsWith("APP re") && line.endsWith(started.id)
+          );
+        expect(cleanups).toEqual([
+          `APP refund 1 ${started.id}`,
+          `APP refund 2 ${started.id}`,
+          `APP release ${started.id}`,
+        ]);
+      }, 60_000);
 
       test(`SDK-066 on ${runtime.name}: a canceled run aborts the signal of its call`, async () => {
         const runId = await trigger("until-canceled", {});

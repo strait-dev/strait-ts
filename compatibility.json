@@ -42,7 +42,7 @@
       "sdk_version": "0.8.0",
       "worker_protocol": "1.0",
       "workflow_protocol": "1.0",
-      "contracts_commit": "e9ebfa21b087ce3c8802b393d236492094653ed0",
+      "contracts_commit": "fad40ec836c6f381d81aeff432ffe5804727260a",
       "tests": [
         "test/worker/golden.test.ts",
         "test/worker/transport.test.ts",

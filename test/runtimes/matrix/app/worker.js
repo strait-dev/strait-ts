@@ -36,12 +36,34 @@ const double = defineWorkflow(
   }
 );
 
+const refunds = new Map();
+
+// A cleanup that fails on its first try. "release" is registered first, so it runs last.
+const refund = defineWorkflow(
+  {
+    slug: "refund-order",
+    retry: { maxAttempts: 3, backoff: "fixed", initialDelay: "1s" },
+  },
+  async (_input, step, ctx) => {
+    await step.defer("release", () => log("release", ctx.runId));
+    await step.defer("refund", () => {
+      const tried = (refunds.get(ctx.runId) ?? 0) + 1;
+      refunds.set(ctx.runId, tried);
+      log("refund", tried, ctx.runId);
+      if (tried === 1) {
+        throw new Error("the bank did not answer");
+      }
+    });
+    return "ordered";
+  }
+);
+
 const worker = createWorker({
   transport,
   slots: 8,
   heartbeatInterval: Number(process.env.MATRIX_HEARTBEAT_MS ?? "10000"),
   reconnect: { initialDelay: 50, maxDelay: 300, jitter: 0 },
-  workflows: [double],
+  workflows: [double, refund],
   jobs: [
     { slug: "echo", run: (input) => ({ echoed: input }) },
     {
