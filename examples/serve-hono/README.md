@@ -2,40 +2,33 @@
 
 ## Description
 
-`serve()` execution mode running inside a Hono app. `server.ts` passes
-`c.req.raw` to `serve()` from `@strait/ts/serve`, which is a Web
-`(Request) => Promise<Response>` handler: Hono needs no adapter. Works on
-Bun, Node, Deno, Cloudflare Workers, or any runtime Hono targets.
-
-Each delivery is a signed POST: `serve()` checks the `X-Strait-Signature`
-HMAC over the exact body bytes (300 seconds either way), routes to the job
-by `?strait_job=<slug>` in the endpoint URL or by `X-Job-Id`, and answers
-with the job's output.
+`server.ts` passes `c.req.raw` to `serve()` from `@strait/ts/serve`. No adapter is needed.
 
 ## Prerequisites
 
-- Bun 1.3+ (or Node 20+)
-- `STRAIT_SIGNING_SECRET` exported in the environment
-- `hono` installed alongside `@strait/ts`
+- Bun 1.3 or later
+- `STRAIT_SIGNING_SECRET`, 32 characters or more, and `STRAIT_API_URL`, the URL of your Strait server
 
 ## Run locally
 
 ```bash
-bun install hono @strait/ts
-bun run --hot server.ts
+bun add @strait/ts zod hono
+bun --watch server.ts   # port 3000, or PORT
 ```
 
 ## Deploy
 
-Pick the Hono target that matches your platform (`hono/cloudflare-workers`,
-`hono/node-server`, `hono/bun`, `hono/deno`). The adapter does not change
-between targets.
+`server.ts` exports the Hono app, which Bun and Cloudflare Workers run as it is. On Node, serve it with
+`@hono/node-server`. On Cloudflare Workers, see [serve-cloudflare](../serve-cloudflare). The endpoint URL ends with
+`/api/strait`.
 
 ## Trigger a run
 
+[Register the job](../README.md#register-the-job) once, then:
+
 ```bash
-# $JOB_ID is the job's id (job_...), from the dashboard or `client.jobs.list()`.
-curl -X POST "https://api.strait.dev/v2/jobs/$JOB_ID/trigger" \
+# $JOB_ID is the id (job_...) of sync-inventory, from client.jobs.list().
+curl -X POST "$STRAIT_API_URL/v2/jobs/$JOB_ID/trigger" \
   -H "Authorization: Bearer $STRAIT_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"payload":{"sku":"abc-123"}}'
@@ -43,5 +36,4 @@ curl -X POST "https://api.strait.dev/v2/jobs/$JOB_ID/trigger" \
 
 ## Observe
 
-Hono logs each request via its logger middleware; the Strait dashboard
-shows the run + duration + result.
+`serve()` logs each failed attempt to the console. To read the run itself, see [Observe a run](../README.md#observe-a-run).

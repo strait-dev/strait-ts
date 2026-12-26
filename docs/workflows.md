@@ -4,8 +4,7 @@ A workflow is a function that calls steps. Strait runs it as many times as the r
 of the steps that ended, a step that is in the journal gives its saved result without running again, and the next step
 runs and is saved. A call ends when the code returns, fails, or waits for something (a sleep, an event, a child run).
 
-Workflows speak workflow protocol 1.0, pinned in `contracts/protocol/workflow/v1`. The client is checked against its
-vectors: `step-keys.json`, `replay.json`, `messages.json`, `signatures.json` and every case of `flows.json`.
+Workflows speak workflow protocol 1.0.
 
 ## Define one
 
@@ -69,8 +68,13 @@ values after the select, or wait for one thing at a time.
 
 ### Retries of a step
 
-`step.run` takes the retry policy of the step as `retry`. A field you leave out comes from the policy of the workflow,
-the `retry` of `defineWorkflow`, else from Strait.
+`step.run` takes the retry policy of the step as `retry`. It replaces the policy of the workflow, the `retry` of
+`defineWorkflow`, as a whole: a field you leave out of it takes Strait's default (3 attempts, exponential from 1 s),
+not the workflow's value. A step without `retry` uses the policy of the workflow.
+
+A workflow without its own `retry` has one more default: when Strait cannot reach its endpoint (no connection, 502 or
+503), it makes 10 calls in a row over about 8.5 minutes. Every other failure stops after 3. A `retry` that you wrote is
+followed exactly.
 
 ```ts
 import { defineWorkflow } from "@strait/ts";
@@ -109,8 +113,8 @@ export const review = defineWorkflow(
 );
 ```
 
-- The payload is checked with the schema where it is waited for. One that does not fit ends the run with
-  `strait.invalid_result`.
+- The payload is checked with the schema where it is waited for. One that does not fit fails the wait with
+  `strait.invalid_result`. Catch it, or it ends the run.
 - A part goes into the key as it is. Do not make one from text a stranger writes: with a `.` in it, it may name the
   event of someone else.
 - A payload that is `null` goes through the schema too. When the schema takes `null`, `step.waitForEvent` of the Promise
@@ -326,8 +330,8 @@ export const checkout = defineWorkflow(
 - The code of a workflow needs no service: provide what it uses inside it.
 - A step is stopped by interruption, so its info has no `signal`.
 
-Both flavors run on one engine: the same workflow written in each sends the same saves and leaves the same journal
-(`test/parity/parity.test.ts`). `serve()`, `createWorker()` and `step.invoke` take a workflow of either flavor.
+Both flavors run on one engine: the same workflow written in each sends the same saves and leaves the same journal.
+`serve()`, `createWorker()` and `step.invoke` take a workflow of either flavor.
 
 ## Run them
 
@@ -370,10 +374,10 @@ Each call runs against the Strait API with the run token of the call: `POST /v2/
 `/values` holds results over the inline limit of the project, which go by reference and are checked by SHA-256.
 
 The code version says which build a call needs. A handler or a worker answers a call of another version with
-`version_gone`, and Strait moves the run to a handler of its version or holds it, as the workflow's
-`version_gone_policy` says. The version of a deploy is `codeVersion`, else `STRAIT_CODE_VERSION`, else the host's git
-commit, else `sha256:` and the hash of the job and workflow definitions, where a workflow counts as its slug, its `name` when it has one, the JSON Schema of its input as `input_schema` and of its output as `result_schema`
-([rule](./compatibility.md#code-versions)).
+`version_gone`, and Strait moves the run to the version that answers or holds it, as the workflow's
+`versionGonePolicy` says. The version of a deploy is `codeVersion`, else `STRAIT_CODE_VERSION`, else the host's git
+commit, else `sha256:` and the hash of what the job and workflow definitions declare (slugs, schemas, settings,
+schedules), not the code inside them ([rule](./compatibility.md#code-versions)).
 
 ## Protocol versions
 

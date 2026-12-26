@@ -1,11 +1,11 @@
 # Conformance app
 
-A small app on `@strait/ts` that the conformance suite of the Strait server (`internal/e2e` in `strait-dev/strait`:
-SDK-153, SDK-151, WFL-234) starts and drives against a real server. It runs from the packed tarball of the SDK, as
+A small app on `@strait/ts` that the conformance suite of the Strait server
+(`apps/strait/internal/workers/conformance` in `strait-dev/strait`) starts and drives against a real server. It runs from the packed tarball of the SDK, as
 customers install it, not from `src/`. This page is all the suite needs: it says how to install and start the app,
 and what each job and workflow takes, does and returns.
 
-It runs on Bun 1.2 or newer (the repo uses 1.4).
+It runs on Bun 1.3 or later.
 
 ## Install
 
@@ -19,7 +19,7 @@ sh test/conformance-app/pack.sh
 To test a tarball made elsewhere (the release candidate), name it:
 
 ```sh
-STRAIT_TS_TARBALL=/path/to/strait-ts-0.8.0.tgz sh test/conformance-app/pack.sh
+STRAIT_TS_TARBALL=/path/to/strait-ts-0.8.2.tgz sh test/conformance-app/pack.sh
 ```
 
 Either way the tarball ends up as `test/conformance-app/strait-ts.tgz`, and `bun install` puts it, `effect` and the
@@ -60,7 +60,7 @@ the worker sends its jobs, workflows and code version when it connects.
 | `STRAIT_CODE_VERSION`            | `v1`                                | `v1` or `v2`: the code version the app runs and reports (see "Two code versions").                                                                                                                                      |
 | `PORT`                           | `3000`                              | The HTTP port: `/api/strait` (serve mode) and `/healthz` (both modes).                                                                                                                                                  |
 | `STRAIT_SIGNING_SECRET`          | none                                | The endpoint signing secret. Required in serve mode; in worker mode, unset accepts unsigned assignments. `register` sends it as the secret of the jobs and of the workflow endpoint, which needs 32 to 4096 characters. |
-| `STRAIT_API_URL`                 | `https://api.strait.dev`            | The REST API: the run context, workflow saves and large values in both modes, and `register`.                                                                                                                           |
+| `STRAIT_API_URL`                 | none                                | Your server, such as `http://localhost:8080`. Always set it: `register` requires it, and without it `start` calls `https://api.strait.dev`, which is not a server.                                                      |
 | `STRAIT_API_KEY`                 | none                                | A project API key: required by `register` and by worker mode.                                                                                                                                                           |
 | `STRAIT_WORKER_ADDR`             | none                                | The worker gateway, `host:port` or a URL. Required in worker mode. Plain `http` is allowed for local hosts only.                                                                                                        |
 | `STRAIT_CONFORMANCE_URL`         | `http://localhost:$PORT/api/strait` | The URL Strait calls the app at, which `register` sends. Set it when the server reaches the app at another host.                                                                                                        |

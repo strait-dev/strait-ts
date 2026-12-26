@@ -1,6 +1,8 @@
 {
   "name": "@strait/ts",
   "version": "0.8.2",
+  "description": "TypeScript SDK of Strait: durable workflows for AI agents and humans. Write workflows and jobs as typed functions, run them in your own app, test them without a server.",
+  "homepage": "https://docs.strait.dev/sdks/typescript",
   "private": false,
   "type": "module",
   "repository": {

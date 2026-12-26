@@ -47,7 +47,7 @@ Before you say that work is done, `npm run typecheck` and `npm test` must pass.
 | `STRAIT_SIGNING_SECRET` | The handler checks each call with it, and `npm run register` gives it to Strait. Needed in production. |
 | `STRAIT_API_KEY`        | `npm run register`.                                                                                    |
 | `STRAIT_HANDLER_URL`    | `npm run register`: the public URL of the handler.                                                     |
-| `STRAIT_API_URL`        | Only when Strait is not at `https://api.strait.dev`.                                                   |
+| `STRAIT_API_URL`        | Always set it: the URL of your Strait server, such as `http://localhost:8080`.                         |
 | `STRAIT_CODE_VERSION`   | The build you deploy. Not needed when the host gives its git commit, such as `RENDER_GIT_COMMIT`.      |
 
 ## More

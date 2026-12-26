@@ -14,7 +14,10 @@ The tests run the job on a real worker with Strait in memory. They need no accou
 
 ## Connect to Strait
 
-Copy `.env.example` to `.env` and fill it in. The worker does not start without `STRAIT_API_KEY`. Then:
+Copy `.env.example` to `.env` and fill it in. The worker does not start without `STRAIT_API_KEY`, a key with the
+`workers:connect` scope. Set `STRAIT_WORKER_ADDR` to the worker gateway of your server, `localhost:50051` for a local
+one. Add `STRAIT_API_URL`, the URL of the server, such as `http://localhost:8080`. Always set it: Strait is
+self-hosted, and the default is not a server you can use. Then:
 
 ```bash
 npm run register
@@ -26,8 +29,8 @@ changes. Ctrl-C lets the runs in flight end first.
 
 ## Deploy
 
-1. Put this project on a host that keeps a process running, with `STRAIT_API_KEY` and `STRAIT_WORKER_ADDR` in its
-   environment. Start it with `npm start`. Give it at least 35 seconds to stop: it lets the runs in flight end.
+1. Put this project on a host that keeps a process running, with `STRAIT_API_KEY`, `STRAIT_WORKER_ADDR` and
+   `STRAIT_API_URL` in its environment. Start it with `npm start`. Give it at least 35 seconds to stop: it lets the runs in flight end.
 2. Run `npm run register` after each deploy. The same code a second time changes nothing.
 
 ## Code version

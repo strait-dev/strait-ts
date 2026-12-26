@@ -36,9 +36,8 @@ The agents cost money, so none starts without `--yes`. An unknown flag or task i
 | The gate: 8 tasks, 3 rounds | 24 | about $11, say $10 to $20 | $120 |
 | One round | 8 | about $4 | $40 |
 
-The expected cost comes from one earlier run of 6 tasks, which cost $2.72 or about $0.45 a task. That was on the tasks of
-0.7, so take the first round of 0.8 as the real measure: run `--rounds 1` first and read the cost in `results.json`. The
-upper limit is the cap of $5 on each agent.
+The expected cost is an estimate from an earlier set of tasks, about $0.45 a task. Run `--rounds 1` first and read the
+real cost in `results.json`. The upper limit is the cap of $5 on each agent.
 
 Before a paid run:
 
@@ -48,8 +47,8 @@ Before a paid run:
 
 Without `--tarball`, the runner builds and packs the repo. Logs and `results.json` go to `evals/agents/.out/`; a
 failed task keeps its project directory, named in its log. With `ANTHROPIC_API_KEY` set, Claude Code runs with
-`--bare`, so no setting, hook, plugin or `CLAUDE.md` of the machine reaches the agent. Each agent run is capped at
-$5.
+`--bare`, so no setting, hook, plugin or `CLAUDE.md` of the machine reaches the agent. Without the key, it runs with
+project settings only and no MCP server. The agents use the model `opus`, or the one of `--model`.
 
 ## A task
 

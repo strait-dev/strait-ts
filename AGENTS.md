@@ -1,6 +1,7 @@
 # @strait/ts for coding agents
 
-You are using `@strait/ts`, the TypeScript SDK of [Strait](https://strait.dev), in someone's project. Read this file whole:
+You are using `@strait/ts`, the TypeScript SDK of [Strait](https://strait.dev), in someone's project. Strait is an open
+source, self-hosted durable execution engine: it saves each step of a workflow, so a run continues after a crash. Read this file whole:
 it has the rules and an example of each task. A guide in `docs/`, next to this file, has more on one task. Working on the
 SDK's own repository instead? Read [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
@@ -102,8 +103,10 @@ export const onboardUser = defineWorkflow(
    clock, random values, network reads), goes inside `step.run`.
 2. **Same steps, same order**, for the same input and saved steps. To change a workflow that has open runs, use
    `if (await step.patched("new-way")) { ... } else { ... }`. Else they end `dead_letter` with `code_changed`.
-3. **Await every step.** A run that ends with a step nobody awaited fails with `strait.step_not_awaited`.
-4. **Parallel steps go through `step.all`, `step.race` or `step.select`**, never `Promise.all`. Each branch gets its own
+3. **A step runs at least once.** The one that ran during a crash can run again; a saved one does not. Give calls that must
+   not repeat an idempotency key.
+4. **Await every step.** A run that ends with a step nobody awaited fails with `strait.step_not_awaited`.
+5. **Parallel steps go through `step.all`, `step.race` or `step.select`**, never `Promise.all`. Each branch gets its own
    `step`, and uses only that one:
 
    ```ts
@@ -113,15 +116,16 @@ export const onboardUser = defineWorkflow(
    });
    ```
 
-5. **Give definitions, not names**: the job to `step.invoke`, the event to `step.waitForEvent`.
-6. A declared error of a child is thrown by `step.invoke`: catch it with `instanceof`. `waitForEvent` gives `null` on timeout.
-7. A saved value is JSON: a `Date` comes back as text, unless you pass `schema` in the options of the step.
-8. A step has its own retries: `step.run(name, fn, { retry: { maxAttempts: 5, initialDelay: "2s" } })`.
-9. To send an event or start a run without waiting, call the client inside `step.run((info) => ...)`, with
-   `info.idempotencyKey` as `dedupeKey` or `idempotencyKey`. A loop of more than about 1,000 steps goes on in a new run the
-   same way.
+6. **Give definitions, not names**: the job to `step.invoke`, the event to `step.waitForEvent`.
+7. A declared error of a child is thrown by `step.invoke`: catch it with `instanceof`. `waitForEvent` gives `null` on timeout.
+8. A saved value is JSON: a `Date` comes back as text, unless you pass `schema` in the options of the step.
+9. A step has its own retries: `step.run(name, fn, { retry: { maxAttempts: 5, initialDelay: "2s" } })`. It
+   replaces the policy of the workflow as a whole.
+10. To send an event or start a run without waiting, call the client inside `step.run((info) => ...)`, with
+    `info.idempotencyKey` as `dedupeKey` or `idempotencyKey`. A loop of more than about 1,000 steps goes on in a new run the
+    same way.
 
-The [lint rules](./docs/lint.md) for ESLint and Biome find breaks of rules 1 and 3. Every step: `docs/workflows.md`.
+The [lint rules](./docs/lint.md) for ESLint and Biome find breaks of rules 1 and 4. Every step: `docs/workflows.md`.
 
 ## One value for the app
 
@@ -333,10 +337,10 @@ can stream text and report a cost. Wait for a person with `step.waitForEvent`. T
 | Variable | Used by |
 |---|---|
 | `STRAIT_API_KEY` | `createClient()`, the worker |
-| `STRAIT_API_URL` | The API; default `https://api.strait.dev` |
+| `STRAIT_API_URL` | The address of the Strait server of the project, such as `http://localhost:8080`. Always set it: there is no hosted Strait, and the default, `https://api.strait.dev`, is no server you can use |
 | `STRAIT_ALLOW_HTTP` | `true` allows plain `http://` for a self-hosted Strait in a private network |
 | `STRAIT_SIGNING_SECRET` | `serve()`: the signing secret of the endpoint |
-| `STRAIT_WORKER_ADDR` | The gateway of the worker |
+| `STRAIT_WORKER_ADDR` | The gateway of the worker, `localhost:50051` for a local server |
 | `STRAIT_CODE_VERSION` | The code version |
 
 Never print or commit the key or the secret.

@@ -1,14 +1,14 @@
 # Strait TypeScript SDK
 
-> `@strait/ts` runs your TypeScript functions as background jobs and durable workflows on your own servers, with Strait as the orchestrator: behind an HTTPS route with `serve()`, or on a long-lived worker with `createWorker()`. Everything is typed from your definitions.
+> `@strait/ts` is the TypeScript SDK of Strait, an open source, self-hosted durable execution engine that saves each step of a workflow. You write durable workflows and jobs as typed functions and run them in your own app: behind an HTTPS route with `serve()`, or on a long-lived worker with `createWorker()`.
 
 Read AGENTS.md first: it has the rules and an example of each task. Open a guide only for the task it names. The guides, `dist/**/*.d.ts` with an example on every export, and these files ship in the package, so they fit the version that is installed.
 
 ## Docs
 
 - [AGENTS.md](./AGENTS.md): How to do the common tasks right the first time. Read it first.
-- [docs/authoring.md](./docs/authoring.md): Define jobs: slug, input schema, handler, the run context, declared errors.
-- [docs/client.md](./docs/client.md): Trigger jobs and workflows, read their runs and send events, all typed.
+- [docs/authoring.md](./docs/authoring.md): Define jobs, one value for the app, and pipelines: slug, input schema, handler, the run context, declared errors.
+- [docs/client.md](./docs/client.md): Trigger jobs and workflows, read their runs and send events, all typed. The options of the client.
 - [docs/register.md](./docs/register.md): Settings and schedules in code: retries, timeouts, limits, batches, and `register`.
 - [docs/serve.md](./docs/serve.md): Serve jobs and workflows over HTTPS on every host, and verify signed requests.
 - [docs/worker.md](./docs/worker.md): Run jobs and workflows from a long-lived worker over a gRPC stream.

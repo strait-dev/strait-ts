@@ -1,4 +1,4 @@
-# Authoring jobs
+# Jobs, apps and pipelines
 
 A job is a slug, an input schema and a handler. The schema types the input the
 handler gets; the value the handler returns is the result of the run.
@@ -138,6 +138,9 @@ await registerPipeline(client, nightly, { "fetch-orders": fetchId, "build-report
 
 `definePipeline` refuses unknown dependencies and cycles. `registerPipeline`
 creates the pipeline with `POST /v2/pipelines`, steps in dependency order.
+
+A pipeline is a fixed graph of jobs that Strait runs without calling your code between them. When the next step depends on
+a result, or you need to wait, write a [workflow](./workflows.md).
 
 ## See also
 

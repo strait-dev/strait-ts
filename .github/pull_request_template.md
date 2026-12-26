@@ -4,10 +4,6 @@
 
 -
 
-## Linear issue
-
-<!-- Link to the Linear ticket, e.g. STR-123 -->
-
 ## Changes
 
 <!-- List the key files or areas changed. Briefly explain non-obvious decisions. -->
@@ -27,4 +23,5 @@
 - [ ] `bun run typecheck` passes
 - [ ] `bun run lint` passes
 - [ ] Generated contracts updated (if API surface changed)
+- [ ] Changeset added with `bunx changeset` (if users can see the change)
 - [ ] No secrets or credentials in the diff

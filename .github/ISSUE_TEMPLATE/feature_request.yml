@@ -40,17 +40,19 @@ body:
     id: component
     attributes:
       label: Component
-      description: Which part of the SDK would this affect?
+      description: Which part would this affect?
       options:
-        - Client / HTTP
-        - Authoring DSL (defineJob)
-        - Composition helpers (retry, wait, paginate)
-        - Schema adapters (Zod, Effect, Standard Schema)
-        - AI integration (provider, agent, tools)
-        - FSM state machines
-        - Node.js config
-        - Code generation
-        - Types / Generated contracts
+        - Client
+        - Workflows and jobs
+        - Serve and adapters
+        - Worker
+        - Testing
+        - Register
+        - React
+        - AI
+        - Effect API
+        - create-strait
+        - Docs
         - Other
     validations:
       required: true

@@ -147,7 +147,7 @@ const worker = createWorker({
   queues: ["billing"],
   slotsTotal: 4,
   jobs: [charge],
-  transportFactory: () => createConnectWorkerTransport({ baseUrl: "https://api.strait.dev", apiKey: "..." }),
+  transportFactory: () => createConnectWorkerTransport({ baseUrl: "http://localhost:50051", apiKey: "..." }),
   clientFactory: (jwt) => createClient({ apiKey: jwt }),
 });
 ```
@@ -189,7 +189,7 @@ After:
 ```ts fragment
 import { createClient, JobId } from "@strait/ts";
 
-const client = createClient({ baseUrl: "https://api.strait.dev", apiKey: process.env.STRAIT_API_KEY ?? "" });
+const client = createClient({ baseUrl: process.env.STRAIT_API_URL ?? "", apiKey: process.env.STRAIT_API_KEY ?? "" });
 
 const triggered = await client.jobs.trigger({
   path: { job_id: JobId("job_01HX8BQNP4") },

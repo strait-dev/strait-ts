@@ -21,7 +21,12 @@ what to give.
 
 Each project has a job with its settings in `src/jobs.ts`, a test that needs no server, a script that registers the app
 with Strait, a `README.md` with the deploy steps, and an `AGENTS.md` for coding agents. Its commands are those of the
-package manager that made it. A project made with Bun also runs on Bun.
+package manager that made it. A project made with Bun also runs on Bun. `serve-cloudflare` needs Node 22.19 or later on
+your machine, for Wrangler.
+
+Strait is self-hosted, so set `STRAIT_API_URL` in each project to the URL of your server, such as
+`http://localhost:8080` for a local one. To run one on your machine, see the
+[CLI overview](https://docs.strait.dev/cli/overview).
 
 | Option             | What it does                |
 | ------------------ | --------------------------- |

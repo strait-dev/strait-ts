@@ -1,101 +1,30 @@
-<!-- HERO BANNER (to be added) -->
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/strait-dev/strait-ts/main/.github/readme-banner-dark.png">
+    <img src="https://raw.githubusercontent.com/strait-dev/strait-ts/main/.github/readme-banner-light.png" alt="Strait: durable workflows for AI agents and humans" width="100%">
+  </picture>
+</h1>
 
-# @strait/ts
+<p align="center">
+  <a href="https://docs.strait.dev/sdks/typescript">Docs</a> ·
+  <a href="https://docs.strait.dev/quickstart">Quickstart</a> ·
+  <a href="https://github.com/strait-dev/strait-ts/tree/main/examples">Examples</a> ·
+  <a href="https://github.com/strait-dev/strait">Strait server</a> ·
+  <a href="https://github.com/strait-dev/strait/discussions">Discussions</a>
+</p>
 
-[![CI](https://github.com/strait-dev/strait-ts/actions/workflows/ci.yml/badge.svg)](https://github.com/strait-dev/strait-ts/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/@strait/ts.svg)](https://www.npmjs.com/package/@strait/ts)
-[![Node](https://img.shields.io/node/v/@strait/ts.svg)](https://www.npmjs.com/package/@strait/ts)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Types](https://img.shields.io/badge/types-built--in-blue.svg)](https://www.typescriptlang.org)
+<p align="center">
+  <a href="https://www.npmjs.com/package/@strait/ts"><img src="https://img.shields.io/npm/v/@strait/ts?label=%40strait%2Fts&color=FE5722" alt="@strait/ts on npm" /></a>
+  <a href="https://www.npmjs.com/package/@strait/ts"><img src="https://img.shields.io/node/v/@strait/ts" alt="Node version" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
+</p>
 
-> Type-safe SDK for the [Strait](https://strait.dev) job orchestration
-> platform. Define jobs, durable workflows and pipelines in
-> TypeScript; run them behind HTTPS with `serve()` or on a long-lived worker.
->
-> Using it from a coding agent? Point the agent at [`AGENTS.md`](./AGENTS.md), or install the skill:
-> `npx skills add strait-dev/strait-ts`.
-> 0.7.0 and later need Strait 2.0 or later. Moving from 0.7? Read
-> [`docs/migrate-0.8.md`](./docs/migrate-0.8.md). From an earlier version? Read
-> [`docs/migrate-0.7.md`](./docs/migrate-0.7.md) first.
+`@strait/ts` is the TypeScript SDK of [Strait](https://github.com/strait-dev/strait), an open source durable execution
+engine that you host yourself. Strait saves each step of your workflows as it runs, so a run continues where it stopped
+after a crash, a restart or a deploy.
 
-[Website](https://strait.dev) · [Docs](https://docs.strait.dev) · [API reference](https://docs.strait.dev/api) · [npm](https://www.npmjs.com/package/@strait/ts) · [Platform](https://github.com/strait-dev/strait)
-
----
-
-## Get Started
-
-### 1. Install
-
-```bash
-bun add @strait/ts          # Bun
-pnpm add @strait/ts         # pnpm
-npm install @strait/ts      # npm
-```
-
-Or scaffold a fresh project from a template:
-
-```bash
-bunx create-strait@latest
-```
-
-### 2. Pick an execution mode
-
-<details>
-<summary><strong>Serve mode</strong>: HTTPS push (Vercel, Cloudflare, Lambda, Bun, …)</summary>
-
-```ts
-// app/api/strait/route.ts
-import { serve } from "@strait/ts/serve";
-import { summarize } from "./jobs";
-
-// A Web (Request) => Promise<Response> handler: mount it as is on Next.js,
-// Bun, Deno, Hono, Netlify or Vercel Edge. It reads STRAIT_SIGNING_SECRET.
-export const POST = serve({ jobs: [summarize] });
-```
-
-The handler verifies the `X-Strait-Signature` HMAC over the exact body bytes
-(300 seconds either way), routes by `?strait_job=<slug>` or `X-Job-Id`, and
-calls `run(input, ctx)`. Cloudflare, Lambda, Express, Fastify, SvelteKit and
-the Next.js Pages Router have small adapters. See [`docs/serve.md`](./docs/serve.md).
-
-</details>
-
-<details>
-<summary><strong>Worker mode</strong>: a long-lived gRPC stream</summary>
-
-```ts
-import { defineJob } from "@strait/ts";
-import { createWorker } from "@strait/ts/worker";
-import { z } from "zod";
-
-const charge = defineJob(
-  {
-    slug: "charge",
-    name: "Charge",
-    input: z.object({ customerId: z.string(), amountCents: z.number() }),
-  },
-  async (input, ctx) => {
-    await ctx.checkpoint({ customerId: input.customerId });
-    return { chargeId: "ch_123" };
-  }
-);
-
-// Reads STRAIT_API_KEY and STRAIT_WORKER_ADDR. The worker also needs
-// bun add @bufbuild/protobuf @connectrpc/connect @connectrpc/connect-node
-const worker = createWorker({ jobs: [charge], queues: ["billing"], slots: 4 });
-
-// Drains on SIGTERM and SIGINT, then resolves.
-await worker.run();
-```
-
-The worker speaks worker protocol 1.0: it registers, sends heartbeats and
-credits, refreshes its token, uploads large output by reference and reconnects
-with backoff. A bad key or a protocol version the gateway refuses stops it with
-a typed `WorkerError`. See [`docs/worker.md`](./docs/worker.md).
-
-</details>
-
-### Durable workflows
+With the SDK you write workflows and jobs as typed functions, run them in your own app, test them without a server, and
+start them from your code or from a React page.
 
 ```ts
 import { defineEvent, defineWorkflow } from "@strait/ts";
@@ -103,218 +32,156 @@ import { z } from "zod";
 
 export const verified = defineEvent("user.{userId}.verified", z.object({ at: z.string() }));
 
-export const onboard = defineWorkflow({ slug: "onboard" }, async (input: { userId: string }, step) => {
-  const account = await step.run("create-account", () => ({ id: `acc_${input.userId}` }));
-  await step.sleep("wait-a-day", "1d");
-  const answer = await step.waitForEvent("verified", verified({ userId: input.userId }), { timeout: "3d" });
-  return { account: account.id, verified: answer !== null };
+export const onboard = defineWorkflow(
+  { slug: "onboard", input: z.object({ userId: z.string() }) },
+  async ({ userId }, step) => {
+    const account = await step.run("create-account", () => ({ id: `acc_${userId}` }));
+    const answer = await step.waitForEvent("verified", verified({ userId }), { timeout: "3d" });
+    if (answer === null) {
+      await step.run("send-reminder", () => ({ sent: userId }));
+    }
+    return { account: account.id, verified: answer !== null };
+  }
+);
+```
+
+The run can wait three days with no process held open. When the event comes, Strait calls the code again: the saved
+`create-account` gives its result without running, and the code goes on from there.
+
+## Quickstart
+
+You need Docker and Node.js 22 or later. You do not need an account or a key.
+
+1. Install the [Strait CLI](https://docs.strait.dev/cli/overview).
+
+   ```bash
+   brew trust strait-dev/tap
+   brew install strait-dev/tap/strait
+   ```
+
+2. Create a project with one workflow, `hello`, and its test.
+
+   ```bash
+   strait init ./hello-app --host express
+   cd hello-app
+   npm install
+   ```
+
+3. Start Strait and your app.
+
+   ```bash
+   strait dev
+   ```
+
+4. In a second terminal, run the workflow and wait for its result.
+
+   ```bash
+   strait trigger hello --input '{"name":"Ada"}' --wait
+   ```
+
+You already have a Strait server? `npm create strait@latest` makes a project for a worker, Hono, Bun, Next.js or
+Cloudflare. To add the SDK to an app you have, install it with a schema library:
+
+```bash
+npm install @strait/ts zod     # or: pnpm add, bun add
+```
+
+The package is ESM only. It runs on Node.js 22 or later, Bun, Deno, Cloudflare Workers, Vercel and Netlify, and needs
+Strait 2.0 or later.
+
+## Run it in your app
+
+Strait never runs your code. It calls your app over HTTPS, or sends runs to a worker that connects to it.
+
+| | `serve()` | `createWorker()` |
+|---|---|---|
+| What it is | A route of your app | A process that stays up |
+| Use it on | Next.js, Hono, Express, Fastify, SvelteKit, Bun, Deno, Cloudflare, Lambda, Netlify | A container, a virtual machine, Kubernetes |
+| Needs a public URL | Yes, one that Strait can reach | No |
+| Guide | [docs/serve.md](docs/serve.md) | [docs/worker.md](docs/worker.md) |
+
+```ts
+// app/api/strait/route.ts in Next.js. It reads STRAIT_SIGNING_SECRET.
+import { serve } from "@strait/ts/serve";
+import { app } from "./app"; // defineApp({ jobs, workflows, events })
+
+export const POST = serve({ jobs: app.jobs, workflows: app.workflows });
+```
+
+After each deploy, [`register`](docs/register.md) tells Strait which jobs, workflows and schedules the app has.
+`strait dev` does it for you on your machine.
+
+## Test it without a server
+
+`testWorkflow` runs the real workflow in memory. You move the clock and send the events:
+
+```ts
+import { expect, test } from "bun:test"; // or "vitest"
+import { testWorkflow } from "@strait/ts/testing";
+import { onboardUser } from "./workflows";
+
+test("a user who never verifies gets a reminder", async () => {
+  const run = testWorkflow(onboardUser, { userId: "u_1", email: "ada@example.com" });
+  expect(await run.drive()).toMatchObject({ status: "waiting" });
 });
 ```
 
-Serve it with `serve({ workflows: [onboard] })` or a worker, and test it offline with `testWorkflow` from
-`@strait/ts/testing`. Code outside a step runs again on every call, so side effects go inside `step.run`. The [lint rules](./docs/lint.md) for
-ESLint and Biome find what breaks this. See [`docs/workflows.md`](./docs/workflows.md) and [`docs/testing.md`](./docs/testing.md). Before a deploy, `checkDeploy` says
-which open runs the new code would break: [`docs/check-deploy.md`](./docs/check-deploy.md).
-
-### 3. Trigger a run
-
-```bash
-curl -X POST https://api.strait.dev/v2/jobs/$JOB_ID/trigger \
-  -H "Authorization: Bearer $STRAIT_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"payload":{"text":"long article text"}}'
-```
-
-Or from code, with the job itself:
+## Start runs from your code
 
 ```ts
 import { createClient } from "@strait/ts";
 import { summarize } from "./jobs";
 
-const strait = createClient(); // reads STRAIT_API_KEY and STRAIT_API_URL
-const run = await strait.trigger(summarize, { text: "long article text" });
-const { summary } = await run.output();
+const strait = createClient(); // reads STRAIT_API_URL and STRAIT_API_KEY
+const run = await strait.trigger(summarize, { text: "a long article" });
+const { summary } = await run.output(); // typed by the job
 ```
 
-The input and the output have the types of the job. `strait.trigger` takes a workflow too, `strait.sendEvent` sends an event,
-and `createClient<App>().app.jobs.summarize.trigger(...)` needs only the type of your app. See
-[`docs/client.md`](./docs/client.md).
+Always set `STRAIT_API_URL` to your own server, such as `http://localhost:8080`. The client also has a typed method for
+every operation of the REST API, such as `strait.runs.list()`.
 
-Every operation of the REST API is a method as well, such as `strait.runs.list()`. A call to an operation that takes an
-`Idempotency-Key` gets one when you give none, and keeps it on every retry, so a retry never runs a job twice. Follow a
-run until it ends:
+## Good to know
 
-```ts fragment
-for await (const message of run.messages()) {
-  console.log(message.status, message.output);
-}
-```
+- **Code outside a step runs again on every call.** Put side effects, the clock and random values inside `step.run`. The
+  [lint rules](docs/lint.md) for ESLint and Biome find mistakes.
+- **A step runs at least once.** The one that was running during a crash can run again; a saved one does not. Give calls
+  that must not repeat an idempotency key.
+- **A deploy can meet open runs.** [`checkDeploy`](docs/check-deploy.md) names the runs that new code would break.
+- **An error says its fix** and links to its page on [docs.strait.dev/errors](https://docs.strait.dev/errors).
 
-`messages`, and `strait.subscribe(runId)` below it, open the stream again after a drop. The pause before it is at most 0.5 seconds, doubles up to 30 seconds,
-starts again after a message, and is never shorter than the server's `Retry-After`. Strait replays no message, so the
-run is read after each reopen, and its status comes as a `status_change` message when it changed. A run that has ended
-already gives one message, its end. The loop throws after
-10 tries in a row that failed (the first one with `retry: { maxRetries: 0 }`), and at once for 401, 403 or 404. Leaving
-the loop closes the connection.
+## Documentation
 
----
+| You want to | Read |
+|---|---|
+| Write workflows | [docs/workflows.md](docs/workflows.md) |
+| Write jobs and pipelines | [docs/authoring.md](docs/authoring.md) |
+| Set retries, limits and schedules | [docs/register.md](docs/register.md) |
+| Trigger and follow runs, set client options | [docs/client.md](docs/client.md) |
+| Build an AI agent that calls tools and waits for a person | [docs/agents.md](docs/agents.md) |
+| Start and show runs in a React page | [docs/react.md](docs/react.md), with [`@strait/react`](packages/react) |
+| Test | [docs/testing.md](docs/testing.md) |
+| Use Effect | [docs/effect.md](docs/effect.md): the same names from `@strait/ts/effect` |
+| Move from an earlier version | [0.7 to 0.8](docs/migrate-0.8.md), [0.6 to 0.7](docs/migrate-0.7.md) |
+| Host Strait | [Self-hosting](https://docs.strait.dev/guides/self-hosting) |
 
-## Configuration
+**Coding agents:** [AGENTS.md](AGENTS.md) has the rules and an example of each task. It ships in the package, and
+`npx skills add strait-dev/strait-ts` installs a skill that finds it.
 
-| Option | Variable read when the option is not given | Default | Description |
-| -- | -- | -- | -- |
-| `apiUrl` | `STRAIT_API_URL` (or `STRAIT_BASE_URL`) | `https://api.strait.dev` | The Strait API. In a browser there is no default: pass the address of your own server. |
-| `allowHttp` | `STRAIT_ALLOW_HTTP` | `false` | Allows plain `http://` for a Strait that is not on localhost, in a private network. |
-| `apiKey` | `STRAIT_API_KEY` | none | Required, except in a browser, which refuses it. Sent as a bearer token and never printed. |
-| `timeout` | inline | `"30s"` | How long one attempt may take, its body included: milliseconds, or a duration such as `"30s"`. |
-| `retry` | inline | `{ maxRetries: 3, maxDelay: "30s" }` | Retries after the first request: `maxRetries: 3` sends at most 4 requests. 429 is always retried; 500, 502, 503, 504, timeouts and network errors only for reads and calls with an idempotency key. |
-| `headers` | inline | none | Extra headers on every request. |
-| `fetch` | inline | `globalThis.fetch` | Custom `FetchLike` for tests, mocks, proxies. |
+## Packages
 
-An option wins over its variable, and an empty variable counts as not set. A runtime without `process.env`, such as a
-Cloudflare Worker without `nodejs_compat`, gets the options as arguments. `readStraitEnv()` from `@strait/ts/node`
-gives every variable of the SDK, `STRAIT_TIMEOUT_MS` too, which `createClient()` does not read.
+| Package | What it is |
+|---|---|
+| [`@strait/ts`](https://www.npmjs.com/package/@strait/ts) | The SDK |
+| [`@strait/react`](packages/react) | Hooks that start and follow runs from a page |
+| [`create-strait`](packages/create-strait) | Makes a new project from a template |
 
-An API key must never be in a page: a browser shows it to every visitor. `createClient({ apiKey })` throws there. For
-the pages of your users, mount `createBrowserRoute()` on your server and use the typed hooks of `@strait/react`: the
-route holds the key, and lets a user trigger and read only what you allow. See [`docs/react.md`](./docs/react.md).
+## Contributing and support
 
-A dashboard for your own team can call the whole REST API through a proxy of yours that checks who is asking and adds
-the key:
-
-```ts
-import { createClient } from "@strait/ts";
-
-export const clientOf = (session: string) =>
-  createClient({
-    apiUrl: "https://app.example.com/api/strait",
-    headers: { authorization: `Bearer ${session}` },
-  });
-```
-
-There is no config file.
-
----
-
-## Registration and code versions
-
-Retries, timeouts, limits, queues and schedules are options of `defineJob` and `defineWorkflow`, next to the handler. After
-each deploy, `register` brings Strait in line with the code, with an API key of the project:
-
-```ts
-import { createClient, register } from "@strait/ts";
-import { app } from "./app";
-
-await register(createClient(), app, {
-  url: "https://shop.example.com/api/strait",
-  signingSecret: process.env.STRAIT_SIGNING_SECRET,
-});
-```
-
-It creates or updates each job at the handler URL with `?strait_job=<slug>`, sends the workflows with their code version,
-and creates, updates and deletes the schedules that code made. The same code a second time writes nothing, a setting that
-the code leaves out stays as the dashboard has it, and `dryRun: true` only says what would change. For an app on
-`createWorker()` pass `worker: true` in place of `url`. See [`docs/register.md`](./docs/register.md).
-
-The code version is what the running code reports, by one rule on `serve()`, every runtime and the worker: the
-`codeVersion` option, else `STRAIT_CODE_VERSION`, else the host's git commit (`VERCEL_GIT_COMMIT_SHA`,
-`CF_PAGES_COMMIT_SHA`, `RENDER_GIT_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`, `COMMIT_REF`, `GITHUB_SHA`), else `sha256:` and
-the hex of the canonical JSON of the job and workflow definitions. It needs no file system, so an edge runtime gets it
-too. `resolveCodeVersion()` of `@strait/ts/node` gives it, `register` sends it when no `codeVersion` is given, and `serve()` answers it to
-Strait's signed describe call with its per-build URL, workflows and jobs. A call for a code version a deploy no longer
-runs is answered `version_gone`. [`docs/compatibility.md`](./docs/compatibility.md) lists the protocol versions each release
-speaks.
-
----
-
-## Authoring DSL
-
-| API | Where | Description |
-| -- | -- | -- |
-| `defineJob` | `@strait/ts` | A slug, an input schema, [settings](./docs/register.md) and a handler; give it to `serve()` or `createWorker()`. |
-| `definePipeline` | `@strait/ts` | Steps of jobs with their dependencies; `registerPipeline` creates it on `/v2/pipelines`. |
-
-Schema adapters bridge any validator (Zod, Effect Schema, Valibot,
-ArkType, custom) to the SDK's internal `SchemaAdapter` interface.
-Standard Schema v1 objects are auto-detected. See
-[`docs/schema-adapters.md`](./docs/schema-adapters.md).
-
----
-
-## REST domains
-
-`createClient` exposes 331 operations across 35 domains, generated from the
-pinned `contracts/openapi.json`.
-
-| Domain | What it does |
-| -- | -- |
-| `jobs`, `jobGroups` | Create, update, delete and trigger jobs. |
-| `runs` | Read runs, their events and outputs; cancel and replay. |
-| `workflows`, `pipelines` | Workflows and pipelines of jobs. |
-| `projects`, `environments`, `deployments`, `bundles` | Project layout and the deployment lifecycle. |
-| `events`, `eventSources`, `schedules` | What starts runs. |
-| `secrets`, `apiKeys`, `webhooks`, `audit`, `usage` | Organization, billing and audit. |
-| `sdk` | The routes a running job calls with its run token. |
-
-`src/client/_generated/domains.ts` lists every method with its summary. A
-method rejects with a `StraitError` whose `code` is stable and whose message
-says the fix. The request and response types are in the `Api` namespace.
-
----
-
-## Sub-paths
-
-| Import | When to use |
-| -- | -- |
-| `@strait/ts` | Root: `createClient`, `defineJob`, `defineWorkflow`, `defineTool`, `serve`, registration, errors, branded ID types. |
-| `@strait/ts/api` | The types of the REST API by name, such as `Run`. The root has them as `Api.Run`. |
-| `@strait/ts/node` | `writeBundle`, `resolveCodeVersion`, `readStraitEnv`, `registerFromEnv`, `createRecordingFetch`, `createReplayFetch`. Webhooks are verified with `verifyRequest` from `@strait/ts/serve`. |
-| `@strait/ts/ai` | AI SDK middleware (`withStrait`, `createStraitProvider`). |
-| `@strait/ts/otel` | OpenTelemetry trace exporter helpers. |
-| `@strait/ts/serve` | `serve()`, a Web handler for job calls, and `verifyRequest`. |
-| `@strait/ts/serve/{cloudflare,lambda,express,next-pages,fastify,sveltekit}` | Adapters for hosts without Web `Request`. |
-| `@strait/ts/worker` | `createWorker`: the long-lived gRPC worker on protocol 1.0. |
-| `@strait/ts/testing` | `testJob`, `testWorkflow`, `testTool`, `testWorker`: no server, no key. |
-| `@strait/ts/browser-route` | `createBrowserRoute`: the route of your server that `@strait/react` calls. |
-| `@strait/ts/eslint` | The [lint rules](./docs/lint.md) for workflows. |
-| `@strait/ts/effect` | The same names, returning Effects. |
-
----
-
-## Development
-
-```bash
-bun install
-bun run run-all          # format + lint + typecheck
-bun test                 # SDK tests (500+)
-bun run test:packages    # @strait/react and create-strait tests
-bun run build            # tsdown -> dist/ (ESM only)
-bun run docs             # TypeDoc -> docs/api/
-bun run bench            # worker and SSE benchmarks
-```
-
-Contributing: see [`CONTRIBUTING.md`](./CONTRIBUTING.md). Using the SDK from a coding agent:
-[`AGENTS.md`](./AGENTS.md).
-
----
-
-## Troubleshooting
-
-| Symptom | Likely cause | Fix |
-| -- | -- | -- |
-| Serve handler 401 `strait.bad_signature` | Wrong `STRAIT_SIGNING_SECRET`. | Copy the endpoint's signing secret again. |
-| Serve handler 500 `strait.raw_body_missing` | A body parser ran before the adapter. | Mount the Strait route before `express.json()`, or set `bodyParser: false`. |
-| Serve handler 401 `strait.stale_signature` | The clock is more than 300 seconds off. | Sync the host clock. |
-| A job's `ctx.data` or checkpoints fail with `strait.missing_run_token` | A proxy or host in front of `serve()` dropped `X-Run-Token`. | Forward every `X-*` and `Strait-*` header to `serve()` unchanged. |
-| `Cannot find module '@bufbuild/protobuf'` when starting a worker | The worker's gRPC packages are optional peers. | `bun add @bufbuild/protobuf @connectrpc/connect @connectrpc/connect-node`. |
-| Worker stops with `WorkerError` `upgrade_required` or `auth_failed` | The gateway refused the protocol version or the API key. | Upgrade `@strait/ts`; check `STRAIT_API_KEY` has the `workers:connect` scope. |
-| `serve()` throws `strait.missing_secret` at start | No `STRAIT_SIGNING_SECRET` outside `NODE_ENV=development`. | Set it to the signing secret of the endpoint, the one that `register` gives to Strait, or pass `serve({ signingSecret })`. |
-| A workflow run ends `dead_letter` with `code_changed` | The code changed the steps a run already saved. | Wrap the change in `step.patched(id)`, or deploy it as a new code version. [`checkDeploy`](./docs/check-deploy.md) finds such runs before a deploy. |
-| A call fails with `strait.transport` | The message says why: the connection was refused, the host was not found, the certificate was not accepted, or the connection timed out. | Check `apiUrl` and the network. `error.cause` is the error of the runtime. |
-| Generated types stale | OpenAPI changed; `_generated/` is out of date. | `bun run generate:contracts` then `bun run typecheck`. |
-
----
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to change the SDK. Ask questions in
+[Discussions](https://github.com/strait-dev/strait/discussions), and report bugs in
+[Issues](https://github.com/strait-dev/strait-ts/issues). Report a vulnerability in private to
+[security@strait.dev](mailto:security@strait.dev).
 
 ## License
 
-MIT, see [LICENSE](./LICENSE).
+[MIT](LICENSE)
