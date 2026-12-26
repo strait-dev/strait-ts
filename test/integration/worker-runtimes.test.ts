@@ -1,6 +1,6 @@
 /**
  * SDK-066 against the real gateway: the worker of the packed SDK in a process of its own on Node 22, 24 and
- * 26, Bun and Deno. The server starts the runs. Opt-in, against an empty v2 server; `test/integration/gateway.sh` starts one and
+ * 26, Bun and Deno. The server starts the runs. Opt-in, against an empty server; `test/integration/gateway.sh` starts one and
  * runs this file:
  *
  *   STRAIT_TEST_INTEGRATION=1 STRAIT_API_URL=http://localhost:8080 STRAIT_WORKER_ADDR=http://localhost:50051 \

@@ -25,5 +25,5 @@ Read AGENTS.md first: it has the rules and an example of each task. Open a guide
 ## Optional
 
 - [docs/effect.md](./docs/effect.md): The Effect API of `@strait/ts/effect`, next to the Promise API.
-- [docs/migrate-0.7.md](./docs/migrate-0.7.md): Move a project from an earlier version (Strait v1) to 0.7 (Strait v2).
+- [docs/migrate-0.7.md](./docs/migrate-0.7.md): Move a project from an earlier version (Strait 1) to 0.7 (Strait 2.0 or later).
 - [llms-full.txt](./llms-full.txt): this file, AGENTS.md and every guide above in one file.

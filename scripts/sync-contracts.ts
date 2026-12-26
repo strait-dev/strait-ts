@@ -160,7 +160,7 @@ const selectFromSource = (
       : Effect.fail(
           SyncContractsError.make({
             code: "contracts.source_missing",
-            message: `${source.exact} is not in the strait tree. Pick a commit of strait v2 that has it, or change SOURCES in scripts/sync-contracts.ts.`,
+            message: `${source.exact} is not in the strait tree. Pick a commit of strait that has it, or change SOURCES in scripts/sync-contracts.ts.`,
           })
         );
   }

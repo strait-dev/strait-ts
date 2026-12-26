@@ -1,7 +1,7 @@
 # Move to 0.7
 
-0.7.0 speaks to a **Strait v2 server**. Earlier versions speak v1 and are deprecated: keep them only while your
-server is v1. Move the server and the SDK together. This guide compares with 0.6, the last v1 code. 0.1.x on npm
+0.7.0 needs a server of **Strait 2.0 or later**. Earlier versions work only with Strait 1 and are deprecated: keep them
+only while your server is Strait 1. Move the server and the SDK together. This guide compares with 0.6, the last code for Strait 1. 0.1.x on npm
 has the same job, workflow and client shapes, and no `serve()` or worker.
 
 This guide shows the names of 0.7. Some have another name since 0.8: go on with [`migrate-0.8.md`](./migrate-0.8.md).

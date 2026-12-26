@@ -9,12 +9,12 @@
 [![Types](https://img.shields.io/badge/types-built--in-blue.svg)](https://www.typescriptlang.org)
 
 > Type-safe SDK for the [Strait](https://strait.dev) job orchestration
-> platform, version 2. Define jobs, durable workflows and pipelines in
+> platform. Define jobs, durable workflows and pipelines in
 > TypeScript; run them behind HTTPS with `serve()` or on a long-lived worker.
 >
 > Using it from a coding agent? Point the agent at [`AGENTS.md`](./AGENTS.md), or install the skill:
 > `npx skills add strait-dev/strait-ts`.
-> 0.7.0 and later need a Strait v2 server. Moving from 0.7? Read
+> 0.7.0 and later need Strait 2.0 or later. Moving from 0.7? Read
 > [`docs/migrate-0.8.md`](./docs/migrate-0.8.md). From an earlier version? Read
 > [`docs/migrate-0.7.md`](./docs/migrate-0.7.md) first.
 

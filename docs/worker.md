@@ -236,9 +236,8 @@ createWorker({ tools: [refundOrder] });
   the tool's timeout and on cancel, and a late result is dropped.
   `ctx.idempotencyKey` is the same on every attempt.
 
-The gateway ignores the catalog today, and the protocol does not yet say how a
-tool call reaches a worker. Until it does, a tool call is an assignment whose
-job slug is the tool's name.
+Strait checks nothing against the catalog and does not show it. A tool call
+reaches the worker as an assignment whose job slug is the tool's name.
 
 ## Drops and reconnects
 

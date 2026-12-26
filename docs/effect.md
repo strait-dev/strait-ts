@@ -74,7 +74,7 @@ These places may step outside the rules, and all are named in `tsconfig.json`, n
 Effect platform package), with `src/check-deploy/node.ts`, which prints, sets the exit code of the process and watches it
 from a thread.
 
-`tsconfig.json` also has a legacy list: v1 files that later PRs rewrite. Each entry names the PR that removes it. Never add
+`tsconfig.json` also has a legacy list: older files that later PRs rewrite. Each entry names the PR that removes it. Never add
 an entry; new code follows every rule.
 
 ## Examples

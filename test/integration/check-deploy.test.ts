@@ -1,6 +1,6 @@
 /**
  * `checkDeploy` against the real server: runs that a worker with the old code left open, checked on new code with a key
- * that only reads. Opt-in, against an empty v2 server; `test/integration/gateway.sh` starts one and runs this file.
+ * that only reads. Opt-in, against an empty server; `test/integration/gateway.sh` starts one and runs this file.
  *
  * It must find a planted change that breaks runs, pass one that is safe, run no code of a step and send no write. At the
  * end a worker with the breaking code takes a run, and the server says of it what the check said.

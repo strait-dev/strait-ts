@@ -15,7 +15,7 @@ const ADDRESS = process.env.STRAIT_WORKER_ADDR ?? "localhost:50051";
 const API_KEY = process.env.STRAIT_API_KEY;
 const live = process.env.STRAIT_TEST_INTEGRATION === "1";
 
-describe.skipIf(!live)("SDK-066: live gRPC worker against a v2 server", () => {
+describe.skipIf(!live)("SDK-066: live gRPC worker against a real server", () => {
   test.skipIf(API_KEY === undefined)(
     "SDK-066: registers on protocol 1.0 and drains",
     async () => {
