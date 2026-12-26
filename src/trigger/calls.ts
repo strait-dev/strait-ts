@@ -301,7 +301,7 @@ export const makeCalls = (
   const missing = ({ kind, slug }: Target) =>
     straitError(
       "not_found",
-      `There is no ${kind} with the slug "${slug}" in the environment of the API key. Register it: run your register script or strait deploy`,
+      `There is no ${kind} with the slug "${slug}" in the environment of the API key. Register it: run your register script or strait sync`,
       { field: "slug" }
     );
 
