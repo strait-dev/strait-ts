@@ -6,7 +6,7 @@
 # For Linux, with bun, go, docker, git, curl and jq. It puts Node and Deno in $WORK when they are missing. Nothing is
 # left running at the end.
 #
-#   STRAIT_SERVER_REF  the branch, tag or commit of strait-dev/strait to build (default: v2)
+#   STRAIT_SERVER_REF  the branch, tag or commit of strait-dev/strait to build (default: master)
 #   STRAIT_TS_TARBALL  a tarball of the SDK to test, in place of one packed from this checkout
 #   STRAIT_LIVE_TESTS  the test files to run (default: test/integration, all of them)
 #   WORK               where the server and the runtimes go (default: ~/.cache/strait-gateway-test)
@@ -14,7 +14,7 @@ set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 work=${WORK:-$HOME/.cache/strait-gateway-test}
-ref=${STRAIT_SERVER_REF:-v2}
+ref=${STRAIT_SERVER_REF:-master}
 log=$work/server.log
 postgres=strait-gateway-test-postgres
 redis=strait-gateway-test-redis

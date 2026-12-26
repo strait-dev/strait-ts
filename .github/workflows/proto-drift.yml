@@ -2,7 +2,7 @@ name: Contracts drift
 
 # Verifies contracts/ against contracts/pin.json (the worker proto, the protocol
 # files and the vectors pinned to one strait commit). Runs weekly and on demand;
-# does not block PRs. The drift check against strait origin/v2 runs where a strait
+# does not block PRs. The drift check against strait origin/master runs where a strait
 # checkout exists (bun run check:contracts on a laptop with ~/strait); move the pin
 # with bun run sync:contracts --update <sha>.
 on:
