@@ -1,7 +1,7 @@
 # Conformance app
 
 A small app on `@strait/ts` that the conformance suite of the Strait server (`internal/e2e` in `strait-dev/strait`:
-SDK-153, SDK-151, WFL-234) starts and drives against a real v2 server. It runs from the packed tarball of the SDK, as
+SDK-153, SDK-151, WFL-234) starts and drives against a real server. It runs from the packed tarball of the SDK, as
 customers install it, not from `src/`. This page is all the suite needs: it says how to install and start the app,
 and what each job and workflow takes, does and returns.
 

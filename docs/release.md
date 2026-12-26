@@ -52,7 +52,7 @@ Maintainers only. Publishing cannot be undone: get the owner's yes first.
 When a release changes the server it needs, deprecate the versions that no longer work, for example:
 
 ```bash
-npm deprecate @strait/ts@"<0.7.0" "Needs a v1 server. For a v2 server use 0.7.0 or later."
+npm deprecate @strait/ts@"<0.7.0" "Needs Strait 1. For Strait 2.0 or later use 0.7.0 or later."
 ```
 
 ## Versioning policy

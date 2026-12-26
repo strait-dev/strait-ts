@@ -2,7 +2,7 @@
  * `register` against a real Strait server: each setting is read back from it, a second `register` writes nothing (the
  * requests are counted), what a person sets in the dashboard stays, a schedule that left the code goes while one made by
  * hand stays, a dry run changes nothing, and runs go through `serve()` and a worker with those settings. Opt-in, against
- * an empty v2 server with ALLOW_PRIVATE_ENDPOINTS=true; `test/integration/gateway.sh` starts one and runs this file.
+ * an empty server with ALLOW_PRIVATE_ENDPOINTS=true; `test/integration/gateway.sh` starts one and runs this file.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { serve as listen, sleep } from "bun";

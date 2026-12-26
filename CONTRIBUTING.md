@@ -146,7 +146,7 @@ Frequent commands:
   APIs: `@strait/ts` (Promise, no Effect type in any public type) and `@strait/ts/effect`
   (the same names, returning Effects). Promises exist only in the Promise API adapter and
   the host adapters of `serve`.
-- **The legacy list** in `tsconfig.json` names v1 files that later PRs rewrite, each with the
+- **The legacy list** in `tsconfig.json` names older files that later PRs rewrite, each with the
   PR that removes it. Never add an entry: new code passes every Effect diagnostic.
 - **Schema adapters** bridge external validators to the SDK's internal
   `SchemaAdapter` interface; see [`docs/schema-adapters.md`](./docs/schema-adapters.md).
