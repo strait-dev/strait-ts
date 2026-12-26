@@ -449,3 +449,26 @@ export const run = (
 /** One server-sent event with a JSON message. */
 export const event = (message: Readonly<Record<string, unknown>>): string =>
   `event: ${String(message.type)}\ndata: ${JSON.stringify(message)}\n\n`;
+
+/**
+ * The event of a run that has a new status, with every field the server documents and no other: the status is in `to`,
+ * and there is no result.
+ */
+export const statusEvent = (
+  to: string,
+  seq: number,
+  more: { readonly error?: string; readonly from?: string } = {}
+): string =>
+  event({
+    type: "status_change",
+    run_id: "run_1",
+    job_id: "job_1",
+    project_id: "proj_1",
+    from: more.from ?? "queued",
+    to,
+    ...(more.error === undefined ? {} : { error: more.error }),
+    seq,
+    timestamp: "2026-06-01T12:00:00Z",
+    event_id: `evt_${seq}`,
+    version: 1,
+  });

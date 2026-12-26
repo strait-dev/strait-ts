@@ -543,12 +543,15 @@ describe("a setting that cannot be used fails start() with its names", () => {
     Partial<WorkerOptions>,
     readonly string[],
   ])[] = [
-    [{ apiUrl: "http://api.example.com" }, ["apiUrl", "STRAIT_API_URL"]],
+    [
+      { apiUrl: "http://api.example.com" },
+      ["apiUrl", "STRAIT_API_URL", "allowHttp", "STRAIT_ALLOW_HTTP"],
+    ],
     [{ apiUrl: "nothing" }, ["apiUrl", "STRAIT_BASE_URL"]],
     [{ apiKey: `${KEY}\n` }, ["apiKey", "STRAIT_API_KEY"]],
     [
       { transport: undefined, address: "http://x.example" },
-      ["address", "STRAIT_WORKER_ADDR"],
+      ["address", "STRAIT_WORKER_ADDR", "allowHttp", "STRAIT_ALLOW_HTTP"],
     ],
     [{ signingSecret: "" }, ["signingSecret", "STRAIT_SIGNING_SECRET"]],
     [{ signingSecret: [] }, ["signingSecret"]],

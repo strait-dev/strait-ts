@@ -32,7 +32,7 @@ import {
   knownCodeVersion,
 } from "../register/code-version";
 import { checkCodeVersion } from "../register/request";
-import { apiUrlFromEnv, envString } from "../strait-env";
+import { allowHttpFromEnv, apiUrlFromEnv, envString } from "../strait-env";
 import { checkTools } from "../tools/catalog";
 import type { AnyTool } from "../tools/define";
 import { workflowsBySlug } from "../workflow/authoring/engine";
@@ -84,6 +84,11 @@ const DEFAULT_DRAIN: Duration = "30s";
 export interface WorkerOptions {
   /** The gateway, such as `grpc.strait.dev:443`, or `localhost:50051` for a local server. Default: `STRAIT_WORKER_ADDR`. */
   readonly address?: string | undefined;
+  /**
+   * Allows plain `http://` for a gateway and a REST API that are not local, such as `http://strait:50051` in a private
+   * network. The API key then travels without encryption. Default: `STRAIT_ALLOW_HTTP`, else `false`.
+   */
+  readonly allowHttp?: boolean | undefined;
   /** The API key, with the `workers:connect` scope. Default: `STRAIT_API_KEY`. */
   readonly apiKey?: string | undefined;
   /** The REST API, for large values and the run API. Default: `STRAIT_API_URL`, then `STRAIT_BASE_URL`, then `https://api.strait.dev`. */
@@ -293,7 +298,8 @@ const slotsOf = (slots: number): Effect.Effect<number, WorkerError> =>
 /** The API key, and the gateway to connect to unless a transport is given. */
 const accessOf = Effect.fn("accessOf")(function* (
   options: WorkerOptions,
-  edges: WorkerEdges | undefined
+  edges: WorkerEdges | undefined,
+  allowHttp: boolean
 ) {
   const apiKey = yield* orEnv(options.apiKey, "STRAIT_API_KEY");
   if (apiKey === undefined || apiKey === "") {
@@ -316,7 +322,7 @@ const accessOf = Effect.fn("accessOf")(function* (
   }
   const gateway =
     options.transport === undefined && edges === undefined
-      ? yield* Effect.fromResult(parseWorkerAddress(address ?? ""))
+      ? yield* Effect.fromResult(parseWorkerAddress(address ?? "", allowHttp))
       : undefined;
   return { apiKey, gateway };
 });
@@ -333,13 +339,20 @@ export interface WorkerEdges {
   readonly values: Layer.Layer<WorkerValues>;
 }
 
+const allowHttpOf = ({ allowHttp }: WorkerOptions) =>
+  allowHttp === undefined ? allowHttpFromEnv : Effect.succeed(allowHttp);
+
 const configFromEnv = Effect.fn("configFrom")(function* (
   options: WorkerOptions,
   edges: WorkerEdges | undefined
 ) {
   yield* checkRenamed(options);
-  const { apiKey, gateway } = yield* accessOf(options, edges);
-  const apiUrl = yield* checkApiUrl(options.apiUrl ?? (yield* apiUrlFromEnv));
+  const allowHttp = yield* allowHttpOf(options);
+  const { apiKey, gateway } = yield* accessOf(options, edges, allowHttp);
+  const apiUrl = yield* checkApiUrl(
+    options.apiUrl ?? (yield* apiUrlFromEnv),
+    allowHttp
+  );
   yield* checkSigningSecret(options.signingSecret);
   const secrets =
     edges === undefined
@@ -397,7 +410,7 @@ const configFromEnv = Effect.fn("configFrom")(function* (
     codeVersion,
     definitionsVersion,
     secrets: secrets.map((secret) => Redacted.make(secret)),
-    runContext: edges?.runContext ?? runContextFor(apiUrl),
+    runContext: edges?.runContext ?? runContextFor(apiUrl, allowHttp),
     heartbeatIntervalMs: yield* heartbeatOf(
       options.heartbeatInterval ?? DEFAULT_HEARTBEAT
     ),
@@ -410,7 +423,7 @@ const configFromEnv = Effect.fn("configFrom")(function* (
   const key = Redacted.make(apiKey);
   const link =
     options.transport === undefined
-      ? connectGatewayLink({ address: gateway ?? "", apiKey: key })
+      ? connectGatewayLink({ address: gateway ?? "", allowHttp, apiKey: key })
       : Layer.succeed(
           GatewayLink,
           makeConnectLink({ transport: options.transport, apiKey: key })

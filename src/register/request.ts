@@ -143,7 +143,7 @@ export const checkSigningSecret = (secret: string | undefined): void => {
   if (secret !== undefined && (secret.length < 32 || secret.length > 4096)) {
     throw invalid(
       "signingSecret",
-      "signingSecret must be 32 to 4096 characters. Pass the secret that serve() checks calls with"
+      "signingSecret, or STRAIT_SIGNING_SECRET, must be 32 to 4096 characters. Pass the secret that serve() or the worker checks calls with"
     );
   }
 };

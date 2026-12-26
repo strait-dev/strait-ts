@@ -15,21 +15,32 @@ import type { SseEvent } from "./sse-parser";
 import { makeSseParser } from "./sse-parser";
 import type { RunStreamMessage } from "./types";
 
-const Message: Schema.Codec<RunStreamMessage, unknown> = Schema.Struct({
+/** A message as the server sends it. A `status_change` names the new status in `to`; it carries no result. */
+const Message = Schema.Struct({
   type: Schema.String,
   runId: Schema.optional(Ids.RunId),
-  status: Schema.optional(Schema.String),
+  to: Schema.optional(Schema.String),
   seq: Schema.optional(Schema.Int),
   eventId: Schema.optional(Schema.String),
   attempt: Schema.optional(Schema.Int),
   error: Schema.optional(Schema.String),
-  result: Schema.optional(Schema.Unknown),
   timestamp: Schema.optional(Schema.String),
   // The names on the wire.
 }).pipe(Schema.encodeKeys({ runId: "run_id", eventId: "event_id" }));
 const decodeMessage = Schema.decodeUnknownOption(
   Schema.fromJsonString(Message)
 );
+
+/** The type of the message that says the run has a new status. */
+export const STATUS_CHANGE = "status_change";
+
+const messageOf = ({
+  to,
+  ...message
+}: typeof Message.Type): RunStreamMessage =>
+  message.type === STATUS_CHANGE && to !== undefined
+    ? { ...message, status: to }
+    : message;
 
 /** Reads text as server-sent events. */
 export const sseEvents = <E, R>(
@@ -126,6 +137,6 @@ export const openRunStream = Effect.fn("strait.openRunStream")(function* (
   return events.pipe(
     Stream.map((event) => decodeMessage(event.data)),
     Stream.filter(Option.isSome),
-    Stream.map((message) => message.value)
+    Stream.map((message) => messageOf(message.value))
   );
 });

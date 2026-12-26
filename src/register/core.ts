@@ -8,7 +8,7 @@
  *
  * @module
  */
-import { Effect, Result } from "effect";
+import { Effect, Option, Result } from "effect";
 import type {
   CreateJobRequest,
   CreateScheduleRequest,
@@ -39,7 +39,7 @@ import { isStraitError } from "../job/context";
 import type { AnyJob } from "../job/types";
 import { validate } from "../workflow/authoring/schema";
 import type { AnyWorkflow } from "../workflow/authoring/types";
-import { codeVersionFor } from "./code-version";
+import { codeVersionFor, setVariable } from "./code-version";
 import type { Difference } from "./diff";
 import {
   jobDifference,
@@ -524,7 +524,7 @@ const applySchedule = Effect.fn("strait.register.schedule")(function* (
 const signingSecretMissing = (what: string): StraitError =>
   invalid(
     "signingSecret",
-    `${what} is new in Strait, and register got no signingSecret. Strait would make one that serve() does not know, and serve() would refuse every call. Pass the secret of serve() as signingSecret, such as process.env.STRAIT_SIGNING_SECRET`
+    `${what} is new in Strait, and register got no signingSecret. Strait would make one that serve() does not know, and serve() would refuse every call. Set STRAIT_SIGNING_SECRET, or pass signingSecret, to the secret of serve()`
   );
 
 /** Refuses what would be called over HTTP with a secret that nobody has. */
@@ -576,7 +576,10 @@ export const registerWith = Effect.fn("strait.register")(function* (
 ) {
   const serve = yield* build(() => serveOptions(app, options));
   const url = serve?.url;
-  const { environmentId, signingSecret } = options;
+  const { environmentId } = options;
+  const signingSecret =
+    options.signingSecret ??
+    Option.getOrUndefined(yield* setVariable("STRAIT_SIGNING_SECRET"));
   const { jobs, workflows = [] } = app;
   const checked = yield* build(() => {
     checkSlugs(jobs, "jobs");

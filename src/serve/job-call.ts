@@ -75,6 +75,8 @@ export type CallContext = Pick<
 
 /** How a job of `defineJob` reaches the run API of its call. Its token opens the run, so code never gets it by name. */
 export interface CallAccess {
+  /** `serve({ allowHttp })`, then `STRAIT_ALLOW_HTTP`. */
+  readonly allowHttp: boolean;
   /** `serve({ apiUrl })`, then `STRAIT_API_URL`, then `STRAIT_BASE_URL`, then `https://api.strait.dev`. */
   readonly apiUrl: string;
   /** The token of the attempt (`X-Run-Token`). Redacted, so a context that is printed does not show it. */
@@ -147,6 +149,8 @@ export type AnyServeJob = {
 
 /** What the core needs, resolved once when `serve()` is built. */
 export type ServeConfig = {
+  /** Whether the run API may be at a plain `http://` address that is not local. */
+  readonly allowHttp: boolean;
   readonly jobs: readonly AnyServeJob[];
   /** The accepted signing secrets, or `undefined` in development with no secret: verification is skipped. */
   readonly secrets: readonly string[] | undefined;
@@ -522,6 +526,7 @@ const runJob = Effect.fn("strait.serve.runJob")(function* (
   const apiUrl = config.apiUrl ?? (yield* Effect.orDie(apiUrlFromEnv));
   const runToken = optional(headers.get(Header.runToken));
   const access: CallAccess = {
+    allowHttp: config.allowHttp,
     apiUrl,
     signed: config.secrets !== undefined,
     runToken: runToken === undefined ? undefined : Redacted.make(runToken),

@@ -334,6 +334,7 @@ can stream text and report a cost. Wait for a person with `step.waitForEvent`. T
 |---|---|
 | `STRAIT_API_KEY` | `createClient()`, the worker |
 | `STRAIT_API_URL` | The API; default `https://api.strait.dev` |
+| `STRAIT_ALLOW_HTTP` | `true` allows plain `http://` for a self-hosted Strait in a private network |
 | `STRAIT_SIGNING_SECRET` | `serve()`: the signing secret of the endpoint |
 | `STRAIT_WORKER_ADDR` | The gateway of the worker |
 | `STRAIT_CODE_VERSION` | The code version |

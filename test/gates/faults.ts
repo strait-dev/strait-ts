@@ -709,6 +709,36 @@ export const AREAS: readonly Area[] = [
       },
       {
         file: SUBSCRIBE,
+        what: "a message that says the run has ended does not end the stream",
+        find: "if (!ENDED.has(message.status)) {",
+        replace: "if (message.status !== undefined) {",
+      },
+      {
+        file: SUBSCRIBE,
+        what: "a status change that comes twice is given twice",
+        find: "return isNew;",
+        replace: "return true;",
+      },
+      {
+        file: "src/client/sse.ts",
+        what: "the new status is not read from the event of the server",
+        find: "message.type === STATUS_CHANGE && to !== undefined",
+        replace: "message.type === STATUS_CHANGE && to === undefined",
+      },
+      {
+        file: "src/client/http.ts",
+        what: "a key whose first request is at work is given up",
+        find: "    isKeyBusy(error) ||\n",
+        replace: "",
+      },
+      {
+        file: "src/plain-http.ts",
+        what: "plain http is taken without allowHttp",
+        find: "(allowHttp || isLocal(url))",
+        replace: "true",
+      },
+      {
+        file: SUBSCRIBE,
         what: "the pause before a stream is opened again does not grow",
         find: "memory.pauses += 1;",
         replace: "memory.pauses += 0;",

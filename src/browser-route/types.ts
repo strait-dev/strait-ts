@@ -67,6 +67,11 @@ export interface BrowserRouteOptions<
    * exist. Two of one slug are refused at start.
    */
   readonly allow: Definitions;
+  /**
+   * Allows plain `http://` for a host that is not local, such as `http://strait:8080` in a private network. The API key
+   * then travels without encryption. Default: `STRAIT_ALLOW_HTTP`, else `false`.
+   */
+  readonly allowHttp?: boolean | undefined;
   /** The API key. Left out, `STRAIT_API_KEY` is read. It stays on the server. */
   readonly apiKey?: string | undefined;
   /** The Strait API. Left out, `STRAIT_API_URL` is read, then `https://api.strait.dev`. */

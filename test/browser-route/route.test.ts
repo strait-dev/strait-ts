@@ -15,6 +15,7 @@ import {
   failure,
   raw,
   run,
+  statusEvent,
   stream,
   withApi,
 } from "../support/contract-api";
@@ -411,14 +412,10 @@ describe("a read", () => {
         "stream-run": () =>
           stream(async ({ write }) => {
             await write(": hello\n\n");
-            await write(
-              event({ type: "status_change", status: "running", attempt: 1 })
-            );
+            await write(statusEvent("running", 1));
             await write(event({ type: "log", error: INTERNAL }));
             status = "completed";
-            await write(
-              event({ type: "status_change", status: "completed", attempt: 1 })
-            );
+            await write(statusEvent("completed", 2));
           }),
       },
       async (api) => {
@@ -428,7 +425,7 @@ describe("a read", () => {
         const { events, text } = await eventsOf(response);
         expect(events).toMatchObject([
           { id: "run_1", status: "queued" },
-          { id: "run_1", status: "running", attempt: 1 },
+          { id: "run_1", status: "running" },
           { status: "completed", output: { receipt: "r_1" } },
         ]);
         expect(text).not.toContain(INTERNAL);

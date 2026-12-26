@@ -41,7 +41,8 @@ call `replay` again.
 
 A read, and a call with an idempotency key, is sent again after a 500, 502, 503 or 504, a timeout or an error of the
 network, up to `retry.maxRetries` times. Any other write is sent once, since nobody knows whether it was done. A 429 is
-always tried again: the server did nothing. The message of an error says how often the request was sent when it was more
+always tried again: the server did nothing. A 409 that says an earlier request with the key is still being processed is
+waited for, up to about 7 seconds with the default retries, and then gives the answer of that request. The message of an error says how often the request was sent when it was more
 than once.
 
 The client finds the definition in Strait by its slug and keeps the id, so only the first trigger of a definition makes
@@ -196,6 +197,22 @@ await createClient().sendEvent(verified({ userId: "u_1" }), { at: "2030-01-01" }
 ```
 
 A blank `dedupeKey` is `strait.invalid_input`. The payload is checked with the schema of [the event](./workflows.md#events). Every run that waits for it goes on.
+
+## Strait in your own network
+
+The client, `serve()` and the worker take `https://` addresses, and plain `http://` only for localhost: the API key and
+the run tokens go with each request. When you host Strait yourself and reach it inside a private network, say that plain
+`http://` is fine there:
+
+```bash
+STRAIT_API_URL=http://strait:8080
+STRAIT_WORKER_ADDR=http://strait:50051
+STRAIT_ALLOW_HTTP=true
+```
+
+Or in code, with `allowHttp: true` in `createClient`, `serve`, `createWorker` and `createBrowserRoute`. Everybody who can
+read the traffic of that network can then read the API key. Write the `http://` in the worker address: a bare
+`strait:50051` is `https`. Only `true` and `1` turn the variable on.
 
 ## From Effect
 

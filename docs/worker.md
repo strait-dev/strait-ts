@@ -52,8 +52,9 @@ end early.
 | Option | Default | What it is |
 | --- | --- | --- |
 | `apiKey` | `STRAIT_API_KEY` | The worker key. |
-| `address` | `STRAIT_WORKER_ADDR` | The worker gateway, `host:port` or a URL. A bare host gets `https`; plain `http` is allowed only for local hosts. |
+| `address` | `STRAIT_WORKER_ADDR` | The worker gateway, `host:port` or a URL. A bare host gets `https`; plain `http` is allowed only for local hosts, or with `allowHttp`. |
 | `apiUrl` | `STRAIT_API_URL`, then `STRAIT_BASE_URL`, then `https://api.strait.dev` | The REST API, for large values and the run context. |
+| `allowHttp` | `STRAIT_ALLOW_HTTP`, else `false` | Allows plain `http://` for a gateway and a REST API that are not local, such as `http://strait:50051`. See [Strait in your own network](./client.md#strait-in-your-own-network). |
 | `signingSecret` | `STRAIT_SIGNING_SECRET` | The endpoint signing secret, or a list while one rotates. Unset accepts unsigned calls, and the log warns of it once. |
 | `workerId` | `<hostname>-<random>` | Stable id of this process, at most 128 bytes. |
 | `queues` | `["default"]` | The queues this worker takes calls from. |
@@ -69,7 +70,7 @@ end early.
 
 A setting the worker cannot use fails `start()` with `worker_config_invalid` and
 the name of the option and of its environment variable: a missing key or
-address, a plain `http` URL for a host that is not local, an empty
+address, a plain `http` URL for a host that is not local without `allowHttp`, an empty
 `signingSecret`, `slots` or a time out of range, two jobs with one slug, a long
 worker id.
 

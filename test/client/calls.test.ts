@@ -346,6 +346,35 @@ for (const [flavor, make] of FLAVORS) {
       expect(once).not.toContain("retried");
     });
 
+    test("[busy-key] a key whose first request is still at work is waited for, and gives its answer", async () => {
+      const busy =
+        "a request with this idempotency key is currently being processed";
+      const api = await start({
+        "trigger-job": (_, count) =>
+          count < 2
+            ? failure(409, "conflict", { message: busy })
+            : answer(201, sample("TriggeredJob", { id: "run_1" })),
+      });
+      const done = await client(api, { retry: {} }).jobs.trigger(TRIGGER);
+      expect(done.id).toBe(RunId("run_1"));
+      const at = api.seen.map((call) => call.at);
+      expect(at).toHaveLength(3);
+      expect((at[1] ?? 0) - (at[0] ?? 0)).toBeGreaterThanOrEqual(490);
+      expect((at[2] ?? 0) - (at[1] ?? 0)).toBeGreaterThanOrEqual(990);
+      expect(
+        new Set(api.seen.map((call) => call.headers["idempotency-key"])).size
+      ).toBe(1);
+    });
+
+    test("any other conflict is not waited for", async () => {
+      const api = await start({
+        "trigger-job": () => failure(409, "conflict"),
+      });
+      const error = await rejection(client(api).jobs.trigger(TRIGGER));
+      expect(error).toMatchObject({ code: "conflict", status: 409 });
+      expect(api.seen).toHaveLength(1);
+    });
+
     test("a client error is not retried", async () => {
       for (const [status, code] of [
         [400, "bad_request"],
@@ -495,6 +524,8 @@ for (const [flavor, make] of FLAVORS) {
     test("options that are not valid are refused at once, with the field and without the key", () => {
       for (const [options, field] of [
         [{ apiUrl: "http://api.example.com" }, "apiUrl"],
+        [{ apiUrl: "http://a.dev", allowHttp: false }, "apiUrl"],
+        [{ apiUrl: "ftp://a.dev", allowHttp: true }, "apiUrl"],
         [{ apiUrl: "api.example.com" }, "apiUrl"],
         [{ apiUrl: "https://a.dev", apiKey: "  " }, "apiKey"],
         [{ apiUrl: "https://a.dev", timeout: 0 }, "timeout"],

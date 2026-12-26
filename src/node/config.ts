@@ -1,21 +1,23 @@
 /**
  * The environment of a Strait app, as the CLI sets it in dev and a host sets it in production: `STRAIT_API_URL`,
- * `STRAIT_API_KEY`, `STRAIT_WORKER_ADDR`, `STRAIT_SIGNING_SECRET` and `STRAIT_CODE_VERSION`. There is no config
- * file: every setting is an option or one of these variables.
+ * `STRAIT_API_KEY`, `STRAIT_WORKER_ADDR`, `STRAIT_SIGNING_SECRET`, `STRAIT_CODE_VERSION` and `STRAIT_ALLOW_HTTP`. There
+ * is no config file: every setting is an option or one of these variables.
  *
  * @module
  */
 import { Cause, Config, ConfigProvider, Effect, Exit, Option } from "effect";
+import { callerOf } from "../client/caller";
 import { straitError } from "../client/errors";
 import type { FetchLike, StraitClient } from "../client/promise";
 import { createClient } from "../client/promise";
 import type { AnyApp } from "../definition/app";
-import { register, resolveCodeVersion } from "../register/index";
+import { registerIn, resolveCodeVersion } from "../register/index";
 import type {
   RegisterResult,
   RegisterServeOptions,
   RegisterWorkerOptions,
 } from "../register/types";
+import { allowHttpFromEnv } from "../strait-env";
 
 /** The API when `STRAIT_API_URL` is not set. */
 const DEFAULT_API_URL = "https://api.strait.dev";
@@ -32,6 +34,8 @@ const DEFAULT_API_URL = "https://api.strait.dev";
  * ```
  */
 export interface StraitEnv {
+  /** `STRAIT_ALLOW_HTTP`: whether plain `http://` is allowed for a Strait that is not local. */
+  readonly allowHttp: boolean;
   /** `STRAIT_API_KEY`: the API key of the project. */
   readonly apiKey: string | undefined;
   /** `STRAIT_API_URL`, or its older name `STRAIT_BASE_URL`. Default: `https://api.strait.dev`. */
@@ -88,10 +92,14 @@ export const readStraitEnv = (
 ): StraitEnv => {
   const exit = Effect.runSyncExit(
     Effect.gen(function* () {
-      return yield* StraitEnvConfig;
+      return {
+        ...(yield* StraitEnvConfig),
+        allowHttp: yield* allowHttpFromEnv,
+      };
     }).pipe(
       Effect.map(
         (read): StraitEnv => ({
+          allowHttp: read.allowHttp,
           apiUrl: Option.getOrElse(
             Option.orElse(read.apiUrl, () => read.baseUrl),
             () => DEFAULT_API_URL
@@ -136,6 +144,7 @@ const clientOf = (
     );
   }
   return createClient({
+    allowHttp: env.allowHttp,
     apiUrl: env.apiUrl,
     apiKey: env.apiKey,
     fetch,
@@ -187,14 +196,21 @@ export type RegisterFromEnvOptions = FromEnv &
 export const registerFromEnv = (
   app: AnyApp,
   options: RegisterFromEnvOptions
-): Promise<RegisterResult> =>
-  Promise.resolve(options).then((given) => {
+): Promise<RegisterResult> => {
+  const caller = callerOf(registerFromEnv);
+  return Promise.resolve(options).then((given) => {
     const { env: variables, fetch, ...rest } = given;
     const env = readStraitEnv(variables);
     const client = clientOf(env, fetch);
     const { signingSecret } = env;
     if (rest.worker === true) {
-      return register(client, app, { ...rest, signingSecret });
+      return registerIn(
+        variables,
+        client,
+        app,
+        { ...rest, signingSecret },
+        caller
+      );
     }
     return resolveCodeVersion({
       codeVersion: rest.codeVersion,
@@ -202,6 +218,13 @@ export const registerFromEnv = (
       jobs: app.jobs,
       workflows: app.workflows,
     }).then((codeVersion) =>
-      register(client, app, { ...rest, codeVersion, signingSecret })
+      registerIn(
+        variables,
+        client,
+        app,
+        { ...rest, codeVersion, signingSecret },
+        caller
+      )
     );
   });
+};

@@ -11,7 +11,7 @@ import type { TaskAssignment } from "./_generated/worker/v1/worker_pb";
 
 /** Builds the `RunContext` of a call on the run API at `apiUrl`, with the call's run token. */
 export const runContextFor =
-  (apiUrl: string) =>
+  (apiUrl: string, allowHttp: boolean) =>
   (
     assignment: TaskAssignment,
     signal: AbortSignal,
@@ -19,6 +19,7 @@ export const runContextFor =
   ): RunContext =>
     createRunContextFromClient(
       createClient({
+        allowHttp,
         apiUrl,
         apiKey: assignment.runTokenJwt,
       }),

@@ -1,5 +1,8 @@
 /** What stops `serve()` from starting, and `verifyRequest` for a route that is not served by it. */
 import { describe, expect, test } from "bun:test";
+import { serve as listen } from "bun";
+import { z } from "zod";
+import { defineJob } from "../../src/job/define";
 import { SignatureRefusal, serve, verifyRequest } from "../../src/serve";
 import { defineWorkflow } from "../../src/workflow/index";
 import { rejection } from "../client/flavors";
@@ -65,6 +68,54 @@ describe("serve() does not start", () => {
       } else {
         process.env.NODE_ENV = before;
       }
+    }
+  });
+});
+
+describe("the run API over plain http", () => {
+  test("a host that is not local needs allowHttp, or STRAIT_ALLOW_HTTP in env", async () => {
+    const paths: string[] = [];
+    const api = listen({
+      port: 0,
+      fetch: (request) => {
+        paths.push(new URL(request.url).pathname);
+        return new Response(null, { status: 204 });
+      },
+    });
+    // This machine, under a name that is not one of the local ones.
+    const apiUrl = `http://0.0.0.0:${api.port}`;
+    const job = defineJob({ slug: "j", input: z.unknown() }, async (_, ctx) => {
+      await ctx.heartbeat();
+      return null;
+    });
+    try {
+      const answers = [
+        serve({ jobs: [job], signingSecret: SECRET, apiUrl, logger: false }),
+        serve({
+          jobs: [job],
+          signingSecret: SECRET,
+          apiUrl,
+          allowHttp: true,
+          logger: false,
+        }),
+        serve({
+          jobs: [job],
+          signingSecret: SECRET,
+          apiUrl,
+          env: { STRAIT_ALLOW_HTTP: "true" },
+          logger: false,
+        }),
+      ].map(async (handler) => {
+        const response = await handler(await signedRequest({ job: "j" }));
+        return { status: response.status, text: await response.text() };
+      });
+      const [refused, allowed, byEnv] = await Promise.all(answers);
+      expect(refused?.status).not.toBe(200);
+      expect(refused?.text).toContain("STRAIT_ALLOW_HTTP=true");
+      expect([allowed?.status, byEnv?.status]).toEqual([200, 200]);
+      expect(paths).toHaveLength(2);
+    } finally {
+      await api.stop(true);
     }
   });
 });

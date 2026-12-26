@@ -23,6 +23,7 @@ import {
   raw,
   run,
   startContractApi,
+  statusEvent,
   stream,
 } from "../support/contract-api";
 import { sample, sampleOf } from "../support/contract-schema";
@@ -47,15 +48,6 @@ const page = (ids: readonly string[], more: Record<string, unknown> = {}) => {
     ...more,
   });
 };
-
-/** A status message of a run, as the server sends it. */
-const status = (value: string, seq?: number) =>
-  event({
-    type: "status_change",
-    run_id: "run_1",
-    status: value,
-    ...(seq === undefined ? {} : { seq }),
-  });
 
 const open: ContractApi[] = [];
 afterEach(async () => {
@@ -309,33 +301,98 @@ for (const [flavor, make] of FLAVORS) {
 
     test("gives the messages of the run and ends when the run has ended", async () => {
       const { api, messages } = await read([
-        event({
-          type: "status_change",
-          run_id: "run_1",
-          status: "running",
-          attempt: 1,
-          seq: 1,
-          event_id: "evt_1",
-          timestamp: "2026-01-01T00:00:00Z",
-        }),
-        event({ type: "run.completed", status: "completed", result: { n: 1 } }),
+        statusEvent("running", 1),
+        event({ type: "progress", percent: 50 }),
       ]);
       expect(messages).toEqual([
         {
           type: "status_change",
           runId: RUN_ID,
           status: "running",
-          attempt: 1,
           seq: 1,
           eventId: "evt_1",
-          timestamp: "2026-01-01T00:00:00Z",
+          timestamp: "2026-06-01T12:00:00Z",
         },
-        { type: "run.completed", status: "completed", result: { n: 1 } },
+        { type: "progress" },
       ]);
       const [seen] = api.of("stream-run");
       expect(seen?.headers.accept).toBe("text/event-stream");
       expect(seen?.headers.authorization).toBe(`Bearer ${API_KEY}`);
       expect(api.of("get-run")).toHaveLength(1);
+    });
+
+    test("[subscribe-end] each ended status ends it, with the result of the run, while the server keeps the stream open", async () => {
+      for (const ended of ENDED_RUN_STATUSES) {
+        // biome-ignore lint/performance/noAwaitInLoops: one server after the other
+        const api = await start({
+          "stream-run": () =>
+            stream(async ({ write }) => {
+              await write(statusEvent("running", 1));
+              await write(statusEvent(ended, 2, { from: "running" }));
+            }),
+          "get-run": () => run(ended, { attempt: 1, result: { n: 1 } }),
+        });
+        const messages = await collect(
+          make({ apiUrl: api.url }).subscribe(RUN_ID)
+        );
+        expect(messages.map((each) => each.status)).toEqual(["running", ended]);
+        expect(messages.at(-1)).toEqual({
+          type: "status_change",
+          runId: RUN_ID,
+          status: ended,
+          attempt: 1,
+          result: { n: 1 },
+          seq: 2,
+          eventId: "evt_2",
+          timestamp: "2026-06-01T12:00:00Z",
+        });
+        expect(api.of("stream-run")).toHaveLength(1);
+        expect(api.of("get-run")).toHaveLength(1);
+      }
+    });
+
+    test("the end keeps the error of its event when the run gives none", async () => {
+      const api = await start({
+        "stream-run": () =>
+          stream(({ write }) =>
+            write(statusEvent("failed", 1, { error: "no stock" }))
+          ),
+        "get-run": () => run("failed"),
+      });
+      expect(
+        await collect(make({ apiUrl: api.url }).subscribe(RUN_ID))
+      ).toMatchObject([{ status: "failed", error: "no stock" }]);
+    });
+
+    test("an end that cannot be read at first is read again", async () => {
+      const api = await start({
+        "stream-run": (_, count) =>
+          count === 0
+            ? stream(({ write }) => write(statusEvent("completed", 1)))
+            : failure(410, "gone"),
+        "get-run": (_, count) =>
+          count === 0
+            ? failure(500, "internal_error")
+            : run("completed", { result: { n: 1 } }),
+      });
+      expect(
+        await collect(
+          make({ apiUrl: api.url, retry: { maxDelay: 1 } }).subscribe(RUN_ID)
+        )
+      ).toMatchObject([{ status: "completed", result: { n: 1 } }]);
+    });
+
+    test("a status change the server sends twice, or late, is given once", async () => {
+      const { messages } = await read([
+        statusEvent("running", 2),
+        statusEvent("running", 2),
+        statusEvent("queued", 1),
+        statusEvent("waiting", 3),
+      ]);
+      expect(messages.map((each) => each.status)).toEqual([
+        "running",
+        "waiting",
+      ]);
     });
 
     test("a message cut into packets, also inside a character, is one message", async () => {
@@ -415,7 +472,9 @@ for (const [flavor, make] of FLAVORS) {
       const api = await start({
         "stream-run": (_, count) =>
           stream(async ({ write, end }) => {
-            await write(status(count === 0 ? "running" : "completed"));
+            await write(
+              statusEvent(count === 0 ? "running" : "completed", count + 1)
+            );
             end();
           }),
         "get-run": (_, count) => run(count === 0 ? "running" : "completed"),
@@ -434,7 +493,9 @@ for (const [flavor, make] of FLAVORS) {
       const api = await start({
         "stream-run": (_, count) =>
           stream(async ({ write, drop: cut, end }) => {
-            await write(status(count === 0 ? "running" : "completed"));
+            await write(
+              statusEvent(count === 0 ? "running" : "completed", count + 1)
+            );
             await sleep(20);
             (count === 0 ? cut : end)();
           }),
@@ -480,13 +541,13 @@ for (const [flavor, make] of FLAVORS) {
         "stream-run": (_, count) =>
           count === 0
             ? stream(async ({ write, drop: cut }) => {
-                await write(status("queued"));
+                await write(statusEvent("queued", 1));
                 await sleep(20);
                 cut();
               })
             : stream(async ({ write, end }) => {
-                await write(status("running"));
-                await write(event({ type: "log", status: "running" }));
+                await write(statusEvent("running", 2));
+                await write(statusEvent("running", 3));
                 end();
               }),
         "get-run": (_, count) =>
@@ -497,7 +558,14 @@ for (const [flavor, make] of FLAVORS) {
       expect(
         await collect(make({ apiUrl: api.url }).subscribe(RUN_ID))
       ).toEqual([
-        { type: "status_change", runId: RUN_ID, status: "queued" },
+        {
+          type: "status_change",
+          runId: RUN_ID,
+          status: "queued",
+          seq: 1,
+          eventId: "evt_1",
+          timestamp: "2026-06-01T12:00:00Z",
+        },
         {
           type: "status_change",
           runId: RUN_ID,
@@ -505,7 +573,14 @@ for (const [flavor, make] of FLAVORS) {
           attempt: 2,
         },
         // Only the first message with the status that was read is a repeat.
-        { type: "log", status: "running" },
+        {
+          type: "status_change",
+          runId: RUN_ID,
+          status: "running",
+          seq: 3,
+          eventId: "evt_3",
+          timestamp: "2026-06-01T12:00:00Z",
+        },
         {
           type: "status_change",
           runId: RUN_ID,
@@ -521,7 +596,7 @@ for (const [flavor, make] of FLAVORS) {
         "stream-run": (_, count) =>
           count === 0
             ? stream(async ({ write, drop: cut }) => {
-                await write(status("running"));
+                await write(statusEvent("running", 1));
                 await sleep(20);
                 cut();
               })
@@ -656,7 +731,7 @@ for (const [flavor, make] of FLAVORS) {
         "stream-run": () =>
           stream(async (writer) => {
             ({ closed } = writer);
-            await writer.write(status("running"));
+            await writer.write(statusEvent("running", 1));
           }),
       });
       for await (const message of make({ apiUrl: api.url }).subscribe(RUN_ID)) {
