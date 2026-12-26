@@ -156,7 +156,7 @@ with `forbidden`.
 | `url` | The public URL of the `serve()` handler. |
 | `worker: true` | In place of `url`: the app runs on `createWorker()`. |
 | `dryRun: true` | Reads and compares and writes nothing. The result says what would change. |
-| `signingSecret` | The secret of `serve()`. Needed when a job, or the URL of the workflows, is new in Strait. |
+| `signingSecret` | The secret of `serve()` or the worker. Default: `STRAIT_SIGNING_SECRET`. For `serve()` one is needed when a job, or the URL of the workflows, is new in Strait. |
 | `codeVersion` | The code version of the workflows, by default the one `serve()` reports ([rule](./compatibility.md#code-versions)). |
 | `activate: true` | Makes a code version that was registered before current again, for a rollback. Sends the workflows and the URL of each job also when nothing changed. |
 | `environmentId` | The environment of the jobs, for a key that reaches more than one. By default the one of the key. |
@@ -164,8 +164,9 @@ with `forbidden`.
 The result has a `status` for each job, workflow and schedule, and the `changes` with the value before and after. It never
 holds a secret, and a URL is shown without its password and its query values.
 
-**A new secret.** A job that exists keeps its secret: change it with `client.jobs.updateEndpoint`. The secret of the
-workflows is sent with a new code version, or with `activate: true`.
+**A new secret.** A job that exists keeps its secret. Give it yours with
+`client.jobs.update({ path: { job_id }, body: { endpoint_signing_secret } })`, or let Strait make a new one with
+`client.jobs.updateEndpoint` and `rotate_signing_secret: true`. The secret of the workflows is sent with a new code version, or with `activate: true`.
 
 **A rollback.** Registering an older code version leaves the newest one current, and the result says `current: false`. Pass
 `activate: true` to go back to it.
@@ -191,15 +192,21 @@ import { app } from "./app";
 await register(createClient(), app, { worker: true });
 ```
 
-The jobs are created for a worker, without a URL. A worker registers its workflows with their settings itself when it
+The jobs are created for a worker, without a URL. A new job gets the secret in `STRAIT_SIGNING_SECRET`, or the
+`signingSecret` option, and the worker checks its calls with the same one. Run both with the same value. A worker that
+refuses a job with `strait.bad_signature` has another secret than the job: see
+**A new secret** above.
+
+A worker registers its workflows with their settings itself when it
 connects. So start it once before you register the schedule of a new workflow. Until then `register` does all the rest and
 ends with `strait.workflow_not_registered`, which names the workflow. A dry run shows such a workflow as `not_registered`.
 
 ### `register` and `strait sync`
 
-The CLI asks a deploy what it runs with the [describe call](./serve.md#the-describe-call). The answer has the settings of
-each job and the schedules, and Strait does not apply those yet: `strait sync` and `strait deploy` bring only the
-schemas of the jobs and the workflows in line. Use `register` for settings and schedules.
+The CLI asks a deploy what it runs with the [describe call](./serve.md#the-describe-call), which has the schemas, the
+settings of each job and the schedules. `strait sync` and `strait deploy` bring all of them in line, by the same rules as
+`register`: a setting that the code leaves out is not touched, and only schedules of the code are changed or deleted. Use
+one of the two for an app behind `serve()`. An app on a worker has no describe call: use `register`.
 
 ## Settings and the code version
 

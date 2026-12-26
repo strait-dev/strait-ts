@@ -30,7 +30,7 @@ import {
 } from "../register/code-version";
 import type { DefinitionsDocument } from "../register/definitions";
 import { renamedOption } from "../renamed";
-import { apiUrlFromEnv } from "../strait-env";
+import { allowHttpFromEnv, apiUrlFromEnv } from "../strait-env";
 import type { Verified } from "../verify";
 import {
   SignatureRefusal as SignatureRefusalClass,
@@ -70,6 +70,11 @@ export type { AnyServeJob, ServeJob } from "./job-call";
  * ```
  */
 export type ServeOptions = {
+  /**
+   * Allows plain `http://` for a host that is not local, such as `http://strait:8080` in a private network. The run
+   * token then travels without encryption. Default: `STRAIT_ALLOW_HTTP`, else `false`.
+   */
+  readonly allowHttp?: boolean | undefined;
   /** The jobs this endpoint runs. A call is routed by `?strait_job=<slug>` in the URL, then by `X-Job-Id`. */
   readonly jobs?: readonly AnyServeJob[] | undefined;
   /**
@@ -103,7 +108,7 @@ export type ServeOptions = {
    */
   readonly url?: string | undefined;
   /**
-   * The variables `serve()` reads (`STRAIT_SIGNING_SECRET`, `NODE_ENV`, `STRAIT_CODE_VERSION`, the host's commit and
+   * The variables `serve()` reads (`STRAIT_SIGNING_SECRET`, `STRAIT_ALLOW_HTTP`, `NODE_ENV`, `STRAIT_CODE_VERSION`, the host's commit and
    * URL). Default: the environment of the process. `toCloudflareHandler` passes the Worker's `env`.
    */
   readonly env?: Readonly<Record<string, unknown>> | undefined;
@@ -323,7 +328,9 @@ const configOf = (options: ServeOptions): ServeConfig => {
         runnable,
         codeVersion
       );
+      const allowHttp = options.allowHttp ?? (yield* allowHttpFromEnv);
       return {
+        allowHttp,
         jobs,
         secrets,
         apiUrl: options.apiUrl,

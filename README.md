@@ -164,6 +164,7 @@ the loop closes the connection.
 | Option | Variable read when the option is not given | Default | Description |
 | -- | -- | -- | -- |
 | `apiUrl` | `STRAIT_API_URL` (or `STRAIT_BASE_URL`) | `https://api.strait.dev` | The Strait API. In a browser there is no default: pass the address of your own server. |
+| `allowHttp` | `STRAIT_ALLOW_HTTP` | `false` | Allows plain `http://` for a Strait that is not on localhost, in a private network. |
 | `apiKey` | `STRAIT_API_KEY` | none | Required, except in a browser, which refuses it. Sent as a bearer token and never printed. |
 | `timeout` | inline | `"30s"` | How long one attempt may take, its body included: milliseconds, or a duration such as `"30s"`. |
 | `retry` | inline | `{ maxRetries: 3, maxDelay: "30s" }` | Retries after the first request: `maxRetries: 3` sends at most 4 requests. 429 is always retried; 500, 502, 503, 504, timeouts and network errors only for reads and calls with an idempotency key. |

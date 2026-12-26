@@ -43,6 +43,18 @@ describe("parseWorkerAddress", () => {
     }
   });
 
+  test("allowHttp takes plain HTTP to any host, and no other protocol; a bare host stays https", () => {
+    expect(parseWorkerAddress("http://strait:50051/x", true)).toEqual(
+      Result.succeed("http://strait:50051")
+    );
+    expect(parseWorkerAddress("strait:50051", true)).toEqual(
+      Result.succeed("https://strait:50051")
+    );
+    expect(Result.isFailure(parseWorkerAddress("ftp://strait", true))).toBe(
+      true
+    );
+  });
+
   test("something that is no host says which setting to change", () => {
     const parsed = parseWorkerAddress("not a host");
     expect(Result.isFailure(parsed) && parsed.failure.message).toContain(
@@ -95,6 +107,7 @@ describe("toGatewayClosed", () => {
 
 describe("createWorker: a setting it cannot use stops the start", () => {
   const NAMES = [
+    "STRAIT_ALLOW_HTTP",
     "STRAIT_API_KEY",
     "STRAIT_WORKER_ADDR",
     "STRAIT_CODE_VERSION",
@@ -141,7 +154,34 @@ describe("createWorker: a setting it cannot use stops the start", () => {
     delete process.env.STRAIT_WORKER_ADDR;
     expect(await refused({ apiKey: "sk" })).toContain("Set STRAIT_WORKER_ADDR");
     process.env.STRAIT_WORKER_ADDR = "http://grpc.example.com";
-    expect(await refused({ apiKey: "sk" })).toContain("plain http://");
+    expect(await refused({ apiKey: "sk" })).toContain("STRAIT_ALLOW_HTTP=true");
+  });
+
+  test("allowHttp and STRAIT_ALLOW_HTTP take a REST API over plain http in a private network", async () => {
+    const started = async (options: WorkerOptions) => {
+      const worker = createWorker({
+        ...options,
+        transport: makeFakeGateway().transport,
+        apiUrl: "http://strait:8080",
+        logger: false,
+      });
+      const start = rejection(worker.start());
+      await worker.stop();
+      return ((await start) as WorkerError).code;
+    };
+    // The settings are taken: only the stop ends the start.
+    expect(await started({ apiKey: "sk", allowHttp: true })).toBe(
+      "worker_stopped"
+    );
+    process.env.STRAIT_ALLOW_HTTP = "true";
+    expect(await started({ apiKey: "sk" })).toBe("worker_stopped");
+    expect(
+      await refused({
+        ...usable,
+        apiUrl: "http://strait:8080",
+        allowHttp: false,
+      })
+    ).toContain("STRAIT_ALLOW_HTTP=true");
   });
 
   test("slots, slugs, workflow names, ids and code versions", async () => {

@@ -25,6 +25,7 @@ describe("the Strait environment", () => {
         STRAIT_TIMEOUT_MS: "5000",
       })
     ).toEqual({
+      allowHttp: false,
       apiUrl: "http://localhost:8080",
       apiKey: "strait_dev_key",
       workerAddress: "localhost:50051",
@@ -39,6 +40,7 @@ describe("the Strait environment", () => {
       readStraitEnv({ STRAIT_BASE_URL: "https://old.example.com" }).apiUrl
     ).toBe("https://old.example.com");
     expect(readStraitEnv({ STRAIT_API_KEY: "" })).toEqual({
+      allowHttp: false,
       apiUrl: "https://api.strait.dev",
       apiKey: undefined,
       workerAddress: undefined,

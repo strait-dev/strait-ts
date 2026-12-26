@@ -71,6 +71,7 @@ const runApiOf = (ctx: CallContext) => {
     );
   }
   return makeHttpRunApi({
+    allowHttp: access.allowHttp,
     apiUrl: access.apiUrl,
     runToken: Redacted.value(token),
     runId,

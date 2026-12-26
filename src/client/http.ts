@@ -5,6 +5,7 @@
  *
  * Retries: a `429` is always retried, since the server did not act on it. A `500`, `502`, `503` or `504` and a failure
  * of the network are retried when the call is safe to send again: a read, or a write with an idempotency key.
+ * A `409` that says the first request with the key is still being processed is waited for longer, as its answer comes.
  * A bulk trigger is safe when each of its items has a key. An operation that takes an idempotency key gets one when the caller gives none, and every retry sends the same key.
  * The wait is the server's `Retry-After` when it sends one, else an exponential backoff with full jitter. Retries stop
  * after `retry.maxRetries`, and a `Retry-After` longer than `retry.maxDelay` is not waited for.
@@ -84,6 +85,13 @@ const FAILED_FOR_NOW: ReadonlySet<number | undefined> = new Set([
   500, 502, 503, 504,
 ]);
 const BASE_DELAY_MS = 250;
+/** The first wait for a request with the same key that is still at work, which is likely to need seconds. */
+const BUSY_KEY_DELAY_MS = 1000;
+const BUSY_KEY = /idempotency key is currently being processed/iu;
+
+/** Whether the server still works on an earlier request with this key. Its answer is given to a later one. */
+const isKeyBusy = ({ message, status }: StraitError): boolean =>
+  status === 409 && BUSY_KEY.test(message);
 
 const invalidInput = (
   operation: Operation,
@@ -336,6 +344,7 @@ const isRetryable = (error: StraitError, safe: boolean): boolean => {
   }
   return (
     FAILED_FOR_NOW.has(error.status) ||
+    isKeyBusy(error) ||
     error.code === "strait.transport" ||
     error.code === "strait.timeout"
   );
@@ -350,6 +359,15 @@ const backoff = Effect.fn("backoff")(function* (
     return error.retryAfterMs <= settings.maxDelayMs
       ? Option.some(error.retryAfterMs)
       : Option.none<number>();
+  }
+  if (isKeyBusy(error)) {
+    const longest = Math.min(
+      settings.maxDelayMs,
+      BUSY_KEY_DELAY_MS * 2 ** retry
+    );
+    return Option.some(
+      Math.floor(yield* Random.nextBetween(longest / 2, longest))
+    );
   }
   const cap = Math.min(settings.maxDelayMs, BASE_DELAY_MS * 2 ** retry);
   return Option.some(Math.floor(yield* Random.nextBetween(0, cap)));

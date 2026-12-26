@@ -136,7 +136,11 @@ const makeStrait = () => {
       if (told === "told") {
         await Promise.all(
           runStreams.map((stream) =>
-            stream.send({ type: "status_change", error: INTERNAL, ...next })
+            stream.send({
+              type: "status_change",
+              error: INTERNAL,
+              to: "status" in next ? next.status : undefined,
+            })
           )
         );
       }

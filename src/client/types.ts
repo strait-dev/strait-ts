@@ -26,12 +26,17 @@ import type { RunId } from "./ids";
  */
 export interface ClientOptions {
   /**
+   * Allows plain `http://` for a host that is not local, such as `http://strait:8080` in a private network. The API key
+   * then travels without encryption. Default: `STRAIT_ALLOW_HTTP`, else `false`.
+   */
+  readonly allowHttp?: boolean | undefined;
+  /**
    * The API key, sent as a bearer token. It is never logged or put in an error. Default: `STRAIT_API_KEY`. In a browser
    * there is none: a client with an API key does not start there, because everybody can read what a page holds.
    */
   readonly apiKey?: string | undefined;
   /**
-   * The URL of the Strait API: `https://`, or `http://` for localhost only. Default: `STRAIT_API_URL`, then
+   * The URL of the Strait API: `https://`, or `http://` for localhost only unless `allowHttp` is set. Default: `STRAIT_API_URL`, then
    * `STRAIT_BASE_URL`, then `https://api.strait.dev`. In a browser, the URL of a route of your server that checks the
    * user and adds the API key.
    */
@@ -40,7 +45,7 @@ export interface ClientOptions {
   readonly headers?: Readonly<Record<string, string>> | undefined;
   /**
    * Retries of a `429`, and for a read or a call with an idempotency key also of a `500`, `502`, `503` or `504`, a
-   * timeout and a network failure.
+   * timeout, a network failure, and the `409` of a key whose first request is still being processed.
    */
   readonly retry?:
     | {
@@ -84,7 +89,7 @@ export interface RunStreamMessage {
   readonly status?: string | undefined;
   /** When the change happened. */
   readonly timestamp?: string | undefined;
-  /** The kind of message, such as `run.completed`. */
+  /** The kind of message, such as `status_change`. */
   readonly type: string;
 }
 

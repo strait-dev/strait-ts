@@ -243,9 +243,9 @@ workflow, the JSON Schema of its `input` as `input_schema`, and the settings tha
 its code sets. A workflow with an `output` schema also has its JSON Schema as
 `result_schema`, and one with schedules has `schedules`; registration has no field
 for these two. A job has the settings that its code sets under the names of
-`POST /v2/jobs`, such as `timeout_secs`, and its `schedules`. Strait does not apply
-the settings of jobs and the schedules of this answer yet:
-[`register`](./register.md) does. `url` is the URL of this build: the `url` option,
+`POST /v2/jobs`, such as `timeout_secs`, and its `schedules`. `strait sync` and
+`strait deploy` apply all of it, as [`register`](./register.md#register-and-strait-sync)
+does. `url` is the URL of this build: the `url` option,
 else the host's (`VERCEL_URL`, `CF_PAGES_URL`, `DEPLOY_URL`,
 `RENDER_EXTERNAL_URL`) with the path the call came in on, else `null`.
 
@@ -256,7 +256,7 @@ else the host's (`VERCEL_URL`, `CF_PAGES_URL`, `DEPLOY_URL`,
 | a body that is not `{"type":"describe"}` | 400 `strait.invalid_call` |
 
 `serve({ env })` gives the variables `serve()` reads (`STRAIT_SIGNING_SECRET`,
-`NODE_ENV`, `STRAIT_CODE_VERSION`, the host's commit and URL) instead of the
+`STRAIT_ALLOW_HTTP`, `NODE_ENV`, `STRAIT_CODE_VERSION`, the host's commit and URL) instead of the
 environment of the process; `toCloudflareHandler` passes the Worker's `env`.
 
 ## Notification webhooks

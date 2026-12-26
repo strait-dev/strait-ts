@@ -10,8 +10,8 @@ import type { Run } from "../client/_generated/types";
 import type { StraitError } from "../client/errors";
 import type { ClientSettings } from "../client/http";
 import type { RunId } from "../client/ids";
-import { openRunStream } from "../client/sse";
-import { isRunEnded } from "../client/status";
+import { openRunStream, STATUS_CHANGE } from "../client/sse";
+import { ENDED_RUN_STATUSES, isRunEnded } from "../client/status";
 import type { RunStreamMessage } from "../client/types";
 
 const FIRST_PAUSE_MS = 500;
@@ -26,12 +26,16 @@ const isWorthRetrying = ({ code, status }: StraitError): boolean =>
   status === 429 ||
   (status !== undefined && status >= 500 && status !== 501);
 
+const ENDED: ReadonlySet<string | undefined> = new Set(ENDED_RUN_STATUSES);
+
 /** The run has ended: nothing comes after it. */
 const END: unique symbol = Symbol("the run has ended");
 type Item = RunStreamMessage | typeof END;
 
 /** What following one run remembers from one connection to the next. */
 interface Memory {
+  /** The message that said the run has ended, until the run is read for its result. */
+  end: RunStreamMessage | undefined;
   /** Tries in a row that failed. */
   failures: number;
   /** The last status given. */
@@ -44,10 +48,12 @@ interface Memory {
   read: string | undefined;
   /** How long the server asked to wait before the next try. */
   retryAfterMs: number;
+  /** The highest number of a status change: the server may send one twice. */
+  seq: number;
 }
 
 const messageOf = (run: Run, runId: RunId): RunStreamMessage => ({
-  type: "status_change",
+  type: STATUS_CHANGE,
   runId,
   status: run.status,
   ...(run.attempt === undefined ? {} : { attempt: run.attempt }),
@@ -58,6 +64,8 @@ const messageOf = (run: Run, runId: RunId): RunStreamMessage => ({
 /**
  * Gives the messages of a run's stream until the run has ended.
  *
+ * - A message that says the run has ended has no result, so the run is read once, and the last message has both. The
+ *   server does not close the stream then: this does.
  * - The server replays no message, so after each reopen the run is read once, and its status is given when it is not
  *   the last one given. A run that had ended before the first connection has no stream: it is read as well.
  * - Before each reopen there is a pause that doubles, with jitter, and starts again after a message. A `Retry-After`
@@ -102,7 +110,14 @@ export const subscribeEffect = (
     /** The status of the run when it is new, then the end when the run has ended. */
     const itemsOf = (run: Run): readonly Item[] => {
       const items: Item[] =
-        run.status === memory.given ? [] : [messageOf(run, runId)];
+        run.status === memory.given
+          ? []
+          : [
+              {
+                ...(memory.end?.status === run.status ? memory.end : {}),
+                ...messageOf(run, runId),
+              },
+            ];
       memory.given = run.status;
       if (isRunEnded(run.status)) {
         items.push(END);
@@ -114,6 +129,25 @@ export const subscribeEffect = (
       memory.read = run.status;
       return itemsOf(run);
     });
+
+    /** A status change that was not here before. Any other message has no number to go by. */
+    const isFirst = ({ seq, type }: RunStreamMessage): boolean => {
+      if (type !== STATUS_CHANGE || seq === undefined) {
+        return true;
+      }
+      const isNew = seq > memory.seq;
+      memory.seq = Math.max(memory.seq, seq);
+      return isNew;
+    };
+
+    /** Whether the run goes on after this message. The one that ends it is kept for {@link itemsOf}. */
+    const goesOn = (message: RunStreamMessage): boolean => {
+      if (!ENDED.has(message.status)) {
+        return true;
+      }
+      memory.end = message;
+      return false;
+    };
 
     /** A message of the stream, unless the read of the run gave its status already. */
     const isNews = (message: RunStreamMessage): boolean => {
@@ -127,12 +161,15 @@ export const subscribeEffect = (
       return !isRepeated;
     };
 
-    /** The messages of a stream until it ends, then what the run says when the server closed it. */
+    /** The messages of a stream until it or the run ends, then what the run says. */
     const messagesOf = (
       stream: Stream.Stream<RunStreamMessage, StraitError>
     ): Stream.Stream<Item, StraitError> => {
       let hasDropped = false;
-      return Stream.filter(stream, isNews).pipe(
+      return stream.pipe(
+        Stream.filter(isFirst),
+        Stream.takeWhile(goesOn),
+        Stream.filter(isNews),
         // It dropped: the next connection says what was missed.
         Stream.catchTag("StraitError", () => {
           hasDropped = true;
@@ -142,7 +179,7 @@ export const subscribeEffect = (
           Stream.suspend(() =>
             hasDropped
               ? Stream.empty
-              : // Mostly the server closes the stream because the run has ended.
+              : // The run has ended, or the server closed a stream that was open for long.
                 Stream.unwrap(
                   readRun.pipe(
                     Effect.map(Stream.fromIterable),
@@ -185,12 +222,14 @@ export const subscribeEffect = (
 
   return Stream.suspend(() =>
     follow({
+      end: undefined,
       failures: 0,
       given: undefined,
       opened: false,
       pauses: 0,
       read: undefined,
       retryAfterMs: 0,
+      seq: Number.NEGATIVE_INFINITY,
     }).pipe(
       Stream.forever,
       Stream.takeWhile((item): item is RunStreamMessage => item !== END)

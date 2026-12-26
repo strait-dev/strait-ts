@@ -632,6 +632,7 @@ describe("SDK-076: failed results", () => {
     const result = await stream.next("taskResult");
     expect(result.status).toBe("failed");
     expect(result.errorMessage).toContain("signature");
+    expect(result.errorMessage).toContain("endpoint_signing_secret");
     expect(ran).toBe(false);
   });
 });

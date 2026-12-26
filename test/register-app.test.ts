@@ -4,7 +4,7 @@
  * alone.
  */
 import { describe, expect, test } from "bun:test";
-import { Effect, Layer, Schema } from "effect";
+import { ConfigProvider, Effect, Layer, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
 import { makeClient } from "../src/client/client";
@@ -685,6 +685,59 @@ describe("register: a worker", () => {
       expect(again.jobs[0]?.status).toBe("unchanged");
       expect(strait.writes()).toHaveLength(1);
     });
+  });
+
+  test("[env-secret] a new job gets STRAIT_SIGNING_SECRET, which the worker checks with, unless signingSecret says another", async () => {
+    const before = process.env.STRAIT_SIGNING_SECRET;
+    process.env.STRAIT_SIGNING_SECRET = SECRET;
+    try {
+      const inEffect: Go = ({ url }, given, options) =>
+        Effect.runPromise(
+          Effect.flatMap(makeClient(config(url)), (client) =>
+            registerEffect(client, given, options)
+          ).pipe(
+            Effect.provide(
+              Layer.mergeAll(
+                FetchHttpClient.layer,
+                SecureRandom.layerWebCrypto,
+                ConfigProvider.layer(
+                  ConfigProvider.fromEnvRecord({
+                    STRAIT_SIGNING_SECRET: SECRET,
+                  })
+                )
+              )
+            )
+          )
+        );
+      for (const register_ of [go, inEffect]) {
+        // biome-ignore lint/performance/noAwaitInLoops: the clients share the variable
+        await withStrait(async (strait) => {
+          await register_(strait, jobsOnly(charge), worker);
+          await register_(strait, jobsOnly(sync), {
+            ...worker,
+            signingSecret: `${SECRET}_given`,
+          });
+          expect(
+            written(strait, "create-job").map(
+              (body) =>
+                (body as Record<string, unknown>).endpoint_signing_secret
+            )
+          ).toEqual([SECRET, `${SECRET}_given`]);
+        });
+      }
+      await withStrait(async (strait) => {
+        await go(strait, jobsOnly(charge), { url: URL_OF });
+        expect(written(strait, "create-job")).toMatchObject([
+          { endpoint_signing_secret: SECRET },
+        ]);
+      });
+    } finally {
+      if (before === undefined) {
+        delete process.env.STRAIT_SIGNING_SECRET;
+      } else {
+        process.env.STRAIT_SIGNING_SECRET = before;
+      }
+    }
   });
 
   test("a workflow whose worker never connected is named, after the rest is registered; then it works", async () => {

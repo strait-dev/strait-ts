@@ -59,7 +59,7 @@ This route is not the one of `serve()`: Strait calls that one, with a signature,
 | `origins` | none | Other origins that may call the route, such as `https://www.example.com`. |
 | `maxBodyBytes` | `262144` | The longest body of a trigger. A longer one is answered 413. |
 | `logger` | the console, from `"info"` | Where the reasons go that the browser is not told. |
-| `apiKey`, `apiUrl`, `fetch` | `STRAIT_API_KEY`, `STRAIT_API_URL` | As for `createClient`. |
+| `apiKey`, `apiUrl`, `allowHttp`, `fetch` | `STRAIT_API_KEY`, `STRAIT_API_URL`, `STRAIT_ALLOW_HTTP` | As for `createClient`. |
 
 ### What `authorize` gets
 

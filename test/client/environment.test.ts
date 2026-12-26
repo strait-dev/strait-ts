@@ -16,7 +16,12 @@ import { clientLayer, StraitClient } from "../../src/client/layer";
 import type { CreateClientOptions } from "../../src/client/promise";
 import { createClient } from "../../src/client/promise";
 
-const NAMES = ["STRAIT_API_KEY", "STRAIT_API_URL", "STRAIT_BASE_URL"] as const;
+const NAMES = [
+  "STRAIT_ALLOW_HTTP",
+  "STRAIT_API_KEY",
+  "STRAIT_API_URL",
+  "STRAIT_BASE_URL",
+] as const;
 type Env = Partial<Record<(typeof NAMES)[number], string>>;
 
 const before = new Map(NAMES.map((name) => [name, process.env[name]]));
@@ -152,7 +157,37 @@ for (const [flavor, send] of FLAVORS) {
         field: "apiUrl",
       });
       expect(String(error)).toContain("STRAIT_API_URL");
+      expect(String(error)).toContain("STRAIT_ALLOW_HTTP=true");
+      expect(String(error)).toContain("allowHttp: true");
       expect(String(error)).not.toContain(KEY);
+    });
+
+    test("[allow-http] plain http to another host needs allowHttp or STRAIT_ALLOW_HTTP, and the option wins", async () => {
+      const env = { STRAIT_API_KEY: KEY, STRAIT_API_URL: "http://strait:8080" };
+      const url = "http://strait:8080/v2/runs";
+      expect((await urlWith(env, { allowHttp: true }))?.url).toBe(url);
+      for (const yes of ["true", " TRUE ", "1"]) {
+        // biome-ignore lint/performance/noAwaitInLoops: one environment after the other
+        const sent = await urlWith({ ...env, STRAIT_ALLOW_HTTP: yes });
+        expect(sent?.url).toBe(url);
+      }
+      for (const [no, options] of [
+        ["false", {}],
+        ["0", {}],
+        [" ", {}],
+        ["yes please", {}],
+        ["true", { allowHttp: false }],
+      ] as const) {
+        // biome-ignore lint/performance/noAwaitInLoops: one environment after the other
+        const error = await send(
+          { ...env, STRAIT_ALLOW_HTTP: no },
+          options
+        ).then(
+          () => undefined,
+          (thrown: unknown) => thrown
+        );
+        expect(error).toMatchObject({ field: "apiUrl" });
+      }
     });
   });
 }

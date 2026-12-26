@@ -29,6 +29,7 @@ export interface AnyCall {
 /** The options, with nothing said of their types: JavaScript may pass anything. */
 interface AnyOptions {
   readonly allow?: unknown;
+  readonly allowHttp?: boolean | undefined;
   readonly apiKey?: string | undefined;
   readonly apiUrl?: string | undefined;
   readonly authorize?: unknown;
@@ -139,6 +140,7 @@ export const configOf = Effect.fn("strait.browserRoute.config")(function* (
     );
   }
   const settings = yield* resolveSettings({
+    allowHttp: given.allowHttp,
     ...(given.apiKey === undefined ? {} : { apiKey: given.apiKey }),
     ...(given.apiUrl === undefined ? {} : { apiUrl: given.apiUrl }),
   });

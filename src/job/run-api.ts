@@ -127,6 +127,11 @@ export interface RunApiShape {
  * ```
  */
 export interface HttpRunApiOptions {
+  /**
+   * Allows plain `http://` for a host that is not local, such as `http://strait:8080` in a private network. The run
+   * token then travels without encryption. Default: `STRAIT_ALLOW_HTTP`, else `false`.
+   */
+  readonly allowHttp?: boolean | undefined;
   /** The URL of the Strait API. */
   readonly apiUrl: string;
   /** The run. */
@@ -221,6 +226,7 @@ export const makeHttpRunApi = Effect.fn("makeHttpRunApi")(function* (
     );
   }
   const settings = yield* resolveSettings({
+    allowHttp: options.allowHttp,
     apiUrl: options.apiUrl,
     apiKey: options.runToken,
     timeout: options.timeout,

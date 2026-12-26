@@ -33,6 +33,25 @@ export type {
 } from "./types";
 
 /**
+ * `register`, with the variables it reads taken from `env` when that is given.
+ *
+ * @internal
+ */
+export const registerIn = (
+  env: Readonly<Record<string, unknown>> | undefined,
+  client: RegistrationPromiseClient,
+  app: AnyApp,
+  options: RegisterOptions,
+  caller: ReturnType<typeof callerOf>
+): Promise<RegisterResult> =>
+  runPromise(
+    withDigest(registerWith(apiOfPromises(client), app, options)).pipe(
+      Effect.provideService(ConfigProvider.ConfigProvider, environmentOf(env))
+    ),
+    caller
+  );
+
+/**
  * Brings Strait in line with an app: its jobs, workflows, settings and schedules. Run it after each deploy, with `url`
  * for an app behind `serve()` or `worker: true` for one on a worker.
  *
@@ -59,15 +78,7 @@ export const register = (
   app: AnyApp,
   options: RegisterOptions
 ): Promise<RegisterResult> =>
-  runPromise(
-    withDigest(registerWith(apiOfPromises(client), app, options)).pipe(
-      Effect.provideService(
-        ConfigProvider.ConfigProvider,
-        environmentOf(undefined)
-      )
-    ),
-    callerOf(register)
-  );
+  registerIn(undefined, client, app, options, callerOf(register));
 
 /**
  * The code version of the running code, the one `serve()`, every runtime and the worker report: the `codeVersion`

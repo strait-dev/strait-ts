@@ -18,10 +18,10 @@ import type { Handler } from "../support/contract-api";
 import {
   answer,
   drop,
-  event,
   failure,
   raw,
   run,
+  statusEvent,
   stream,
   withApi,
 } from "../support/contract-api";
@@ -819,19 +819,13 @@ for (const [flavor, make] of [
     test("its messages carry the decoded output", async () => {
       await withApi(
         {
-          "get-run": () => run("completed", target()),
+          "get-run": () =>
+            run("completed", { ...target(), result: { total: "7" } }),
+          // The server says that the run has ended, without its result, and leaves the stream open.
           "stream-run": () =>
             stream(async (writer) => {
-              const status = { type: "status_change", run_id: "run_1" };
-              await writer.write(event({ ...status, status: "running" }));
-              await writer.write(
-                event({
-                  ...status,
-                  status: "completed",
-                  result: { total: "7" },
-                })
-              );
-              writer.end();
+              await writer.write(statusEvent("running", 1));
+              await writer.write(statusEvent("completed", 2));
             }),
         },
         async (api) => {

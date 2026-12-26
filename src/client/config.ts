@@ -5,34 +5,21 @@
  */
 import { Effect, Option, Redacted, Schema } from "effect";
 import { readDuration } from "../duration";
+import { ALLOW_HTTP_HINT, isSafeAddress } from "../plain-http";
 import { renamedOption } from "../renamed";
-import { apiUrlFromEnv, envString } from "../strait-env";
+import { allowHttpFromEnv, apiUrlFromEnv, envString } from "../strait-env";
 import { isBrowser } from "./browser";
 import type { StraitError } from "./errors";
 import { straitError } from "./errors";
 import type { ClientSettings } from "./http";
 import type { ClientOptions } from "./types";
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
-const isAllowedUrl = (value: string): boolean => {
-  if (!URL.canParse(value)) {
-    return false;
-  }
-  const url = new URL(value);
-  return (
-    url.protocol === "https:" ||
-    (url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname))
-  );
-};
-
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 const Options = Schema.Struct({
   apiUrl: Schema.String.check(
-    Schema.makeFilter(isAllowedUrl, {
-      message:
-        "must be an https:// URL (http:// only for localhost), such as https://api.strait.dev",
+    Schema.makeFilter((value: string) => URL.canParse(value), {
+      message: "must be an https:// URL, such as https://api.strait.dev",
     })
   ),
   apiKey: Schema.optional(
@@ -75,7 +62,11 @@ const pageAccess = Effect.fnUntraced(function* (options: ClientOptions) {
       "The client has no apiUrl. A browser has no environment variables: set apiUrl to a route of your server that adds the API key"
     );
   }
-  return { apiKey: undefined, apiUrl: options.apiUrl };
+  return {
+    allowHttp: options.allowHttp === true,
+    apiKey: undefined,
+    apiUrl: options.apiUrl,
+  };
 });
 
 /** The key and the URL of the options, else those of `STRAIT_API_KEY` and `STRAIT_API_URL`. */
@@ -96,7 +87,11 @@ const serverAccess = Effect.fnUntraced(
         "The apiKey option of the client is empty. Pass an API key, or leave apiKey out and set STRAIT_API_KEY"
       );
     }
-    return { apiKey, apiUrl: options.apiUrl ?? (yield* apiUrlFromEnv) };
+    return {
+      allowHttp: options.allowHttp ?? (yield* allowHttpFromEnv),
+      apiKey,
+      apiUrl: options.apiUrl ?? (yield* apiUrlFromEnv),
+    };
   },
   Effect.catchTag("ConfigError", (error) =>
     Effect.fail(
@@ -137,24 +132,31 @@ export const resolveSettings = Effect.fn("resolveSettings")(function* (
   const access = yield* isBrowser()
     ? pageAccess(options)
     : serverAccess(options);
-  const decoded = yield* decodeOptions({ ...options, ...access }).pipe(
+  const { allowHttp, ...given } = access;
+  const variable =
+    options.apiUrl === undefined
+      ? " The value comes from STRAIT_API_URL or STRAIT_BASE_URL"
+      : "";
+  const decoded = yield* decodeOptions({ ...options, ...given }).pipe(
     Effect.mapError((error) => {
       const text =
         access.apiKey === undefined
           ? error.message
           : error.message.replaceAll(access.apiKey, "<redacted>");
       const field = firstPath(error);
-      const variable =
-        field === "apiUrl" && options.apiUrl === undefined
-          ? " The value comes from STRAIT_API_URL or STRAIT_BASE_URL"
-          : "";
       return straitError(
         "strait.invalid_config",
-        `The client options are not valid: ${text}${variable}`,
+        `The client options are not valid: ${text}${field === "apiUrl" ? variable : ""}`,
         { field }
       );
     })
   );
+  if (!isSafeAddress(new URL(decoded.apiUrl), allowHttp)) {
+    return yield* invalidConfig(
+      "apiUrl",
+      `The client options are not valid: apiUrl must be an https:// URL, such as https://api.strait.dev. ${ALLOW_HTTP_HINT}.${variable}`
+    );
+  }
   const settings: ClientSettings = {
     apiUrl: decoded.apiUrl.replace(TRAILING_SLASHES, ""),
     token:

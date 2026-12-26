@@ -218,6 +218,8 @@ const secretsNow = (
   deps: JobCallDeps
 ): readonly string[] => [assignment.runTokenJwt, ...deps.knownSecrets()];
 
+const SECRET_OF_JOB =
+  ". When the job was made with another secret, give Strait this one: client.jobs.update({ path: { job_id }, body: { endpoint_signing_secret } })";
 const ENCODER = new TextEncoder();
 const DECODER = new TextDecoder();
 const JsonText = Schema.fromJsonString(Schema.Json);
@@ -366,7 +368,7 @@ const callJob = Effect.fn("callJob")(function* (
     Effect.mapError((refusal) =>
       failed(
         refusal.code,
-        `The signature of the call was refused (${refusal.code}). ${refusal.message} On a worker the secret is the signingSecret option or STRAIT_SIGNING_SECRET`,
+        `The signature of the call was refused (${refusal.code}). ${refusal.message} On a worker the secret is the signingSecret option or STRAIT_SIGNING_SECRET${refusal.reason === "bad_signature" ? SECRET_OF_JOB : ""}`,
         true
       )
     )

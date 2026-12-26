@@ -29,7 +29,7 @@ const CanonicalJson = Schema.fromJsonString(Schema.Unknown);
 const encodeCanonical = Schema.encodeEffect(CanonicalJson);
 
 /** A variable that is set and not blank, trimmed. One that cannot be read is one that is not set. */
-const setVariable = Effect.fnUntraced(
+export const setVariable = Effect.fnUntraced(
   function* (name: string) {
     const value = yield* Config.option(Config.String(name));
     return Option.filter(

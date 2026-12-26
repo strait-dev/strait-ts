@@ -11,6 +11,7 @@ import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { createGrpcTransport } from "@connectrpc/connect-node";
 import type { Cause } from "effect";
 import { Effect, Layer, Queue, Redacted, Result, Stream } from "effect";
+import { ALLOW_HTTP_HINT, isLocal, isSafeAddress } from "../plain-http";
 import type { WorkerMessage } from "./_generated/worker/v1/worker_pb";
 import {
   ErrorDetailSchema,
@@ -23,8 +24,6 @@ import type { GatewayStream } from "./link";
 import { GatewayClosed, GatewayLink } from "./link";
 import { networkReason } from "./reasons";
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
-
 const HAS_SCHEME = /^[a-z]+:\/\//iu;
 const HAS_HTTPS = /^https:\/\//iu;
 const CAMEL_BOUNDARY = /(?<lower>[a-z])(?<upper>[A-Z])/gu;
@@ -32,10 +31,12 @@ const CAMEL_BOUNDARY = /(?<lower>[a-z])(?<upper>[A-Z])/gu;
 /**
  * Reads a worker address such as `grpc.strait.dev:443`, `https://grpc.strait.dev` or, for a local
  * server, `localhost:50051`. A plain `http://` address is accepted only for a local host, because the
- * stream carries the API key.
+ * stream carries the API key; with `allowHttp` it is accepted for any host. A bare host that is not local always gets
+ * `https://`.
  */
 export const parseWorkerAddress = (
-  address: string
+  address: string,
+  allowHttp = false
 ): Result.Result<string, WorkerError> => {
   const trimmed = address.trim();
   const withScheme = HAS_SCHEME.test(trimmed) ? trimmed : `https://${trimmed}`;
@@ -50,19 +51,18 @@ export const parseWorkerAddress = (
       )
     );
   }
-  const local = LOCAL_HOSTS.has(url.hostname);
   if (url.protocol === "https:") {
     // A bare local address is a dev server, which speaks plain HTTP/2.
-    const plain = local && !HAS_HTTPS.test(trimmed);
+    const plain = isLocal(url) && !HAS_HTTPS.test(trimmed);
     return Result.succeed(plain ? `http://${url.host}` : `https://${url.host}`);
   }
-  if (url.protocol === "http:" && local) {
+  if (isSafeAddress(url, allowHttp)) {
     return Result.succeed(`http://${url.host}`);
   }
   return Result.fail(
     configError(
       `The worker address uses ${url.protocol} for a host that is not local`,
-      "Use an https:// address in STRAIT_WORKER_ADDR, or the address option; plain http:// is only for localhost"
+      `Use an https:// address in STRAIT_WORKER_ADDR, or the address option. ${ALLOW_HTTP_HINT}`
     )
   );
 };
@@ -157,12 +157,14 @@ export const makeConnectLink = (
  */
 export const connectGatewayLink = (options: {
   readonly address: string;
+  /** Allows an `http://` address for a host that is not local. The API key then travels without encryption. */
+  readonly allowHttp?: boolean | undefined;
   readonly apiKey: Redacted.Redacted<string>;
 }): Layer.Layer<GatewayLink, WorkerError> =>
   Layer.effect(
     GatewayLink,
     Effect.map(
-      Effect.fromResult(parseWorkerAddress(options.address)),
+      Effect.fromResult(parseWorkerAddress(options.address, options.allowHttp)),
       (baseUrl) =>
         makeConnectLink({
           transport: createGrpcTransport({ baseUrl, ...PING }),

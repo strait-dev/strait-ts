@@ -8,6 +8,7 @@ import { Effect } from "effect";
 
 import type { Duration, DurationRange } from "../duration";
 import { LONGEST_TIMER_MS, readDuration } from "../duration";
+import { ALLOW_HTTP_HINT, isSafeAddress } from "../plain-http";
 import { renamedOption } from "../renamed";
 import type { WorkerError } from "./errors";
 import { configError } from "./errors";
@@ -15,7 +16,6 @@ import type { ReconnectConfig } from "./reconnect";
 import type { ReconnectCurve } from "./worker";
 import { DEFAULT_RECONNECT } from "./worker";
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const HEADER_TEXT = /^[\u0021-\u007e]+$/u;
 
 /** Refuses the names the options had before 0.8.0, which would be ignored in silence. */
@@ -49,18 +49,17 @@ const urlOf = (text: string): URL | undefined => {
   }
 };
 
-/** Checks the URL of the REST API: https, or http for a local server, as the run token goes there. */
+/** Checks the URL of the REST API, as the run token goes there: see {@link isSafeAddress}. */
 export const checkApiUrl = (
-  apiUrl: string
+  apiUrl: string,
+  allowHttp: boolean
 ): Effect.Effect<string, WorkerError> => {
   const url = urlOf(apiUrl);
-  const fix =
-    "Set STRAIT_API_URL or STRAIT_BASE_URL, or the apiUrl option, to an https:// URL such as https://api.strait.dev; plain http:// is only for localhost";
+  const fix = `Set STRAIT_API_URL or STRAIT_BASE_URL, or the apiUrl option, to an https:// URL such as https://api.strait.dev. ${ALLOW_HTTP_HINT}`;
   if (url === undefined) {
     return Effect.fail(configError("The API URL is not a URL", fix));
   }
-  return url.protocol === "https:" ||
-    (url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname))
+  return isSafeAddress(url, allowHttp)
     ? Effect.succeed(apiUrl)
     : Effect.fail(
         configError(

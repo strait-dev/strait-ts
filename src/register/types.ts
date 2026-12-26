@@ -70,7 +70,7 @@ export interface RegisterServeOptions extends RegisterShared {
   /**
    * The secret that `serve()` checks the calls of Strait with, 32 to 4096 characters. `register` needs it when
    * something is new in Strait, and sends it with a job that is created and with workflows that are registered. A job
-   * that exists keeps its secret: rotate it with `client.jobs.updateEndpoint`.
+   * that exists keeps its secret: change it with `client.jobs.update`. Default: `STRAIT_SIGNING_SECRET`.
    */
   readonly signingSecret?: string | undefined;
   /** The public URL of the `serve()` handler. Each job is called at it with `?strait_job=<slug>`. */
@@ -92,7 +92,11 @@ export interface RegisterServeOptions extends RegisterShared {
 export interface RegisterWorkerOptions extends RegisterShared {
   readonly activate?: OnlyWithUrlTheWorkerSendsItItself | undefined;
   readonly codeVersion?: OnlyWithUrlTheWorkerSendsItItself | undefined;
-  /** The secret that the worker checks its jobs with, when it has one. Sent with a job that is created. */
+  /**
+   * The secret that the worker checks its jobs with. Sent with a job that is created; one that exists keeps its secret.
+   * Default: `STRAIT_SIGNING_SECRET`, as for the worker. With neither, Strait makes a secret that nobody sees, and the
+   * worker must run without one.
+   */
   readonly signingSecret?: string | undefined;
   readonly url?: PassUrlForServeOrWorkerNotBoth | undefined;
   /** The app runs on a worker. */
