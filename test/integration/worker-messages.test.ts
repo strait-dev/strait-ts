@@ -81,4 +81,52 @@ describe.skipIf(!live)("the messages of a run on a real server", () => {
       await worker.closed;
     }
   }, 40_000);
+
+  test("a retry on a worker gets the checkpoint and the error of the attempt before", async () => {
+    const job = defineJob(
+      {
+        slug: "live-checkpoint",
+        input: Schema.Struct({}),
+        output: Schema.Struct({
+          attempt: Schema.Number,
+          checkpoint: Schema.Json,
+          error: Schema.String,
+          hasTime: Schema.Boolean,
+        }),
+        retry: { maxAttempts: 2, initialDelay: "1s" },
+      },
+      async (_input, ctx) => {
+        if (ctx.attempt === 1) {
+          await ctx.checkpoint({ page: 7 });
+          throw new Error("no stock");
+        }
+        return {
+          attempt: ctx.attempt,
+          checkpoint: { ...(ctx.lastCheckpoint as { page: number }) },
+          error: ctx.previousError ?? "none",
+          hasTime: !Number.isNaN(Date.parse(ctx.lastCheckpointAt ?? "none")),
+        };
+      }
+    );
+    await register(client, defineApp({ jobs: [job] }), { worker: true });
+    const worker = createWorker({
+      address: ADDRESS,
+      apiKey: API_KEY,
+      apiUrl: API_URL,
+      jobs: [job],
+    });
+    try {
+      await worker.start();
+      const run = await client.trigger(job, {});
+      expect(await run.output({ timeout: "30s" })).toEqual({
+        attempt: 2,
+        checkpoint: { page: 7 },
+        error: expect.stringContaining("no stock"),
+        hasTime: true,
+      });
+    } finally {
+      await worker.drain();
+      await worker.closed;
+    }
+  }, 40_000);
 });

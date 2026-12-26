@@ -12,6 +12,7 @@ import { TestClock } from "effect/testing";
 import spec from "../../contracts/openapi.json";
 import { makeClient } from "../../src/client/client";
 import { JobId, RunId } from "../../src/client/ids";
+import { createClient } from "../../src/client/promise";
 import { ENDED_RUN_STATUSES } from "../../src/client/status";
 import type { ContractApi, Handler } from "../support/contract-api";
 import {
@@ -832,7 +833,6 @@ describe("subscribe while the API is away", () => {
 
 describe("paginate of the Promise client", () => {
   test("an error of the caller's own list function is a StraitError with its text", async () => {
-    const { createClient } = await import("../../src/client/promise");
     const strait = createClient({
       apiUrl: "http://127.0.0.1:1",
       apiKey: API_KEY,
@@ -844,6 +844,34 @@ describe("paginate of the Promise client", () => {
     );
     expect(error.code).toBe("strait.transport");
     expect(error.message).toContain("my list is broken");
+  });
+
+  test("takes the filters of the list, with their types, and sends them with each page", async () => {
+    const api = await start({
+      "list-runs": (_, count) =>
+        count === 0
+          ? page(["r1"], { has_more: true, next_cursor: "c_2" })
+          : page(["r2"]),
+    });
+    const options = { apiUrl: api.url, apiKey: API_KEY };
+    const { runs, paginate } = createClient(options);
+    const query = { status: "failed" };
+    const ids: string[] = [];
+    for await (const { id } of paginate(runs.list, { query })) {
+      ids.push(id);
+    }
+    expect(ids).toEqual(["r1", "r2"]);
+    expect(api.seen.map((call) => call.query)).toEqual([
+      { status: "failed" },
+      { status: "failed", cursor: "c_2" },
+    ]);
+    // @ts-expect-error no list of runs has this filter
+    const wrong = () => paginate(runs.list, { query: { colour: "red" } });
+    // The Effect client takes the same.
+    const inEffect = Effect.map(makeClient(options), (client) =>
+      client.paginate(client.runs.list, { query: { status: "failed" } })
+    );
+    expect([wrong, inEffect]).toHaveLength(2);
   });
 
   test("a dropped page is asked for again", async () => {

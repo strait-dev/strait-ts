@@ -1,5 +1,17 @@
 # @strait/ts
 
+## 0.8.2
+
+Fixes from the first full tests with the Strait v2 server. Nothing to change in your code.
+
+- `run.messages()` and `client.subscribe` end when the run ends. They read a field that the server does not send, so a loop over them saw no status and waited for ever. The last message has the output, as before. A status change that the server sends twice is given once.
+- A retry of a job on a worker gets `ctx.lastCheckpoint`, `ctx.lastCheckpointAt` and `ctx.previousError`, as behind `serve()`. They were always empty there. It needs a Strait server of 2026-12-26 or later.
+- `register` uses `STRAIT_SIGNING_SECRET` when you pass no `signingSecret`, as `serve()` and the worker do. Before, Strait made a secret for the new jobs of a worker that the worker did not know, so it refused each run. A job that exists keeps its secret: `docs/register.md` says how to change it.
+- A call whose idempotency key is still being processed waits for that request and gets its answer. It failed with `conflict` when a slow request was sent again.
+- New option `allowHttp`, and `STRAIT_ALLOW_HTTP=true`, for a self-hosted Strait on plain `http://` in a private network. It stays refused without them.
+- `client.paginate(client.runs.list, { query: { status: "failed" } })` compiles: it took no filter but `cursor`.
+- A worker with only workflows tells Strait that it runs no jobs, so it gets none.
+
 ## 0.8.1
 
 Two fixes for a worker whose code does not follow `ctx.signal`. Nothing to change in your code.

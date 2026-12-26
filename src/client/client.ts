@@ -49,9 +49,9 @@ import type {
  */
 export interface EffectHelpers {
   /** Every item of a list operation, page after page. */
-  readonly paginate: <I extends PagedInput, T>(
+  readonly paginate: <I extends PagedInput | undefined, T>(
     list: (input: I) => Effect.Effect<Page<T>, StraitError>,
-    input?: I
+    input?: NoInfer<I>
   ) => Stream.Stream<T, StraitError>;
   /**
    * The messages of a run's stream until the run has ended. It connects again after a drop, and fails after 10 tries
@@ -171,7 +171,10 @@ export const clientFromSettings = (
   ) as unknown as EffectDomains;
   const getRun = domains.runs.get;
   const helpers: EffectHelpers = {
-    paginate: (list, input) => paginateEffect(list, input),
+    paginate: <I extends PagedInput | undefined, T>(
+      list: (input: I) => Effect.Effect<Page<T>, StraitError>,
+      input?: NoInfer<I>
+    ) => paginateEffect<I, T, never>(list, input),
     waitForRun: (runId, options) => waitForRunEffect(getRun, runId, options),
     triggerAndWait: (input, options) =>
       triggerAndWaitEffect(domains.jobs.trigger, getRun, input, options),

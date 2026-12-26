@@ -1562,7 +1562,7 @@ export const CreateScheduleRequest: Schema.Codec<T.CreateScheduleRequest, unknow
    */
   cron: Schema.String,
   /**
-   * Unique among the schedules of the target.
+   * Unique among the schedules of the target. The start code: is for the schedules that your code declares: a sync deletes one that the code does not have.
    */
   name: Schema.String,
   /**
@@ -3873,6 +3873,10 @@ export const ScheduleResponse: Schema.Codec<T.ScheduleResponse, unknown> = Schem
   created_by: Schema.optional(Schema.String),
   cron: Schema.String,
   /**
+   * True for a schedule that your code declares: its name starts with code:. A deploy that registers the code sets its cron, time zone, overlap policy and payload again. It leaves a pause as it is.
+   */
+  declared_in_code: Schema.Boolean,
+  /**
    * The environment of the target. Absent for a target of the whole project.
    */
   environment_id: Schema.optional(Ids.EnvironmentId),
@@ -5866,11 +5870,35 @@ export const SyncEndpointRequest: Schema.Codec<T.SyncEndpointRequest, unknown> =
  * The schema of {@link T.SyncedItem}.
  */
 export const SyncedItem: Schema.Codec<T.SyncedItem, unknown> = Schema.Struct({
+  /**
+   * The fields of an updated job that changed.
+   */
+  changed_fields: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
   slug: Schema.String,
   /**
-   * created: a new code version or job. updated: a known code version made current again or moved, or a job whose address, schemas or secret changed. unchanged: nothing.
+   * created: a new code version or job. updated: a known code version made current again or moved, or a job whose address, schemas, settings or secret changed. unchanged: nothing.
    */
   status: Schema.Literals(["created", "updated", "unchanged"]),
+});
+
+/**
+ * The schema of {@link T.SyncedSchedule}.
+ */
+export const SyncedSchedule: Schema.Codec<T.SyncedSchedule, unknown> = Schema.Struct({
+  /**
+   * The fields of an updated schedule that changed.
+   */
+  changed_fields: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+  /**
+   * The name of the schedule in Strait. It starts with code:.
+   */
+  name: Schema.String,
+  /**
+   * deleted: the code has the schedule no more.
+   */
+  status: Schema.Literals(["created", "updated", "unchanged", "deleted"]),
+  target_kind: Schema.Literals(["job", "workflow"]),
+  target_slug: Schema.String,
 });
 
 /**
@@ -5893,6 +5921,10 @@ export const SyncEndpointResponse: Schema.Codec<T.SyncEndpointResponse, unknown>
    * The address of this one build, which the code version and the jobs are registered at. Absent when the host of the endpoint gives none.
    */
   per_build_url: Schema.optional(Schema.String),
+  /**
+   * One entry for each schedule the code declares for its jobs and workflows, and one for each that left the code.
+   */
+  schedules: Schema.NullOr(Schema.Array(SyncedSchedule)),
   /**
    * created when a code version is new for the environment, updated when the sync changed something else, unchanged when it changed nothing.
    */

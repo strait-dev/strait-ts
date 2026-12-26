@@ -1,5 +1,5 @@
 /**
- * The list of names that every Strait SDK shares, `sdk-names.json`, against what this SDK exports: each word of the list,
+ * The list of names that every Strait SDK shares, `contracts/protocol/sdk/names.json` of the server, against what this SDK exports: each word of the list,
  * its arguments and its options in camelCase, compared in both directions. An extra name fails, and so does a missing
  * one.
  *
@@ -7,8 +7,8 @@
  * add a public name, add it to the list when another language needs it too, and here when not.
  */
 import { describe, expect, test } from "bun:test";
+import list from "../../contracts/protocol/sdk/names.json";
 import { SDK_ERROR_CODES } from "../../src/index";
-import list from "./sdk-names.json";
 import type { Entry, Name } from "./surface";
 import { membersOf, valuesOf } from "./surface";
 

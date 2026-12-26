@@ -786,6 +786,9 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
         name: config.name,
         queues: [...config.queues],
         jobSlugs: [...config.jobs.keys()],
+        // No slugs alone means every job of the queues. A call of a tool comes as a job, so a worker with tools
+        // does not say that it has none.
+        noJobs: config.jobs.size === 0 && config.tools.size === 0,
         sdkVersion: config.sdkVersion,
         sdkLanguage: SDK_LANGUAGE,
         hostname: config.hostname,

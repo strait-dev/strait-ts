@@ -93,9 +93,9 @@ export interface StraitClient<A extends AnyApp | undefined = undefined>
    * }
    * ```
    */
-  readonly paginate: <I extends PagedInput, T>(
+  readonly paginate: <I extends PagedInput | undefined, T>(
     list: (input: I) => Promise<Page<T>>,
-    input?: I
+    input?: NoInfer<I>
   ) => AsyncIterable<T>;
   /**
    * The messages of a run's stream, until the run has ended.
@@ -302,9 +302,12 @@ export const createClient = <A extends AnyApp | undefined = undefined>(
     StraitClient,
     keyof PromiseDomains | keyof TypedCalls<A>
   > = {
-    paginate: (list, input) =>
+    paginate: <I extends PagedInput | undefined, T>(
+      list: (input: I) => Promise<Page<T>>,
+      input?: NoInfer<I>
+    ) =>
       iterate(
-        client.paginate((page) => fromPromise(() => list(page)), input),
+        client.paginate<I, T>((page) => fromPromise(() => list(page)), input),
         callerOf(helpers.paginate)
       ),
     waitForRun: (runId, waitOptions) =>

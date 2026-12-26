@@ -204,7 +204,7 @@ ends with `strait.workflow_not_registered`, which names the workflow. A dry run 
 ### `register` and `strait sync`
 
 The CLI asks a deploy what it runs with the [describe call](./serve.md#the-describe-call), which has the schemas, the
-settings of each job and the schedules. `strait sync` and `strait deploy` bring all of them in line, by the same rules as
+settings of each job and the schedules. `strait sync` brings all of them in line, by the same rules as
 `register`: a setting that the code leaves out is not touched, and only schedules of the code are changed or deleted. Use
 one of the two for an app behind `serve()`. An app on a worker has no describe call: use `register`.
 

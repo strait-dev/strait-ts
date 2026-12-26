@@ -1,7 +1,7 @@
 # One set of names for every SDK
 
-Strait will have SDKs in TypeScript, Go, Python, Ruby and Rust. They share the words of `GLOSSARY.md`, the order of
-arguments, the behavior and the error codes, and differ only in case: `wait_for_event` is `waitForEvent` here and
+Strait will have SDKs in TypeScript, Go, Python, Ruby and Rust. They share the words of
+`contracts/protocol/sdk/GLOSSARY.md`, the order of arguments, the behavior and the error codes, and differ only in case: `wait_for_event` is `waitForEvent` here and
 `WaitForEvent` in Go. The alternative was to let each SDK pick the names its community likes. We gave that up, so that one
 page of docs, one support answer and one coding agent work for all of them.
 

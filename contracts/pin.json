@@ -1,17 +1,32 @@
 {
   "$comment": "Written by bun run sync:contracts --update <sha>. Never edit by hand; bun run check:contracts verifies it.",
   "repository": "strait-dev/strait",
-  "commit": "fad40ec836c6f381d81aeff432ffe5804727260a",
+  "commit": "6e4ff3aed2680128a8576607895e061becde9ac3",
   "files": [
     {
       "path": "openapi.json",
       "upstream": "apps/docs/api-reference/openapi.json",
-      "sha256": "b3dc09c40ffa308b3df109d144dda313aaeb75044669c2b7ad6bdf2a2c165245"
+      "sha256": "b4e712b2a828dc292c3457863d2c7d6f4411511c637e687685bb587c694eb873"
     },
     {
       "path": "proto/worker/v1/worker.proto",
       "upstream": "apps/strait/proto/worker/v1/worker.proto",
-      "sha256": "fd86827195020f826cf677918710a8316e3a064c9913e04992e4e2f6b450a703"
+      "sha256": "7307f510f428d38577238c9acd2744123afdb90f34d5dbbc8bc705454bd642a8"
+    },
+    {
+      "path": "protocol/sdk/GLOSSARY.md",
+      "upstream": "apps/strait/protocol/sdk/GLOSSARY.md",
+      "sha256": "2b80819d8803fc7a512822d7dc3cd0cef569e8562270d655dc86826b8b153a21"
+    },
+    {
+      "path": "protocol/sdk/README.md",
+      "upstream": "apps/strait/protocol/sdk/README.md",
+      "sha256": "2b31b84485c7cd14c80d035187d4b2e237c85b2f949f56a70cbc1a0738b4af4f"
+    },
+    {
+      "path": "protocol/sdk/names.json",
+      "upstream": "apps/strait/protocol/sdk/names.json",
+      "sha256": "0477e50514b893d05d796604b8c30735da73f14e843649f0d43fdfd4b0fb2f72"
     },
     {
       "path": "protocol/shapes.json",
@@ -21,7 +36,7 @@
     {
       "path": "protocol/worker/v1/README.md",
       "upstream": "apps/strait/protocol/worker/v1/README.md",
-      "sha256": "75d3798ea4d6a9493e4ab61c1f3b5d4d4cd230c263617e99df3018057a7d1e1c"
+      "sha256": "7d6cca3ac2a562930ad049aeb81cb3a47fa9a5b2accfb1130338778a60e03f76"
     },
     {
       "path": "protocol/worker/v1/examples/01-job-run.json",
@@ -76,12 +91,17 @@
     {
       "path": "protocol/worker/v1/examples/11-not-in-use-yet.json",
       "upstream": "apps/strait/protocol/worker/v1/examples/11-not-in-use-yet.json",
-      "sha256": "69ea4dc4801f11d9aa50f30223d6b55c70cafdf892afe66f92355266db9f3b28"
+      "sha256": "aa1195b06a3b3d5605ef43bf861224093f14bcb12d456f877766b5701b366ad8"
+    },
+    {
+      "path": "protocol/worker/v1/examples/12-worker-credits.json",
+      "upstream": "apps/strait/protocol/worker/v1/examples/12-worker-credits.json",
+      "sha256": "d3c6e690d5287dc2bde5db6c593ebfc0d9fff34dca9b11ab7679eebfa62941a0"
     },
     {
       "path": "protocol/workflow/v1/README.md",
       "upstream": "apps/strait/protocol/workflow/v1/README.md",
-      "sha256": "8faae0046d74fd90bee9da6a1c5d2f390a2e67c292d6c13ce2610f938dc5a113"
+      "sha256": "7f92408b3a63bb81cd6002151546cc076497db19d0e1bc5f5b1007047c4d1faf"
     },
     {
       "path": "protocol/workflow/v1/errors.json",
