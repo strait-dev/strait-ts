@@ -195,13 +195,21 @@ import { app } from "./app";
 await register(createClient(), app, { worker: true });
 ```
 
-The jobs are created for a worker, without a URL. A new job gets the secret in `STRAIT_SIGNING_SECRET`, or the
-`signingSecret` option, and the worker checks its calls with the same one. Run both with the same value. A worker that
-refuses a job with `strait.bad_signature` has another secret than the job: see
+The jobs are created for a worker, without a URL. The signing secret is optional here, because the worker opens the
+connection itself, with its API key. Do the same on both sides:
+
+- **No secret.** Leave `STRAIT_SIGNING_SECRET` unset for `register` and for the worker. The worker then runs its calls
+  without a check of the signature, and its log says so once, as `unsigned_calls`.
+- **One secret.** Set `STRAIT_SIGNING_SECRET` to the same value, 32 characters or more, for `register` and for the worker,
+  before the first `register`. A new job gets the secret then, and the worker checks each call with it.
+
+A worker that has a secret refuses a job that was registered without it, or with another one, with `strait.bad_signature`:
+Strait made a secret for that job that nobody else knows. `register` does not change the secret of a job that exists. See
 **A new secret** above.
 
 A worker registers its workflows with their settings itself when it connects. So start it once before you register the
-schedule of a new workflow. Until then `register` does all the rest and ends with `strait.workflow_not_registered`, which names the workflow. A dry run shows such a workflow as `not_registered`.
+schedule of a new workflow. Until then `register` does all the rest and ends with `strait.workflow_not_registered`, which
+names the workflow. A dry run shows such a workflow as `not_registered`.
 
 ### `register` and `strait sync`
 
