@@ -20,7 +20,7 @@ console.log(check.project.id, check.result);
 function, which gives an Effect.
 
 An open run meets the new code when the deploy keeps the code version, and also when nothing answers for the version of the
-run any more: a workflow then moves its runs to the version that answers, unless its `version_gone_policy` is `hold`.
+run any more: a workflow then moves its runs to the version that answers, unless its `versionGonePolicy` is `"hold"`.
 
 ## In CI
 

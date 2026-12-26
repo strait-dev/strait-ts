@@ -99,11 +99,11 @@ takes what it gives.
 ## Typed tools
 
 `defineTool` from `@strait/ts` takes the same libraries for its input
-and output; see [`docs/worker.md`](./worker.md#typed-tools).
+and output; see [`worker.md`](./worker.md#typed-tools).
 
 ## How it's resolved
 
-`decodeWith()` in `src/job/schema.ts` checks the input of each run:
+`decodeWith()` in `src/job/codec.ts` checks the input of each run:
 
 1. An Effect Schema is decoded with `Schema.decodeUnknownEffect`.
 2. A value with `~standard` is a Standard Schema v1, checked with

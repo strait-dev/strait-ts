@@ -5,9 +5,7 @@ gRPC stream to the Strait worker gateway (`WorkerService.StreamTasks`), says
 which jobs and queues it serves, and gets calls pushed to it. It is the
 counterpart of the serve handler: no public URL, no inbound HTTP.
 
-The worker speaks worker protocol 1.0, pinned in
-`contracts/proto/worker/v1/worker.proto`. Its behavior is checked against the
-server's golden files in `contracts/testdata/protocol/1.0`.
+The worker speaks worker protocol 1.0.
 
 ## Start a worker
 
@@ -52,8 +50,9 @@ end early.
 | Option | Default | What it is |
 | --- | --- | --- |
 | `apiKey` | `STRAIT_API_KEY` | The worker key. |
-| `address` | `STRAIT_WORKER_ADDR` | The worker gateway, `host:port` or a URL. A bare host gets `https`; plain `http` is allowed only for local hosts, or with `allowHttp`. |
-| `apiUrl` | `STRAIT_API_URL`, then `STRAIT_BASE_URL`, then `https://api.strait.dev` | The REST API, for large values and the run context. |
+| `address` | `STRAIT_WORKER_ADDR` | The worker gateway, `host:port` or a URL. A local server is `localhost:50051`. A bare host gets `https`, a bare local host plain HTTP/2. Plain `http` is allowed only for local hosts, or with `allowHttp`. |
+| `apiUrl` | `STRAIT_API_URL`, then `STRAIT_BASE_URL`, then `https://api.strait.dev` | The REST API, for large values and the run context. Always set it: no hosted service answers at the default. A local server is `http://localhost:8080`. |
+| `jobs` | none | The jobs the worker runs. It gets runs of no other job. |
 | `allowHttp` | `STRAIT_ALLOW_HTTP`, else `false` | Allows plain `http://` for a gateway and a REST API that are not local, such as `http://strait:50051`. See [Strait in your own network](./client.md#strait-in-your-own-network). |
 | `signingSecret` | `STRAIT_SIGNING_SECRET` | The endpoint signing secret, or a list while one rotates. Unset accepts unsigned calls, and the log warns of it once. |
 | `workerId` | `<hostname>-<random>` | Stable id of this process, at most 128 bytes. |
@@ -67,6 +66,10 @@ end early.
 | `tools` | none | Typed tools from `defineTool`; see below. |
 | `codeVersion` | `STRAIT_CODE_VERSION`, else the host's git commit, else `sha256:` of the definitions ([rule](./compatibility.md#code-versions)) | The build of the code, registered with the jobs, workflows and tools. A workflow call for another code version is answered `version_gone`. |
 | `workflows` | none | The [workflows](./workflows.md) the worker runs, of either API flavor. |
+| `name` | the worker id | A name for people. |
+| `hostname` | `HOSTNAME` | The host name the worker reports. |
+| `metadata` | none | String pairs the worker reports about itself. |
+| `transport` | gRPC to `address` | A Connect transport in its place, for a proxy or a test gateway. |
 
 A setting the worker cannot use fails `start()` with `worker_config_invalid` and
 the name of the option and of its environment variable: a missing key or
@@ -115,15 +118,16 @@ createWorker({
 Set `STRAIT_CODE_VERSION` to the build a worker runs, such as the git commit
 (`STRAIT_CODE_VERSION=$(git rev-parse HEAD)`), unless the host gives its commit
 (`GITHUB_SHA`, `RENDER_GIT_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`, ...). Without
-either, the version is the hash of the job definitions. The worker only knows
-a job's slug and, for a `defineJob` job, its schemas: the hash does not change
-when only the code inside a job does, so two builds can report one version.
+either, the version is the hash of the job and workflow definitions. A plain
+job counts only its slug, a `defineJob` job also its schemas and settings. The
+hash does not change when only the code inside does, so two builds can report
+one version.
 
 ## The stream
 
 1. The worker sends its registration: protocol version `1.0`, SDK language and
-   version, worker id, queues, slots, job slugs, or that it runs no jobs, and the
-   calls it still holds from an earlier stream.
+   version, worker id, queues, slots, job slugs, or that it runs no jobs,
+   workflows, code version, and the calls it still holds from an earlier stream.
 2. The gateway answers `connected` with the run token lifetime and the server's
    protocol range. Nothing else is sent before `connected`.
 3. The worker sends its credits (`slots`), its tool catalog, and then a
@@ -133,9 +137,6 @@ when only the code inside a job does, so two builds can report one version.
    assignment id, the attempt and the claim generation.
 5. Before the connection token expires (`refresh_after_ms`) the worker asks for
    a new one, and retries every 10 s until it gets one.
-
-The gateway ignores the tool catalog today; the worker sends it so it is ready
-when the gateway reads it.
 
 ## Errors from the gateway
 
@@ -254,35 +255,3 @@ gateway drains the worker, the worker finishes its calls and reconnects.
 Without a connection, `drain()` ends when no call runs and no result waits. A
 result that waits is sent on the next stream, and `drain()` ends after
 `drainTimeout` at the latest.
-
-## Effect API
-
-`src/worker/effect.ts` holds the same worker as Effect values, for the
-`@strait/ts/effect` entry to export: `makeWorker`,
-the `GatewayLink` service (the stream, one Connect call wrapped as an Effect
-`Stream`), the `WorkerValues` service (large values) and the `WorkflowCalls`
-service, which serves workflow calls: `createWorker({ workflows })` fills it
-with the stream intake of `src/workflow/intake/stream.ts`, which reads the
-`workflow_call` of an assignment as a call of workflow protocol 1.0, sends each
-save as a `step_save` and reads pages of the journal and large values over the
-REST API with the run token of the assignment. A worker without workflows
-refuses a workflow call with a typed error, and `onNotice` hears of it.
-
-## Tests
-
-`test/worker/fake-gateway.ts` is a scripted gateway on Connect's in-memory
-transport. It replays the golden messages from
-`contracts/testdata/protocol/1.0`, and `test/worker/transport.test.ts` drives
-the worker through it. `bench/worker-throughput.ts` measures calls per second
-through the same fake.
-
-## Keeping the proto in sync
-
-The stubs in `src/worker/_generated` come from `contracts/proto` through
-`bun run generate:proto` (buf with protoc-gen-es 2). See
-[`docs/contracts.md`](./contracts.md#pinned-server-contracts).
-
-`bun run test:matrix` runs the worker of the packed SDK as a process on Node 22,
-24 and 26, Bun and Deno, against the same gateway behind a real HTTP/2 server,
-plain and with TLS. `test/integration/gateway.sh` runs it against the Strait
-server.

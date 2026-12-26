@@ -2,37 +2,31 @@
 
 ## Description
 
-`serve()` execution mode running directly on `Bun.serve`. `server.ts`
-routes `POST /api/strait` to `serve()` from `@strait/ts/serve`, which is a
-Web `(Request) => Promise<Response>` handler: Bun needs no adapter.
-
-Each delivery is a signed POST: `serve()` checks the `X-Strait-Signature`
-HMAC over the exact body bytes (300 seconds either way), routes to the job
-by `?strait_job=<slug>` in the endpoint URL or by `X-Job-Id`, and answers
-with the job's output.
+`server.ts` serves `serve()` from `@strait/ts/serve` at `POST /api/strait` with `Bun.serve`. No adapter is needed.
 
 ## Prerequisites
 
-- Bun 1.3+
-- `STRAIT_SIGNING_SECRET` exported in the environment
+- Bun 1.3 or later
+- `STRAIT_SIGNING_SECRET`, 32 characters or more, and `STRAIT_API_URL`, the URL of your Strait server
 
 ## Run locally
 
 ```bash
-bun install @strait/ts
-bun run --hot server.ts
+bun add @strait/ts zod
+bun --watch server.ts   # port 3000, or PORT
 ```
 
 ## Deploy
 
-Any Bun-friendly host works (Fly.io, Railway, Render, bare metal). Put a
-TLS terminator in front and pass `STRAIT_SIGNING_SECRET` in the env.
+Use any host that runs Bun. Put it behind HTTPS and set both variables. The endpoint URL ends with `/api/strait`.
 
 ## Trigger a run
 
+[Register the job](../README.md#register-the-job) once, then:
+
 ```bash
-# $JOB_ID is the job's id (job_...), from the dashboard or `client.jobs.list()`.
-curl -X POST "https://api.strait.dev/v2/jobs/$JOB_ID/trigger" \
+# $JOB_ID is the id (job_...) of sync-inventory, from client.jobs.list().
+curl -X POST "$STRAIT_API_URL/v2/jobs/$JOB_ID/trigger" \
   -H "Authorization: Bearer $STRAIT_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"payload":{"sku":"abc-123"}}'
@@ -40,5 +34,4 @@ curl -X POST "https://api.strait.dev/v2/jobs/$JOB_ID/trigger" \
 
 ## Observe
 
-`bun run server.ts` logs each request to stdout; the Strait dashboard
-shows the run + duration + result.
+`serve()` logs each failed attempt to the console. To read the run itself, see [Observe a run](../README.md#observe-a-run).

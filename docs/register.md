@@ -120,7 +120,7 @@ deploy has its code version any more: `move_on` pins it to the version that answ
 
 ## Register an app
 
-Run it once after each deploy, with an API key of the project:
+Run it once after each deploy, with an API key of the project and `STRAIT_API_URL` set to your Strait server:
 
 ```ts
 import { createClient, register } from "@strait/ts";
@@ -147,6 +147,9 @@ The key needs these permissions:
 | Workflows | `workflows:read`, and `workflows:write` for those behind `serve()` |
 | Every app, with or without schedules | `schedules:read`, to find the ones that left the code |
 | An app that has schedules, or had them | `schedules:write`, and `jobs:trigger` or `workflows:trigger` for what they start |
+| A new URL or signing secret for workflows that exist | `secrets:write` |
+| A new URL for a job that has secrets | `secrets:write` |
+| A workflow whose `versionGonePolicy` is `"hold"` | `runs:read`, to see whether a run is held |
 
 The first `register` of a new app does not read the schedules, so a key without `schedules:read` fails only at the second one,
 with `forbidden`.
@@ -156,7 +159,7 @@ with `forbidden`.
 | `url` | The public URL of the `serve()` handler. |
 | `worker: true` | In place of `url`: the app runs on `createWorker()`. |
 | `dryRun: true` | Reads and compares and writes nothing. The result says what would change. |
-| `signingSecret` | The secret of `serve()` or the worker. Default: `STRAIT_SIGNING_SECRET`. For `serve()` one is needed when a job, or the URL of the workflows, is new in Strait. |
+| `signingSecret` | The secret of `serve()` or the worker, 32 to 4096 characters. Default: `STRAIT_SIGNING_SECRET`. For `serve()` one is needed when a job, or the URL of the workflows, is new in Strait. |
 | `codeVersion` | The code version of the workflows, by default the one `serve()` reports ([rule](./compatibility.md#code-versions)). |
 | `activate: true` | Makes a code version that was registered before current again, for a rollback. Sends the workflows and the URL of each job also when nothing changed. |
 | `environmentId` | The environment of the jobs, for a key that reaches more than one. By default the one of the key. |
@@ -197,16 +200,15 @@ The jobs are created for a worker, without a URL. A new job gets the secret in `
 refuses a job with `strait.bad_signature` has another secret than the job: see
 **A new secret** above.
 
-A worker registers its workflows with their settings itself when it
-connects. So start it once before you register the schedule of a new workflow. Until then `register` does all the rest and
-ends with `strait.workflow_not_registered`, which names the workflow. A dry run shows such a workflow as `not_registered`.
+A worker registers its workflows with their settings itself when it connects. So start it once before you register the
+schedule of a new workflow. Until then `register` does all the rest and ends with `strait.workflow_not_registered`, which names the workflow. A dry run shows such a workflow as `not_registered`.
 
 ### `register` and `strait sync`
 
 The CLI asks a deploy what it runs with the [describe call](./serve.md#the-describe-call), which has the schemas, the
-settings of each job and the schedules. `strait sync` brings all of them in line, by the same rules as
-`register`: a setting that the code leaves out is not touched, and only schedules of the code are changed or deleted. Use
-one of the two for an app behind `serve()`. An app on a worker has no describe call: use `register`.
+settings of each job and the schedules. `strait sync` brings all of them in line, by the same rules as `register`: a
+setting that the code leaves out is not touched, and only schedules of the code are changed or deleted. Use one of the
+two for an app behind `serve()`. An app on a worker has no describe call: use `register`.
 
 ## Settings and the code version
 

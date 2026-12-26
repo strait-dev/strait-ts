@@ -3,6 +3,9 @@
 `createClient()` reads `STRAIT_API_KEY` and `STRAIT_API_URL`. Its typed calls take a definition, or the type of an app.
 Every operation of the REST API is there too, as `strait.<domain>.<method>`.
 
+Always set `STRAIT_API_URL` to your Strait server, such as `http://localhost:8080` for a local one. The default is
+`https://api.strait.dev`, and there is no hosted Strait to use there.
+
 ## With the definition
 
 ```ts
@@ -40,10 +43,11 @@ idempotency key, so one call never starts two. If the error still reaches you, t
 call `replay` again.
 
 A read, and a call with an idempotency key, is sent again after a 500, 502, 503 or 504, a timeout or an error of the
-network, up to `retry.maxRetries` times. Any other write is sent once, since nobody knows whether it was done. A 429 is
-always tried again: the server did nothing. A 409 that says an earlier request with the key is still being processed is
-waited for, up to about 7 seconds with the default retries, and then gives the answer of that request. The message of an error says how often the request was sent when it was more
-than once.
+network, up to `retry.maxRetries` times, by default 3. Any other write is sent once, since nobody knows whether it was
+done. A 429 is tried again for every call: the server did nothing. A wait that the server asks for and that is longer
+than `retry.maxDelay`, by default 30 seconds, ends the retries. A 409 that says an earlier request with the key is still
+being processed is waited for, up to about 7 seconds with the default retries, and then gives the answer of that request.
+The message of an error says how often the request was sent when it was more than once.
 
 The client finds the definition in Strait by its slug and keeps the id, so only the first trigger of a definition makes
 another request. When Strait has no such slug, the error is `not_found`: register your code first.
@@ -147,7 +151,8 @@ try {
 - The other options are those of `trigger` and count for every run. `idempotencyKeys` has one key for each input, no
   two the same and none blank. Left out, each input has a new key.
 - Jobs go in requests of up to 500 inputs or 1 MB. An input that is larger goes on its own. Workflows go one by one,
-  and so do jobs with a `debounceKey` or a `batchKey`: check `started` of each result, as with `trigger`.
+  and so do jobs that have `debounce` or `batch` in their code, or get a `debounceKey` or a `batchKey`: check `started`
+  of each result, as with `trigger`.
 - When the server refuses an input, the others are still sent. A request starts all of its runs or none, so one wrong
   input also holds back those that went with it.
 - After any other error, such as a missing permission or no network, nothing more is sent.
@@ -197,6 +202,48 @@ await createClient().sendEvent(verified({ userId: "u_1" }), { at: "2030-01-01" }
 ```
 
 A blank `dedupeKey` is `strait.invalid_input`. The payload is checked with the schema of [the event](./workflows.md#events). Every run that waits for it goes on.
+
+## Follow a run
+
+```ts fragment
+for await (const message of run.messages()) {
+  console.log(message.status, message.output);
+}
+```
+
+`messages`, and `strait.subscribe(runId)` below it, open the stream again after a drop. The pause before it is at most
+0.5 seconds, doubles up to 30 seconds, starts again after a message, and is never shorter than the `Retry-After` of the
+server. Strait replays no message, so the run is read after each reopen, and its status comes as a `status_change`
+message when it changed. The loop throws after 10 tries in a row that failed (after the first with
+`retry: { maxRetries: 0 }`), and at once for 401, 403 or 404. Leaving the loop closes the connection.
+
+## Options of the client
+
+| Option | Variable, when the option is not given | Default | What it is |
+| -- | -- | -- | -- |
+| `apiUrl` | `STRAIT_API_URL`, then `STRAIT_BASE_URL` | `https://api.strait.dev`, which is no server you can use: always set it | The address of your Strait server. |
+| `apiKey` | `STRAIT_API_KEY` | none | Required, except in a browser, which refuses it. Sent as a bearer token and never printed. |
+| `allowHttp` | `STRAIT_ALLOW_HTTP` | `false` | Allows plain `http://` for a server that is not on localhost. See [below](#strait-in-your-own-network). |
+| `timeout` | none | `"30s"` | How long one try may take, its body included. |
+| `retry` | none | `{ maxRetries: 3, maxDelay: "30s" }` | Tries after the first one: `maxRetries: 3` sends at most 4 requests. |
+| `headers` | none | none | Extra headers on every request. |
+| `fetch` | none | `globalThis.fetch` | Your own `fetch`, for tests and proxies. |
+
+An option wins over its variable, and an empty variable counts as not set. A runtime without `process.env`, such as a
+Cloudflare Worker without `nodejs_compat`, needs the options.
+
+A page of your users never calls Strait with a key: use [`@strait/react`](./react.md). A dashboard for your own team can
+call the whole REST API through a proxy of yours that checks who is asking and adds the key:
+
+```ts
+import { createClient } from "@strait/ts";
+
+export const clientOf = (session: string) =>
+  createClient({
+    apiUrl: "https://app.example.com/api/strait",
+    headers: { authorization: `Bearer ${session}` },
+  });
+```
 
 ## Strait in your own network
 

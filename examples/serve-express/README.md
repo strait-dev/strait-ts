@@ -2,39 +2,34 @@
 
 ## Description
 
-`serve()` execution mode running inside an Express app. `server.ts`
-mounts `toExpressHandler` from `@strait/ts/serve/express` at
-`POST /api/strait`.
-
-Each delivery is a signed POST: `serve()` checks the `X-Strait-Signature`
-HMAC over the exact body bytes (300 seconds either way), routes to the job
-by `?strait_job=<slug>` in the endpoint URL or by `X-Job-Id`, and answers
-with the job's output.
+`server.ts` mounts `toExpressHandler` from `@strait/ts/serve/express` at `POST /api/strait`. It also checks a signed
+notification webhook at `POST /webhooks/strait` with `verifyRequest`.
 
 ## Prerequisites
 
-- Node 20+
-- `STRAIT_SIGNING_SECRET` exported in the environment
-- Mount the Strait route before `express.json()`, or give it
-  `express.raw({ type: "*/*" })`: the signature covers the raw body bytes
+- Bun 1.3 or later
+- `STRAIT_SIGNING_SECRET`, 32 characters or more, and `STRAIT_API_URL`, the URL of your Strait server
+- Mount the Strait route before `express.json()`: the signature covers the raw bytes of the body
 
 ## Run locally
 
 ```bash
-bun install express @strait/ts
-bun run server.ts
+bun add @strait/ts zod express
+bun run server.ts   # port 3000
 ```
 
 ## Deploy
 
-Any Node-compatible host works (Fly.io, Render, EC2, ECS). Bundle with
-your favourite tool and run `node server.js` behind a TLS terminator.
+Use any host that runs Bun or Node 22 or later (bundle the TypeScript for Node). Put it behind HTTPS and set both
+variables. The endpoint URL ends with `/api/strait`.
 
 ## Trigger a run
 
+[Register the job](../README.md#register-the-job) once, then:
+
 ```bash
-# $JOB_ID is the job's id (job_...), from the dashboard or `client.jobs.list()`.
-curl -X POST "https://api.strait.dev/v2/jobs/$JOB_ID/trigger" \
+# $JOB_ID is the id (job_...) of sync-inventory, from client.jobs.list().
+curl -X POST "$STRAIT_API_URL/v2/jobs/$JOB_ID/trigger" \
   -H "Authorization: Bearer $STRAIT_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"payload":{"sku":"abc-123"}}'
@@ -42,5 +37,4 @@ curl -X POST "https://api.strait.dev/v2/jobs/$JOB_ID/trigger" \
 
 ## Observe
 
-Express logs each request; the Strait dashboard shows the run +
-duration + result.
+`serve()` logs each failed attempt to the console. To read the run itself, see [Observe a run](../README.md#observe-a-run).

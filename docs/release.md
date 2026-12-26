@@ -1,8 +1,7 @@
 # Release process
 
 `@strait/ts` uses [Changesets](https://github.com/changesets/changesets)
-for versioning + changelog generation, and publishes to npm via the
-`release.yml` GitHub Actions workflow.
+for the notes of each change. A release is published to npm by hand.
 
 ## Authoring a changeset
 
@@ -14,7 +13,7 @@ bunx changeset
 ```
 
 Pick `patch` / `minor` / `major` per [SemVer](https://semver.org/) and
-write a short, user-facing summary (one paragraph max — this is the
+write a short summary for users (one paragraph at most: it is the
 changelog entry, not a debrief). Commit the new `.changeset/*.md` file
 alongside the change.
 
@@ -22,32 +21,54 @@ alongside the change.
 
 Maintainers only. Publishing cannot be undone: get the owner's yes first.
 
+A release is published by hand, from the tarball that was tested. It goes to the `next` tag first, and moves to
+`latest` after npm serves it and it installs.
+
 1. On a branch, consume the changesets by hand. The Changesets CLI cannot version the root package of a Bun
-   workspace, so set `version` in `package.json` (and in `packages/*/package.json` for each package whose
-   changesets name it; `@strait/ts` and `@strait/react` move together), add a section for the version to each
-   `CHANGELOG.md` from the changesets' text, delete the consumed changesets, and add the release's row to
-   `compatibility.json` (`bun run check:compat --write`). Merge that as `chore(release): <version>`.
-2. From a clean `main`, build and check: `bun install --frozen-lockfile && bun run check && bun run build`, then
-   `STRAIT_TEST_BUILD=1 bun test test/pack.test.ts test/build-output.test.ts`.
-3. Publish each package that changed, the SDK first:
+   workspace, so set `version` in the `package.json` of each package that changed (the root and `packages/*`), add a
+   section for the version to its `CHANGELOG.md` from the changesets' text, delete the consumed changesets, and add the
+   release's row to `compatibility.json` (`bun run check:compat --write`). If the server contracts changed, move the pin
+   here too ([`contracts.md`](./contracts.md#pinned-server-contracts)). Merge that as `chore(release): <version>`.
+
+   A patch release raises only the packages that changed, so `@strait/ts` and `@strait/react` need not have the same
+   version.
+2. From a clean `main`, build and check:
    ```bash
-   npm publish --access public                                  # @strait/ts
-   (cd packages/react && npm publish --access public)           # @strait/react
-   (cd packages/create-strait && npm publish --access public)   # create-strait
+   bun install --frozen-lockfile && bun run check && bun run build
+   STRAIT_TEST_BUILD=1 bun test test/pack.test.ts test/build-output.test.ts
    ```
+3. Pack each package that changed, the SDK first, and publish the tarball under `next`:
+   ```bash
+   bun pm pack                                              # strait-ts-<version>.tgz
+   npm publish strait-ts-<version>.tgz --tag next --access public
+   ```
+   For `packages/react` and `packages/create-strait`, run `bun run build` and then the same two commands in that folder.
+   Publishing a tarball does not run `prepublishOnly`, so the build comes first. `prepack` drops the `bun` export
+   conditions of the SDK, which point at `src/`, and `postpack` puts them back.
+
    `create-strait` goes last: its templates ask for `"@strait/ts": "^0.8.0"`, which must be on npm by then. A test
    fails when that range does not fit the version of the SDK: then change it in `packages/create-strait/templates`.
-   `prepack` drops the `bun` export conditions, which point at `src/`, and `postpack` puts them back.
-   `prepublishOnly` builds each package (`@strait/react` with its own `tsdown.config.ts`), so `dist/` is fresh.
-4. Tag the release commit `v<version>` and push the tag. `release.yml` runs on a `v*` tag and publishes the root
-   package only; skip it when step 3 already published.
-5. Verify and smoke-test in a fresh project:
+4. Wait until npm serves the file, which can take 3 to 10 minutes. Then compare its sha256 with that of your tarball:
    ```bash
-   npm view @strait/ts version
-   mkdir /tmp/strait-smoke && cd /tmp/strait-smoke
-   bun init -y && bun add @strait/ts@latest
-   node -e "import('@strait/ts').then(m => console.log(Object.keys(m).length))"
+   shasum -a 256 strait-ts-<version>.tgz
+   curl -sL "$(npm view @strait/ts@<version> dist.tarball)" | shasum -a 256
    ```
+5. Try a fresh install on Node, Bun and Deno, in an empty folder:
+   ```bash
+   npm install @strait/ts@<version> && node -e "import('@strait/ts').then(m => console.log(Object.keys(m).length))"
+   bun add @strait/ts@<version> && bun -e "import('@strait/ts').then(m => console.log(Object.keys(m).length))"
+   deno eval "import('npm:@strait/ts@<version>').then(m => console.log(Object.keys(m).length))"
+   ```
+6. Move the default:
+   ```bash
+   npm dist-tag add @strait/ts@<version> latest
+   ```
+7. Do steps 4 to 6 for each package that you published. Then tag the release commit `v<version>` and push the tag.
+
+`.github/workflows/release.yml` runs on a pushed `v*` tag. It runs lint, typecheck, tests and the build, and then
+`npm publish --access public --provenance` for the root package only, straight to `latest`. After a publish by hand the
+version is on npm already, so that last step cannot succeed. GitHub does not start the workflow when the message of the
+tagged commit has `[skip ci]`.
 
 When a release changes the server it needs, deprecate the versions that no longer work, for example:
 
@@ -57,16 +78,14 @@ npm deprecate @strait/ts@"<0.7.0" "Needs Strait 1. For Strait 2.0 or later use 0
 
 ## Versioning policy
 
-While the version starts with 0, a breaking change raises the minor version.
+While the version starts with 0, a breaking change raises the minor version, and fixes and small additions raise the
+patch version. From 1.0 on:
 
-- **Major (X.0.0)** — breaking changes to public types, `createClient`
-  options, the authoring DSL surface, or the worker / serve handler
-  shape. Always paired with a migration note in the changeset.
-- **Minor (0.X.0)** — additive surface (new adapter, new helper, new
-  optional option), or contract regen that adds operations / domains.
-- **Patch (0.0.X)** — bug fixes, type tightening that does not break
-  consumers, doc-only changes that ship to npm via the package
-  description.
+- **Major (X.0.0)**: breaking changes to public types, `createClient` options, the authoring surface, or the shape of
+  the worker and `serve` handlers. The changeset has a migration note.
+- **Minor (x.Y.0)**: new surface (an adapter, a helper, an optional option), or a contract regen that adds operations
+  or domains.
+- **Patch (x.y.Z)**: bug fixes, type tightening that does not break consumers, and doc changes that ship in the tarball.
 
 ## What gets published
 
@@ -89,17 +108,17 @@ README.md
 
 ## Pre-publish verification
 
-`prepublishOnly` runs `bun run build` automatically. Before tagging:
+Before step 3, also run:
 
 ```bash
-bun run check               # lint + typecheck (SDK and React) + all tests
-bun run build
 node dist/index.js          # raw Node ESM resolution
-bun pack --dry-run          # confirm tarball contents
+bun pm pack --dry-run       # confirm the tarball contents
 ```
 
 Manual smokes at minimum once per release:
 
-- `bun run examples/serve-vercel` (or curl the local handler) → 200.
-- `bun run examples/worker-k8s` → registers, receives an assignment, completes.
+- [`examples/serve-bun`](https://github.com/strait-dev/strait-ts/tree/main/examples/serve-bun) answers a signed call
+  with 200.
+- [`examples/worker-k8s`](https://github.com/strait-dev/strait-ts/tree/main/examples/worker-k8s) connects to a local
+  Strait, gets a call and completes it.
 - `bun run test:templates` before the release, and `npm create strait@latest` with each package manager after it.

@@ -22,9 +22,11 @@ nobody signed. In production the handler needs `STRAIT_SIGNING_SECRET` and accep
 
 ## Deploy
 
-Copy `.env.example` to `.env` and fill it in. The signing secret is yours to make: 32 characters or more.
+Copy `.env.example` to `.env` and fill it in. Add `STRAIT_API_URL`, the URL of your Strait server, such as
+`http://localhost:8080` for a local one. Always set it: Strait is self-hosted, and the default is not a server you can
+use. The signing secret is yours to make: 32 characters or more.
 
-1. Put this project on a host that runs Node or Bun, behind HTTPS, with `STRAIT_SIGNING_SECRET` in its environment. Start it with `npm start`. It listens on `PORT`, or 3000.
+1. Put this project on a host that runs Node or Bun, behind HTTPS, with `STRAIT_SIGNING_SECRET` and `STRAIT_API_URL` in its environment. Start it with `npm start`. It listens on `PORT`, or 3000.
 2. Tell Strait about the jobs, their settings and the URL. Do it after each deploy:
 
 ```bash

@@ -103,7 +103,7 @@ The outcome is plain data, so a failing `expect` prints the whole decision.
 | `status`  | `queued` (a call is due later), `waiting`, `completed`, `failed`, `timed_out` or `dead_letter`.             |
 | `waits`   | What the run waits for: `sleep` (`until`), `event` (`event`, `filter`, `timeoutAt`), `invoke` (`target`, `input`), `retry` (the next try of a step, `attempt`, `at`) or `call` (the next call after a call that saved nothing, `at`). |
 | `output`  | The output of a completed run, as JSON makes it.                                                            |
-| `error`   | The error of a failed or dead-lettered run, with `type`, `message`, `data`, `retry` and `step`. `data` has the type of the errors the definition declares. The data of any other error is in `undeclaredData`. |
+| `error`   | The error of a failed, dead-lettered or timed-out run, with `type`, `message`, `data`, `retry` and `step`. `data` has the type of the errors the definition declares. The data of any other error is in `undeclaredData`. |
 | `reason`  | `non_retryable` (a declared error with `retry: false`), `job_error`, `crash` or `code_changed`.            |
 | `cleanup` | The cleanup run that Strait starts after a run with `defer` steps ends, except after `code_changed`.        |
 | `calls`   | The calls sent so far.                                                                                      |
@@ -124,14 +124,12 @@ The engine decides as the server does:
 - A call that fails and saved a step is followed at once by the next call. A call that saved nothing counts against
   the policy's `maxAttempts`, and the next one waits for its delay.
 - A journal that the code no longer fits (a step renamed, removed, added before saved ones, or of another type) ends
-  the run `dead_letter` with `code_changed`, and no cleanup runs. These are the cases of `replay.json` in the pinned
-  workflow protocol, and the test engine runs each of them.
+  the run `dead_letter` with `code_changed`, and no cleanup runs.
 - Code that returns with a step nobody awaited ends the run `dead_letter` with `strait.step_not_awaited`.
 - An event filter fits as the server's does: values are compared as text, and `null` stands for a field that is null
   or absent.
 - An event wait that times out gives `null`, and its row says `timed_out`. A child run that fails with no declared
   error fails the invoke with `strait.child_failed`.
-
 - A run that takes longer than its `runTimeout` ends `timed_out`, whatever it waits for, and its cleanup runs. A step
   that still runs then, in real time, is stopped.
 

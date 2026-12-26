@@ -10,7 +10,7 @@ This project runs jobs of Strait with `@strait/ts` 0.8. It is a worker: a proces
 | `npm test`          | Runs the tests. No server, key or network.                                                                |
 | `npm run typecheck` | Checks the types.                                                                                         |
 | `npm run dev`       | Starts the worker, and again when a file changes. Needs `STRAIT_API_KEY` in `.env`.                       |
-| `npm run register`  | Tells Strait about the jobs, their settings. It changes the Strait project, so run it only when asked to. |
+| `npm run register`  | Tells Strait about the jobs and their settings. It changes the Strait project, so run it only when asked to. |
 
 Before you say that work is done, `npm run typecheck` and `npm test` must pass.
 
@@ -43,8 +43,8 @@ Before you say that work is done, `npm run typecheck` and `npm test` must pass.
 | Variable              | Who reads it                                                                                      |
 | --------------------- | ------------------------------------------------------------------------------------------------- |
 | `STRAIT_API_KEY`      | The worker and `npm run register`. A key with the `workers:connect` scope.                        |
-| `STRAIT_WORKER_ADDR`  | The worker: the gateway, such as `grpc.strait.dev:443`, or `localhost:50051` for a local server.  |
-| `STRAIT_API_URL`      | Only when Strait is not at `https://api.strait.dev`.                                              |
+| `STRAIT_WORKER_ADDR`  | The worker: the gateway of your server, `localhost:50051` for a local one.                        |
+| `STRAIT_API_URL`      | Always set it: the URL of your Strait server, such as `http://localhost:8080`.                    |
 | `STRAIT_CODE_VERSION` | The build you deploy. Not needed when the host gives its git commit, such as `RENDER_GIT_COMMIT`. |
 
 ## More

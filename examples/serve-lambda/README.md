@@ -2,42 +2,44 @@
 
 ## Description
 
-`serve()` execution mode running on AWS Lambda behind API Gateway
-(REST or HTTP API) or a function URL. `handler.ts` uses
-`toLambdaHandler` from `@strait/ts/serve/lambda`.
-
-Each delivery is a signed POST: `serve()` checks the `X-Strait-Signature`
-HMAC over the exact body bytes (300 seconds either way), routes to the job
-by `?strait_job=<slug>` in the endpoint URL or by `X-Job-Id`, and answers
-with the job's output.
+`handler.ts` uses `toLambdaHandler` from `@strait/ts/serve/lambda`. It works behind an API Gateway REST or HTTP API, and
+behind a function URL.
 
 ## Prerequisites
 
-- AWS account + `sam` (or `sst`/`serverless`) CLI installed
-- `STRAIT_SIGNING_SECRET` available to the function (Parameter Store, Secrets Manager, or env var)
-- Node 20+ Lambda runtime
+- An AWS account and the `sam` CLI
+- The Node 22 Lambda runtime (`template.yaml` sets it)
+- `STRAIT_SIGNING_SECRET`, 32 characters or more, and `STRAIT_API_URL`, the URL of your Strait server
+- `template.yaml` passes only the signing secret. Add `STRAIT_API_URL` under `Environment.Variables`
 
 ## Run locally
 
+The template has no build step, so bundle the handler first:
+
 ```bash
-bun install @strait/ts
-sam local start-api -t template.yaml
+bun add @strait/ts zod
+bun build handler.ts --target=node --format=esm --outfile=handler.mjs
+sam local start-api -t template.yaml --parameter-overrides StraitSigningSecret=$STRAIT_SIGNING_SECRET
 ```
 
 ## Deploy
 
+Bundle as above, then:
+
 ```bash
-sam build
-sam deploy --parameter-overrides StraitSigningSecret=$STRAIT_SIGNING_SECRET
+sam deploy -t template.yaml --guided \
+  --parameter-overrides StraitSigningSecret=$STRAIT_SIGNING_SECRET
 ```
 
-Set `endpointUrl` on your job to the deployed API Gateway URL.
+The endpoint URL is the URL of the HTTP API followed by `/strait`.
 
 ## Trigger a run
 
+[Register the job](../README.md#register-the-job) once, then:
+
 ```bash
-# $JOB_ID is the job's id (job_...), from the dashboard or `client.jobs.list()`.
-curl -X POST "https://api.strait.dev/v2/jobs/$JOB_ID/trigger" \
+# $JOB_ID is the id (job_...) of sync-inventory, from client.jobs.list().
+curl -X POST "$STRAIT_API_URL/v2/jobs/$JOB_ID/trigger" \
   -H "Authorization: Bearer $STRAIT_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"payload":{"sku":"abc-123"}}'
@@ -45,5 +47,4 @@ curl -X POST "https://api.strait.dev/v2/jobs/$JOB_ID/trigger" \
 
 ## Observe
 
-CloudWatch Logs receives each invocation; the Strait dashboard shows
-the run + duration + result.
+CloudWatch Logs has the logs of each call. To read the run itself, see [Observe a run](../README.md#observe-a-run).

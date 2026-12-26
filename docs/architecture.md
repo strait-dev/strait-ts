@@ -1,102 +1,67 @@
 # Architecture
 
-The `@strait/ts` SDK is layered. From consumer code down to the wire:
+How the code of the SDK is laid out, for people who change it. To use the SDK, read [`AGENTS.md`](../AGENTS.md).
+
+## The idea
+
+One core in Effect does the work. Two thin entries give it to users: `@strait/ts` with Promises, and
+`@strait/ts/effect` with the same names as Effects. A workflow, a job or a call therefore behaves the same in both, and
+on `serve()`, on a worker and in the test engine.
 
 ```
-Consumer code
-    |
-    v
-createClient() / createPromiseClient()             src/client.ts
-    |
-    v
-Low-level API (.operations, .domains)              src/domains/generated.ts
-High-level API (.createJob, .jobs.create, …)       src/high-level/generated.ts
-    |
-    v
-HTTP request pipeline (Effect.gen + withSpan)      src/internal/http/client.ts
-    |   Schema encode → auth header → fetch →
-    |   error map → schema decode
-    v
-Runtime + Config (StraitRuntimeTag, FetchLike)     src/runtime.ts, src/config.ts
-    |
-    v
-fetch() — global, custom, or mock
+your code
+  |
+  |  defineJob, defineWorkflow, defineApp          createClient
+  v                                                    |
+definitions (src/job, src/workflow, src/definition)    |
+  |                                                    v
+  |-- serve()          signed HTTPS calls  <---  Strait server  <---  REST API
+  |-- createWorker()   one gRPC stream     --->        ^
+  '-- testWorkflow()   no server at all                |
+                                                       '-- saves of each step
 ```
 
-## Request lifecycle
+## Where things are
 
-`client.createJob({ body })` →
-1. High-level dispatch maps to operation id `postV1Jobs`.
-2. `provideRuntime()` injects `StraitRuntimeTag` (config + fetch).
-3. `resolvePath()` substitutes `{jobID}`-style tokens.
-4. Generated `Schema.Struct` encodes the body.
-5. `fetch()` runs with combined `AbortSignal` (user + timeout).
-6. Non-success status codes map via `Match.value` to typed errors.
-7. Response body is decoded against the generated response schema.
-8. `Effect.runPromise(Effect.either(...))` unwraps; typed errors flow
-   through `instanceof` for consumers.
-
-## Code generation pipeline
-
-`scripts/generate-contracts.ts` fetches
-`https://api.strait.dev/reference/openapi.json` and emits three files:
-
-| File | Purpose |
+| Folder of `src/` | Holds |
 | -- | -- |
-| `src/internal/contracts/_generated/contracts.ts` | Operation metadata (id, tag, method, path, functionName, domainName, pathParamNames). |
-| `src/internal/schema/_generated/schema.ts` | Effect `Schema.Struct` per operation request/response. |
-| `src/internal/types/_generated/operations.ts` | TypeScript types for path/query/header params. |
+| `index.ts`, `effect/` | The two public entries |
+| `definition/` | What jobs, workflows and events have in common: their types, settings and `defineApp` |
+| `job/` | `defineJob`, the run context of a job, and the code that runs one attempt |
+| `workflow/authoring/` | `defineWorkflow` and the calls of `step`, in both APIs |
+| `workflow/core/` | The engine: reads the journal of a run, runs the next step, and saves it |
+| `workflow/intake/` | How a workflow call comes in, over HTTPS and over the stream of a worker |
+| `workflow/ports/`, `workflow/adapters/` | How the engine reaches Strait: over HTTPS, or a Strait in memory for tests |
+| `serve/` | `serve()`, the signature check of a call, the describe call and the adapter of each host |
+| `verify/` | Signatures of calls and webhooks |
+| `worker/` | `createWorker()`: the stream, slots, heartbeats, reconnects and the drain |
+| `client/` | The REST client. `_generated/` is made from the OpenAPI file, see [`contracts.md`](./contracts.md) |
+| `trigger/`, `composition/` | Typed triggers, waiting for a run, following it, and reading lists |
+| `register/` | `register`: compares the code with Strait and sends what changed |
+| `check-deploy/` | `checkDeploy`: finds the open runs that new code would break |
+| `testing/` | The test engine, which decides as the server does |
+| `tools/`, `ai/`, `pipeline/` | Typed tools, the AI SDK middleware, `definePipeline` |
+| `browser-route/` | The route that the hooks of `packages/react` call |
+| `log/`, `otel.ts` | Logs without secrets, and traces |
 
-These three drive the entire type system via mapped/conditional types.
-See [`docs/contracts.md`](./contracts.md) for the regen workflow.
+## A workflow call
 
-## Dual API surface
+1. Strait sends a call: the run, its input, the code version, and the journal, which is the list of saved steps.
+2. The intake checks the signature, the protocol version and the code version, and refuses what does not fit.
+3. The engine runs the function from the start. A step that is in the journal gives its saved value. The first one that
+   is not runs, and its result is saved at Strait before the code goes on.
+4. The call ends when the code returns or fails, or when nothing can run before a wait ends. Strait calls again then.
 
-| Surface | Returns | Errors |
-| -- | -- | -- |
-| `client.operations.*` | `Effect.Effect<A, StraitSdkError>` | `catchTag`, `catchTags` |
-| `client.operationsPromise.*` | `Promise<A>` | `try/catch`, `instanceof` |
-| `client.createJob(...)` | `Promise<A>` | `try/catch`, `instanceof` |
-| `client.createJobResult(...)` | `Promise<SdkResult<A>>` | `.ok`, `.error`, `.match()` |
+The rules of the journal are in `contracts/protocol/workflow/v1`, and the tests run each of its vectors.
 
-All four surfaces share the same Effect pipeline; the Promise/Result
-variants use `Effect.result` + `Effect.runPromise` to preserve typed
-errors through `instanceof`.
+## A request of the client
 
-## Errors
+`client.runs.get(...)` finds its operation in the generated table, encodes the input with its schema, adds the key,
+sends the request, tries again where that is safe, and decodes the answer. Every failure is one class, `StraitError`,
+with a stable `code`. The Promise entry runs the same Effect and rejects with that error.
 
-`StraitSdkError` is a tagged union (`Schema.TaggedError`):
+## Further reading
 
-```
-TransportError      DecodeError            ValidationError
-UnauthorizedError   NotFoundError          ConflictError
-RateLimitedError    ApiError               TimeoutError
-CostBudgetExceededError
-```
-
-`mapHttpError(status)` uses `Match.value` for exhaustive coverage.
-
-## Tracing
-
-Two span levels are emitted via `Effect.withSpan`:
-
-- `HttpClient.request` — every HTTP call (`http.method`, `http.path`, `http.status`).
-- `Operation.{operationId}` — every domain operation (`method`, `path`).
-
-Worker-side spans are opt-in; see [`docs/worker.md`](./worker.md).
-
-## Subpath layout
-
-```
-@strait/ts                 Root: createClient, defineJob, defineWorkflow, defineTool, serve, register, errors, ids
-@strait/ts/api             The types of the REST API
-@strait/ts/node            writeBundle, resolveCodeVersion, readStraitEnv, registerFromEnv, createRecordingFetch / createReplayFetch
-@strait/ts/ai              AI SDK middleware (withStrait, createStraitProvider)
-@strait/ts/otel            OpenTelemetry helpers
-@strait/ts/serve           serve(): Web handler for job calls; verifyRequest
-@strait/ts/serve/{cloudflare,lambda,express,next-pages,
-                  fastify,sveltekit}
-                           Adapters for hosts without Web Request
-@strait/ts/browser-route   createBrowserRoute(): the route that the hooks of @strait/react call
-@strait/ts/worker          createWorker on worker protocol 1.0
-```
+- [`effect.md`](./effect.md): how the SDK is written in Effect.
+- [`contracts.md`](./contracts.md): the pinned contracts of the server and the generated client.
+- [`adr/`](https://github.com/strait-dev/strait-ts/tree/main/docs/adr): decisions and their reasons.

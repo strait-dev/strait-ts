@@ -2,48 +2,40 @@
 
 ## Description
 
-`serve()` execution mode running on SvelteKit. The endpoint at
-`src/routes/api/strait/+server.ts` uses `toSvelteKitHandler` from
-`@strait/ts/serve/sveltekit`.
-
-Each delivery is a signed POST: `serve()` checks the `X-Strait-Signature`
-HMAC over the exact body bytes (300 seconds either way), routes to the job
-by `?strait_job=<slug>` in the endpoint URL or by `X-Job-Id`, and answers
-with the job's output.
+`+server.ts` uses `toSvelteKitHandler` from `@strait/ts/serve/sveltekit`, and takes the signing secret from
+`$env/dynamic/private`.
 
 ## Prerequisites
 
-- SvelteKit 2+ project
-- `STRAIT_SIGNING_SECRET` set in the deploy target's environment
-- Node 20+ adapter (or Cloudflare/Vercel adapters — the handler is
-  framework-agnostic)
+- A SvelteKit 2 project on Node 22 or later, or a Cloudflare or Vercel adapter
+- `STRAIT_SIGNING_SECRET`, 32 characters or more, and `STRAIT_API_URL`, the URL of your Strait server
 
 ## Run locally
 
-Drop `+server.ts` into a fresh SvelteKit project at
-`src/routes/api/strait/+server.ts`:
+From this folder, make a project and copy the files:
 
 ```bash
 bunx sv create my-app
-cp +server.ts my-app/src/routes/api/strait/+server.ts
-cd my-app && bun install @strait/ts
+mkdir -p my-app/src/routes/api/strait my-app/src/routes/api/_shared
+cp +server.ts my-app/src/routes/api/strait/
+cp ../_shared/sync-inventory.ts my-app/src/routes/api/_shared/
+cd my-app && bun add @strait/ts zod
 bun run dev
 ```
 
+Set `STRAIT_API_URL` in the shell or the host: `serve()` reads it from the environment of the process.
+
 ## Deploy
 
-```bash
-bun run build
-# then deploy via your chosen adapter (vercel, cloudflare, node, …)
-```
-
-Set `endpointUrl` on your job to `https://<your-domain>/api/strait`.
+Build with `bun run build` and deploy with your adapter. The endpoint URL is `https://<your-domain>/api/strait`.
 
 ## Trigger a run
 
+[Register the job](../README.md#register-the-job) once, then:
+
 ```bash
-# $JOB_ID is the job's id (job_...), from the dashboard or `client.jobs.list()`.
-curl -X POST "https://api.strait.dev/v2/jobs/$JOB_ID/trigger" \
+# $JOB_ID is the id (job_...) of sync-inventory, from client.jobs.list().
+curl -X POST "$STRAIT_API_URL/v2/jobs/$JOB_ID/trigger" \
   -H "Authorization: Bearer $STRAIT_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"payload":{"sku":"abc-123"}}'
@@ -51,5 +43,4 @@ curl -X POST "https://api.strait.dev/v2/jobs/$JOB_ID/trigger" \
 
 ## Observe
 
-Your deploy target's function logs show each delivery; the Strait
-dashboard shows the run + duration + result.
+The function logs of your host show each call. To read the run itself, see [Observe a run](../README.md#observe-a-run).

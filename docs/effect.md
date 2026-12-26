@@ -18,7 +18,7 @@ services with layers:
 | `RunContext` and `Store` of Promises | `RunContext` and `Store` of Effects |
 | `testJob` of `@strait/ts/testing` | the `RunApi` service, `httpRunApiLayer`, `makeHttpRunApi`, `makeMemoryRunApi`, `runJob`, `executeAttempt` |
 | `StraitError` (an interface and its class) | `StraitError`, the `Schema.TaggedError`, so `Effect.catchTag("StraitError", ...)` works |
-| an Effect Schema passed as `input` | the same; `effectSchema(schema, { toJsonSchema })` gives it a JSON Schema of your own |
+| an Effect Schema passed as `input` | the same; `effectSchema(schema, { toJsonSchema })` takes a JSON Schema of your own ([where it is sent](./schema-adapters.md#a-schema-of-your-own)) |
 | code may throw any error | code may fail only with its declared `errors` and those of the SDK; another one does not compile |
 | `defineWorkflow(options, async (input, step) => ...)`, steps of Promises | `defineWorkflow(options, (input, step) => Effect)`, steps of Effects, the same kind of workflow |
 | a declared error thrown, caught with `instanceof` | the same class with `Effect.fail`, caught with `Effect.catchTag(type, ...)` |
@@ -67,15 +67,21 @@ Effect 4 marks some modules unstable. `allowedUnstableApis` in `tsconfig.json` n
 `effect/crypto`, `effect/FileSystem`, `effect/Path`, `effect/PlatformError`, `effect/process`, `@effect/platform-bun`); any other unstable API
 fails the check.
 
-These places may step outside the rules, and all are named in `tsconfig.json`, not in comments: the Promise API adapter
-(it calls `Effect.runPromise` at the edge: `client/promise.ts`, `client/run-promise.ts`, `job/promise.ts`,
-`job/bridge.ts`, `job/define.ts`, `job/serve-call.ts`, `browser-route/index.ts`), the host adapters in `src/serve/<host>.ts`, `src/worker/run.ts`, which hears the signals of a worker's process and ends it, and
-`src/node/node-fs.ts`, the Node edge that provides `FileSystem` and `Path` on `node:fs/promises` (the SDK depends on no
-Effect platform package), with `src/check-deploy/node.ts`, which prints, sets the exit code of the process and watches it
-from a thread.
+These places may step outside the rules, and all are named in `tsconfig.json`, not in comments. Tests may use Promises.
+In `src/` they are:
 
-`tsconfig.json` also has a legacy list: older files that later PRs rewrite. Each entry names the PR that removes it. Never add
-an entry; new code follows every rule.
+- the Promise API adapter, which calls `Effect.runPromise` at the edge: `client/promise.ts`, `client/run-promise.ts`,
+  `job/promise.ts`, `job/bridge.ts`, `job/define.ts`, `job/serve-call.ts`, `browser-route/index.ts`, and
+  `workflow/authoring/promise.ts` with `declared.ts` and `workflow-error.ts` beside it;
+- `ai/provider.ts`, which the AI SDK calls with Promises;
+- the host adapters in `serve/<host>.ts`;
+- `worker/run.ts`, which hears the signals of a worker's process and ends it;
+- `node/node-fs.ts`, which provides `FileSystem` and `Path` on `node:fs/promises` (the SDK depends on no Effect platform
+  package);
+- `check-deploy/node.ts`, which prints, sets the exit code of the process and watches it from a thread.
+
+`tsconfig.json` also has a legacy list of older test files that skip many rules. Never add an entry; new code follows
+every rule.
 
 ## Examples
 

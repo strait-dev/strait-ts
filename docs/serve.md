@@ -43,7 +43,7 @@ Hosts with their own request shape get a small adapter:
 
 | Host | Import | Usage |
 | -- | -- | -- |
-| Cloudflare Workers | `@strait/ts/serve/cloudflare` | `export default toCloudflareHandler((env) => ({ jobs, signingSecret: env.STRAIT_SIGNING_SECRET }))` |
+| Cloudflare Workers | `@strait/ts/serve/cloudflare` | `export default toCloudflareHandler((env) => ({ jobs, signingSecret: env.STRAIT_SIGNING_SECRET, apiUrl: env.STRAIT_API_URL }))` |
 | AWS Lambda | `@strait/ts/serve/lambda` | `export const handler = toLambdaHandler({ jobs })`: API Gateway REST and HTTP APIs, function URLs, base64 bodies |
 | Express | `@strait/ts/serve/express` | `app.post("/api/strait", toExpressHandler({ jobs }))`, mounted before `express.json()` |
 | Next.js Pages Router | `@strait/ts/serve/next-pages` | `export default toNextPagesHandler({ jobs })` with `export const config = { api: { bodyParser: false } }` |
@@ -127,7 +127,9 @@ about the call, and a plain `{ slug, run }` job gets only them:
 The run context of a job (`ctx.data`, checkpoints, memory, logs) calls the
 Strait API at `serve({ apiUrl })`, then `STRAIT_API_URL`, then
 `STRAIT_BASE_URL`, then `https://api.strait.dev`, with the run token of the
-call. A signed call always carries
+call. Always set `STRAIT_API_URL` to your Strait server (a local one is
+`http://localhost:8080`): no hosted service answers at the default. A signed
+call always carries
 `X-Run-Token`; when a proxy, load balancer or host in front of `serve()` drops
 it, the first call of the run context fails with the declared error
 `strait.missing_run_token`, which is not retried (422), so the data does not
@@ -199,8 +201,8 @@ protocol, and refuses it with `Strait-Refusal` and a JSON body
 | the code version is the one of this deploy (below) | 410 `version_gone`, with the `code_version` that is there |
 
 A call that passes runs against the Strait API (`apiUrl`, then
-`STRAIT_API_URL`, then `STRAIT_BASE_URL`) with the run token of
-`X-Run-Token`, and the answer is 200 with content type
+`STRAIT_API_URL`, then `STRAIT_BASE_URL`, then `https://api.strait.dev`)
+with the run token of `X-Run-Token`, and the answer is 200 with content type
 `application/vnd.strait.workflow-outcome+json`. A refusal never echoes a
 value of the call.
 
@@ -212,11 +214,11 @@ of the job and workflow definitions, the same rule as the worker's (see
 [`compatibility.md`](./compatibility.md#code-versions)). A workflow call for
 another code version is refused as
 `version_gone` (410) with `code_version` set to the one this deploy runs, and
-Strait moves the run on or holds it as the workflow's `version_gone_policy`
+Strait moves the run on or holds it as the workflow's `versionGonePolicy`
 says. Without `workflows`, a workflow call is refused with `unknown_workflow`,
 or with `version_gone` when it asks for another code version. `serve()` throws
 `ServeConfigError` at startup for a code version the protocol refuses
-(`strait.invalid_code_version`) and for two workflows with one name
+(`strait.invalid_code_version`) and for two workflows with one slug
 (`strait.duplicate_workflow`).
 
 ## The describe call
@@ -258,13 +260,15 @@ else the host's (`VERCEL_URL`, `CF_PAGES_URL`, `DEPLOY_URL`,
 `serve({ env })` gives the variables `serve()` reads (`STRAIT_SIGNING_SECRET`,
 `STRAIT_ALLOW_HTTP`, `NODE_ENV`, `STRAIT_CODE_VERSION`, the host's commit and URL) instead of the
 environment of the process; `toCloudflareHandler` passes the Worker's `env`.
+The run context of a job does not take the API URL from `env`: pass `apiUrl`.
 
 ## Notification webhooks
 
 Strait signs a notification webhook like a job call, without the run id:
 `X-Strait-Signature` is `v1=` and the hex of HMAC-SHA256 over the timestamp and
 the body, joined by a dot. Verify it with `verifyRequest` and the webhook's
-signing secret:
+signing secret. While that secret rotates, pass a list with the new and the
+old one:
 
 ```ts
 import { SignatureRefusal, verifyRequest } from "@strait/ts/serve";
@@ -282,8 +286,5 @@ export async function POST(request: Request) {
 
 ## See also
 
-- `examples/serve-{vercel,cloudflare,lambda,netlify,express,hono,bun,sveltekit,fastify}/`: runnable starters.
-- `test/serve/`: one suite per host, plus `edges.test.ts` for host quirks.
-- `test/verify.test.ts`: the shared signing vectors in `contracts/testdata/signing-vectors.json`.
-- `test/runtimes/`: the same core suite on Node, Bun, Deno, workerd and edge-runtime, the scan for `node:` imports, and the size budget of `serve()`. Deno, Miniflare 4 and edge-runtime are not dependencies: install them to run those three (`bun add --no-save miniflare@4 edge-runtime`), and set `STRAIT_RUNTIMES_REQUIRED=1` to fail instead of skip when one is missing.
-- `bun run test:matrix`: the packed SDK in real host processes over sockets: Express, Fastify and Hono on Node 22, 24 and 26, `Bun.serve`, `Deno.serve`, and Hono and the Cloudflare adapter on workerd. It finds Node in `STRAIT_NODE_22` (24, 26) or the folders of nvm and fnm, and Deno in `STRAIT_DENO` or on `PATH`.
+- [Runnable starters](https://github.com/strait-dev/strait-ts/tree/main/examples) for Vercel, Cloudflare, Lambda,
+  Netlify, Express, Hono, Bun, SvelteKit and Fastify.

@@ -1,7 +1,7 @@
 {
   "name": "create-strait",
   "version": "0.2.0",
-  "description": "Makes a new Strait project from a template: worker, serve-hono, serve-bun, serve-vercel or serve-cloudflare.",
+  "description": "Makes a new project for Strait, the self-hosted durable execution engine, from a template: worker, Hono, Bun, Next.js or Cloudflare.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/strait-dev/strait-ts.git",

@@ -2,28 +2,24 @@
 
 ## Description
 
-`serve()` execution mode running on Netlify Functions. Functions 2.0
-take a Web `Request` and return a `Response`, so `strait.ts` exports
-`serve()` from `@strait/ts/serve` as the function: Netlify needs no
-adapter.
-
-Each delivery is a signed POST: `serve()` checks the `X-Strait-Signature`
-HMAC over the exact body bytes (300 seconds either way), routes to the job
-by `?strait_job=<slug>` in the endpoint URL or by `X-Job-Id`, and answers
-with the job's output.
+Netlify Functions take a Web `Request` and return a `Response`, so `strait.ts` exports `serve()` as the function. It
+sets the path `/api/strait`.
 
 ## Prerequisites
 
-- Netlify account + `netlify` CLI installed
-- `STRAIT_SIGNING_SECRET` set in the site's environment
-- Node 20+ function runtime
+- A Netlify account and the `netlify` CLI
+- A Node 22 or later function runtime
+- `STRAIT_SIGNING_SECRET`, 32 characters or more, and `STRAIT_API_URL`, the URL of your Strait server, both set for the site
 
 ## Run locally
 
+Copy the files into your project, keeping the import path:
+
 ```bash
-mkdir -p netlify/functions
-cp strait.ts netlify/functions/strait.ts
-bun install @strait/ts
+mkdir -p netlify/functions netlify/_shared
+cp strait.ts netlify/functions/
+cp ../_shared/sync-inventory.ts netlify/_shared/
+bun add @strait/ts zod
 netlify dev
 ```
 
@@ -33,13 +29,15 @@ netlify dev
 netlify deploy --prod
 ```
 
-Set `endpointUrl` on your job to `https://<your-site>.netlify.app/.netlify/functions/strait`.
+The endpoint URL is `https://<your-site>.netlify.app/api/strait`.
 
 ## Trigger a run
 
+[Register the job](../README.md#register-the-job) once, then:
+
 ```bash
-# $JOB_ID is the job's id (job_...), from the dashboard or `client.jobs.list()`.
-curl -X POST "https://api.strait.dev/v2/jobs/$JOB_ID/trigger" \
+# $JOB_ID is the id (job_...) of sync-inventory, from client.jobs.list().
+curl -X POST "$STRAIT_API_URL/v2/jobs/$JOB_ID/trigger" \
   -H "Authorization: Bearer $STRAIT_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"payload":{"sku":"abc-123"}}'
@@ -47,5 +45,4 @@ curl -X POST "https://api.strait.dev/v2/jobs/$JOB_ID/trigger" \
 
 ## Observe
 
-Netlify function logs show each delivery; the Strait dashboard shows
-the run + duration + result.
+The function logs of Netlify show each call. To read the run itself, see [Observe a run](../README.md#observe-a-run).

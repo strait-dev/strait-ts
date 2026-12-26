@@ -16,6 +16,7 @@ scripts/generate-contracts.ts
         +-> src/client/_generated/schemas.ts
         +-> src/client/_generated/operations.ts
         +-> src/client/_generated/domains.ts
+        +-> src/client/_generated/effect-domains.ts
 ```
 
 | Generated file | Holds |
@@ -23,7 +24,8 @@ scripts/generate-contracts.ts
 | `types.ts` | A plain TypeScript type for every component schema, and `Operations`, the input and output of every operation. It imports nothing from Effect, so the Promise API can name these types. They are exported as the `Api` namespace. |
 | `schemas.ts` | An Effect Schema for every component, typed by `types.ts`. |
 | `operations.ts` | The operation table: method, path, domain, method name, and the schemas of each part. |
-| `domains.ts` | `PromiseDomains` and `EffectDomains`, one method per operation, with its summary as TSDoc. |
+| `domains.ts` | `PromiseDomains`, one method per operation, with its summary as TSDoc. |
+| `effect-domains.ts` | `EffectDomains`, the same for the Effect API. A file of its own, so the Promise entry names no Effect type. |
 
 Names come from the spec. A domain is the first tag in camel case
 (`Job Groups` is `jobGroups`). A method is the `operationId` with the
@@ -46,6 +48,10 @@ Fix the generator, never a generated file. CI runs the `--check` form, and
 the contract.
 
 ## When the spec changes
+
+The pin moves only with a release, because `compatibility.json` records the strait commit that a release was tested
+against, and `bun run check:compat` fails when the newest row names another commit than the pin (see
+[`release.md`](./release.md)).
 
 1. Move the pin with `bun run sync:contracts --update <sha>` (see below).
 2. Run `bun run generate:contracts` and read the diff of `_generated/`.

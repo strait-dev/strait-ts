@@ -1,6 +1,8 @@
 {
   "name": "@strait/react",
   "version": "0.8.0",
+  "description": "React hooks for Strait: start durable workflows and jobs from a page and follow their runs, with the types of your app.",
+  "homepage": "https://github.com/strait-dev/strait-ts/tree/main/packages/react",
   "private": false,
   "repository": {
     "type": "git",
