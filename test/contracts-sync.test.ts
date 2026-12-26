@@ -73,11 +73,11 @@ const commitAll = (repo: string, message: string) =>
     ]);
     const head = yield* git(repo, ["rev-parse", "HEAD"]);
     const commit = new TextDecoder().decode(head).trim();
-    yield* git(repo, ["update-ref", "refs/remotes/origin/v2", commit]);
+    yield* git(repo, ["update-ref", "refs/remotes/origin/master", commit]);
     return commit;
   });
 
-/** A strait checkout in a temp folder, with origin/v2 at its first commit. */
+/** A strait checkout in a temp folder, with origin/master at its first commit. */
 const fakeStrait = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const repo = yield* fs.makeTempDirectoryScoped({ prefix: "fake-strait-" });
@@ -220,7 +220,7 @@ describe("contracts pin", () => {
     });
   });
 
-  test("SDK-159: the drift check fails when origin/v2 changes a pinned file, and passes when it changes none", async () => {
+  test("SDK-159: the drift check fails when origin/master changes a pinned file, and passes when it changes none", async () => {
     const result = await run(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -229,7 +229,7 @@ describe("contracts pin", () => {
         const out = yield* fs.makeTempDirectoryScoped({ prefix: "contracts-" });
         const dir = path.join(out, "contracts");
         const pin = yield* update(strait.repo, dir, strait.commit);
-        const atPin = yield* checkUpstream(strait.repo, pin, "origin/v2");
+        const atPin = yield* checkUpstream(strait.repo, pin, "origin/master");
 
         yield* writeFiles(strait.repo, {
           "apps/strait/internal/server.go": "package server // v2\n",
@@ -238,7 +238,7 @@ describe("contracts pin", () => {
         const afterUnrelated = yield* checkUpstream(
           strait.repo,
           pin,
-          "origin/v2"
+          "origin/master"
         );
 
         yield* writeFiles(strait.repo, {
@@ -249,7 +249,7 @@ describe("contracts pin", () => {
         });
         yield* commitAll(strait.repo, "vectors");
         const drift = yield* Effect.flip(
-          checkUpstream(strait.repo, pin, "origin/v2")
+          checkUpstream(strait.repo, pin, "origin/master")
         );
         return { strait, atPin, unrelated, afterUnrelated, drift };
       })
@@ -285,7 +285,7 @@ describe("contracts pin", () => {
       ref: "59240787e6ab",
     });
     const errors = await Promise.all(
-      [[], ["--update"], ["--update", "origin/v2"], ["--check", "x"]].map(
+      [[], ["--update"], ["--update", "origin/master"], ["--check", "x"]].map(
         (argv) => runFailure(parseArgs(argv))
       )
     );

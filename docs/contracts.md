@@ -71,12 +71,12 @@ for byte from one strait commit:
 edit `contracts/` by hand.
 
 ```bash
-bun run check:contracts                # verify contracts/ against the pin; with ~/strait, report drift from origin/v2
+bun run check:contracts                # verify contracts/ against the pin; with ~/strait, report drift from origin/master
 bun run sync:contracts --update <sha>  # copy strait <sha> into contracts/ and rewrite the pin
 ```
 
 The script reads a local strait checkout (`~/strait`, or `STRAIT_REPO`) with
-`git rev-parse`, `git ls-tree` and `git show` only. When origin/v2 changes a
+`git rev-parse`, `git ls-tree` and `git show` only. When origin/master changes a
 pinned file, `check:contracts` fails and names the files: move the pin and
 update the SDK to match.
 

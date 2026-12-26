@@ -2,11 +2,11 @@
  * Pins the server contracts in `contracts/` to one strait commit.
  *
  *   bun run sync:contracts --update <sha>   copy the files of strait <sha> into contracts/ and rewrite the pin
- *   bun run check:contracts                 verify contracts/ against the pin, and report drift from origin/v2
+ *   bun run check:contracts                 verify contracts/ against the pin, and report drift from origin/master
  *
  * Files are read from a local strait checkout (`~/strait`, or `STRAIT_REPO`) with `git rev-parse`,
  * `git ls-tree` and `git show` only: the checkout is never changed. `--check` compares with
- * origin/v2 only when the checkout exists, so it also runs where there is none.
+ * origin/master only when the checkout exists, so it also runs where there is none.
  *
  * @module
  */
@@ -30,7 +30,7 @@ import { dual } from "effect/Function";
 import { ChildProcess } from "effect/process";
 
 /** The strait ref that `--check` compares the pin with. */
-export const UPSTREAM_REF = "origin/v2";
+export const UPSTREAM_REF = "origin/master";
 
 /** Name of the pin file inside the contracts folder. */
 export const PIN_FILE = "pin.json";
