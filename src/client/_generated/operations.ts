@@ -4804,6 +4804,9 @@ export const operations = {
        */
       top_level: Schema.optional(Schema.Boolean),
       status: Schema.optional(Schema.String),
+      /**
+       * Lists the runs in any of these states, with commas between them, such as failed,timed_out.
+       */
       statuses: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
       tag_key: Schema.optional(Schema.String),
       tag_value: Schema.optional(Schema.String),

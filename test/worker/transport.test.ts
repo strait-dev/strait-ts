@@ -6,6 +6,7 @@ import { CryptoHasher, serve } from "bun";
 import { Schema } from "effect";
 import { defineJob } from "../../src/job/define";
 import { DeclaredErrorTypeId } from "../../src/serve/protocol";
+import { defineTool } from "../../src/tools/define";
 import type { WorkerHandle, WorkerJob, WorkerOptions } from "../../src/worker";
 import { createWorker } from "../../src/worker";
 import type { TaskAssignment } from "../../src/worker/_generated/worker/v1/worker_pb";
@@ -189,6 +190,65 @@ describe("SDK-068: a job gets the same call on the worker as over HTTP", () => {
       deadline: "2030-01-02T03:04:05.678Z",
       aborted: false,
     });
+  });
+
+  test("[worker-checkpoint] a retry gets the last checkpoint, its time and the error before it; a first attempt gets none", async () => {
+    const gateway = makeFakeGateway();
+    const { stream } = await connected(gateway, {
+      jobs: [
+        sendReceipt((_input, ctx) => ({
+          checkpoint: ctx.lastCheckpoint ?? "none",
+          at: ctx.lastCheckpointAt ?? "none",
+          error: ctx.previousError ?? "none",
+        })),
+      ],
+    });
+    const seen = async (
+      assignmentId: string,
+      over: Parameters<typeof assignment>[0]
+    ) => {
+      stream.send(assignment({ assignmentId, ...over }));
+      return text((await stream.next("taskResult")).outputJson);
+    };
+    const none = { checkpoint: "none", at: "none", error: "none" };
+    expect(await seen("a-1", { attempt: 1 })).toEqual(none);
+    expect(
+      await seen("a-2", {
+        attempt: 2,
+        lastCheckpointJson: json({ page: 7 }),
+        checkpointAt: timestampFromMs(Date.parse("2026-06-01T12:00:00Z")),
+        previousError: "no stock",
+      })
+    ).toEqual({
+      checkpoint: { page: 7 },
+      at: "2026-06-01T12:00:00.000Z",
+      error: "no stock",
+    });
+    expect(
+      await seen("a-3", {
+        attempt: 3,
+        lastCheckpointJson: new TextEncoder().encode("{cut"),
+      })
+    ).toEqual(none);
+  });
+
+  test("[no-jobs] only a worker with no job and no tool says that it runs none", async () => {
+    const said = async (options: Partial<WorkerOptions>) => {
+      const { stream } = await connected(makeFakeGateway(), options);
+      return stream.all("registration")[0]?.noJobs;
+    };
+    const flow = defineWorkflow({ slug: "flow" }, () => null);
+    const tool = defineTool(
+      {
+        name: "look-up",
+        input: Schema.Struct({ n: Schema.Number }),
+        output: Schema.Null,
+      },
+      () => null
+    );
+    expect(await said({ workflows: [flow] })).toBe(true);
+    expect(await said({ workflows: [flow], tools: [tool] })).toBe(false);
+    expect(await said({ jobs: [sendReceipt(() => null)] })).toBe(false);
   });
 });
 

@@ -2120,7 +2120,7 @@ export interface PromiseDomains {
     /**
      * Change a schedule
      *
-     * Changes the fields that are sent. The target stays: make another schedule for another target. A new expression or time zone counts from now. It also needs the permission to trigger the target.
+     * Changes the fields that are sent. The target stays: make another schedule for another target. A new expression or time zone counts from now. A schedule that your code declares takes the values of the code again at the next deploy. It also needs the permission to trigger the target.
      *
      * `PATCH /v2/schedules/{schedule_id}` (`update-schedule`)
      */
@@ -2141,7 +2141,7 @@ export interface PromiseDomains {
     /**
      * Continue execution
      *
-     * Signals that the run should continue with a new execution step. The new run passes the same limits as a trigger, a disabled or paused job refuses it, and it counts toward max_child_runs and max_lineage_depth of the project settings.
+     * Starts the next run of a chain. The calling run does not end: it goes on until its code returns. The new run passes the same limits as a trigger, a disabled or paused job refuses it, and it counts toward max_child_runs and max_lineage_depth of the project settings.
      *
      * `POST /v2/sdk/runs/{run_id}/continue` (`sdk-continue`)
      */
@@ -2772,7 +2772,7 @@ export interface PromiseDomains {
     /**
      * Sync an endpoint
      *
-     * Makes the signed describe call to the address where serve() answers and registers what it answers with: its code version, its per-build URL, its workflows and its jobs, all or none. The code version becomes current, also a known one, so a sync of an older build rolls back; running runs keep their version. The same code version with the same definitions changes nothing. Workflows the endpoint no longer has are listed in missing_workflows and stay. A new endpoint needs signing_secret, and setting it needs secrets:write, as does moving a workflow or a job with secrets to another address. Errors: 404 environment_not_found, 422 ssrf_blocked, signing_secret_required or describe_invalid, 502 endpoint_unreachable or describe_signature_invalid.
+     * Makes the signed describe call to the address where serve() answers and registers what it answers with: its code version, its per-build URL, its workflows and its jobs, all or none. The code version becomes current, also a known one, so a sync of an older build rolls back; running runs keep their version. The same code version with the same definitions changes nothing. A setting of a job that the code sets is applied, and one it does not set stays. The schedules the code declares, whose names start with code:, are created, updated or deleted to match it, which needs schedules:write and the permission to trigger each job or workflow whose schedules change. Workflows the endpoint no longer has are listed in missing_workflows and stay. A new endpoint needs signing_secret, and setting it needs secrets:write, as does moving a workflow or a job with secrets to another address. Errors: 404 environment_not_found, 422 ssrf_blocked, signing_secret_required or describe_invalid, 502 endpoint_unreachable or describe_signature_invalid.
      *
      * `POST /v2/endpoints/sync` (`sync-endpoint`)
      */

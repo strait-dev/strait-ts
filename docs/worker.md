@@ -122,8 +122,8 @@ when only the code inside a job does, so two builds can report one version.
 ## The stream
 
 1. The worker sends its registration: protocol version `1.0`, SDK language and
-   version, worker id, queues, slots, job slugs, and the calls it still holds
-   from an earlier stream.
+   version, worker id, queues, slots, job slugs, or that it runs no jobs, and the
+   calls it still holds from an earlier stream.
 2. The gateway answers `connected` with the run token lifetime and the server's
    protocol range. Nothing else is sent before `connected`.
 3. The worker sends its credits (`slots`), its tool catalog, and then a
@@ -134,8 +134,8 @@ when only the code inside a job does, so two builds can report one version.
 5. Before the connection token expires (`refresh_after_ms`) the worker asks for
    a new one, and retries every 10 s until it gets one.
 
-The gateway ignores credits and the tool catalog today; the worker sends them so
-it is ready when the gateway reads them.
+The gateway ignores the tool catalog today; the worker sends it so it is ready
+when the gateway reads it.
 
 ## Errors from the gateway
 
@@ -162,6 +162,9 @@ Each `WorkerError` has a stable `code` and a message that says the fix.
   Up to 1 MiB goes inline. Larger output is
   uploaded with `POST /v2/sdk/runs/{run_id}/values` and sent as a reference;
   above 10 MiB the call fails with `strait.value_too_large`.
+- From the second attempt on, `ctx.lastCheckpoint` is what the run saved last with
+  `ctx.checkpoint`, `ctx.lastCheckpointAt` when, and `ctx.previousError` the error of
+  the attempt before, as behind `serve()`. A checkpoint of more than 64 KiB is left out.
 - A payload sent by reference is read with `GET /v2/sdk/runs/{run_id}/values/{id}`
   and checked against its size and SHA-256.
 - A thrown error fails the call with `failure_reason: JOB_ERROR` and is retried

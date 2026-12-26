@@ -36,7 +36,8 @@ gives the same names as Effects.
 
 Read first:
 
-- [`GLOSSARY.md`](./GLOSSARY.md): the words of the SDK. Use them in code, docs and commits.
+- [`contracts/protocol/sdk/GLOSSARY.md`](./contracts/protocol/sdk/GLOSSARY.md): the words that every Strait SDK shares, and
+  [`GLOSSARY.md`](./GLOSSARY.md): those of this one. Use them in code, docs and commits.
 - [`docs/effect.md`](./docs/effect.md): how we write Effect, and what `bun run typecheck` enforces.
 - [`docs/adr/`](./docs/adr/): decisions and why.
 

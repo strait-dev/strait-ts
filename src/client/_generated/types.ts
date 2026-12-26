@@ -1560,7 +1560,7 @@ export interface CreateScheduleRequest {
    */
   readonly cron: string;
   /**
-   * Unique among the schedules of the target.
+   * Unique among the schedules of the target. The start code: is for the schedules that your code declares: a sync deletes one that the code does not have.
    */
   readonly name: string;
   /**
@@ -3871,6 +3871,10 @@ export interface ScheduleResponse {
   readonly created_by?: string | undefined;
   readonly cron: string;
   /**
+   * True for a schedule that your code declares: its name starts with code:. A deploy that registers the code sets its cron, time zone, overlap policy and payload again. It leaves a pause as it is.
+   */
+  readonly declared_in_code: boolean;
+  /**
    * The environment of the target. Absent for a target of the whole project.
    */
   readonly environment_id?: EnvironmentId | undefined;
@@ -5864,11 +5868,35 @@ export interface SyncEndpointRequest {
  * The SyncedItem object of the Strait API.
  */
 export interface SyncedItem {
+  /**
+   * The fields of an updated job that changed.
+   */
+  readonly changed_fields?: (ReadonlyArray<string>) | null | undefined;
   readonly slug: string;
   /**
-   * created: a new code version or job. updated: a known code version made current again or moved, or a job whose address, schemas or secret changed. unchanged: nothing.
+   * created: a new code version or job. updated: a known code version made current again or moved, or a job whose address, schemas, settings or secret changed. unchanged: nothing.
    */
   readonly status: "created" | "updated" | "unchanged";
+}
+
+/**
+ * The SyncedSchedule object of the Strait API.
+ */
+export interface SyncedSchedule {
+  /**
+   * The fields of an updated schedule that changed.
+   */
+  readonly changed_fields?: (ReadonlyArray<string>) | null | undefined;
+  /**
+   * The name of the schedule in Strait. It starts with code:.
+   */
+  readonly name: string;
+  /**
+   * deleted: the code has the schedule no more.
+   */
+  readonly status: "created" | "updated" | "unchanged" | "deleted";
+  readonly target_kind: "job" | "workflow";
+  readonly target_slug: string;
 }
 
 /**
@@ -5891,6 +5919,10 @@ export interface SyncEndpointResponse {
    * The address of this one build, which the code version and the jobs are registered at. Absent when the host of the endpoint gives none.
    */
   readonly per_build_url?: string | undefined;
+  /**
+   * One entry for each schedule the code declares for its jobs and workflows, and one for each that left the code.
+   */
+  readonly schedules: (ReadonlyArray<SyncedSchedule>) | null;
   /**
    * created when a code version is new for the environment, updated when the sync changed something else, unchanged when it changed nothing.
    */
@@ -10634,6 +10666,9 @@ export interface Operations {
          */
         readonly top_level?: boolean | undefined;
         readonly status?: string | undefined;
+        /**
+         * Lists the runs in any of these states, with commas between them, such as failed,timed_out.
+         */
         readonly statuses?: (ReadonlyArray<string>) | null | undefined;
         readonly tag_key?: string | undefined;
         readonly tag_value?: string | undefined;
