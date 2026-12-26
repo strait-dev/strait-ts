@@ -7,7 +7,7 @@ import { Effect, Option, Stream } from "effect";
 import type { StraitError } from "../client/errors";
 import type { Page, PagedInput } from "../client/types";
 
-const withCursor = <I extends PagedInput>(
+const withCursor = <I extends PagedInput | undefined>(
   input: I | undefined,
   cursor: string | undefined
 ): I =>
@@ -19,7 +19,7 @@ const withCursor = <I extends PagedInput>(
  * Reads every item of a list operation as a `Stream`. It asks for the next page only with the `next_cursor` of the
  * last one, and stops when `has_more` is false or no cursor comes back.
  */
-export const paginateEffect = <I extends PagedInput, T, R>(
+export const paginateEffect = <I extends PagedInput | undefined, T, R>(
   list: (input: I) => Effect.Effect<Page<T>, StraitError, R>,
   input?: I
 ): Stream.Stream<T, StraitError, R> =>

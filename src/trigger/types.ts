@@ -242,7 +242,8 @@ export interface RunHandle<Output, Failure> {
   readonly output: (options?: WaitOptions) => Promise<Output>;
   /**
    * Starts a new run with the input of this one, and gives it. This run must have ended, or it rejects with
-   * `invalid_run_status`. The request has no idempotency key: each call starts a run.
+   * `invalid_run_status`. Each call starts a run: the client gives each its own idempotency key, and sends the same key when
+   * it tries a call again.
    */
   readonly replay: () => Promise<RunHandle<Output, Failure>>;
   /**

@@ -10,7 +10,7 @@ import { renamedOption } from "./renamed";
 
 /**
  * How often Strait tries again, and how long it waits before each try. A step takes one as `retry` of `step.run`, and
- * a workflow as `retry` of `register`. A step takes the policy of its workflow for each field it leaves out.
+ * a job and a workflow as `retry` of their definition. A step takes the policy of its workflow for each field it leaves out.
  *
  * @example
  * ```ts
