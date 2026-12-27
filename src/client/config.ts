@@ -7,7 +7,12 @@ import { Effect, Option, Redacted, Schema } from "effect";
 import { readDuration } from "../duration";
 import { ALLOW_HTTP_HINT, isSafeAddress } from "../plain-http";
 import { renamedOption } from "../renamed";
-import { allowHttpFromEnv, apiUrlFromEnv, envString } from "../strait-env";
+import {
+  API_URL_HINT,
+  allowHttpFromEnv,
+  apiUrlFromEnv,
+  envString,
+} from "../strait-env";
 import { isBrowser } from "./browser";
 import type { StraitError } from "./errors";
 import { straitError } from "./errors";
@@ -19,7 +24,7 @@ const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 const Options = Schema.Struct({
   apiUrl: Schema.String.check(
     Schema.makeFilter((value: string) => URL.canParse(value), {
-      message: "must be an https:// URL, such as https://api.strait.dev",
+      message: "must be an https:// URL, such as https://strait.example.com",
     })
   ),
   apiKey: Schema.optional(
@@ -87,10 +92,18 @@ const serverAccess = Effect.fnUntraced(
         "The apiKey option of the client is empty. Pass an API key, or leave apiKey out and set STRAIT_API_KEY"
       );
     }
+    const apiUrl =
+      options.apiUrl ?? Option.getOrUndefined(yield* apiUrlFromEnv);
+    if (apiUrl === undefined) {
+      return yield* invalidConfig(
+        "apiUrl",
+        `The client has no API URL. Pass the apiUrl option, or ${API_URL_HINT}`
+      );
+    }
     return {
       allowHttp: options.allowHttp ?? (yield* allowHttpFromEnv),
       apiKey,
-      apiUrl: options.apiUrl ?? (yield* apiUrlFromEnv),
+      apiUrl,
     };
   },
   Effect.catchTag("ConfigError", (error) =>
@@ -154,7 +167,7 @@ export const resolveSettings = Effect.fn("resolveSettings")(function* (
   if (!isSafeAddress(new URL(decoded.apiUrl), allowHttp)) {
     return yield* invalidConfig(
       "apiUrl",
-      `The client options are not valid: apiUrl must be an https:// URL, such as https://api.strait.dev. ${ALLOW_HTTP_HINT}.${variable}`
+      `The client options are not valid: apiUrl must be an https:// URL, such as https://strait.example.com. ${ALLOW_HTTP_HINT}.${variable}`
     );
   }
   const settings: ClientSettings = {

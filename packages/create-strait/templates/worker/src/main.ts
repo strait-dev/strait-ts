@@ -2,7 +2,8 @@ import { createWorker } from "@strait/ts/worker";
 
 import { app } from "./app.ts";
 
-// Reads STRAIT_API_KEY, a key with the workers:connect scope, and STRAIT_WORKER_ADDR, the worker gateway.
+// Reads STRAIT_API_KEY, a key with the workers:connect scope, STRAIT_API_URL, the URL of the Strait server, and
+// STRAIT_WORKER_ADDR, its worker gateway.
 const worker = createWorker({
   jobs: app.jobs,
   workflows: app.workflows,

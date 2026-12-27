@@ -58,6 +58,7 @@ const handlerWith = (
   serve({
     ...definitions,
     ...extra,
+    apiUrl: "https://api.example.com",
     signingSecret: [SECRET, WORKFLOW_SECRET],
     env,
   });
@@ -104,6 +105,7 @@ describe("the describe call (CLI-041)", () => {
     const handler = serve({
       jobs: [sendEmail],
       workflows: [checkout, refund],
+      apiUrl: "https://api.example.com",
       signingSecret: [SECRET, WORKFLOW_SECRET],
       env: {},
     });
@@ -146,6 +148,7 @@ describe("the describe call (CLI-041)", () => {
     );
     const handler = serve({
       workflows: [charge],
+      apiUrl: "https://api.example.com",
       signingSecret: [SECRET, WORKFLOW_SECRET],
       env: {},
     });
@@ -314,6 +317,7 @@ describe("the describe call (CLI-041)", () => {
     const worker = toCloudflareHandler(() => definitions);
     const env = {
       STRAIT_SIGNING_SECRET: SECRET,
+      STRAIT_API_URL: "https://api.example.com",
       CF_PAGES_COMMIT_SHA: "d4e5f6a",
       CF_PAGES_URL: "https://ab12.shop.pages.dev",
       KV: { get: () => null },

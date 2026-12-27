@@ -114,7 +114,7 @@ export const startWorker = (
   const worker = workerOn(
     {
       apiKey: "sk_test",
-      apiUrl: "https://api.strait.dev",
+      apiUrl: "http://localhost:8080",
       jobs: (options.jobs ?? []) as readonly WorkerJob[],
       tools: options.tools,
       slots,

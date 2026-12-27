@@ -61,9 +61,13 @@ describe("Effect API types", () => {
     }>();
     const any: AnyWorkflow = flow;
     expect(any.slug).toBe("typed");
-    expect(typeof serve({ workflows: [flow, child], signingSecret: "s" })).toBe(
-      "function"
-    );
+    expect(
+      typeof serve({
+        workflows: [flow, child],
+        signingSecret: "s",
+        apiUrl: "https://api.example.com",
+      })
+    ).toBe("function");
     const parent = definePromiseWorkflow(
       { slug: "parent" },
       async (_input: unknown, step) => step.invoke("call", flow, { id: "1" })

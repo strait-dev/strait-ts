@@ -10,6 +10,7 @@ import type { Duration, DurationRange } from "../duration";
 import { LONGEST_TIMER_MS, readDuration } from "../duration";
 import { ALLOW_HTTP_HINT, isSafeAddress } from "../plain-http";
 import { renamedOption } from "../renamed";
+import { API_URL_HINT } from "../strait-env";
 import type { WorkerError } from "./errors";
 import { configError } from "./errors";
 import type { ReconnectConfig } from "./reconnect";
@@ -51,11 +52,19 @@ const urlOf = (text: string): URL | undefined => {
 
 /** Checks the URL of the REST API, as the run token goes there: see {@link isSafeAddress}. */
 export const checkApiUrl = (
-  apiUrl: string,
+  apiUrl: string | undefined,
   allowHttp: boolean
 ): Effect.Effect<string, WorkerError> => {
+  if (apiUrl === undefined) {
+    return Effect.fail(
+      configError(
+        "The worker has no API URL",
+        `Pass the apiUrl option, or ${API_URL_HINT}`
+      )
+    );
+  }
   const url = urlOf(apiUrl);
-  const fix = `Set STRAIT_API_URL or STRAIT_BASE_URL, or the apiUrl option, to an https:// URL such as https://api.strait.dev. ${ALLOW_HTTP_HINT}`;
+  const fix = `Set STRAIT_API_URL or STRAIT_BASE_URL, or the apiUrl option, to an https:// URL such as https://strait.example.com. ${ALLOW_HTTP_HINT}`;
   if (url === undefined) {
     return Effect.fail(configError("The API URL is not a URL", fix));
   }

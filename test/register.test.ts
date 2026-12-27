@@ -487,7 +487,12 @@ describe("handler registration with an API key (SDK-150, DISP-153)", () => {
 
   test("SDK-152: register sends the version serve() reports when no codeVersion is given", async () => {
     await withStrait(async (strait) => {
-      const handler = serve({ ...app, signingSecret: SECRET, env: {} });
+      const handler = serve({
+        ...app,
+        signingSecret: SECRET,
+        apiUrl: "https://api.example.com",
+        env: {},
+      });
       const described = await handler(
         await signedRequest({
           runId: "dsc_01JF8Z3V6Q7RX2K9M4N5P6Q7R8",
@@ -786,6 +791,7 @@ describe("the code version of the running code (SDK-152)", () => {
     const error = await withVersionEnv({ GITHUB_SHA: "not a version" }, () =>
       createWorker({
         apiKey: "sk_test_worker",
+        apiUrl: "https://api.example.com",
         transport: makeFakeGateway().transport,
         workerId: "worker-1",
       })
@@ -806,6 +812,7 @@ describe("the code version of the running code (SDK-152)", () => {
       const handler = serve({
         ...definitions,
         signingSecret: WORKFLOW_SECRET,
+        apiUrl: "https://api.example.com",
         env,
       });
       const gone = await handler(

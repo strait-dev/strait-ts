@@ -27,7 +27,7 @@ import { cutSecrets } from "../log/secrets";
 import { thrownText } from "../log/thrown";
 import type { DefinitionsDocument } from "../register/definitions";
 import type { StandardSchemaV1 } from "../standard-schema";
-import { apiUrlFromEnv } from "../strait-env";
+import { API_URL_HINT } from "../strait-env";
 import { verifyRequest } from "../verify";
 import { readAtMost } from "./body";
 import {
@@ -77,8 +77,8 @@ export type CallContext = Pick<
 export interface CallAccess {
   /** `serve({ allowHttp })`, then `STRAIT_ALLOW_HTTP`. */
   readonly allowHttp: boolean;
-  /** `serve({ apiUrl })`, then `STRAIT_API_URL`, then `STRAIT_BASE_URL`, then `https://api.strait.dev`. */
-  readonly apiUrl: string;
+  /** `serve({ apiUrl })`, then `STRAIT_API_URL`, then `STRAIT_BASE_URL`, or `undefined` when none is set. */
+  readonly apiUrl: string | undefined;
   /** The token of the attempt (`X-Run-Token`). Redacted, so a context that is printed does not show it. */
   readonly runToken: Redacted.Redacted<string> | undefined;
   /**
@@ -154,7 +154,7 @@ export type ServeConfig = {
   readonly jobs: readonly AnyServeJob[];
   /** The accepted signing secrets, or `undefined` in development with no secret: verification is skipped. */
   readonly secrets: readonly string[] | undefined;
-  /** The Strait API, for large values and the run context. `undefined` reads `STRAIT_API_URL` when one is needed. */
+  /** The Strait API, for large values and the run context. `undefined` when no option and no variable gives it. */
   readonly apiUrl: string | undefined;
   readonly workflowCall: WorkflowCallHandler;
   /** The code version of this deploy, worked out once and kept. */
@@ -231,6 +231,17 @@ const strait = (
   message: string,
   retry: boolean
 ): DeclaredErrorWire => ({ type, message, retry });
+
+/**
+ * The error of a call that needs the Strait API when `serve()` has no URL for it. A retry finds the same deploy, so
+ * there is none.
+ */
+export const missingApiUrl = () =>
+  ({
+    type: "strait.missing_api_url",
+    message: `serve() has no API URL, which this call needs. Pass serve({ apiUrl }), or ${API_URL_HINT}.`,
+    retry: false,
+  }) satisfies DeclaredErrorWire;
 
 const integer = (value: string | null, fallback: number) => {
   const parsed = value === null ? Number.NaN : Number(value);
@@ -334,7 +345,10 @@ const payloadBytes = Effect.fn("strait.serve.payloadBytes")(function* (
       )
     )
   );
-  const apiUrl = config.apiUrl ?? (yield* Effect.orDie(apiUrlFromEnv));
+  const { apiUrl } = config;
+  if (apiUrl === undefined) {
+    return yield* Effect.fail(missingApiUrl());
+  }
   return yield* readValue(
     { apiUrl, runId, runToken: optional(request.headers.get(Header.runToken)) },
     ref
@@ -469,7 +483,10 @@ const outputResponse = Effect.fn("strait.serve.outputResponse")(function* (
       headers: { "content-type": ContentType.json },
     });
   }
-  const apiUrl = config.apiUrl ?? (yield* Effect.orDie(apiUrlFromEnv));
+  const { apiUrl } = config;
+  if (apiUrl === undefined) {
+    return yield* Effect.fail(missingApiUrl());
+  }
   const stored = yield* uploadValue(
     { apiUrl, runId, runToken: optional(request.headers.get(Header.runToken)) },
     bytes
@@ -523,7 +540,7 @@ const runJob = Effect.fn("strait.serve.runJob")(function* (
   const lastCheckpoint = yield* decodeJson(
     headers.get(Header.lastCheckpoint) ?? ""
   ).pipe(Effect.orElseSucceed(() => undefined));
-  const apiUrl = config.apiUrl ?? (yield* Effect.orDie(apiUrlFromEnv));
+  const { apiUrl } = config;
   const runToken = optional(headers.get(Header.runToken));
   const access: CallAccess = {
     allowHttp: config.allowHttp,

@@ -67,6 +67,7 @@ describe.concurrent.each(RUNTIMES)("worker.run() on $name", ({ command }) => {
     const port = await cell.listen();
     const worker = startProcess({ folder }, [...command, "worker.mjs"], {
       STRAIT_API_KEY: "sk_test_run",
+      STRAIT_API_URL: "http://127.0.0.1:1",
       STRAIT_WORKER_ADDR: `http://localhost:${port}`,
       ...env,
     });

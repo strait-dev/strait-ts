@@ -337,7 +337,7 @@ can stream text and report a cost. Wait for a person with `step.waitForEvent`. T
 | Variable | Used by |
 |---|---|
 | `STRAIT_API_KEY` | `createClient()`, the worker |
-| `STRAIT_API_URL` | The address of the Strait server of the project, such as `http://localhost:8080`. Always set it: there is no hosted Strait, and the default, `https://api.strait.dev`, is no server you can use |
+| `STRAIT_API_URL` | The address of the Strait server of the project, such as `http://localhost:8080`. Always set it: there is no default, and without it the client, the worker and a `serve()` with workflows do not start |
 | `STRAIT_ALLOW_HTTP` | `true` allows plain `http://` for a self-hosted Strait in a private network |
 | `STRAIT_SIGNING_SECRET` | `serve()`: the signing secret of the endpoint |
 | `STRAIT_WORKER_ADDR` | The gateway of the worker, `localhost:50051` for a local server |

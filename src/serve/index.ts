@@ -30,7 +30,7 @@ import {
 } from "../register/code-version";
 import type { DefinitionsDocument } from "../register/definitions";
 import { renamedOption } from "../renamed";
-import { allowHttpFromEnv, apiUrlFromEnv } from "../strait-env";
+import { API_URL_HINT, allowHttpFromEnv, apiUrlFromEnv } from "../strait-env";
 import type { Verified } from "../verify";
 import {
   SignatureRefusal as SignatureRefusalClass,
@@ -91,7 +91,8 @@ export type ServeOptions = {
   readonly signingSecret?: string | readonly string[] | undefined;
   /**
    * The Strait API, for large values and for the run API of a job (`ctx.data`, checkpoints, memory). Left out,
-   * `STRAIT_API_URL` is read, then `STRAIT_BASE_URL`, then `https://api.strait.dev`.
+   * `STRAIT_API_URL` is read, then `STRAIT_BASE_URL`. Without any, `serve({ workflows })` throws, and a job call that
+   * needs the API fails with `strait.missing_api_url`.
    */
   readonly apiUrl?: string | undefined;
   /**
@@ -108,8 +109,8 @@ export type ServeOptions = {
    */
   readonly url?: string | undefined;
   /**
-   * The variables `serve()` reads (`STRAIT_SIGNING_SECRET`, `STRAIT_ALLOW_HTTP`, `NODE_ENV`, `STRAIT_CODE_VERSION`, the host's commit and
-   * URL). Default: the environment of the process. `toCloudflareHandler` passes the Worker's `env`.
+   * The variables `serve()` reads (`STRAIT_SIGNING_SECRET`, `STRAIT_API_URL`, `STRAIT_ALLOW_HTTP`, `NODE_ENV`, `STRAIT_CODE_VERSION`, the
+   * host's commit and URL). Default: the environment of the process. `toCloudflareHandler` passes the Worker's `env`.
    */
   readonly env?: Readonly<Record<string, unknown>> | undefined;
   /**
@@ -273,31 +274,44 @@ const workflowsOf = (workflows: readonly AnyWorkflow[]) => {
 };
 
 /** The workflow call of the endpoint: the workflows that run here, or the refusal of a `serve()` without any. */
-const workflowCallOf = Effect.fn("strait.serve.workflowCallOf")(
-  function* (
-    apiUrl: string | undefined,
-    workflows: ReadonlyMap<string, WorkflowCode>,
-    codeVersion: Effect.Effect<string, never, Digest.Digest>
-  ) {
-    if (workflows.size === 0) {
-      return refuseWorkflowCallFor(codeVersion);
-    }
-    return httpIntake({
-      workflows,
-      codeVersion,
-      apiUrl: apiUrl ?? (yield* apiUrlFromEnv),
+const workflowCallOf = Effect.fn("strait.serve.workflowCallOf")(function* (
+  apiUrl: string | undefined,
+  workflows: ReadonlyMap<string, WorkflowCode>,
+  codeVersion: Effect.Effect<string, never, Digest.Digest>
+) {
+  if (workflows.size === 0) {
+    return refuseWorkflowCallFor(codeVersion);
+  }
+  if (apiUrl === undefined) {
+    return yield* new ServeConfigErrorClass({
+      code: "strait.missing_api_url",
+      message: `serve({ workflows }) has no API URL to save the steps at. Pass serve({ apiUrl }), or ${API_URL_HINT}.`,
     });
-  },
-  Effect.catchTag("ConfigError", () =>
-    Effect.fail(
-      new ServeConfigErrorClass({
-        code: "strait.unreadable_environment",
-        message:
-          "serve() could not read STRAIT_API_URL or STRAIT_BASE_URL from the environment. Pass serve({ apiUrl }).",
-      })
-    )
-  )
-);
+  }
+  return httpIntake({ workflows, codeVersion, apiUrl });
+});
+
+/**
+ * The API of the option, else of the environment `serve()` was given: a Worker has it in its bindings. An environment
+ * that cannot be read stops only a `serve()` with workflows, which cannot work without the API.
+ */
+const resolveApiUrl = (given: string | undefined, required: boolean) =>
+  given === undefined
+    ? apiUrlFromEnv.pipe(
+        Effect.map(Option.getOrUndefined),
+        Effect.catchTag("ConfigError", () =>
+          required
+            ? Effect.fail(
+                new ServeConfigErrorClass({
+                  code: "strait.unreadable_environment",
+                  message:
+                    "serve() could not read STRAIT_API_URL or STRAIT_BASE_URL from the environment. Pass serve({ apiUrl }).",
+                })
+              )
+            : Effect.succeed(undefined)
+        )
+      )
+    : Effect.succeed(given);
 
 /** Builds the config once, or throws the `ServeConfigError` that stops the host from starting. */
 const configOf = (options: ServeOptions): ServeConfig => {
@@ -323,17 +337,14 @@ const configOf = (options: ServeOptions): ServeConfig => {
         definitions
       );
       const hostOrigin = yield* hostBuildOrigin();
-      const workflowCall = yield* workflowCallOf(
-        options.apiUrl,
-        runnable,
-        codeVersion
-      );
+      const apiUrl = yield* resolveApiUrl(options.apiUrl, runnable.size > 0);
+      const workflowCall = yield* workflowCallOf(apiUrl, runnable, codeVersion);
       const allowHttp = options.allowHttp ?? (yield* allowHttpFromEnv);
       return {
         allowHttp,
         jobs,
         secrets,
-        apiUrl: options.apiUrl,
+        apiUrl,
         workflowCall,
         codeVersion,
         definitions,

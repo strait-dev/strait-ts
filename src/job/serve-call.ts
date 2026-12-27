@@ -11,7 +11,7 @@ import { straitError } from "../client/errors";
 import { RunId } from "../client/ids";
 import { RunningCode, runningCodeOf } from "../running-code";
 import type { CallContext } from "../serve/job-call";
-import { callAccessOf } from "../serve/job-call";
+import { callAccessOf, missingApiUrl } from "../serve/job-call";
 import { DeclaredErrorTypeId } from "../serve/protocol";
 import { errorToSend } from "../workflow/authoring/declared";
 import { attemptSourceOf } from "./bridge";
@@ -50,10 +50,18 @@ const missingRunToken = (): StraitError => {
   });
 };
 
+/** The error of every run API call of a `serve()` that has no URL of the Strait API. */
+const noApiUrl = (): StraitError => {
+  const wire = missingApiUrl();
+  return Object.assign(straitError(wire.type, wire.message), {
+    [DeclaredErrorTypeId]: wire,
+  });
+};
+
 /**
  * The run API of a call of `serve()`: over HTTP at its API URL with the call's run token. A local call that nobody
  * signed and that has no token gets the in-memory run API; a signed call without a token gets one that fails every
- * call with `strait.missing_run_token`.
+ * call with `strait.missing_run_token`, and a `serve()` without an API URL one that fails with `strait.missing_api_url`.
  */
 const runApiOf = (ctx: CallContext) => {
   const runId = RunId(ctx.runId);
@@ -67,6 +75,12 @@ const runApiOf = (ctx: CallContext) => {
       makeMemoryRunApi(
         access.signed ? { runId, failWith: missingRunToken } : { runId }
       ),
+      (memory) => memory.api
+    );
+  }
+  if (access.apiUrl === undefined) {
+    return Effect.map(
+      makeMemoryRunApi({ runId, failWith: noApiUrl }),
       (memory) => memory.api
     );
   }

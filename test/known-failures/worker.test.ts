@@ -70,7 +70,11 @@ const printedBy = async (scenario: "no-gateway" | "job-throws") => {
       join(import.meta.dir, "worker-process.ts"),
       scenario,
     ],
-    env: { PATH: process.env.PATH, STRAIT_API_KEY: "sk_test_worker" },
+    env: {
+      PATH: process.env.PATH,
+      STRAIT_API_KEY: "sk_test_worker",
+      STRAIT_API_URL: "http://127.0.0.1:1",
+    },
     stdout: "pipe",
     stderr: "pipe",
   });

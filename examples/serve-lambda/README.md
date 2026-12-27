@@ -10,7 +10,6 @@ behind a function URL.
 - An AWS account and the `sam` CLI
 - The Node 22 Lambda runtime (`template.yaml` sets it)
 - `STRAIT_SIGNING_SECRET`, 32 characters or more, and `STRAIT_API_URL`, the URL of your Strait server
-- `template.yaml` passes only the signing secret. Add `STRAIT_API_URL` under `Environment.Variables`
 
 ## Run locally
 
@@ -19,7 +18,7 @@ The template has no build step, so bundle the handler first:
 ```bash
 bun add @strait/ts zod
 bun build handler.ts --target=node --format=esm --outfile=handler.mjs
-sam local start-api -t template.yaml --parameter-overrides StraitSigningSecret=$STRAIT_SIGNING_SECRET
+sam local start-api -t template.yaml --parameter-overrides StraitSigningSecret=$STRAIT_SIGNING_SECRET StraitApiUrl=$STRAIT_API_URL
 ```
 
 ## Deploy
@@ -28,7 +27,7 @@ Bundle as above, then:
 
 ```bash
 sam deploy -t template.yaml --guided \
-  --parameter-overrides StraitSigningSecret=$STRAIT_SIGNING_SECRET
+  --parameter-overrides StraitSigningSecret=$STRAIT_SIGNING_SECRET StraitApiUrl=$STRAIT_API_URL
 ```
 
 The endpoint URL is the URL of the HTTP API followed by `/strait`.

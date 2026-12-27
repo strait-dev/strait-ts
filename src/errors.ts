@@ -129,6 +129,7 @@ export interface ServeConfigError extends Error {
   readonly code:
     | "strait.invalid_config"
     | "strait.missing_secret"
+    | "strait.missing_api_url"
     | "strait.duplicate_job"
     | "strait.invalid_code_version"
     | "strait.invalid_workflow"

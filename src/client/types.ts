@@ -15,7 +15,7 @@ import type { RunId } from "./ids";
  * import { clientLayer, type ClientOptions } from "@strait/ts/effect";
  *
  * const options: ClientOptions = {
- *   apiUrl: "https://api.strait.dev",
+ *   apiUrl: "https://strait.example.com",
  *   apiKey: "strait_...",
  *   timeout: "10s",
  *   // Retries after the first request: this client sends up to 3 requests.
@@ -37,7 +37,7 @@ export interface ClientOptions {
   readonly apiKey?: string | undefined;
   /**
    * The URL of the Strait API: `https://`, or `http://` for localhost only unless `allowHttp` is set. Default: `STRAIT_API_URL`, then
-   * `STRAIT_BASE_URL`, then `https://api.strait.dev`. In a browser, the URL of a route of your server that checks the
+   * `STRAIT_BASE_URL`; without any, `createClient` throws. In a browser, the URL of a route of your server that checks the
    * user and adds the API key.
    */
   readonly apiUrl?: string | undefined;

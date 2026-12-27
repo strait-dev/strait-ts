@@ -37,6 +37,7 @@ const describeOf = async (
     [secretOption]: SECRET,
     // Only these variables: the host the tests run on must not name the code version or the URL.
     env: {},
+    apiUrl: "https://api.example.com",
     url: "https://build-1.example.com/api/strait",
   });
   const response = await handler(

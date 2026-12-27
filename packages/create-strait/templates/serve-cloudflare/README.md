@@ -22,9 +22,8 @@ nobody signed. In production the handler needs `STRAIT_SIGNING_SECRET` and accep
 
 ## Deploy
 
-Copy `.env.example` to `.env` and fill it in. Add `STRAIT_API_URL`, the URL of your Strait server, such as
-`http://localhost:8080` for a local one. Always set it: Strait is self-hosted, and the default is not a server you can
-use. The signing secret is yours to make: 32 characters or more.
+Copy `.env.example` to `.env` and fill it in. `STRAIT_API_URL` is the URL of your Strait server, such as
+`http://localhost:8080` for a local one. Always set it: Strait is self-hosted, so there is no default. The signing secret is yours to make: 32 characters or more.
 
 1. Run `npm run deploy`, then give the Worker its secret: `npx wrangler secret put STRAIT_SIGNING_SECRET`. It answers no call before that. Give it `STRAIT_API_URL` too, as a variable in `wrangler.toml` under `[vars]`.
 2. Tell Strait about the jobs, their settings and the URL. Do it after each deploy:

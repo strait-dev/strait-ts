@@ -24,7 +24,7 @@ For a new project of your own, use `npm create strait@latest`.
 
 You need a Strait server. To run one on your machine, use the Strait CLI and Docker:
 [CLI overview](https://docs.strait.dev/cli/overview). Always set `STRAIT_API_URL` to your server, such as
-`http://localhost:8080`. The default, `https://api.strait.dev`, is not a server you can use.
+`http://localhost:8080`. There is no default.
 
 Each example imports the shared job from `../_shared`. When you copy one into your project, copy that file too.
 

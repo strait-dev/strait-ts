@@ -38,7 +38,7 @@ export class RunApi extends Context.Service<RunApi, RunApiShape>()(
  * import { Layer } from "effect";
  * import { httpRunApiLayer } from "@strait/ts/effect";
  *
- * const baseUrl = "https://api.strait.dev";
+ * const baseUrl = "https://strait.example.com";
  * const live = httpRunApiLayer({ apiUrl: baseUrl, runToken, runId }).pipe(Layer.provide(FetchHttpClient.layer));
  * ```
  */

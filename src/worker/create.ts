@@ -82,7 +82,7 @@ const DEFAULT_DRAIN: Duration = "30s";
  * ```
  */
 export interface WorkerOptions {
-  /** The gateway, such as `grpc.strait.dev:443`, or `localhost:50051` for a local server. Default: `STRAIT_WORKER_ADDR`. */
+  /** The gateway, such as `strait.example.com:50051`, or `localhost:50051` for a local server. Default: `STRAIT_WORKER_ADDR`. */
   readonly address?: string | undefined;
   /**
    * Allows plain `http://` for a gateway and a REST API that are not local, such as `http://strait:50051` in a private
@@ -91,7 +91,7 @@ export interface WorkerOptions {
   readonly allowHttp?: boolean | undefined;
   /** The API key, with the `workers:connect` scope. Default: `STRAIT_API_KEY`. */
   readonly apiKey?: string | undefined;
-  /** The REST API, for large values and the run API. Default: `STRAIT_API_URL`, then `STRAIT_BASE_URL`, then `https://api.strait.dev`. */
+  /** The REST API, for large values and the run API. Default: `STRAIT_API_URL`, then `STRAIT_BASE_URL`. Without any, the worker does not start. */
   readonly apiUrl?: string | undefined;
   /**
    * The build of the code the worker runs, registered with its jobs, workflows and tools. Default, the rule of
@@ -350,7 +350,7 @@ const configFromEnv = Effect.fn("configFrom")(function* (
   const allowHttp = yield* allowHttpOf(options);
   const { apiKey, gateway } = yield* accessOf(options, edges, allowHttp);
   const apiUrl = yield* checkApiUrl(
-    options.apiUrl ?? (yield* apiUrlFromEnv),
+    options.apiUrl ?? Option.getOrUndefined(yield* apiUrlFromEnv),
     allowHttp
   );
   yield* checkSigningSecret(options.signingSecret);

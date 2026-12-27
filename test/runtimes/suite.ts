@@ -380,6 +380,7 @@ const cases: readonly {
         jobs: [echoJob([])],
         workflows: [defineWorkflow({ slug: "checkout" }, () => null)],
         signingSecret: SECRET,
+        apiUrl: "https://api.example.com",
         env: {},
       });
       const answer = (await (await plain(await describeCall())).json()) as {

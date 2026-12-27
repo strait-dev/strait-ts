@@ -106,16 +106,32 @@ for (const [flavor, send] of FLAVORS) {
     };
 
     test("reads the key, and the URL as the worker and serve() do", async () => {
-      expect(await urlWith({ STRAIT_API_KEY: KEY })).toEqual({
-        url: "https://api.strait.dev/v2/runs",
+      const old = { STRAIT_API_KEY: KEY, STRAIT_BASE_URL: "https://old.dev" };
+      expect(await urlWith(old)).toEqual({
+        url: "https://old.dev/v2/runs",
         authorization: `Bearer ${KEY}`,
       });
-      const old = { STRAIT_API_KEY: KEY, STRAIT_BASE_URL: "https://old.dev" };
-      expect((await urlWith(old))?.url).toBe("https://old.dev/v2/runs");
       const both = { ...old, STRAIT_API_URL: "https://new.dev/" };
       expect((await urlWith(both))?.url).toBe("https://new.dev/v2/runs");
       const blank = { ...old, STRAIT_API_URL: "  " };
       expect((await urlWith(blank))?.url).toBe("https://old.dev/v2/runs");
+    });
+
+    test("without a URL it sends the key nowhere, and says to set STRAIT_API_URL", async () => {
+      for (const blank of [{}, { STRAIT_API_URL: "  ", STRAIT_BASE_URL: "" }]) {
+        const { fetch, sent } = makeFetch();
+        // biome-ignore lint/performance/noAwaitInLoops: one environment after the other
+        const error = await Promise.resolve()
+          .then(() => send({ STRAIT_API_KEY: KEY, ...blank }, { fetch }))
+          .catch((thrown: unknown) => thrown);
+        expect(error).toMatchObject({
+          code: "strait.invalid_config",
+          field: "apiUrl",
+          message: expect.stringContaining("set STRAIT_API_URL"),
+        });
+        expect(JSON.stringify(error)).not.toContain(KEY);
+        expect(sent).toEqual([]);
+      }
     });
 
     test("an option wins over its variable", async () => {
@@ -243,12 +259,12 @@ describe("a runtime without process", () => {
     expect(await runWithoutProcess("typeof process")).toBe("undefined");
     const { fetch, sent } = makeFetch();
     await runWithoutProcess(
-      'createClient({ apiKey: "given", fetch }).runs.list()',
+      'createClient({ apiKey: "given", apiUrl: "https://given.dev", fetch }).runs.list()',
       { fetch }
     );
     expect(sent).toEqual([
       {
-        url: "https://api.strait.dev/v2/runs",
+        url: "https://given.dev/v2/runs",
         authorization: "Bearer given",
       },
     ]);

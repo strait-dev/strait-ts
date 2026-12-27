@@ -64,7 +64,7 @@ Every call carries:
 | `X-Strait-Timestamp` | Unix seconds when Strait signed the call |
 | `X-Run-Id` | The run id, which the signature covers |
 | `X-Strait-Signature` | `v1=<64 lowercase hex>`: HMAC-SHA256 of `timestamp.run_id.body` |
-| `X-Strait-Signature-Previous` | A second signature while Strait rotates its secret |
+| `X-Strait-Signature-Previous` or `X-Strait-Signature-Old` | A second signature, made with the old secret, while Strait rotates it |
 
 The handler accepts a call when any secret matches any signature and the
 timestamp is within 300 seconds of now, either way. The compare is
@@ -126,10 +126,13 @@ about the call, and a plain `{ slug, run }` job gets only them:
 
 The run context of a job (`ctx.data`, checkpoints, memory, logs) calls the
 Strait API at `serve({ apiUrl })`, then `STRAIT_API_URL`, then
-`STRAIT_BASE_URL`, then `https://api.strait.dev`, with the run token of the
-call. Always set `STRAIT_API_URL` to your Strait server (a local one is
-`http://localhost:8080`): no hosted service answers at the default. A signed
-call always carries
+`STRAIT_BASE_URL`, with the run token of the call. Always set
+`STRAIT_API_URL` to your Strait server (a local one is
+`http://localhost:8080`): there is no default. Without it, `serve()` with
+workflows throws `ServeConfigError` (`strait.missing_api_url`) at startup. With
+jobs only it starts, and a call that needs the API, for the run context or a
+large value, fails with the declared error `strait.missing_api_url`, which is
+not retried. A signed call always carries
 `X-Run-Token`; when a proxy, load balancer or host in front of `serve()` drops
 it, the first call of the run context fails with the declared error
 `strait.missing_run_token`, which is not retried (422), so the data does not
@@ -201,7 +204,7 @@ protocol, and refuses it with `Strait-Refusal` and a JSON body
 | the code version is the one of this deploy (below) | 410 `version_gone`, with the `code_version` that is there |
 
 A call that passes runs against the Strait API (`apiUrl`, then
-`STRAIT_API_URL`, then `STRAIT_BASE_URL`, then `https://api.strait.dev`)
+`STRAIT_API_URL`, then `STRAIT_BASE_URL`)
 with the run token of `X-Run-Token`, and the answer is 200 with content type
 `application/vnd.strait.workflow-outcome+json`. A refusal never echoes a
 value of the call.
@@ -232,7 +235,7 @@ like any call and answers `200`:
 ```json
 {
   "protocol": "1.0",
-  "sdk": "@strait/ts@0.8.2",
+  "sdk": "@strait/ts@0.8.3",
   "code_version": "sha256:...",
   "url": "https://shop-git-ab12.vercel.app/api/strait",
   "workflows": [{ "slug": "checkout", "version_gone_policy": "hold" }],
@@ -260,15 +263,17 @@ else the host's (`VERCEL_URL`, `CF_PAGES_URL`, `DEPLOY_URL`,
 `serve({ env })` gives the variables `serve()` reads (`STRAIT_SIGNING_SECRET`,
 `STRAIT_ALLOW_HTTP`, `NODE_ENV`, `STRAIT_CODE_VERSION`, the host's commit and URL) instead of the
 environment of the process; `toCloudflareHandler` passes the Worker's `env`.
-The run context of a job does not take the API URL from `env`: pass `apiUrl`.
+The API URL comes from there too.
 
 ## Notification webhooks
 
 Strait signs a notification webhook like a job call, without the run id:
 `X-Strait-Signature` is `v1=` and the hex of HMAC-SHA256 over the timestamp and
 the body, joined by a dot. Verify it with `verifyRequest` and the webhook's
-signing secret. While that secret rotates, pass a list with the new and the
-old one:
+signing secret. While that secret rotates, Strait sends the signature of the old
+one too, in `X-Strait-Signature-Old`, and `verifyRequest` reads it: your route
+accepts webhooks with the old secret until you change it. A list with the new and
+the old one works as well:
 
 ```ts
 import { SignatureRefusal, verifyRequest } from "@strait/ts/serve";

@@ -1,5 +1,22 @@
 # @strait/ts
 
+## 0.8.3
+
+**Set `STRAIT_API_URL` before you update.** An app without it now gets an error that says to set it. Before, the SDK sent the API key to
+`https://api.strait.dev`, where there is no server for you.
+
+- **There is no default API URL.** Without the `apiUrl` option, `STRAIT_API_URL` or `STRAIT_BASE_URL`:
+  - `createClient`, `createBrowserRoute`, `registerFromEnv` and a worker do not start.
+  - `serve()` with workflows does not start (`strait.missing_api_url`).
+  - `serve()` with jobs only starts. A call that needs the API, for `ctx` data, checkpoints and logs or for a large value, fails with
+    `strait.missing_api_url` and is not retried. A job that uses none of these runs as before.
+  - `readStraitEnv().apiUrl` is `undefined`, and its type is now `string | undefined`.
+- A webhook passes `verifyRequest` with the old secret while the secret rotates. Strait sends that signature as `X-Strait-Signature-Old`,
+  and the SDK read only `X-Strait-Signature-Previous`. It reads both now.
+- Jobs behind `toCloudflareHandler`, or `serve({ env })`, use the `STRAIT_API_URL` of those variables. Only workflows did; jobs
+  called `https://api.strait.dev` unless you passed `apiUrl`.
+- The README and the guides describe Strait as it is today: open source and self-hosted.
+
 ## 0.8.2
 
 Fixes from the first full tests with the Strait v2 server. Nothing to change in your code.

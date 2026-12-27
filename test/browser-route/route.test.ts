@@ -798,7 +798,12 @@ describe("the text of a run", () => {
 });
 
 describe("the options", () => {
-  const good = { allow: [charge], authorize: () => true, apiKey: API_KEY };
+  const good = {
+    allow: [charge],
+    authorize: () => true,
+    apiKey: API_KEY,
+    apiUrl: "https://api.example.com",
+  };
   test.each<[string, object, string]>([
     ["no list", { allow: undefined }, "allow"],
     ["an empty list", { allow: [] }, "allow"],
@@ -859,6 +864,7 @@ test("a definition that is not in the list has no type in authorize", () => {
   createBrowserRoute({
     allow: [charge, order],
     apiKey: API_KEY,
+    apiUrl: "https://api.example.com",
     authorize: (call) => {
       if (call.slug === "charge") {
         return call.input.cents > 0;

@@ -442,6 +442,12 @@ export const AREAS: readonly Area[] = [
         replace: "",
       },
       {
+        file: VERIFY,
+        what: "the second signature of a webhook is not read during a rotation",
+        find: "      request.headers.get(SIGNATURE_OLD_HEADER) ?? undefined,\n",
+        replace: "",
+      },
+      {
         file: JOB_CALL,
         what: "a refused job call runs",
         find: "    if (refused !== undefined) {\n      return refused;\n    }\n  }\n  if (runId === undefined) {",

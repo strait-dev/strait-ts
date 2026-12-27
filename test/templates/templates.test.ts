@@ -149,12 +149,18 @@ const checkWorker = async (project: Project, manager: Manager) => {
   const refused = await project.script("start");
   expect(refused.code).toBe(1);
   expect(refused.output).toContain("STRAIT_API_KEY");
+  writeFileSync(join(project.folder, ".env"), "STRAIT_API_KEY=sk_test\n");
+  const withoutUrl = await project.script("start", {
+    STRAIT_WORKER_ADDR: "localhost:1",
+  });
+  expect(withoutUrl.code).toBe(1);
+  expect(withoutUrl.output).toContain("STRAIT_API_URL");
 
   const cell = new WorkerCell(undefined);
   const port = await cell.listen();
   writeFileSync(
     join(project.folder, ".env"),
-    `STRAIT_API_KEY=sk_test\nSTRAIT_WORKER_ADDR=localhost:${port}\n`
+    `STRAIT_API_KEY=sk_test\nSTRAIT_API_URL=http://localhost:1\nSTRAIT_WORKER_ADDR=localhost:${port}\n`
   );
   const worker = project.start("start");
   try {

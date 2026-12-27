@@ -113,6 +113,7 @@ test("a workflow call that fails is one entry with its name", async () => {
       }),
     ],
     signingSecret: SECRET,
+    apiUrl: "https://api.example.com",
     codeVersion: "v1",
     logger: (entry) => entries.push(entry),
   });

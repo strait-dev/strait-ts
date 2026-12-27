@@ -61,8 +61,7 @@ This route is not the one of `serve()`: Strait calls that one, with a signature,
 | `logger` | the console, from `"info"` | Where the reasons go that the browser is not told. |
 | `apiKey`, `apiUrl`, `allowHttp`, `fetch` | `STRAIT_API_KEY`, `STRAIT_API_URL`, `STRAIT_ALLOW_HTTP` | As for `createClient`. |
 
-Always set `STRAIT_API_URL` or `apiUrl` to your Strait server: the default, `https://api.strait.dev`, is no hosted
-service.
+Always set `STRAIT_API_URL` or `apiUrl` to your Strait server. There is no default: without it the route does not start.
 
 ### What `authorize` gets
 
