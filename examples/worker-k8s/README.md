@@ -36,7 +36,7 @@ kubectl create secret generic strait --from-literal=api-key=$STRAIT_API_KEY
 kubectl apply -f deployment.yaml
 ```
 
-Before you apply it, set the image and `STRAIT_WORKER_ADDR` in `deployment.yaml`, and add `STRAIT_API_URL`. If you
+Before you apply it, set the image, `STRAIT_API_URL` and `STRAIT_WORKER_ADDR` in `deployment.yaml`. If you
 registered the job with a signing secret, add `STRAIT_SIGNING_SECRET` with the same value.
 
 On `SIGTERM`, sent by rollouts and `kubectl delete`, the worker takes no new calls, lets the running ones finish and

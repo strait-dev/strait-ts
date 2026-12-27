@@ -10,6 +10,7 @@ Resources:
       Environment:
         Variables:
           STRAIT_SIGNING_SECRET: !Ref StraitSigningSecret
+          STRAIT_API_URL: !Ref StraitApiUrl
       Events:
         Webhook:
           Type: HttpApi
@@ -21,3 +22,5 @@ Parameters:
   StraitSigningSecret:
     Type: String
     NoEcho: true
+  StraitApiUrl:
+    Type: String

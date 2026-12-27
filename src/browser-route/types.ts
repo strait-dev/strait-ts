@@ -74,7 +74,7 @@ export interface BrowserRouteOptions<
   readonly allowHttp?: boolean | undefined;
   /** The API key. Left out, `STRAIT_API_KEY` is read. It stays on the server. */
   readonly apiKey?: string | undefined;
-  /** The Strait API. Left out, `STRAIT_API_URL` is read, then `https://api.strait.dev`. */
+  /** The Strait API. Left out, `STRAIT_API_URL` is read. Without either, the route does not start. */
   readonly apiUrl?: string | undefined;
   /**
    * Decides on each trigger, and on each read when its stream opens. Only `true` allows. Anything else refuses, and so

@@ -35,13 +35,13 @@ describe("the Strait environment", () => {
     });
   });
 
-  test("readStraitEnv falls back to STRAIT_BASE_URL, then to the hosted API, and treats blank values as unset", () => {
+  test("readStraitEnv falls back to STRAIT_BASE_URL, has no URL without either, and treats blank values as unset", () => {
     expect(
       readStraitEnv({ STRAIT_BASE_URL: "https://old.example.com" }).apiUrl
     ).toBe("https://old.example.com");
     expect(readStraitEnv({ STRAIT_API_KEY: "" })).toEqual({
       allowHttp: false,
-      apiUrl: "https://api.strait.dev",
+      apiUrl: undefined,
       apiKey: undefined,
       workerAddress: undefined,
       signingSecret: undefined,
@@ -62,6 +62,24 @@ describe("the Strait environment", () => {
       env: {},
     }).catch((thrown: unknown) => thrown);
     expect(String(error)).toContain("STRAIT_API_KEY is not set");
+  });
+
+  test("registerFromEnv without STRAIT_API_URL rejects with the fix, and sends nothing", async () => {
+    let sent = 0;
+    const error = await registerFromEnv(app, {
+      url: "http://localhost:3000/api/strait",
+      env: { STRAIT_API_KEY: "strait_dev_key" },
+      fetch: () => {
+        sent += 1;
+        return Promise.resolve(new Response(null, { status: 500 }));
+      },
+    }).catch((thrown: unknown) => thrown);
+    expect(error).toMatchObject({
+      code: "strait.invalid_config",
+      field: "STRAIT_API_URL",
+    });
+    expect(String(error)).toContain("STRAIT_API_URL is not set");
+    expect(sent).toBe(0);
   });
 
   test("registerFromEnv uses the URL, the key and the timeout of its own environment", async () => {

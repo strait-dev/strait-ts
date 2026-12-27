@@ -3,8 +3,8 @@
 `createClient()` reads `STRAIT_API_KEY` and `STRAIT_API_URL`. Its typed calls take a definition, or the type of an app.
 Every operation of the REST API is there too, as `strait.<domain>.<method>`.
 
-Always set `STRAIT_API_URL` to your Strait server, such as `http://localhost:8080` for a local one. The default is
-`https://api.strait.dev`, and there is no hosted Strait to use there.
+Always set `STRAIT_API_URL` to your Strait server, such as `http://localhost:8080` for a local one. There is no default:
+without it or the `apiUrl` option, `createClient()` throws `strait.invalid_config`.
 
 ## With the definition
 
@@ -221,7 +221,7 @@ message when it changed. The loop throws after 10 tries in a row that failed (af
 
 | Option | Variable, when the option is not given | Default | What it is |
 | -- | -- | -- | -- |
-| `apiUrl` | `STRAIT_API_URL`, then `STRAIT_BASE_URL` | `https://api.strait.dev`, which is no server you can use: always set it | The address of your Strait server. |
+| `apiUrl` | `STRAIT_API_URL`, then `STRAIT_BASE_URL` | none | Required. The address of your Strait server. |
 | `apiKey` | `STRAIT_API_KEY` | none | Required, except in a browser, which refuses it. Sent as a bearer token and never printed. |
 | `allowHttp` | `STRAIT_ALLOW_HTTP` | `false` | Allows plain `http://` for a server that is not on localhost. See [below](#strait-in-your-own-network). |
 | `timeout` | none | `"30s"` | How long one try may take, its body included. |

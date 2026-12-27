@@ -59,7 +59,7 @@ export type FetchLike = (
  * ```ts
  * import { createClient, type CreateClientOptions } from "@strait/ts";
  *
- * const options: CreateClientOptions = { apiUrl: "https://api.strait.dev", apiKey: "strait_..." };
+ * const options: CreateClientOptions = { apiUrl: "https://strait.example.com", apiKey: "strait_..." };
  * const client = createClient(options);
  * ```
  */
@@ -76,7 +76,7 @@ export interface CreateClientOptions extends ClientOptions {
  * ```ts
  * import { createClient, type StraitClient } from "@strait/ts";
  *
- * const client: StraitClient = createClient({ apiUrl: "https://api.strait.dev", apiKey: "strait_..." });
+ * const client: StraitClient = createClient({ apiUrl: "https://strait.example.com", apiKey: "strait_..." });
  * const page = await client.runs.list({ query: { status: "failed" } });
  * ```
  */

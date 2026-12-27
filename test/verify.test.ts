@@ -300,7 +300,7 @@ describe("the verifier rows", () => {
     ).toBe(RUN_ID);
   });
 
-  test("SDK-059: serve() takes a call whose new signature it cannot check yet by its X-Strait-Signature-Previous", async () => {
+  test("SDK-059: serve() takes a call whose new signature it cannot check yet by its X-Strait-Signature-Previous or X-Strait-Signature-Old", async () => {
     const { job, calls } = recordingJob("j", () => "ok");
     const handler = serve({ jobs: [job], signingSecret: HARNESS_SECRET });
     const call = await signedCall({ job: "j", secret: "whsec_brand_new" });
@@ -322,7 +322,11 @@ describe("the verifier rows", () => {
     expect((await send({ "x-strait-signature-previous": old })).status).toBe(
       200
     );
-    expect(calls).toHaveLength(1);
+    // The webhooks of the server have the second signature under this name.
+    expect((await send({ "x-strait-signature-old": old })).status).toBe(200);
+    const wrong = `v1=${"0".repeat(64)}`;
+    expect((await send({ "x-strait-signature-old": wrong })).status).toBe(401);
+    expect(calls).toHaveLength(2);
   });
 
   test("SDK-060: the compare is WebCrypto's constant-time verify, not ===", async () => {

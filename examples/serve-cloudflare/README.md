@@ -12,16 +12,15 @@ bindings of the Worker.
 
 ## Run locally
 
-Put `STRAIT_SIGNING_SECRET` in `.dev.vars`, which git must ignore. Then:
+Put `STRAIT_SIGNING_SECRET` and `STRAIT_API_URL` in `.dev.vars`, which git must ignore. Then:
 
 ```bash
 bun add @strait/ts zod
 wrangler dev worker.ts   # port 8787
 ```
 
-The job saves progress and checkpoints through the Strait API. So `worker.ts` must also pass
-`apiUrl: env.STRAIT_API_URL`, with `STRAIT_API_URL` among the variables of the Worker. Without it, a Worker with no
-`nodejs_compat` flag calls the default, `https://api.strait.dev`, which is not a server.
+The job saves progress and checkpoints through the Strait API. `serve()` reads its URL from `STRAIT_API_URL` among the
+variables of the Worker. Without it, the job fails with `strait.missing_api_url`.
 
 ## Deploy
 

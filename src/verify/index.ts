@@ -29,6 +29,8 @@ export const SIGNATURE_TOLERANCE_SECONDS = 300;
 export const SIGNATURE_HEADER = "x-strait-signature";
 /** The header that carries a second signature, made with the previous secret during a rotation. */
 export const SIGNATURE_PREVIOUS_HEADER = "x-strait-signature-previous";
+/** The same second signature, under the name that the webhooks of the server give it. */
+export const SIGNATURE_OLD_HEADER = "x-strait-signature-old";
 /** The header that carries the unix-seconds timestamp the signature covers. */
 export const TIMESTAMP_HEADER = "x-strait-timestamp";
 /** The header that carries the public run id the signature covers. */
@@ -147,7 +149,7 @@ export type SignatureInput = {
   readonly runId?: string | undefined;
   /** The exact body bytes. */
   readonly body: Uint8Array;
-  /** `X-Strait-Signature`, then `X-Strait-Signature-Previous` when the sender rotates. */
+  /** `X-Strait-Signature`, then `X-Strait-Signature-Previous` or `X-Strait-Signature-Old` when the sender rotates. */
   readonly signatures: readonly (string | undefined)[];
   /** The verifier's clock in unix seconds; the `Clock` when left out. */
   readonly now?: number | undefined;
@@ -266,8 +268,8 @@ export type SignedRequest = {
 
 /**
  * Verifies a request Strait signed, reading `X-Strait-Timestamp`, `X-Strait-Signature`,
- * `X-Strait-Signature-Previous` and `X-Run-Id` from its headers. A request with `X-Run-Id` is
- * verified as a call about that run.
+ * `X-Strait-Signature-Previous`, `X-Strait-Signature-Old` and `X-Run-Id` from its headers. A request with `X-Run-Id`
+ * is verified as a call about that run.
  */
 export const verifyRequest = (
   request: SignedRequest,
@@ -283,6 +285,7 @@ export const verifyRequest = (
     signatures: [
       request.headers.get(SIGNATURE_HEADER) ?? undefined,
       request.headers.get(SIGNATURE_PREVIOUS_HEADER) ?? undefined,
+      request.headers.get(SIGNATURE_OLD_HEADER) ?? undefined,
     ],
     now: options?.now,
   });

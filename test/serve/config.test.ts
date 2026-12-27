@@ -1,9 +1,11 @@
 /** What stops `serve()` from starting, and `verifyRequest` for a route that is not served by it. */
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { serve as listen } from "bun";
 import { z } from "zod";
 import { defineJob } from "../../src/job/define";
 import { SignatureRefusal, serve, verifyRequest } from "../../src/serve";
+import { toCloudflareHandler } from "../../src/serve/cloudflare";
+import { ContentType } from "../../src/serve/protocol";
 import { defineWorkflow } from "../../src/workflow/index";
 import { rejection } from "../client/flavors";
 import { endlessRequest, SECRET, signedRequest } from "./harness";
@@ -116,6 +118,113 @@ describe("the run API over plain http", () => {
       expect(paths).toHaveLength(2);
     } finally {
       await api.stop(true);
+    }
+  });
+});
+
+describe("the URL of the Strait API", () => {
+  const HOST_ENV = ["STRAIT_API_URL", "STRAIT_BASE_URL"] as const;
+  const before = HOST_ENV.map((name) => process.env[name]);
+  beforeEach(() => {
+    for (const name of HOST_ENV) {
+      delete process.env[name];
+    }
+  });
+  afterEach(() => {
+    for (const [at, name] of HOST_ENV.entries()) {
+      const value = before[at];
+      if (value !== undefined) {
+        process.env[name] = value;
+      }
+    }
+  });
+  const saves = defineJob(
+    { slug: "saves", input: z.unknown() },
+    async (_, ctx) => {
+      await ctx.checkpoint({ at: 1 });
+      return null;
+    }
+  );
+
+  test("a job behind toCloudflareHandler calls the API of the bindings", async () => {
+    const paths: string[] = [];
+    const api = listen({
+      port: 0,
+      fetch: (request) => {
+        paths.push(new URL(request.url).pathname);
+        return new Response(null, { status: 204 });
+      },
+    });
+    try {
+      const worker = toCloudflareHandler(() => ({
+        jobs: [
+          defineJob({ slug: "beat", input: z.unknown() }, async (_, ctx) => {
+            await ctx.heartbeat();
+            return null;
+          }),
+        ],
+        logger: false,
+      }));
+      const response = await worker.fetch(
+        await signedRequest({ job: "beat" }),
+        {
+          STRAIT_SIGNING_SECRET: SECRET,
+          STRAIT_API_URL: `http://localhost:${api.port}`,
+        }
+      );
+      expect(response.status).toBe(200);
+      expect(paths).toHaveLength(1);
+    } finally {
+      await api.stop(true);
+    }
+  });
+
+  test("serve() with a workflow does not start without it", () => {
+    const workflows = [defineWorkflow({ slug: "flow" }, () => null)];
+    const error = thrown(() =>
+      serve({ workflows, signingSecret: SECRET, env: {} })
+    );
+    expect(error.code).toBe("strait.missing_api_url");
+    expect(error.message).toContain("set STRAIT_API_URL");
+    const env = { STRAIT_API_URL: "https://api.example.com" };
+    expect(typeof serve({ workflows, signingSecret: SECRET, env })).toBe(
+      "function"
+    );
+  });
+
+  test("without it a job that needs no API runs, and one that does fails with the fix and no retry", async () => {
+    const handler = serve({
+      jobs: [
+        saves,
+        { slug: "plain", run: () => "ok" },
+        { slug: "large", run: () => "x".repeat(2 * 1024 * 1024) },
+      ],
+      signingSecret: SECRET,
+      env: {},
+      logger: false,
+    });
+    const plain = await handler(await signedRequest({ job: "plain" }));
+    expect([plain.status, await plain.json()]).toEqual([200, "ok"]);
+    const reference = await handler(
+      await signedRequest({
+        job: "plain",
+        body: JSON.stringify({ key: "k", size: 10, sha256: "0".repeat(64) }),
+        contentType: ContentType.valueRef,
+      })
+    );
+    const failed = [
+      await handler(await signedRequest({ job: "saves" })),
+      await handler(await signedRequest({ job: "large" })),
+      reference,
+    ];
+    for (const response of failed) {
+      expect(response.status).not.toBe(200);
+      // biome-ignore lint/performance/noAwaitInLoops: a short list
+      expect(await response.json()).toMatchObject({
+        type: "strait.missing_api_url",
+        message: expect.stringContaining("set STRAIT_API_URL"),
+        retry: false,
+      });
     }
   });
 });

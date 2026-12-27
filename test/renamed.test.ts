@@ -58,7 +58,10 @@ const client = createClient({
   },
 });
 const Order = Schema.Struct({ orderId: Schema.String });
-const access = { apiKey: "sk_test_do_not_print_me" };
+const access = {
+  apiKey: "sk_test_do_not_print_me",
+  apiUrl: "https://api.example.com",
+};
 
 /** What code inside a run failed with: the run itself keeps only its text. */
 const rethrown = async (

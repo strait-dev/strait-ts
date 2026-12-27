@@ -116,7 +116,7 @@ const TRAILING_SLASHES = /\/+$/u;
  * import { Digest } from "effect/crypto"
  * import { httpWorkerValues } from "@strait/ts/effect"
  *
- * const values = httpWorkerValues("https://api.strait.dev").pipe(
+ * const values = httpWorkerValues("https://strait.example.com").pipe(
  *   Layer.provide([FetchHttpClient.layer, Digest.layerWebCrypto]),
  * )
  * ```

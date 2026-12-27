@@ -20,6 +20,8 @@ spec:
                 secretKeyRef:
                   name: strait
                   key: api-key
+            - name: STRAIT_API_URL
+              value: "https://strait.example.com" # your Strait server
             - name: STRAIT_WORKER_ADDR
               value: "gateway.example.com:443" # your worker gateway
           resources:

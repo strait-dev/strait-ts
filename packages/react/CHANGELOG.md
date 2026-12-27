@@ -1,5 +1,11 @@
 # @strait/react
 
+## 0.8.1
+
+### Patch changes
+
+- The package has a README, with a first example. The code did not change.
+
 ## 0.8.0
 
 ### Minor changes

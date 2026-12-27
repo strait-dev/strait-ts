@@ -51,7 +51,7 @@ end early.
 | --- | --- | --- |
 | `apiKey` | `STRAIT_API_KEY` | The worker key. |
 | `address` | `STRAIT_WORKER_ADDR` | The worker gateway, `host:port` or a URL. A local server is `localhost:50051`. A bare host gets `https`, a bare local host plain HTTP/2. Plain `http` is allowed only for local hosts, or with `allowHttp`. |
-| `apiUrl` | `STRAIT_API_URL`, then `STRAIT_BASE_URL`, then `https://api.strait.dev` | The REST API, for large values and the run context. Always set it: no hosted service answers at the default. A local server is `http://localhost:8080`. |
+| `apiUrl` | `STRAIT_API_URL`, then `STRAIT_BASE_URL` | The REST API, for large values and the run context. Required: without it the worker does not start. A local server is `http://localhost:8080`. |
 | `jobs` | none | The jobs the worker runs. It gets runs of no other job. |
 | `allowHttp` | `STRAIT_ALLOW_HTTP`, else `false` | Allows plain `http://` for a gateway and a REST API that are not local, such as `http://strait:50051`. See [Strait in your own network](./client.md#strait-in-your-own-network). |
 | `signingSecret` | `STRAIT_SIGNING_SECRET` | The endpoint signing secret, or a list while one rotates. Unset accepts unsigned calls, and the log warns of it once. |

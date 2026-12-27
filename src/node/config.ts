@@ -17,10 +17,7 @@ import type {
   RegisterServeOptions,
   RegisterWorkerOptions,
 } from "../register/types";
-import { allowHttpFromEnv } from "../strait-env";
-
-/** The API when `STRAIT_API_URL` is not set. */
-const DEFAULT_API_URL = "https://api.strait.dev";
+import { API_URL_HINT, allowHttpFromEnv } from "../strait-env";
 
 /**
  * The settings the environment gives, each `undefined` when its variable is not set.
@@ -38,8 +35,8 @@ export interface StraitEnv {
   readonly allowHttp: boolean;
   /** `STRAIT_API_KEY`: the API key of the project. */
   readonly apiKey: string | undefined;
-  /** `STRAIT_API_URL`, or its older name `STRAIT_BASE_URL`. Default: `https://api.strait.dev`. */
-  readonly apiUrl: string;
+  /** `STRAIT_API_URL`, or its older name `STRAIT_BASE_URL`: the URL of your Strait server. */
+  readonly apiUrl: string | undefined;
   /** `STRAIT_CODE_VERSION`: the code version of this deploy, when the host sets it. */
   readonly codeVersion: string | undefined;
   /** `STRAIT_SIGNING_SECRET`: the secret Strait signs the calls of the handler with. */
@@ -100,9 +97,8 @@ export const readStraitEnv = (
       Effect.map(
         (read): StraitEnv => ({
           allowHttp: read.allowHttp,
-          apiUrl: Option.getOrElse(
-            Option.orElse(read.apiUrl, () => read.baseUrl),
-            () => DEFAULT_API_URL
+          apiUrl: Option.getOrUndefined(
+            Option.orElse(read.apiUrl, () => read.baseUrl)
           ),
           apiKey: Option.getOrUndefined(read.apiKey),
           workerAddress: Option.getOrUndefined(read.workerAddress),
@@ -141,6 +137,13 @@ const clientOf = (
       "strait.invalid_config",
       "STRAIT_API_KEY is not set. Set it to an API key of the project; strait dev sets it for you",
       { field: "STRAIT_API_KEY" }
+    );
+  }
+  if (env.apiUrl === undefined) {
+    throw straitError(
+      "strait.invalid_config",
+      `STRAIT_API_URL is not set. To fix it, ${API_URL_HINT}; strait dev sets it for you`,
+      { field: "STRAIT_API_URL" }
     );
   }
   return createClient({

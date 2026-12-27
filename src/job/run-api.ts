@@ -122,7 +122,7 @@ export interface RunApiShape {
  * ```ts
  * import { makeHttpRunApi, RunId, type HttpRunApiOptions } from "@strait/ts/effect";
  *
- * const options: HttpRunApiOptions = { apiUrl: "https://api.strait.dev", runId: RunId("run_1"), runToken };
+ * const options: HttpRunApiOptions = { apiUrl: "https://strait.example.com", runId: RunId("run_1"), runToken };
  * const api = makeHttpRunApi(options);
  * ```
  */
@@ -209,7 +209,7 @@ export const runApiFromSdk = (
  * import { makeHttpRunApi } from "@strait/ts/effect";
  *
  * const program = Effect.gen(function* () {
- *   const api = yield* makeHttpRunApi({ apiUrl: "https://api.strait.dev", runToken, runId });
+ *   const api = yield* makeHttpRunApi({ apiUrl: "https://strait.example.com", runToken, runId });
  *   yield* api.heartbeat;
  * });
  * ```

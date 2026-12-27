@@ -1,6 +1,6 @@
 {
   "name": "create-strait",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Makes a new project for Strait, the self-hosted durable execution engine, from a template: worker, Hono, Bun, Next.js or Cloudflare.",
   "repository": {
     "type": "git",

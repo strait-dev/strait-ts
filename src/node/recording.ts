@@ -272,7 +272,7 @@ const save = Effect.fnUntraced(function* (
  * import { createRecordingFetch } from "@strait/ts/node";
  *
  * const { fetch, saveToFile } = createRecordingFetch(globalThis.fetch);
- * const client = createClient({ apiUrl: "https://api.strait.dev", apiKey: "strait_...", fetch });
+ * const client = createClient({ apiUrl: "https://strait.example.com", apiKey: "strait_...", fetch });
  *
  * await client.jobs.list();
  * await saveToFile("fixtures/list-jobs.json");
@@ -370,7 +370,7 @@ const responseOf = Effect.fnUntraced(function* (
  *
  * const recording = JSON.parse(await readFile("fixtures/list-jobs.json", "utf8")) as Recording;
  * const replayFetch = createReplayFetch(recording, { strict: true });
- * const client = createClient({ apiUrl: "https://api.strait.dev", apiKey: "strait_...", fetch: replayFetch });
+ * const client = createClient({ apiUrl: "https://strait.example.com", apiKey: "strait_...", fetch: replayFetch });
  *
  * const jobs = await client.jobs.list();
  * ```

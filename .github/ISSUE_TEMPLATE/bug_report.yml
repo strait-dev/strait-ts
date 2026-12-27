@@ -62,7 +62,7 @@ body:
     attributes:
       label: SDK version
       description: Output of `npm ls @strait/ts` or the version in your package.json.
-      placeholder: 0.8.2
+      placeholder: 0.8.3
     validations:
       required: false
 

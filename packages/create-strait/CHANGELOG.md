@@ -1,5 +1,13 @@
 # create-strait
 
+## 0.2.1
+
+### Patch changes
+
+- `.env.example` has `STRAIT_API_URL`, set to a local server. `@strait/ts` 0.8.3 does not start without it.
+- The worker template connects to a local gateway, `localhost:50051`. It named a hosted one that does not exist.
+- The READMEs and `AGENTS.md` of the templates describe Strait as it is today: open source and self-hosted.
+
 ## 0.2.0
 
 ### Minor changes

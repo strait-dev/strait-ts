@@ -29,7 +29,7 @@ const HAS_HTTPS = /^https:\/\//iu;
 const CAMEL_BOUNDARY = /(?<lower>[a-z])(?<upper>[A-Z])/gu;
 
 /**
- * Reads a worker address such as `grpc.strait.dev:443`, `https://grpc.strait.dev` or, for a local
+ * Reads a worker address such as `strait.example.com:50051`, `https://strait.example.com` or, for a local
  * server, `localhost:50051`. A plain `http://` address is accepted only for a local host, because the
  * stream carries the API key; with `allowHttp` it is accepted for any host. A bare host that is not local always gets
  * `https://`.
@@ -47,7 +47,7 @@ export const parseWorkerAddress = (
     return Result.fail(
       configError(
         "The worker address is not a host or a URL",
-        "Set STRAIT_WORKER_ADDR, or the address option, to a host such as grpc.strait.dev:443"
+        "Set STRAIT_WORKER_ADDR, or the address option, to a host such as strait.example.com:50051"
       )
     );
   }
@@ -113,7 +113,7 @@ export interface ConnectLinkOptions {
  * import { makeConnectLink } from "@strait/ts/effect"
  *
  * const link = makeConnectLink({
- *   transport: createGrpcTransport({ baseUrl: "https://grpc.strait.dev" }),
+ *   transport: createGrpcTransport({ baseUrl: "https://strait.example.com" }),
  *   apiKey: Redacted.make("sk_live_..."),
  * })
  * ```
@@ -152,7 +152,7 @@ export const makeConnectLink = (
  * import { Redacted } from "effect"
  * import { connectGatewayLink } from "@strait/ts/effect"
  *
- * const layer = connectGatewayLink({ address: "grpc.strait.dev:443", apiKey: Redacted.make("sk_live_...") })
+ * const layer = connectGatewayLink({ address: "strait.example.com:50051", apiKey: Redacted.make("sk_live_...") })
  * ```
  */
 export const connectGatewayLink = (options: {

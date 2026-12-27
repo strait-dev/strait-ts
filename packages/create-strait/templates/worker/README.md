@@ -16,8 +16,8 @@ The tests run the job on a real worker with Strait in memory. They need no accou
 
 Copy `.env.example` to `.env` and fill it in. The worker does not start without `STRAIT_API_KEY`, a key with the
 `workers:connect` scope. Set `STRAIT_WORKER_ADDR` to the worker gateway of your server, `localhost:50051` for a local
-one. Add `STRAIT_API_URL`, the URL of the server, such as `http://localhost:8080`. Always set it: Strait is
-self-hosted, and the default is not a server you can use. Then:
+one, and `STRAIT_API_URL` to its URL, such as `http://localhost:8080`. Always set both: Strait is self-hosted, so there
+is no default. Then:
 
 ```bash
 npm run register

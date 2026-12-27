@@ -109,6 +109,8 @@ describe("createWorker: a setting it cannot use stops the start", () => {
   const NAMES = [
     "STRAIT_ALLOW_HTTP",
     "STRAIT_API_KEY",
+    "STRAIT_API_URL",
+    "STRAIT_BASE_URL",
     "STRAIT_WORKER_ADDR",
     "STRAIT_CODE_VERSION",
   ] as const;
@@ -136,6 +138,7 @@ describe("createWorker: a setting it cannot use stops the start", () => {
   };
   const usable: WorkerOptions = {
     apiKey: "sk_test_worker",
+    apiUrl: "https://api.example.com",
     transport: makeFakeGateway().transport,
   };
 
@@ -148,6 +151,21 @@ describe("createWorker: a setting it cannot use stops the start", () => {
     expect(await refused({ ...usable, apiKey: undefined })).toContain(
       "Set STRAIT_API_KEY"
     );
+  });
+
+  test("no URL of the REST API, and one that is blank", async () => {
+    delete process.env.STRAIT_BASE_URL;
+    for (const value of [undefined, "  "]) {
+      if (value === undefined) {
+        delete process.env.STRAIT_API_URL;
+      } else {
+        process.env.STRAIT_API_URL = value;
+      }
+      // biome-ignore lint/performance/noAwaitInLoops: one environment after the other
+      expect(await refused({ ...usable, apiUrl: undefined })).toContain(
+        "set STRAIT_API_URL"
+      );
+    }
   });
 
   test("no address, and an address that is not safe", async () => {

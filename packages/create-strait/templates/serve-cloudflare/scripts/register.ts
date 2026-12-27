@@ -1,6 +1,5 @@
 // Tells Strait which jobs this handler runs, their settings and its URL. Run it after each deploy: `npm run register`.
-// Reads STRAIT_API_KEY, STRAIT_HANDLER_URL and STRAIT_SIGNING_SECRET, and STRAIT_API_URL when Strait is not at
-// https://api.strait.dev.
+// Reads STRAIT_API_URL, STRAIT_API_KEY, STRAIT_HANDLER_URL and STRAIT_SIGNING_SECRET.
 import { createClient, register } from "@strait/ts";
 
 import { app } from "../src/app.ts";

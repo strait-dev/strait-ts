@@ -27,6 +27,7 @@ export class ServeConfigError extends Schema.TaggedError<
   code: Schema.Literals([
     "strait.invalid_config",
     "strait.missing_secret",
+    "strait.missing_api_url",
     "strait.duplicate_job",
     "strait.invalid_code_version",
     "strait.invalid_workflow",

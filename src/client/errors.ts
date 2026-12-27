@@ -42,7 +42,7 @@ const TriggerManyItem = Schema.Struct({
  * ```ts
  * import { createClient, StraitError } from "@strait/ts";
  *
- * const client = createClient({ apiUrl: "https://api.strait.dev", apiKey: "strait_..." });
+ * const client = createClient({ apiUrl: "https://strait.example.com", apiKey: "strait_..." });
  * try {
  *   await client.runs.list();
  * } catch (error) {
