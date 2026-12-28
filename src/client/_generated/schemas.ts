@@ -1468,6 +1468,9 @@ export const PipelineStepRequest: Schema.Codec<T.PipelineStepRequest, unknown> =
   output_transform: Schema.optional(Schema.String),
   payload: Schema.optional(Schema.Unknown),
   resource_class: Schema.optional(Schema.String),
+  /**
+   * How the delay between retries grows. When the step sets no delay setting, its runs retry as the job does.
+   */
   retry_backoff: Schema.optional(Schema.String),
   retry_initial_delay_secs: Schema.optional(Schema.Int),
   /**
@@ -1506,6 +1509,9 @@ export const CreatePipelineRequest: Schema.Codec<T.CreatePipelineRequest, unknow
   tags: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   timeout_secs: Schema.optional(Schema.Int),
   undo_on_failure: Schema.optional(Schema.Boolean),
+  /**
+   * Has no effect today: a pipeline run always keeps the version it started with.
+   */
   version_policy: Schema.optional(Schema.String),
 });
 
@@ -4434,6 +4440,9 @@ export const UpdatePipelineRequest: Schema.Codec<T.UpdatePipelineRequest, unknow
   tags: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
   timeout_secs: Schema.optional(Schema.NullOr(Schema.Int)),
   undo_on_failure: Schema.optional(Schema.Boolean),
+  /**
+   * Has no effect today: a pipeline run always keeps the version it started with.
+   */
   version_policy: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
@@ -5017,6 +5026,16 @@ export const RotateWebhookSecretResponse: Schema.Codec<T.RotateWebhookSecretResp
 });
 
 /**
+ * The schema of {@link T.RotateWorkerSigningSecretRequest}.
+ */
+export const RotateWorkerSigningSecretRequest: Schema.Codec<T.RotateWorkerSigningSecretRequest, unknown> = Schema.Struct({
+  /**
+   * How long the old secret still signs. A day when it is left out, seven days at most, and 0 ends it at once.
+   */
+  grace_period_secs: Schema.optional(Schema.Int),
+});
+
+/**
  * The schema of {@link T.RotatedAPIKey}.
  */
 export const RotatedAPIKey: Schema.Codec<T.RotatedAPIKey, unknown> = Schema.Struct({
@@ -5053,6 +5072,25 @@ export const RotatedWebhookSecret: Schema.Codec<T.RotatedWebhookSecret, unknown>
   rotated_at: Schema.NullOr(Schema.String),
   /**
    * Shown this one time.
+   */
+  secret: Schema.String,
+});
+
+/**
+ * The schema of {@link T.RotatedWorkerSigningSecret}.
+ */
+export const RotatedWorkerSigningSecret: Schema.Codec<T.RotatedWorkerSigningSecret, unknown> = Schema.Struct({
+  created_at: Schema.String,
+  /**
+   * Until then calls are signed with the secret before it too. Null when only one signs.
+   */
+  previous_expires_at: Schema.NullOr(Schema.String),
+  /**
+   * Null for a secret that was never rotated.
+   */
+  rotated_at: Schema.NullOr(Schema.String),
+  /**
+   * Shown this one time. Give it to your workers as STRAIT_WORKER_SIGNING_SECRET.
    */
   secret: Schema.String,
 });
@@ -6578,6 +6616,21 @@ export const WebhookURLReviewResponse: Schema.Codec<T.WebhookURLReviewResponse, 
   enabled: Schema.Boolean,
   enabled_at: Schema.optional(Schema.String),
   enabled_by: Schema.optional(Schema.String),
+});
+
+/**
+ * The schema of {@link T.WorkerSigningSecretDates}.
+ */
+export const WorkerSigningSecretDates: Schema.Codec<T.WorkerSigningSecretDates, unknown> = Schema.Struct({
+  created_at: Schema.String,
+  /**
+   * Until then calls are signed with the secret before it too. Null when only one signs.
+   */
+  previous_expires_at: Schema.NullOr(Schema.String),
+  /**
+   * Null for a secret that was never rotated.
+   */
+  rotated_at: Schema.NullOr(Schema.String),
 });
 
 /**

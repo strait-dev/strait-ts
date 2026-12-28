@@ -3493,6 +3493,7 @@
             "type": "boolean"
           },
           "version_policy": {
+            "description": "Has no effect today: a pipeline run always keeps the version it started with.",
             "type": "string"
           }
         },
@@ -11137,6 +11138,7 @@
             "type": "string"
           },
           "retry_backoff": {
+            "description": "How the delay between retries grows. When the step sets no delay setting, its runs retry as the job does.",
             "type": "string"
           },
           "retry_initial_delay_secs": {
@@ -12509,6 +12511,28 @@
         ],
         "type": "object"
       },
+      "RotateWorkerSigningSecretRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "http://localhost:8080/schemas/RotateWorkerSigningSecretRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "grace_period_secs": {
+            "description": "How long the old secret still signs. A day when it is left out, seven days at most, and 0 ends it at once.",
+            "format": "int64",
+            "maximum": 604800,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "RotatedAPIKey": {
         "additionalProperties": false,
         "properties": {
@@ -12614,6 +12638,51 @@
           },
           "secret": {
             "description": "Shown this one time.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "created_at",
+          "rotated_at",
+          "previous_expires_at"
+        ],
+        "type": "object"
+      },
+      "RotatedWorkerSigningSecret": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "http://localhost:8080/schemas/RotatedWorkerSigningSecret.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "previous_expires_at": {
+            "description": "Until then calls are signed with the secret before it too. Null when only one signs.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rotated_at": {
+            "description": "Null for a secret that was never rotated.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secret": {
+            "description": "Shown this one time. Give it to your workers as STRAIT_WORKER_SIGNING_SECRET.",
             "type": "string"
           }
         },
@@ -17334,6 +17403,7 @@
             "type": "boolean"
           },
           "version_policy": {
+            "description": "Has no effect today: a pipeline run always keeps the version it started with.",
             "type": [
               "string",
               "null"
@@ -18414,6 +18484,46 @@
           "status",
           "last_seen_at",
           "registered_at"
+        ],
+        "type": "object"
+      },
+      "WorkerSigningSecretDates": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "http://localhost:8080/schemas/WorkerSigningSecretDates.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "previous_expires_at": {
+            "description": "Until then calls are signed with the secret before it too. Null when only one signs.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rotated_at": {
+            "description": "Null for a secret that was never rotated.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "created_at",
+          "rotated_at",
+          "previous_expires_at"
         ],
         "type": "object"
       },
@@ -23512,7 +23622,7 @@
     },
     "/v2/approval-routes": {
       "get": {
-        "description": "Returns the approval routes of the project, oldest first. Requires the approvals:read permission and a key that is not bound to an environment.\n\nPermission: `approvals:read`.",
+        "description": "Returns the approval routes of the project, oldest first. Routes have no effect today: no approval reads them, and the approvals of a pipeline step use the approvers of the step. Requires the approvals:read permission and a key that is not bound to an environment.\n\nPermission: `approvals:read`.",
         "operationId": "list-approval-routes",
         "parameters": [
           {
@@ -23620,7 +23730,7 @@
         }
       },
       "post": {
-        "description": "Creates a route that says who decides the approvals of a tool, a risk tier or a tag, and how long they have. Requires the rbac:manage permission and a key that is not bound to an environment.\n\nPermission: `rbac:manage`.",
+        "description": "Creates a route that says who decides the approvals of a tool, a risk tier or a tag, and how long they have. Routes have no effect today: no approval reads them, and the approvals of a pipeline step use the approvers of the step. Requires the rbac:manage permission and a key that is not bound to an environment.\n\nPermission: `rbac:manage`.",
         "operationId": "create-approval-route",
         "requestBody": {
           "content": {
@@ -23742,7 +23852,7 @@
     },
     "/v2/approval-routes/{approval_route_id}": {
       "delete": {
-        "description": "Stops a route from matching new approvals. Those that already wait on it go on as they are. Requires the rbac:manage permission and a key that is not bound to an environment.\n\nPermission: `rbac:manage`.",
+        "description": "Archives an approval route. Routes have no effect today: no approval reads them, and the approvals of a pipeline step use the approvers of the step. Requires the rbac:manage permission and a key that is not bound to an environment.\n\nPermission: `rbac:manage`.",
         "operationId": "delete-approval-route",
         "parameters": [
           {
@@ -23855,7 +23965,7 @@
         }
       },
       "get": {
-        "description": "Returns one approval route. Requires the approvals:read permission and a key that is not bound to an environment.\n\nPermission: `approvals:read`.",
+        "description": "Returns one approval route. Routes have no effect today: no approval reads them, and the approvals of a pipeline step use the approvers of the step. Requires the approvals:read permission and a key that is not bound to an environment.\n\nPermission: `approvals:read`.",
         "operationId": "get-approval-route",
         "parameters": [
           {
@@ -23965,7 +24075,7 @@
         }
       },
       "patch": {
-        "description": "Replaces an approval route. Approvals that already wait keep their approvers and times, but somebody the route no longer names cannot answer them any more. When that leaves nobody, the admins of the project can. Requires the rbac:manage permission and a key that is not bound to an environment.\n\nPermission: `rbac:manage`.",
+        "description": "Replaces an approval route. Routes have no effect today: no approval reads them, and the approvals of a pipeline step use the approvers of the step. Requires the rbac:manage permission and a key that is not bound to an environment.\n\nPermission: `rbac:manage`.",
         "operationId": "update-approval-route",
         "parameters": [
           {
@@ -30713,7 +30823,7 @@
     },
     "/v2/job-groups/{job_group_id}/resume": {
       "post": {
-        "description": "Resumes all paused jobs belonging to a specific job group.\n\nPermission: `jobs:write`.",
+        "description": "Resumes the jobs that a pause of the group stopped. A job that was paused on its own stays paused.\n\nPermission: `jobs:write`.",
         "operationId": "resume-job-group",
         "parameters": [
           {
@@ -52333,6 +52443,349 @@
         "x-strait-permission": {
           "all": [
             "webhooks:write"
+          ]
+        }
+      }
+    },
+    "/v2/settings/worker-signing-secret": {
+      "delete": {
+        "description": "Ends the secret, and the one before it, at once. Workflow calls to your workers are not signed from then on.\n\nPermission: `secrets:write`.",
+        "operationId": "delete-worker-signing-secret",
+        "parameters": [
+          {
+            "description": "The environment of the API key your workers connect with, by id, slug or name. Leave it out for workers whose key has no environment. A key bound to an environment always means its own.",
+            "explode": false,
+            "in": "query",
+            "name": "environment",
+            "schema": {
+              "description": "The environment of the API key your workers connect with, by id, slug or name. Leave it out for workers whose key has no environment. A key bound to an environment always means its own.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete the worker signing secret",
+        "tags": [
+          "Workers"
+        ],
+        "x-strait-permission": {
+          "all": [
+            "secrets:write"
+          ]
+        }
+      },
+      "get": {
+        "description": "Says when the secret that signs workflow calls to your workers was made and rotated, never the secret. Without one the answer is 404.\n\nPermission: `secrets:read`.",
+        "operationId": "get-worker-signing-secret",
+        "parameters": [
+          {
+            "description": "The environment of the API key your workers connect with, by id, slug or name. Leave it out for workers whose key has no environment. A key bound to an environment always means its own.",
+            "explode": false,
+            "in": "query",
+            "name": "environment",
+            "schema": {
+              "description": "The environment of the API key your workers connect with, by id, slug or name. Leave it out for workers whose key has no environment. A key bound to an environment always means its own.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkerSigningSecretDates"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get the dates of the worker signing secret",
+        "tags": [
+          "Workers"
+        ],
+        "x-strait-permission": {
+          "all": [
+            "secrets:read"
+          ]
+        }
+      }
+    },
+    "/v2/settings/worker-signing-secret/rotate": {
+      "post": {
+        "description": "Makes a new secret for the workflow calls to your workers, and shows it this one time. The first call makes the secret. After a later one, calls are signed with the old secret too until the grace period ends.\n\nPermission: `secrets:write`.",
+        "operationId": "rotate-worker-signing-secret",
+        "parameters": [
+          {
+            "description": "The environment of the API key your workers connect with, by id, slug or name. Leave it out for workers whose key has no environment. A key bound to an environment always means its own.",
+            "explode": false,
+            "in": "query",
+            "name": "environment",
+            "schema": {
+              "description": "The environment of the API key your workers connect with, by id, slug or name. Leave it out for workers whose key has no environment. A key bound to an environment always means its own.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateWorkerSigningSecretRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotatedWorkerSigningSecret"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Make or rotate the worker signing secret",
+        "tags": [
+          "Workers"
+        ],
+        "x-strait-permission": {
+          "all": [
+            "secrets:write"
           ]
         }
       }

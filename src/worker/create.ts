@@ -59,7 +59,9 @@ import {
   checkSigningSecret,
   drainTimeoutOf,
   heartbeatOf,
+  JOB_SECRET,
   reconnectOf,
+  WORKER_SECRET,
 } from "./settings";
 import type { WorkerValues } from "./values";
 import { httpWorkerValues } from "./values";
@@ -139,6 +141,12 @@ export interface WorkerOptions {
   /** Unique among live workers of the project. Default: the host name and a random suffix. */
   readonly workerId?: string | undefined;
   /**
+   * The signing secret of workers, or several while one rotates. With it the worker runs only the workflow calls that
+   * Strait signed, and refuses every other. It needs Strait server 2.1.0 or later. It is not the secret of jobs (`signingSecret`). Default:
+   * `STRAIT_WORKER_SIGNING_SECRET`. Unset, workflow calls are not checked.
+   */
+  readonly workerSigningSecret?: string | readonly string[] | undefined;
+  /**
    * The workflows the worker runs, of either API flavor, registered with the code version. The worker gets the calls
    * of their runs; a call of another code version is answered `version_gone`.
    */
@@ -191,7 +199,7 @@ const secretsOf = (
     return [];
   }
   const list = typeof option === "string" ? [option] : option;
-  return list.filter((secret) => secret !== "");
+  return list.filter((secret) => secret.trim() !== "");
 };
 
 const jobsBySlug = (
@@ -242,6 +250,7 @@ const envSecrets = Effect.gen(function* () {
   const found = yield* Effect.all([
     envString("STRAIT_API_KEY"),
     envString("STRAIT_SIGNING_SECRET"),
+    envString("STRAIT_WORKER_SIGNING_SECRET"),
   ]);
   return found.flatMap(Option.toArray);
 });
@@ -250,7 +259,22 @@ const envSecrets = Effect.gen(function* () {
 const givenSecrets = (options: WorkerOptions): readonly string[] => [
   ...(options.apiKey === undefined ? [] : [options.apiKey]),
   ...secretsOf(options.signingSecret),
+  ...secretsOf(options.workerSigningSecret),
 ];
+
+/** The secrets of a setting: the option, or else its environment variable. A test signs nothing and has none. */
+const signingSecrets = Effect.fnUntraced(function* (
+  setting: typeof JOB_SECRET,
+  given: string | readonly string[] | undefined,
+  edges: WorkerEdges | undefined
+) {
+  yield* checkSigningSecret(setting, given);
+  const secrets =
+    edges === undefined
+      ? secretsOf(given ?? (yield* orEnv(undefined, setting.variable)))
+      : [];
+  return secrets.map((secret) => Redacted.make(secret));
+});
 
 /** The workflows of the worker, or {@link noWorkflows} when it has none. */
 const workflowsOf = (
@@ -353,14 +377,16 @@ const configFromEnv = Effect.fn("configFrom")(function* (
     options.apiUrl ?? Option.getOrUndefined(yield* apiUrlFromEnv),
     allowHttp
   );
-  yield* checkSigningSecret(options.signingSecret);
-  const secrets =
-    edges === undefined
-      ? secretsOf(
-          options.signingSecret ??
-            (yield* orEnv(undefined, "STRAIT_SIGNING_SECRET"))
-        )
-      : [];
+  const secrets = yield* signingSecrets(
+    JOB_SECRET,
+    options.signingSecret,
+    edges
+  );
+  const workerSecrets = yield* signingSecrets(
+    WORKER_SECRET,
+    options.workerSigningSecret,
+    edges
+  );
   const slots = yield* slotsOf(options.slots ?? DEFAULT_SLOTS);
   const jobs = yield* jobsBySlug(options.jobs ?? []);
   const tools = yield* checkTools(options.tools ?? [], new Set(jobs.keys()));
@@ -409,7 +435,8 @@ const configFromEnv = Effect.fn("configFrom")(function* (
     ...(tools.byName.size === 0 ? {} : { toolCatalog: tools.catalog }),
     codeVersion,
     definitionsVersion,
-    secrets: secrets.map((secret) => Redacted.make(secret)),
+    secrets,
+    workerSecrets,
     runContext: edges?.runContext ?? runContextFor(apiUrl, allowHttp),
     heartbeatIntervalMs: yield* heartbeatOf(
       options.heartbeatInterval ?? DEFAULT_HEARTBEAT

@@ -176,6 +176,7 @@ const worker = async (hearsNotices: boolean): Promise<void> => {
   const known = [
     PLANTED["API key"],
     PLANTED["signing secret"],
+    PLANTED["worker signing secret"],
     PLANTED["run token"],
   ];
   const gateway = makeFakeGateway();
@@ -296,6 +297,26 @@ const worker = async (hearsNotices: boolean): Promise<void> => {
     );
     await line.next("taskResult");
     await signed.stop();
+  });
+  await doing("an unsigned workflow call", async () => {
+    const other = makeFakeGateway();
+    const checks = createWorker({
+      ...options,
+      transport: other.transport,
+      workerSigningSecret: PLANTED["worker signing secret"],
+      workflows: workflowsWith(known),
+      codeVersion: "v1",
+    });
+    const starting = checks.start();
+    const line = await other.nextStream();
+    await line.next("registration");
+    line.connect();
+    await starting;
+    line.send(goldenServer("task_assignment_workflow_call"));
+    const { errorMessage } = await line.next("taskResult");
+    sinks.errors.push(errorMessage);
+    ran.push(`unsigned: ${errorMessage.split(":")[0]}`);
+    await checks.stop();
   });
   await doing("a key the gateway refuses", async () => {
     const other = makeFakeGateway();

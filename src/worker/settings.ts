@@ -78,8 +78,30 @@ export const checkApiUrl = (
       );
 };
 
+/** A setting that holds a signing secret, for its message. */
+interface SecretSetting {
+  readonly option: string;
+  readonly variable: string;
+  readonly whose: string;
+}
+
+/** The secret of the calls of jobs. */
+export const JOB_SECRET: SecretSetting = {
+  option: "signingSecret",
+  variable: "STRAIT_SIGNING_SECRET",
+  whose: "the endpoint",
+};
+
+/** The secret of the workflow calls. */
+export const WORKER_SECRET: SecretSetting = {
+  option: "workerSigningSecret",
+  variable: "STRAIT_WORKER_SIGNING_SECRET",
+  whose: "workers",
+};
+
 /** A secret that is given but empty would turn the signature check off without a word. */
 export const checkSigningSecret = (
+  { option, variable, whose }: SecretSetting,
   secret: string | readonly string[] | undefined
 ): Effect.Effect<void, WorkerError> => {
   const given = typeof secret === "string" ? [secret] : secret;
@@ -87,8 +109,8 @@ export const checkSigningSecret = (
     ? Effect.void
     : Effect.fail(
         configError(
-          "The signingSecret option is empty, so no call would be checked",
-          "Pass the signing secret of the endpoint, or leave signingSecret out to read STRAIT_SIGNING_SECRET"
+          `The ${option} option is empty, so no call would be checked`,
+          `Pass the signing secret of ${whose}, or leave ${option} out to read ${variable}`
         )
       );
 };

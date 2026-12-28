@@ -30,6 +30,7 @@ const WORKER = "src/worker/worker.ts";
 const WORKER_CALL = "src/worker/call.ts";
 const SIGNATURE = "src/worker/signature.ts";
 const VERIFY = "src/verify/index.ts";
+const SIGNED_CALL = "src/worker/signed-call.ts";
 const JOB_CALL = "src/serve/job-call.ts";
 const SECRETS = "src/log/secrets.ts";
 const FAILURES = "src/log/failures.ts";
@@ -291,8 +292,8 @@ export const AREAS: readonly Area[] = [
       {
         file: WORKER,
         what: "a call sent again runs a second time",
-        find: "if (calls.has(assignment.assignmentId)) {",
-        replace: "if (calls.has(assignment.runId)) {",
+        find: "if (calls.has(received.assignmentId)) {",
+        replace: "if (calls.has(received.runId)) {",
       },
       {
         file: WORKER,
@@ -399,6 +400,92 @@ export const AREAS: readonly Area[] = [
         find: "ENCODER.encode(yield* refDocument(assignment.payloadRef))",
         replace: "assignment.payloadJson",
       },
+      {
+        file: SIGNED_CALL,
+        what: "an unsigned workflow call that says it is a job runs",
+        find: "  assignment.workflowCall !== undefined ||\n",
+        replace: "",
+      },
+      {
+        file: SIGNED_CALL,
+        what: "a workflow call without its call runs as a job",
+        find: "  assignment.runKind === RunKind.WORKFLOW ||\n",
+        replace: "",
+      },
+      {
+        file: SIGNED_CALL,
+        what: "a signed call beside a job is not checked",
+        find: "  assignment.workflowCall !== undefined ||\n  assignment.signedCall !== undefined;",
+        replace: "  assignment.workflowCall !== undefined;",
+      },
+      {
+        file: SIGNED_CALL,
+        what: "a workflow call runs with a signature that does not match",
+        find: "if (!matches) {",
+        replace: "if (!matches && body.length === 0) {",
+      },
+      {
+        file: SIGNED_CALL,
+        what: "the signature of the secret before is not read",
+        find: "signatures: [signature, previousSignature],",
+        replace: "signatures: [signature],",
+      },
+      {
+        file: SIGNED_CALL,
+        what: "an old workflow call is taken",
+        find: "if (!isFreshTimestamp(timestamp, Math.floor(now / 1000))) {",
+        replace:
+          'if (!isFreshTimestamp(timestamp, Math.floor(now / 1000)) && timestamp === "") {',
+      },
+      {
+        file: SIGNED_CALL,
+        what: "a signed job is read as a workflow call",
+        find: "        call.runKind === RunKind.WORKFLOW &&\n",
+        replace: "",
+      },
+      {
+        file: SIGNED_CALL,
+        what: "signed bytes without a workflow call run as a job",
+        find: "        call.workflowCall !== undefined &&\n",
+        replace: "",
+      },
+      {
+        file: SIGNED_CALL,
+        what: "signed bytes of another run are taken",
+        find: "call.runId === runId,",
+        replace: 'call.runId !== "",',
+      },
+      {
+        file: SIGNED_CALL,
+        what: "a workflow call runs twice",
+        find: "claims.remember(claim, now);",
+        replace: "",
+      },
+      {
+        file: SIGNED_CALL,
+        what: "a call that was signed ahead of time runs twice",
+        find: "CLAIM_MEMORY_MS + 1000",
+        replace: "CLAIM_MEMORY_MS",
+      },
+      {
+        file: SIGNED_CALL,
+        what: "what stands beside the signed bytes runs",
+        find: "    return call;\n  });",
+        replace:
+          "    return { ...call, ...assignment, workflowCall: call.workflowCall };\n  });",
+      },
+      {
+        file: WORKER,
+        what: "a worker with the secret does not ask for signed calls",
+        find: "readsSignedCalls: workerSecrets.length > 0,",
+        replace: "readsSignedCalls: false,",
+      },
+      {
+        file: WORKER,
+        what: "the signing secret of workers is in the log",
+        find: "    ...workerSecrets,\n",
+        replace: "",
+      },
     ],
   },
   {
@@ -408,14 +495,14 @@ export const AREAS: readonly Area[] = [
       {
         file: VERIFY,
         what: "an old call can be sent again",
-        find: "if (signedAt > now + tolerance || signedAt < now - tolerance) {",
-        replace: "if (signedAt > now + tolerance) {",
+        find: "return off <= tolerance && off >= -tolerance;",
+        replace: "return off <= tolerance;",
       },
       {
         file: VERIFY,
         what: "a call from the future is taken",
-        find: "if (signedAt > now + tolerance || signedAt < now - tolerance) {",
-        replace: "if (signedAt < now - tolerance) {",
+        find: "return off <= tolerance && off >= -tolerance;",
+        replace: "return off >= -tolerance;",
       },
       {
         file: VERIFY,

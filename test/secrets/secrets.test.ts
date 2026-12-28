@@ -57,7 +57,12 @@ const ELSEWHERE: Readonly<
 
 /** A part of what each surface must have run, so that no silent surface passes. */
 const MUST_RUN: Readonly<Record<string, readonly string[]>> = {
-  worker: ["works: success", "throws: failed", "workflow: failed"],
+  worker: [
+    "works: success",
+    "throws: failed",
+    "workflow: failed",
+    "unsigned: unsigned",
+  ],
   "worker without onNotice": [
     "works: success",
     "throws: failed",

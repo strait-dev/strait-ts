@@ -194,6 +194,39 @@ const signedBytes = (
   return data;
 };
 
+const tagsOf = (signatures: readonly string[]): readonly Uint8Array[] =>
+  signatures
+    .map(parseSignature)
+    .filter((tag): tag is Uint8Array => tag !== undefined);
+
+const isFresh = (signedAt: bigint, nowSeconds: number): boolean => {
+  const off = signedAt - BigInt(nowSeconds);
+  const tolerance = BigInt(SIGNATURE_TOLERANCE_SECONDS);
+  return off <= tolerance && off >= -tolerance;
+};
+
+/** Whether one of the tags is the MAC of `data` with one of the secrets. */
+const anyMatches = Effect.fnUntraced(
+  function* (
+    secrets: readonly string[],
+    tags: readonly Uint8Array[],
+    data: Uint8Array
+  ) {
+    const mac = yield* Mac.Mac;
+    for (const secret of secrets) {
+      const key = yield* Mac.key(Mac.hmacSha256, encoder.encode(secret));
+      for (const tag of tags) {
+        if (yield* mac.verify(key, tag, data)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  },
+  // A key or MAC the runtime cannot build is a signature that does not verify.
+  Effect.catchTag("CryptoError", () => Effect.succeed(false))
+);
+
 /** The WebCrypto `Mac` the Verifier needs, on every runtime. */
 export const VerifierLive = Mac.layerWebCrypto.pipe(
   Layer.provide(SecureRandom.layerWebCrypto)
@@ -205,60 +238,70 @@ export const VerifierLive = Mac.layerWebCrypto.pipe(
  * wrong secret and a changed body, timestamp or run id all fail with `bad_signature`. The compare is
  * WebCrypto's `verify`, which takes the same time whatever bytes match.
  */
-export const verifySignature = Effect.fn("strait.verifySignature")(
-  function* (input: SignatureInput) {
-    const secrets = input.secrets.filter((secret) => secret.trim() !== "");
-    if (secrets.length === 0) {
-      return yield* SignatureRefusal.of("missing_secret");
-    }
-    const headers = input.signatures.filter(
-      (header): header is string => header !== undefined && header !== ""
-    );
-    if (
-      headers.length === 0 ||
-      input.timestamp === undefined ||
-      input.timestamp === ""
-    ) {
-      return yield* SignatureRefusal.of("missing_header");
-    }
-    const tags = headers
-      .map(parseSignature)
-      .filter((tag): tag is Uint8Array => tag !== undefined);
-    if (tags.length === 0) {
-      return yield* SignatureRefusal.of("malformed_header");
-    }
-    const signedAt = parseTimestamp(input.timestamp);
-    if (signedAt === undefined) {
-      return yield* SignatureRefusal.of("malformed_header");
-    }
-    const now = BigInt(
-      input.now ?? Math.floor((yield* Clock.currentTimeMillis) / 1000)
-    );
-    const tolerance = BigInt(SIGNATURE_TOLERANCE_SECONDS);
-    if (signedAt > now + tolerance || signedAt < now - tolerance) {
-      return yield* SignatureRefusal.of("stale");
-    }
+export const verifySignature = Effect.fn("strait.verifySignature")(function* (
+  input: SignatureInput
+) {
+  const secrets = input.secrets.filter((secret) => secret.trim() !== "");
+  if (secrets.length === 0) {
+    return yield* SignatureRefusal.of("missing_secret");
+  }
+  const headers = input.signatures.filter(
+    (header): header is string => header !== undefined && header !== ""
+  );
+  if (
+    headers.length === 0 ||
+    input.timestamp === undefined ||
+    input.timestamp === ""
+  ) {
+    return yield* SignatureRefusal.of("missing_header");
+  }
+  const tags = tagsOf(headers);
+  if (tags.length === 0) {
+    return yield* SignatureRefusal.of("malformed_header");
+  }
+  const signedAt = parseTimestamp(input.timestamp);
+  if (signedAt === undefined) {
+    return yield* SignatureRefusal.of("malformed_header");
+  }
+  const now = input.now ?? Math.floor((yield* Clock.currentTimeMillis) / 1000);
+  if (!isFresh(signedAt, now)) {
+    return yield* SignatureRefusal.of("stale");
+  }
 
-    const mac = yield* Mac.Mac;
-    const data = signedBytes(input.timestamp, input.runId, input.body);
-    for (const secret of secrets) {
-      const key = yield* Mac.key(Mac.hmacSha256, encoder.encode(secret));
-      for (const tag of tags) {
-        if (yield* mac.verify(key, tag, data)) {
-          return {
-            runId: input.runId,
-            timestamp: Number(signedAt),
-          } satisfies Verified;
-        }
-      }
-    }
-    return yield* SignatureRefusal.of("bad_signature");
-  },
-  // A key or MAC the runtime cannot build is a signature that does not verify.
-  Effect.catchTag("CryptoError", () =>
-    Effect.fail(SignatureRefusal.of("bad_signature"))
-  )
-);
+  const data = signedBytes(input.timestamp, input.runId, input.body);
+  if (yield* anyMatches(secrets, tags, data)) {
+    return {
+      runId: input.runId,
+      timestamp: Number(signedAt),
+    } satisfies Verified;
+  }
+  return yield* SignatureRefusal.of("bad_signature");
+});
+
+/**
+ * Whether one of the signatures is that of one of the secrets, and nothing else: not whether the timestamp is a fresh
+ * one ({@link isFreshTimestamp}). For a call whose protocol checks the signature before all else.
+ *
+ * @internal
+ */
+export const signatureMatches = (input: {
+  readonly secrets: readonly string[];
+  readonly timestamp: string;
+  readonly runId: string;
+  readonly body: Uint8Array;
+  readonly signatures: readonly string[];
+}) =>
+  anyMatches(
+    input.secrets,
+    tagsOf(input.signatures),
+    signedBytes(input.timestamp, input.runId, input.body)
+  );
+
+/** Whether a timestamp is one, and within {@link SIGNATURE_TOLERANCE_SECONDS} of `now`, in unix seconds. @internal */
+export const isFreshTimestamp = (timestamp: string, now: number): boolean => {
+  const signedAt = parseTimestamp(timestamp);
+  return signedAt !== undefined && isFresh(signedAt, now);
+};
 
 /** A request as the Verifier reads it: its headers and its exact body bytes. */
 export type SignedRequest = {

@@ -215,8 +215,10 @@ import {
   RotateProjectWebhookSecretRequest,
   RotateWebhookSecretRequest,
   RotateWebhookSecretResponse,
+  RotateWorkerSigningSecretRequest,
   RotatedAPIKey,
   RotatedWebhookSecret,
+  RotatedWorkerSigningSecret,
   Run,
   RunCheckpoint,
   RunComparison,
@@ -305,6 +307,7 @@ import {
   WebhookSubscriptionResponse,
   WebhookURLReviewResponse,
   Worker,
+  WorkerSigningSecretDates,
   WorkflowResponse,
   WorkflowRunResponse,
   WorkflowSaveDoc,
@@ -6406,6 +6409,27 @@ export const operations = {
     responseKind: "json",
     idempotencyHeader: undefined,
   },
+  "delete-worker-signing-secret": {
+    id: "delete-worker-signing-secret",
+    method: "DELETE",
+    path: "/v2/settings/worker-signing-secret",
+    domain: "workers",
+    name: "deleteSigningSecret",
+    stream: false,
+    pathParams: undefined,
+    query: Schema.Struct({
+      /**
+       * The environment of the API key your workers connect with, by id, slug or name. Leave it out for workers whose key has no environment. A key bound to an environment always means its own.
+       */
+      environment: Schema.optional(Schema.String),
+    }),
+    headers: undefined,
+    body: undefined,
+    bodyKind: undefined,
+    response: undefined,
+    responseKind: undefined,
+    idempotencyHeader: undefined,
+  },
   "disconnect-worker": {
     id: "disconnect-worker",
     method: "POST",
@@ -6439,6 +6463,27 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: Worker,
+    responseKind: "json",
+    idempotencyHeader: undefined,
+  },
+  "get-worker-signing-secret": {
+    id: "get-worker-signing-secret",
+    method: "GET",
+    path: "/v2/settings/worker-signing-secret",
+    domain: "workers",
+    name: "getSigningSecret",
+    stream: false,
+    pathParams: undefined,
+    query: Schema.Struct({
+      /**
+       * The environment of the API key your workers connect with, by id, slug or name. Leave it out for workers whose key has no environment. A key bound to an environment always means its own.
+       */
+      environment: Schema.optional(Schema.String),
+    }),
+    headers: undefined,
+    body: undefined,
+    bodyKind: undefined,
+    response: WorkerSigningSecretDates,
     responseKind: "json",
     idempotencyHeader: undefined,
   },
@@ -6479,6 +6524,27 @@ export const operations = {
     body: undefined,
     bodyKind: undefined,
     response: PageWorker,
+    responseKind: "json",
+    idempotencyHeader: undefined,
+  },
+  "rotate-worker-signing-secret": {
+    id: "rotate-worker-signing-secret",
+    method: "POST",
+    path: "/v2/settings/worker-signing-secret/rotate",
+    domain: "workers",
+    name: "rotateSigningSecret",
+    stream: false,
+    pathParams: undefined,
+    query: Schema.Struct({
+      /**
+       * The environment of the API key your workers connect with, by id, slug or name. Leave it out for workers whose key has no environment. A key bound to an environment always means its own.
+       */
+      environment: Schema.optional(Schema.String),
+    }),
+    headers: undefined,
+    body: RotateWorkerSigningSecretRequest,
+    bodyKind: "json",
+    response: RotatedWorkerSigningSecret,
     responseKind: "json",
     idempotencyHeader: undefined,
   },

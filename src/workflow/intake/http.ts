@@ -8,6 +8,7 @@
  */
 import { Clock, Effect, Redacted, Result, Schema } from "effect";
 import type { Digest } from "effect/crypto";
+import { CLAIM_MEMORY_MS, Claims } from "../../claims";
 import type {
   RefusalFields,
   WorkflowCallHandler,
@@ -51,48 +52,8 @@ const decodeHead = Schema.decodeUnknownEffect(Head);
 const decodeCall = Schema.decodeUnknownEffect(Schema.fromJsonString(Call));
 const encodeOutcome = Schema.encodeEffect(Schema.fromJsonString(Outcome));
 
+/** How many calls the memory of an endpoint holds. */
 const CLAIM_MEMORY_SIZE = 10_000;
-const CLAIM_MEMORY_MS = 600_000;
-
-/**
- * The (run, claim) pairs that this endpoint accepted, so that a call captured inside the time window is refused when
- * it comes again. It holds at most `size` pairs, each for `ttl` milliseconds. A clock that goes back keeps them longer.
- */
-class Claims {
-  private readonly at = new Map<string, number>();
-  private readonly size: number;
-  private readonly ttl: number;
-
-  constructor(size: number, ttl: number) {
-    this.size = size;
-    this.ttl = ttl;
-  }
-
-  seen(key: string, now: number): boolean {
-    this.forget(now);
-    return this.at.has(key);
-  }
-
-  remember(key: string, now: number): void {
-    this.forget(now);
-    if (this.at.size >= this.size) {
-      const oldest = this.at.keys().next();
-      if (oldest.done !== true) {
-        this.at.delete(oldest.value);
-      }
-    }
-    this.at.set(key, now);
-  }
-
-  private forget(now: number): void {
-    for (const [key, at] of this.at) {
-      if (now - at < this.ttl) {
-        return;
-      }
-      this.at.delete(key);
-    }
-  }
-}
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
