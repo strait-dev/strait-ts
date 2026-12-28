@@ -1466,6 +1466,9 @@ export interface PipelineStepRequest {
   readonly output_transform?: string | undefined;
   readonly payload?: unknown | undefined;
   readonly resource_class?: string | undefined;
+  /**
+   * How the delay between retries grows. When the step sets no delay setting, its runs retry as the job does.
+   */
   readonly retry_backoff?: string | undefined;
   readonly retry_initial_delay_secs?: number | undefined;
   /**
@@ -1504,6 +1507,9 @@ export interface CreatePipelineRequest {
   readonly tags?: { readonly [key: string]: string } | undefined;
   readonly timeout_secs?: number | undefined;
   readonly undo_on_failure?: boolean | undefined;
+  /**
+   * Has no effect today: a pipeline run always keeps the version it started with.
+   */
   readonly version_policy?: string | undefined;
 }
 
@@ -4432,6 +4438,9 @@ export interface UpdatePipelineRequest {
   readonly tags?: ({ readonly [key: string]: string }) | null | undefined;
   readonly timeout_secs?: (number) | null | undefined;
   readonly undo_on_failure?: boolean | undefined;
+  /**
+   * Has no effect today: a pipeline run always keeps the version it started with.
+   */
   readonly version_policy?: (string) | null | undefined;
 }
 
@@ -5015,6 +5024,16 @@ export interface RotateWebhookSecretResponse {
 }
 
 /**
+ * The RotateWorkerSigningSecretRequest object of the Strait API.
+ */
+export interface RotateWorkerSigningSecretRequest {
+  /**
+   * How long the old secret still signs. A day when it is left out, seven days at most, and 0 ends it at once.
+   */
+  readonly grace_period_secs?: number | undefined;
+}
+
+/**
  * The RotatedAPIKey object of the Strait API.
  */
 export interface RotatedAPIKey {
@@ -5051,6 +5070,25 @@ export interface RotatedWebhookSecret {
   readonly rotated_at: (string) | null;
   /**
    * Shown this one time.
+   */
+  readonly secret: string;
+}
+
+/**
+ * The RotatedWorkerSigningSecret object of the Strait API.
+ */
+export interface RotatedWorkerSigningSecret {
+  readonly created_at: string;
+  /**
+   * Until then calls are signed with the secret before it too. Null when only one signs.
+   */
+  readonly previous_expires_at: (string) | null;
+  /**
+   * Null for a secret that was never rotated.
+   */
+  readonly rotated_at: (string) | null;
+  /**
+   * Shown this one time. Give it to your workers as STRAIT_WORKER_SIGNING_SECRET.
    */
   readonly secret: string;
 }
@@ -6576,6 +6614,21 @@ export interface WebhookURLReviewResponse {
   readonly enabled: boolean;
   readonly enabled_at?: string | undefined;
   readonly enabled_by?: string | undefined;
+}
+
+/**
+ * The WorkerSigningSecretDates object of the Strait API.
+ */
+export interface WorkerSigningSecretDates {
+  readonly created_at: string;
+  /**
+   * Until then calls are signed with the secret before it too. Null when only one signs.
+   */
+  readonly previous_expires_at: (string) | null;
+  /**
+   * Null for a secret that was never rotated.
+   */
+  readonly rotated_at: (string) | null;
 }
 
 /**
@@ -12124,6 +12177,24 @@ export interface Operations {
     readonly output: WebhookSubscriptionResponse;
   };
   /**
+   * `DELETE /v2/settings/worker-signing-secret`
+   */
+  readonly "delete-worker-signing-secret": {
+    readonly input: {
+      /**
+       * The query parameters.
+       */
+      readonly query?: {
+        /**
+         * The environment of the API key your workers connect with, by id, slug or name. Leave it out for workers whose key has no environment. A key bound to an environment always means its own.
+         */
+        readonly environment?: string | undefined;
+      } | undefined;
+    };
+    readonly inputOptional: true;
+    readonly output: void;
+  };
+  /**
    * `POST /v2/workers/{worker_id}/disconnect`
    */
   readonly "disconnect-worker": {
@@ -12152,6 +12223,24 @@ export interface Operations {
     };
     readonly inputOptional: false;
     readonly output: Worker;
+  };
+  /**
+   * `GET /v2/settings/worker-signing-secret`
+   */
+  readonly "get-worker-signing-secret": {
+    readonly input: {
+      /**
+       * The query parameters.
+       */
+      readonly query?: {
+        /**
+         * The environment of the API key your workers connect with, by id, slug or name. Leave it out for workers whose key has no environment. A key bound to an environment always means its own.
+         */
+        readonly environment?: string | undefined;
+      } | undefined;
+    };
+    readonly inputOptional: true;
+    readonly output: WorkerSigningSecretDates;
   };
   /**
    * `GET /v2/workers/{worker_id}/tasks`
@@ -12190,6 +12279,28 @@ export interface Operations {
     };
     readonly inputOptional: true;
     readonly output: PageWorker;
+  };
+  /**
+   * `POST /v2/settings/worker-signing-secret/rotate`
+   */
+  readonly "rotate-worker-signing-secret": {
+    readonly input: {
+      /**
+       * The query parameters.
+       */
+      readonly query?: {
+        /**
+         * The environment of the API key your workers connect with, by id, slug or name. Leave it out for workers whose key has no environment. A key bound to an environment always means its own.
+         */
+        readonly environment?: string | undefined;
+      } | undefined;
+      /**
+       * The request body.
+       */
+      readonly body: RotateWorkerSigningSecretRequest;
+    };
+    readonly inputOptional: false;
+    readonly output: RotatedWorkerSigningSecret;
   };
   /**
    * `POST /v2/workflows/{workflow_id}/archive`

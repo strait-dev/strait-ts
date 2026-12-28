@@ -235,7 +235,7 @@ like any call and answers `200`:
 ```json
 {
   "protocol": "1.0",
-  "sdk": "@strait/ts@0.8.3",
+  "sdk": "@strait/ts@0.8.4",
   "code_version": "sha256:...",
   "url": "https://shop-git-ab12.vercel.app/api/strait",
   "workflows": [{ "slug": "checkout", "version_gone_policy": "hold" }],

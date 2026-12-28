@@ -15,33 +15,36 @@ const ADDRESS = process.env.STRAIT_WORKER_ADDR ?? "localhost:50051";
 const API_KEY = process.env.STRAIT_API_KEY;
 const live = process.env.STRAIT_TEST_INTEGRATION === "1";
 
-describe.skipIf(!live)("SDK-066: live gRPC worker against a real server", () => {
-  test.skipIf(API_KEY === undefined)(
-    "SDK-066: registers on protocol 1.0 and drains",
-    async () => {
+describe.skipIf(!live)(
+  "SDK-066: live gRPC worker against a real server",
+  () => {
+    test.skipIf(API_KEY === undefined)(
+      "SDK-066: registers on protocol 1.0 and drains",
+      async () => {
+        const worker = createWorker({
+          address: ADDRESS,
+          apiKey: API_KEY,
+          jobs: [{ slug: "sdk-smoke", run: () => ({ ok: true }) }],
+        });
+        await worker.start();
+        await worker.drain();
+        await worker.closed;
+      },
+      20_000
+    );
+
+    test("SDK-070: a bad key stops the worker with auth_failed", async () => {
       const worker = createWorker({
         address: ADDRESS,
-        apiKey: API_KEY,
-        jobs: [{ slug: "sdk-smoke", run: () => ({ ok: true }) }],
+        apiKey: "sk_test_not_a_key",
+        jobs: [],
       });
-      await worker.start();
-      await worker.drain();
-      await worker.closed;
-    },
-    20_000
-  );
-
-  test("SDK-070: a bad key stops the worker with auth_failed", async () => {
-    const worker = createWorker({
-      address: ADDRESS,
-      apiKey: "sk_test_not_a_key",
-      jobs: [],
-    });
-    const error = await worker.start().then(
-      () => undefined,
-      (e: unknown) => e
-    );
-    expect(error).toBeInstanceOf(WorkerError);
-    expect((error as WorkerError).code).toBe("auth_failed");
-  }, 20_000);
-});
+      const error = await worker.start().then(
+        () => undefined,
+        (e: unknown) => e
+      );
+      expect(error).toBeInstanceOf(WorkerError);
+      expect((error as WorkerError).code).toBe("auth_failed");
+    }, 20_000);
+  }
+);

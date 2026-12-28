@@ -294,7 +294,7 @@ export interface PromiseDomains {
     /**
      * Create approval route
      *
-     * Creates a route that says who decides the approvals of a tool, a risk tier or a tag, and how long they have. Requires the rbac:manage permission and a key that is not bound to an environment.
+     * Creates a route that says who decides the approvals of a tool, a risk tier or a tag, and how long they have. Routes have no effect today: no approval reads them, and the approvals of a pipeline step use the approvers of the step. Requires the rbac:manage permission and a key that is not bound to an environment.
      *
      * `POST /v2/approval-routes` (`create-approval-route`)
      */
@@ -310,7 +310,7 @@ export interface PromiseDomains {
     /**
      * Archive approval route
      *
-     * Stops a route from matching new approvals. Those that already wait on it go on as they are. Requires the rbac:manage permission and a key that is not bound to an environment.
+     * Archives an approval route. Routes have no effect today: no approval reads them, and the approvals of a pipeline step use the approvers of the step. Requires the rbac:manage permission and a key that is not bound to an environment.
      *
      * `DELETE /v2/approval-routes/{approval_route_id}` (`delete-approval-route`)
      */
@@ -326,7 +326,7 @@ export interface PromiseDomains {
     /**
      * Get approval route
      *
-     * Returns one approval route. Requires the approvals:read permission and a key that is not bound to an environment.
+     * Returns one approval route. Routes have no effect today: no approval reads them, and the approvals of a pipeline step use the approvers of the step. Requires the approvals:read permission and a key that is not bound to an environment.
      *
      * `GET /v2/approval-routes/{approval_route_id}` (`get-approval-route`)
      */
@@ -342,7 +342,7 @@ export interface PromiseDomains {
     /**
      * List approval routes
      *
-     * Returns the approval routes of the project, oldest first. Requires the approvals:read permission and a key that is not bound to an environment.
+     * Returns the approval routes of the project, oldest first. Routes have no effect today: no approval reads them, and the approvals of a pipeline step use the approvers of the step. Requires the approvals:read permission and a key that is not bound to an environment.
      *
      * `GET /v2/approval-routes` (`list-approval-routes`)
      */
@@ -358,7 +358,7 @@ export interface PromiseDomains {
     /**
      * Replace approval route
      *
-     * Replaces an approval route. Approvals that already wait keep their approvers and times, but somebody the route no longer names cannot answer them any more. When that leaves nobody, the admins of the project can. Requires the rbac:manage permission and a key that is not bound to an environment.
+     * Replaces an approval route. Routes have no effect today: no approval reads them, and the approvals of a pipeline step use the approvers of the step. Requires the rbac:manage permission and a key that is not bound to an environment.
      *
      * `PATCH /v2/approval-routes/{approval_route_id}` (`update-approval-route`)
      */
@@ -939,7 +939,7 @@ export interface PromiseDomains {
     /**
      * Resume all jobs in a group
      *
-     * Resumes all paused jobs belonging to a specific job group.
+     * Resumes the jobs that a pause of the group stopped. A job that was paused on its own stays paused.
      *
      * `POST /v2/job-groups/{job_group_id}/resume` (`resume-job-group`)
      */
@@ -2687,6 +2687,14 @@ export interface PromiseDomains {
    */
   readonly workers: {
     /**
+     * Delete the worker signing secret
+     *
+     * Ends the secret, and the one before it, at once. Workflow calls to your workers are not signed from then on.
+     *
+     * `DELETE /v2/settings/worker-signing-secret` (`delete-worker-signing-secret`)
+     */
+    readonly deleteSigningSecret: (input?: Operations["delete-worker-signing-secret"]["input"]) => Promise<Operations["delete-worker-signing-secret"]["output"]>;
+    /**
      * Force-disconnect a worker
      *
      * Publishes a disconnect signal to the owning replica and waits for worker-plane acknowledgement. Returns 503 with Retry-After if the disconnect is still pending. Returns 404 for workers in other projects.
@@ -2703,6 +2711,14 @@ export interface PromiseDomains {
      */
     readonly get: (input: Operations["get-worker"]["input"]) => Promise<Operations["get-worker"]["output"]>;
     /**
+     * Get the dates of the worker signing secret
+     *
+     * Says when the secret that signs workflow calls to your workers was made and rotated, never the secret. Without one the answer is 404.
+     *
+     * `GET /v2/settings/worker-signing-secret` (`get-worker-signing-secret`)
+     */
+    readonly getSigningSecret: (input?: Operations["get-worker-signing-secret"]["input"]) => Promise<Operations["get-worker-signing-secret"]["output"]>;
+    /**
      * List worker tasks
      *
      * Returns a paginated list of run tasks assigned to a specific worker.
@@ -2718,6 +2734,14 @@ export interface PromiseDomains {
      * `GET /v2/workers` (`list-workers`)
      */
     readonly list: (input?: Operations["list-workers"]["input"]) => Promise<Operations["list-workers"]["output"]>;
+    /**
+     * Make or rotate the worker signing secret
+     *
+     * Makes a new secret for the workflow calls to your workers, and shows it this one time. The first call makes the secret. After a later one, calls are signed with the old secret too until the grace period ends.
+     *
+     * `POST /v2/settings/worker-signing-secret/rotate` (`rotate-worker-signing-secret`)
+     */
+    readonly rotateSigningSecret: (input: Operations["rotate-worker-signing-secret"]["input"]) => Promise<Operations["rotate-worker-signing-secret"]["output"]>;
   };
   /**
    * The Workflows operations.

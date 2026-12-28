@@ -1,5 +1,18 @@
 # @strait/ts
 
+## 0.8.4
+
+**New security feature: signed workflow calls.** Give a worker the signing secret of workers, and it runs only the workflow
+calls that Strait signed. It needs Strait server 2.1.0 or later: update the server first. A worker without the secret works
+as before, and nothing in your code has to change.
+
+- Set the secret as `STRAIT_WORKER_SIGNING_SECRET`, or pass `workerSigningSecret` to `createWorker`. A list takes two secrets while one
+  rotates. It is another secret than that of your jobs, which stays in `STRAIT_SIGNING_SECRET`.
+- A call without a valid signature is refused before any of your code runs. The log and `onNotice` say why, with a code such as
+  `strait.unsigned` or `strait.invalid_signature`.
+- `client.workers.rotateSigningSecret`, `getSigningSecret` and `deleteSigningSecret` make, read the dates of and delete the secret.
+- "Signed workflow calls" in `docs/worker.md` says how to turn it on.
+
 ## 0.8.3
 
 **Set `STRAIT_API_URL` before you update.** An app without it now gets an error that says to set it. Before, the SDK sent the API key to

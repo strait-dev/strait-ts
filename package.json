@@ -1,72 +1,19 @@
 {
   "name": "@strait/ts",
-  "version": "0.8.3",
+  "version": "0.8.4",
+  "private": false,
   "description": "TypeScript SDK of Strait: durable workflows for AI agents and humans. Write workflows and jobs as typed functions, run them in your own app, test them without a server.",
   "homepage": "https://docs.strait.dev/sdks/typescript",
-  "private": false,
-  "type": "module",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/strait-dev/strait-ts.git"
   },
   "sideEffects": false,
-  "module": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "files": [
-    "dist",
-    "schemas",
-    "docs/*.md",
-    "skills",
-    "lint",
-    "biome-manifest.json",
-    "AGENTS.md",
-    "llms.txt",
-    "llms-full.txt",
-    "LICENSE",
-    "README.md"
-  ],
-  "scripts": {
-    "clean": "rm -rf node_modules dist",
-    "biome:lint": "biome lint src test scripts packages",
-    "biome:format": "biome format --write src test scripts packages",
-    "biome:write": "biome check --write src test scripts packages",
-    "biome:fix:unsafe": "biome check --fix --unsafe src test scripts packages",
-    "lint": "bun run biome:lint",
-    "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",
-    "typecheck:packages": "bun run --filter '@strait/react' --filter 'create-strait' typecheck",
-    "build": "tsdown && bun run check:docs && bun run llms",
-    "llms": "bun scripts/llms.ts",
-    "check:docs": "bun run ./scripts/check-docs.ts",
-    "check:types": "bun run ./scripts/check-types.ts",
-    "pretest": "bun install",
-    "test": "bun test",
-    "test:matrix": "STRAIT_TEST_MATRIX=1 bun test test/runtimes/worker-matrix.test.ts test/runtimes/serve-matrix.test.ts",
-    "test:templates": "STRAIT_TEST_TEMPLATES=1 bun test test/templates",
-    "test:packages": "bun run --filter '@strait/react' --filter 'create-strait' test",
-    "test:all": "bun test && bun run test:packages",
-    "check": "bun run lint && bun run typecheck && bun run typecheck:packages && bun run test:all",
-    "bench": "bun run bench/worker-throughput.ts && bun run bench/sse-throughput.ts",
-    "docs": "typedoc",
-    "generate:contracts": "bun run ./scripts/generate-contracts.ts",
-    "generate:proto": "cd proto && buf generate",
-    "check:contracts": "bun run ./scripts/sync-contracts.ts --check",
-    "check:compat": "bun run ./scripts/check-compat.ts",
-    "check:coverage": "bun run ./scripts/check-coverage.ts",
-    "check:exports": "bun run ./scripts/check-exports-tested.ts",
-    "check:known": "bun run ./scripts/check-known-failures.ts",
-    "mutants": "bun run ./scripts/mutants.ts",
-    "record:upgrade": "bun run ./test/upgrade/record.ts",
-    "sync:contracts": "bun run ./scripts/sync-contracts.ts",
-    "prepublishOnly": "bun run build",
-    "prepack": "bun scripts/pack-exports.ts strip",
-    "postpack": "bun scripts/pack-exports.ts restore",
-    "run-all": "bun run biome:format && bun run biome:write && bun run biome:fix:unsafe && bun run biome:lint && bun run typecheck",
-    "update-all": "bunx npm-check-updates -ui"
-  },
+  "type": "module",
   "exports": {
     ".": {
-      "biome": "./biome-manifest.json",
       "types": "./dist/index.d.ts",
+      "biome": "./biome-manifest.json",
       "bun": "./src/index.ts",
       "import": "./dist/index.js"
     },
@@ -151,49 +98,64 @@
       "import": "./dist/testing/index.js"
     }
   },
-  "peerDependencies": {
-    "ai": ">=7.0.0",
-    "@bufbuild/protobuf": ">=2.0.0",
-    "@connectrpc/connect": ">=2.0.0",
-    "@connectrpc/connect-node": ">=2.0.0",
-    "@effect/opentelemetry": "4.2.1",
-    "@opentelemetry/api": ">=1.9.0",
-    "@opentelemetry/sdk-trace-node": ">=1.0.0",
-    "@opentelemetry/exporter-trace-otlp-http": ">=0.50.0",
-    "fastify": ">=4.0.0",
-    "hono": ">=4.0.0"
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "schemas",
+    "docs/*.md",
+    "skills",
+    "lint",
+    "biome-manifest.json",
+    "AGENTS.md",
+    "llms.txt",
+    "llms-full.txt",
+    "LICENSE",
+    "README.md"
+  ],
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "bench": "bun run bench/worker-throughput.ts && bun run bench/sse-throughput.ts",
+    "biome:fix:unsafe": "biome check --fix --unsafe src test scripts packages",
+    "biome:format": "biome format --write src test scripts packages",
+    "biome:lint": "biome lint src test scripts packages",
+    "biome:write": "biome check --write src test scripts packages",
+    "build": "tsdown && bun run check:docs && bun run llms",
+    "check": "bun run lint && bun run typecheck && bun run typecheck:packages && bun run test:all",
+    "check:compat": "bun run ./scripts/check-compat.ts",
+    "check:contracts": "bun run ./scripts/sync-contracts.ts --check",
+    "check:coverage": "bun run ./scripts/check-coverage.ts",
+    "check:docs": "bun run ./scripts/check-docs.ts",
+    "check:exports": "bun run ./scripts/check-exports-tested.ts",
+    "check:known": "bun run ./scripts/check-known-failures.ts",
+    "check:types": "bun run ./scripts/check-types.ts",
+    "clean": "rm -rf node_modules dist",
+    "docs": "typedoc",
+    "generate:contracts": "bun run ./scripts/generate-contracts.ts",
+    "generate:proto": "cd proto && buf generate",
+    "lint": "bun run biome:lint",
+    "llms": "bun scripts/llms.ts",
+    "mutants": "bun run ./scripts/mutants.ts",
+    "prepack": "bun scripts/pack-exports.ts strip",
+    "postpack": "bun scripts/pack-exports.ts restore",
+    "prepublishOnly": "bun run build",
+    "record:upgrade": "bun run ./test/upgrade/record.ts",
+    "run-all": "bun run biome:format && bun run biome:write && bun run biome:fix:unsafe && bun run biome:lint && bun run typecheck",
+    "sync:contracts": "bun run ./scripts/sync-contracts.ts",
+    "pretest": "bun install",
+    "test": "bun test",
+    "test:all": "bun test && bun run test:packages",
+    "test:matrix": "STRAIT_TEST_MATRIX=1 bun test test/runtimes/worker-matrix.test.ts test/runtimes/serve-matrix.test.ts",
+    "test:packages": "bun run --filter '@strait/react' --filter 'create-strait' test",
+    "test:templates": "STRAIT_TEST_TEMPLATES=1 bun test test/templates",
+    "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",
+    "typecheck:packages": "bun run --filter '@strait/react' --filter 'create-strait' typecheck",
+    "update-all": "bunx npm-check-updates -ui"
   },
-  "peerDependenciesMeta": {
-    "ai": {
-      "optional": true
-    },
-    "@bufbuild/protobuf": {
-      "optional": true
-    },
-    "@connectrpc/connect": {
-      "optional": true
-    },
-    "@connectrpc/connect-node": {
-      "optional": true
-    },
-    "@effect/opentelemetry": {
-      "optional": true
-    },
-    "@opentelemetry/api": {
-      "optional": true
-    },
-    "@opentelemetry/sdk-trace-node": {
-      "optional": true
-    },
-    "@opentelemetry/exporter-trace-otlp-http": {
-      "optional": true
-    },
-    "fastify": {
-      "optional": true
-    },
-    "hono": {
-      "optional": true
-    }
+  "dependencies": {
+    "effect": "4.2.1"
   },
   "devDependencies": {
     "@ai-sdk/openai": "^4.0.142",
@@ -230,13 +192,51 @@
     "yaml": "2.9.1",
     "zod": "^4.6.7"
   },
-  "dependencies": {
-    "effect": "4.2.1"
+  "peerDependencies": {
+    "@bufbuild/protobuf": ">=2.0.0",
+    "@connectrpc/connect": ">=2.0.0",
+    "@connectrpc/connect-node": ">=2.0.0",
+    "@effect/opentelemetry": "4.2.1",
+    "@opentelemetry/api": ">=1.9.0",
+    "@opentelemetry/exporter-trace-otlp-http": ">=0.50.0",
+    "@opentelemetry/sdk-trace-node": ">=1.0.0",
+    "ai": ">=7.0.0",
+    "fastify": ">=4.0.0",
+    "hono": ">=4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@bufbuild/protobuf": {
+      "optional": true
+    },
+    "@connectrpc/connect": {
+      "optional": true
+    },
+    "@connectrpc/connect-node": {
+      "optional": true
+    },
+    "@effect/opentelemetry": {
+      "optional": true
+    },
+    "@opentelemetry/api": {
+      "optional": true
+    },
+    "@opentelemetry/exporter-trace-otlp-http": {
+      "optional": true
+    },
+    "@opentelemetry/sdk-trace-node": {
+      "optional": true
+    },
+    "ai": {
+      "optional": true
+    },
+    "fastify": {
+      "optional": true
+    },
+    "hono": {
+      "optional": true
+    }
   },
   "engines": {
     "node": ">=22"
-  },
-  "workspaces": [
-    "packages/*"
-  ]
+  }
 }

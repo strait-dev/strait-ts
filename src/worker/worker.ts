@@ -53,9 +53,11 @@ import {
   CreditsSchema,
   DrainRequestSchema,
   ErrorCode,
+  FailureReason,
   HeartbeatSchema,
   InFlightTaskSchema,
   StepSaveSchema,
+  TaskAssignmentSchema,
   TaskResultSchema,
   TokenRefreshSchema,
   ToolCatalogSchema,
@@ -70,6 +72,8 @@ import type { GatewayStream } from "./link";
 import { GatewayClosed, GatewayLink } from "./link";
 import { Limits, PROTOCOL_VERSION, ruleOf, SDK_LANGUAGE } from "./protocol";
 import { closedReason } from "./reasons";
+import type { SignedCallRefusal } from "./signed-call";
+import { signedCalls } from "./signed-call";
 import type { WorkerValues } from "./values";
 import type {
   StepSaveInit,
@@ -172,6 +176,8 @@ export interface WorkerConfig {
   /** The typed tools the catalog lists, by name. */
   readonly tools: JobCallDeps["tools"];
   readonly workerId: string;
+  /** The signing secrets of workers: with one, only workflow calls that Strait signed run. Default: none. */
+  readonly workerSecrets?: readonly Redacted.Redacted<string>[] | undefined;
 }
 
 /** A running worker. */
@@ -401,9 +407,13 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
   let drainTimedOut = false;
 
   const tokens: string[] = [];
-  const configSecrets = [...config.secrets, ...(config.knownSecrets ?? [])].map(
-    Redacted.value
-  );
+  const workerSecrets = config.workerSecrets ?? [];
+  const readCall = signedCalls(workerSecrets);
+  const configSecrets = [
+    ...config.secrets,
+    ...workerSecrets,
+    ...(config.knownSecrets ?? []),
+  ].map(Redacted.value);
   const knownSecrets = (): readonly string[] => [
     ...configSecrets,
     ...tokens,
@@ -691,21 +701,61 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
       })
     );
 
+  /** Answers a workflow call that the worker does not run, by the ids beside its signed bytes. */
+  const refuseCall = Effect.fn("refuseCall")(function* (
+    { assignmentId, attempt, claimGeneration, runId }: TaskAssignment,
+    refusal: SignedCallRefusal
+  ) {
+    const ids = { runId, assignmentId, attempt, claimGeneration };
+    calls.set(assignmentId, {
+      assignment: create(TaskAssignmentSchema, ids),
+      answer: undefined,
+      sentOn: undefined,
+      sentAtMs: 0,
+    });
+    const { code, message: why } = refusal;
+    log({
+      level: "error",
+      event: "attempt_failed",
+      message: why,
+      runId,
+      attempt,
+      code,
+    });
+    notify({ kind: "workflow_refused", code, message: why });
+    yield* deliver(assignmentId, {
+      ...ids,
+      status: "failed",
+      errorMessage: why,
+      failureReason: FailureReason.JOB_ERROR,
+    });
+  });
+
   const startCall = Effect.fn("startCall")(function* (
     session: Session,
-    assignment: TaskAssignment
+    received: TaskAssignment
   ) {
     yield* send(session, {
       case: "ack",
       value: create(AcknowledgedSchema, {
-        id: assignment.runId,
-        assignmentId: assignment.assignmentId,
+        id: received.runId,
+        assignmentId: received.assignmentId,
       }),
     });
-    if (calls.has(assignment.assignmentId)) {
+    if (calls.has(received.assignmentId)) {
       // The gateway sent a call again that this worker holds: its answer follows.
       return;
     }
+    const read = yield* readCall(received).pipe(
+      Effect.provide(services),
+      Effect.result
+    );
+    if (Result.isFailure(read)) {
+      yield* refuseCall(received, read.failure);
+      return;
+    }
+    // Of a signed call, what the signature covers: from here on nothing beside it counts.
+    const assignment = read.success;
     calls.set(assignment.assignmentId, {
       assignment,
       answer: undefined,
@@ -800,6 +850,7 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
         protocolVersion: PROTOCOL_VERSION,
         workflows: [...workflows.definitions],
         codeVersion: runningVersion,
+        readsSignedCalls: workerSecrets.length > 0,
       }),
     });
   };
@@ -866,6 +917,20 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
     yield* FiberHandle.run(fibers, closeWhenIdle(session, confirmed));
   });
 
+  const warnOfUnsignedCalls = () => {
+    // A worker that checks its workflow calls and runs nothing else runs no call unchecked.
+    const checksAll =
+      workerSecrets.length > 0 && config.jobs.size + config.tools.size === 0;
+    if (config.secrets.length === 0 && !checksAll) {
+      log({
+        level: "warn",
+        event: "unsigned_calls",
+        message:
+          "The worker has no signing secret of jobs, so it runs calls whose signature nobody checked. Set STRAIT_SIGNING_SECRET, or pass signingSecret, to the signing secret of the endpoint",
+      });
+    }
+  };
+
   const onConnected = Effect.fn("onConnected")(function* (
     session: Session,
     connected: Extract<
@@ -880,13 +945,8 @@ export const makeWorker = Effect.fn("makeWorker")(function* (
     session.registered = true;
     lastRegisteredGen = session.gen;
     connection.connected(yield* Clock.currentTimeMillis);
-    if (!(yield* Deferred.isDone(registered)) && config.secrets.length === 0) {
-      log({
-        level: "warn",
-        event: "unsigned_calls",
-        message:
-          "The worker has no signing secret, so it runs calls whose signature nobody checked. Set STRAIT_SIGNING_SECRET, or pass signingSecret, to the signing secret of the endpoint",
-      });
+    if (!(yield* Deferred.isDone(registered))) {
+      warnOfUnsignedCalls();
     }
     if (connected.upgradeNotice !== "") {
       notifyAndLog({ kind: "upgrade", message: connected.upgradeNotice });

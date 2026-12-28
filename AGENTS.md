@@ -340,10 +340,11 @@ can stream text and report a cost. Wait for a person with `step.waitForEvent`. T
 | `STRAIT_API_URL` | The address of the Strait server of the project, such as `http://localhost:8080`. Always set it: there is no default, and without it the client, the worker and a `serve()` with workflows do not start |
 | `STRAIT_ALLOW_HTTP` | `true` allows plain `http://` for a self-hosted Strait in a private network |
 | `STRAIT_SIGNING_SECRET` | `serve()`: the signing secret of the endpoint |
+| `STRAIT_WORKER_SIGNING_SECRET` | The worker: the signing secret of workers. With it, only workflow calls that Strait signed run. Needs Strait server 2.1.0 or later: update the server first |
 | `STRAIT_WORKER_ADDR` | The gateway of the worker, `localhost:50051` for a local server |
 | `STRAIT_CODE_VERSION` | The code version |
 
-Never print or commit the key or the secret.
+Never print or commit the key or a secret.
 
 ## When something fails
 
@@ -352,6 +353,7 @@ The message of an error says the fix and ends with a link to its page. The ones 
 | You see | Do |
 |---|---|
 | 401 `strait.bad_signature` | The secret is not the one of the endpoint, or a body parser changed the body. |
+| `strait.unsigned`, `strait.invalid_signature` | `STRAIT_WORKER_SIGNING_SECRET` is set on the worker, and Strait has no secret or another one for the environment of its key: `docs/worker.md`. |
 | 500 `strait.raw_body_missing` | Mount the route of Strait before the JSON body parser. |
 | `strait.missing_run_token` | A proxy dropped `X-Run-Token`: forward the headers unchanged. |
 | `strait.invalid_step` | Two steps at once on one branch, the outer `step` in a branch, or a bad name or duration. |

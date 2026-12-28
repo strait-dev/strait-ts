@@ -5,6 +5,7 @@
 export const PLANTED = {
   "API key": "strait_live_a11ce0f7d3b94c21",
   "signing secret": "whsec_planted_b0bb1e5e77a94d02_of_32_characters",
+  "worker signing secret": "whsec_planted_5eedbed0c1a4f927_of_the_workers",
   "run token": "rt_planted_c0ffee5ad81f4e63",
   "job secret": "job-secret-d15ea5e0914b4aa4",
   input: "input-e1e7a9b2553c4f85",

@@ -55,6 +55,7 @@ end early.
 | `jobs` | none | The jobs the worker runs. It gets runs of no other job. |
 | `allowHttp` | `STRAIT_ALLOW_HTTP`, else `false` | Allows plain `http://` for a gateway and a REST API that are not local, such as `http://strait:50051`. See [Strait in your own network](./client.md#strait-in-your-own-network). |
 | `signingSecret` | `STRAIT_SIGNING_SECRET` | The endpoint signing secret, or a list while one rotates. Unset accepts unsigned calls, and the log warns of it once. |
+| `workerSigningSecret` | `STRAIT_WORKER_SIGNING_SECRET` | The signing secret of workers, or a list while one rotates. Needs Strait server 2.1.0 or later. With it the worker runs only [signed workflow calls](#signed-workflow-calls). Unset, it does not check them. |
 | `workerId` | `<hostname>-<random>` | Stable id of this process, at most 128 bytes. |
 | `queues` | `["default"]` | The queues this worker takes calls from. |
 | `slots` | `8` | Calls run at once, 1 to 1024. A call that was canceled or ran out of time counts until its code returns. |
@@ -74,7 +75,7 @@ end early.
 A setting the worker cannot use fails `start()` with `worker_config_invalid` and
 the name of the option and of its environment variable: a missing key or
 address, a plain `http` URL for a host that is not local without `allowHttp`, an empty
-`signingSecret`, `slots` or a time out of range, two jobs with one slug, a long
+`signingSecret` or `workerSigningSecret`, `slots` or a time out of range, two jobs with one slug, a long
 worker id.
 
 ## The log
@@ -137,6 +138,46 @@ one version.
    assignment id, the attempt and the claim generation.
 5. Before the connection token expires (`refresh_after_ms`) the worker asks for
    a new one, and retries every 10 s until it gets one.
+
+## Signed workflow calls
+
+With a signing secret of workers, a worker checks that each workflow call, with its input and its journal, is one that
+Strait signed for this run a short time ago, and refuses every other.
+
+1. Update the Strait server to 2.1.0 or later first. An older one does not sign workflow calls, so a worker with the secret
+   would refuse them all.
+2. Make the secret in Strait, for the environment of the API key of your workers, with a key that has `secrets:write`. Leave
+   `environment` out when that key has none. Strait shows the secret this one time.
+
+   ```bash
+   curl -sS -X POST "$STRAIT_API_URL/v2/settings/worker-signing-secret/rotate?environment=production" \
+     -H "Authorization: Bearer $STRAIT_API_KEY" -H "Content-Type: application/json" -d '{}' | jq -r .secret
+   ```
+
+3. Set it as `STRAIT_WORKER_SIGNING_SECRET` on every worker of that key, whole, with its `whsec_`, and start them again.
+   From then on a worker with the secret runs no workflow call without a valid signature.
+
+It is not the secret of your jobs, which stays in `STRAIT_SIGNING_SECRET`. A worker with jobs and workflows can have both.
+
+To rotate it, call the same route again. Both secrets sign for a day, or for `grace_period_secs`: give the new one to your
+workers in that time. A worker can also hold both: `workerSigningSecret: [next, current]`.
+
+To stop, remove the secret from your workers first and then delete it in Strait
+(`DELETE /v2/settings/worker-signing-secret`). A worker that still has it refuses its workflow calls.
+
+A refused call runs none of your code. Strait counts it as a failed call and tries again. The log has one `attempt_failed`
+entry with the code, and `onNotice` hears of it:
+
+| Code | What to do |
+| --- | --- |
+| `strait.unsigned` | Strait has no secret for the environment of this worker's key, or the server is older than 2.1.0. Make the secret, or update the server. |
+| `strait.invalid_signature` | The worker has another secret than Strait. Set the whole secret that Strait showed; it is not that of the jobs. |
+| `strait.stale_signature` | The clock of this host is more than 300 seconds off. Sync it. |
+| `strait.invalid_call` | The signed bytes are not a workflow call of this run. Update `@strait/ts` and the server. |
+| `strait.duplicate_call` | The worker took this call before, in the last 10 minutes. Nothing to do. |
+
+The signature covers the call. It does not cover the answers to saved steps, cancels, further pages of a long journal and
+large values: these are protected by the TLS connection, as everything is without a secret.
 
 ## Errors from the gateway
 

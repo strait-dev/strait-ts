@@ -133,7 +133,11 @@ const secretConfig = Config.option(Config.String("STRAIT_SIGNING_SECRET"));
 /** The secrets of the environment, to cut them out of the log. One that cannot be read is not known. */
 const envSecrets = Effect.gen(function* () {
   const found = yield* Effect.all(
-    ["STRAIT_API_KEY", "STRAIT_SIGNING_SECRET"].map((name) =>
+    [
+      "STRAIT_API_KEY",
+      "STRAIT_SIGNING_SECRET",
+      "STRAIT_WORKER_SIGNING_SECRET",
+    ].map((name) =>
       Config.option(Config.String(name)).pipe(
         Effect.orElseSucceed(() => Option.none<string>())
       )
